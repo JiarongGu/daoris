@@ -138,18 +138,20 @@ export function entriesOf({ talk: { seats, said, asked }, folder, sessions, writ
     const mine = turns.filter(turn => !answers.some(one => during(one)(turn))), found: Stretch[] = [];
     // What was done by another maker's agent stands there as that one's.
     const first = own.find(({ handed }) => handed)?.handed, latest = own.findLast(({ handed }) => handed);
-    let last = 0, before = "", from = people.seat(first ? { ...seat, maker: first.from, model: null } : seat);
+    let last = 0, before = "", from = people.seat(first ? { ...seat, maker: first.from, model: null } : seat), by = first?.from;
     for (const [nth, line] of own.entries()) {
       // Given more than its model holds, it was given less right after. The person is told of that alone.
       if (line.handed && own[nth + 1]?.handed?.to === line.handed.to) continue;
       if (line.handed) {
         const was = from, to = from = people.seat(line === latest ? seat : { ...seat, maker: line.handed.to, model: line.handed.model ?? null });
-        found.push({ at: mine.findLast(({ at }) => at > last && at <= line.at)?.at ?? line.at, entries: [{ at: line.at, entry: once(line, [was, to, say], () => ({ kind: "handoff", id: `moved-${line.seq}`, at: line.at, handoff: movedOf(line, was, to, say) }), ends) }] });
+        // Whoever was to take over in between never had a word, so nobody did.
+        if (line.handed.to !== by) found.push({ at: mine.findLast(({ at }) => at > last && at <= line.at)?.at ?? line.at, entries: [{ at: line.at, entry: once(line, [was, to, say], () => ({ kind: "handoff", id: `moved-${line.seq}`, at: line.at, handoff: movedOf(line, was, to, say) }), ends) }] });
+        by = line.handed.to;
         continue;
       }
       // What was answered in the middle of a turn stands among what was done in it, for as far back as the conversation goes.
       if (line.goesOn) {
-        const stands = mine.some(({ at, rows }) => at > last && at <= line.at && rows.some(item => speaks(item) && textOf(item).includes(line.text.trim())));
+        const stands = mine.some(({ at, rows }) => at > last && at <= line.at && rows.flatMap(item => speaks(item) && item.body.role === "assistant" ? textOf(item).trim() : []).join("\n\n").includes(line.text.trim()));
         if (!stands) found.push({ at: line.at, entries: [{ at: line.at, entry: words(line, from) }] });
         continue;
       }

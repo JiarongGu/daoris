@@ -19,12 +19,14 @@ export default async function atWork(words) {
   if (usedUp()) return cut()
   const last = heard.split('\n\n').at(-1)
   if (/asks you: Is Saturday/.test(heard)) return write('Yes, the 3rd.')
+  if (/water the-plants/.test(heard) && /yours to decide/.test(heard)) return write('They are our own.'), write('Allow\nThey are dry.')
   if (/yours to decide/.test(heard)) return write('Everybody in the house will see it, so I would rather leave it to them.')
   if (/Fail it/.test(last)) {
     await mayRun('put-up notice.txt')
     return { failed: 'You have hit your limit.' }
   }
   if (/Check it/.test(last)) return write(`Checked: ${/the 3rd/.test(heard) ? 'the day is right.' : 'I have not seen it.'}`)
+  if (/Water the plants/.test(last)) return write((await mayRun('water the-plants')) ? 'They are watered.' : 'They are still dry.')
   if (/Keep the oven on/.test(last)) {
     words.plan([['Light the oven', 'completed'], ['Bake', 'in_progress']])
     words.leave('oven --watch')
@@ -114,7 +116,11 @@ export default async function atWork(words) {
     while (!existsSync(process.env.STAND_IN_GO)) await delay(10)
     return write('At six.')
   }
-  if (/brings a dish/.test(last)) return write(`${await tool('ask_colleague', WHEN)} Everybody brings a dish.`)
+  // What it was at already is answered as well, in words of its own.
+  if (/brings a dish/.test(last)) {
+    write(await tool('ask_colleague', WHEN))
+    return write('Everybody brings a dish.')
+  }
 
   // Another server's tool, called as one of ours is and given the same.
   if (/Look it up/.test(last)) return write(await tool('remember', { text: 'dinner', whose: 'mine' }, 'notes_daoris'))

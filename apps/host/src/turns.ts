@@ -310,7 +310,7 @@ export function runTurns({ data, conversations, tools, own, opened, writing, wai
       // Daoris was closed as Orca had just said so to it.
       const on = goneOn(last.itemId, root.itemId)
       if (on && !turnOf(placed(on))) return false
-      for (const { itemId } of turns) answer.set(itemId, structuredAgentSessionTurnReply(rows, itemId).prose)
+      for (const { itemId } of turns) answer.set(itemId, answerIn(rows, itemId))
       soFar = wholeOf(answer)
       later = unheard
       if (!later.length) reached()
@@ -608,7 +608,7 @@ export function runTurns({ data, conversations, tools, own, opened, writing, wai
         if (!one.here) one.words?.reached()
         one.here = true
       }
-      if (its) answer.set(its.itemId, structuredAgentSessionTurnReply(untoldOf(rows, its), its.itemId).prose)
+      if (its) answer.set(its.itemId, answerIn(untoldOf(rows, its), its.itemId))
       const text = wholeOf(answer)
       if (text && text !== soFar) writing({ room: turn.room, seat: turn.seat, session: sessionId, text: (soFar = text) })
       clearTimeout(lookAgain)
@@ -668,10 +668,17 @@ export function runTurns({ data, conversations, tools, own, opened, writing, wai
       }
     }
 
+    /** What it said after its last step, in however many pieces, and where that is nothing the last it said. Where it is to decide it is
+     *  the last piece alone, for that begins with what it chose. */
+    function answerIn(rows: readonly Item[], turnItemId: string): string {
+      const { prose, botProse } = structuredAgentSessionTurnReply(rows, turnItemId)
+      return turn.question?.options ? prose : botProse || prose
+    }
+
     /** What it only says on the way to its next step is no answer, as Orca has it. */
     function tellMeanwhile(rows: readonly Item[], turnItemId: string): void {
-      const { prose, botProse } = structuredAgentSessionTurnReply(rows, turnItemId)
-      if (botProse) hands.says(prose, true)
+      const { botProse } = structuredAgentSessionTurnReply(rows, turnItemId)
+      if (botProse) hands.says(botProse, true)
       soFar = ''
     }
 

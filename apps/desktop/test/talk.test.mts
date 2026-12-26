@@ -138,11 +138,11 @@ test("what one did by itself after a turn that failed stands with what the room 
 });
 
 test("an answer in the middle of a turn ends nothing, and is still there where the conversation does not go back so far", () => {
-  const said = [line(10, 100, PERSON, "When is it?"), line(11, 200, PERSON, "And where?"), line(12, 210, WRITER, "At six.", { goesOn: true })], where = row("a", 220, words("In the hall."));
-  const all = { w: [turn("a", 110, "running"), row("a", 120, words("At six.")), where] }, whole = ["You: When is it?", "Writer: At six.", "You: And where?", "Writer: In the hall."];
-  assert.deepEqual(told(read({ said }, all)), [...whole.slice(0, 3), "Writer: In the hall.…"]);
-  assert.deepEqual(told(read({ said: [...said, line(20, 300, WRITER, "In the hall.")] }, all)), [...whole.slice(0, 3), "Writer: In the hall.…", "Writer done"]);
-  assert.deepEqual(told(read({ said: [...said, line(20, 300, WRITER, "In the hall.")] }, { w: [where] })), ["You: When is it?", "You: And where?", "Writer: At six.", "Writer: In the hall.", "Writer done"]);
+  const said = [line(10, 100, PERSON, "When is it?"), line(11, 200, PERSON, "And where?"), line(12, 210, WRITER, "At six.\n\nBring plates.", { goesOn: true })], where = row("a", 220, words("In the hall."));
+  const all = { w: [turn("a", 110, "running"), row("a", 120, words("At six.")), row("a", 130, words("Bring plates.")), where] }, whole = ["You: When is it?", "Writer: At six.", "Writer: Bring plates.", "You: And where?"];
+  assert.deepEqual(told(read({ said }, all)), [...whole, "Writer: In the hall.…"]);
+  assert.deepEqual(told(read({ said: [...said, line(20, 300, WRITER, "In the hall.")] }, all)), [...whole, "Writer: In the hall.…", "Writer done"]);
+  assert.deepEqual(told(read({ said: [...said, line(20, 300, WRITER, "In the hall.")] }, { w: [where] })), ["You: When is it?", "You: And where?", "Writer: At six.\n\nBring plates.", "Writer: In the hall.", "Writer done"]);
 });
 
 test("that a mode holds only from the next words stands where the person chose it", () => {
@@ -159,5 +159,7 @@ test("where another maker's agent took over, what the one before did stays there
   const entries = read({ seats: [{ ...seats[0], maker: "two" }], said }, { w: [turn("a", 110), row("a", 120, write("completed")), row("a", 130, words("Written.")), orcas, turn("b", 320), row("b", 330, words("Checked."))] });
   assert.deepEqual(told(entries), ["You: Go on.", "Writer edit notice.md", "Writer: Written.", "Writer done", "You: Check it.", "one to two, about 300: 2 said, 1 steps, 1 out, 1 cut 0 left, 1 lost, as it was", "Writer: Checked.", "Writer done"]);
   assert.deepEqual(entries.flatMap(entry => entry.kind === "message" ? entry.message.from.maker ?? "" : []), ["", "one", "", "two"]);
+  // One was to take over, was stopped before it had a word, and the one before goes on.
+  assert.deepEqual(told(read({ seats: [{ ...seats[0], maker: "one" }], said: [...said.slice(0, 3), line(31, 325, WRITER, "", { handed: { ...handed, to: "one" } }), line(40, 400, WRITER, "Checked.")] }, {})), ["You: Go on.", "Writer: Written.", "Writer done", "You: Check it.", "Writer: Checked.", "Writer done"]);
   assert.deepEqual(told(read({ said: [...said.slice(0, 1), line(20, 200, WRITER, "Not ended.", { failed: true })] }, {})), ["You: Go on.", "Writer failed: It is still there."]);
 });
