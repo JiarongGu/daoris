@@ -19,7 +19,7 @@ describe('a conversation answers as it writes, asks, stops, and goes on after a 
     const first = await openHost(t, at, env('first'))
     const model = ['codex', 'claude'].includes(agent) ? 'mini' : 'stand/mini'
     assert.ok((await first.call('agentSession.modelCatalog', { agent })).models.some(({ id }: any) => id === model))
-    const { sessionId } = await first.call('agentSession.create', { agent, workspace: at('workspace'), model })
+    const { sessionId } = await first.call('agentSession.create', { agent, workspace: at('workspace'), model, permission: 'ask' })
     await first.call('agentSession.subscribe', { sessionId })
     await first.call('agentSession.send', { sessionId, text: 'hello' })
 

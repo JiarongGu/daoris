@@ -1,4 +1,4 @@
-// Stands in for an agent's program: `node stand-in.mjs <grok|opencode|codex|claude> <its arguments>`. A real process
+// Stands in for an agent's program: `node stand-in.mjs <grok|opencode|codex|claude|pi> <its arguments>`. A real process
 // speaking the maker's real protocol, doing the same thing whichever it is: it writes two pieces of an answer, waiting
 // between them for the file STAND_IN_GO, asks to run a command, and then waits to be stopped. It runs nothing. A message
 // can say in JSON what to ask: { command }, { title, command } for a maker whose question shows a title, with { also }
@@ -25,7 +25,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 
 const [, , agent, ...args] = process.argv
-const VERSIONS = { grok: '0.1.0', opencode: '1.18.31', codex: 'codex-cli 0.158.0', claude: '2.1.300 (Claude Code)' }
+const VERSIONS = { grok: '0.1.0', opencode: '1.18.31', codex: 'codex-cli 0.158.0', claude: '2.1.300 (Claude Code)', pi: '1.5.1' }
 if (args.includes('--version')) {
   console.log(VERSIONS[agent])
   process.exit(0)
@@ -36,7 +36,7 @@ if (agent === 'codex' && args.includes('mcp')) {
   console.log('[]')
   process.exit(0)
 }
-if (agent === 'claude' ? args.includes('text') : args[0] === 'exec') {
+if (['claude', 'pi'].includes(agent) ? args.includes('text') : args[0] === 'exec') {
   const [, words = ''] = /First request:\n(.*)/.exec(await whole(process.stdin)) ?? []
   console.log(`About ${words.split(' ').slice(0, 3).join(' ')}`)
   process.exit(0)
@@ -53,7 +53,7 @@ function order(heard) {
   return { command: 'pwd', ...(last.startsWith('{') ? JSON.parse(last) : {}) }
 }
 /** The folder it was given for its account. */
-const account = process.env[{ grok: 'GROK_HOME', opencode: 'XDG_DATA_HOME', codex: 'CODEX_HOME', claude: 'CLAUDE_CONFIG_DIR' }[agent]]
+const account = process.env[{ grok: 'GROK_HOME', opencode: 'XDG_DATA_HOME', codex: 'CODEX_HOME', claude: 'CLAUDE_CONFIG_DIR', pi: 'PI_CODING_AGENT_DIR' }[agent]]
 
 /** The files each maker keeps its sign-in in, as far as Orca reads them. What is in them signs nobody in. */
 const SIGN_IN = {
@@ -420,6 +420,36 @@ const codex = {
   }
 }
 
+/** Pi has a line protocol of its own, and nothing in it to ask leave with: it does what it is told to. */
+const pi = {
+  file: args.includes('--session') ? args[args.indexOf('--session') + 1] : join(account ?? '', 'sessions', `${randomUUID()}.jsonl`),
+  handle({ id, type: command, message }) {
+    const reply = (data) => send({ id, type: 'response', command, success: true, data })
+    const model = { provider: 'stand', id: 'in', name: 'Stand-in', reasoning: false, contextWindow: holds() }
+    const ANSWERS = {
+      get_state: { model, sessionFile: pi.file, isStreaming: false, isCompacting: false, pendingMessageCount: 0 },
+      get_available_models: { models: [model] }, get_commands: { commands: [] }, get_entries: { entries: [], leafId: null }, get_session_stats: { sessionFile: pi.file }
+    }
+    if (command === 'abort') return stop(), reply({})
+    if (command !== 'prompt') return reply(ANSWERS[command] ?? {})
+    mkdirSync(dirname(pi.file), { recursive: true })
+    writeFileSync(pi.file, `${JSON.stringify({ type: 'session', cwd: process.cwd() })}\n`)
+    const said = (role, text, more) => send({ type: 'message_end', message: { role, content: [{ type: 'text', text }], ...more } })
+    send({ type: 'agent_start' })
+    said('user', message)
+    reply({ disposition: 'started' })
+    let words = ''
+    void turn([{ type: 'text', text: message }], {
+      write: (text) => (words = text),
+      ask: async () => 'allow',
+      end(how) {
+        said('assistant', words, { stopReason: how ? 'stop' : 'aborted' })
+        for (const type of ['agent_end', 'agent_settled']) send({ type })
+      }
+    })
+  }
+}
+
 function claudeStandIn() {
   const option = (name) => {
     const at = args.findIndex((argument) => argument === name || argument.startsWith(`${name}=`))
@@ -619,7 +649,7 @@ function claudeStandIn() {
   }
 }
 
-const { handle } = { grok: acp, opencode: acp, codex, claude: agent === 'claude' && claudeStandIn() }[agent]
+const { handle } = { grok: acp, opencode: acp, codex, pi, claude: agent === 'claude' && claudeStandIn() }[agent]
 createInterface({ input: process.stdin })
   .on('line', (line) => handle(JSON.parse(line)))
   .on('close', () => (process.env.STAND_IN_STAYS ? setInterval(() => {}, 1000) : process.exit(0)))

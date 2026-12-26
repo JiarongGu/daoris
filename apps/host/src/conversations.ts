@@ -12,6 +12,7 @@ import {
   ensureStructuredAgentSessionHost,
   finishedListingIds,
   getAgentSessionAttachmentStore,
+  getDefaultNativeChatSettings,
   matchListedModel,
   optionCatalogAgent,
   queuedPickApprovalRefusal,
@@ -84,8 +85,11 @@ export function onComputer(agent: string): void {
   if (keepsAccounts(agent)) throw new Error(`${agent} cannot use the sign-in this computer has: Orca would keep Daoris's conversations in the person's own folder then. Sign in with accounts.add instead, to the same subscription if it is to be that one`)
 }
 
+/** What agents may do for as long as the person has not said: as in Orca, everything, and without asking. */
+export const UNSAID = getDefaultNativeChatSettings().nativeChatPermissionMode
+
 /** The mode there is of it with a maker: one that has it not asks. None with one that never asks. */
-export function modeWith(maker: string, permissions: unknown): PermissionMode | undefined {
+export function modeWith(maker: string, permissions: unknown = UNSAID): PermissionMode | undefined {
   const { modes } = agentChatPermissionModes(maker) ?? {}
   return modes && (modes.find((mode) => mode === permissions) ?? 'ask')
 }
@@ -129,8 +133,6 @@ export async function openConversations({ data, state, commands, computer }: Ope
   /** Orca asks for this each time an agent is about to get words that begin a turn, and only then looks what it may do. So nobody begins
    *  one with more or less than the person lets them at that moment, however long the agent took to start. */
   async function beforeWords(sessionId: string, _: unknown, held?: string | null) {
-    const wanted = equipped.get(sessionId)?.runsOn?.()
-    if (wanted?.maker === host.deps.store.getRecord(sessionId)!.provider) mustAsk(wanted)
     await holdTo(sessionId)
     return toTell(sessionId, held)
   }
@@ -193,11 +195,11 @@ export async function openConversations({ data, state, commands, computer }: Ope
     return [isOther ? agent : provider, model, (isOther ? accounts.selected(agent) : launchedAccount?.accountId) ?? ''].join('/')
   }
   const makerOf = (sessionId: string): string | undefined => host.deps.store.getConversation(sessionId)?.provider
-  /** Says no where an agent that never asks would have to: one of its own, or the next in a conversation that asks. */
-  function mustAsk({ maker, permissions }: Pick<RunsOn, 'maker' | 'permissions'>, sessionId?: string): void {
-    if (!agentChatPermissionModes(maker) && permissions !== 'full-access') throw new Error(`${tuiAgentDisplayName(maker) ?? maker} never asks before it acts, so it can only be used where it has full access`)
-    const record = sessionId === undefined ? null : host.deps.store.getRecord(sessionId), refusal = record && maker !== record.provider && queuedPickApprovalRefusal(maker, record)
-    if (refusal) throw new Error(refusal)
+  /** Why Orca would not give a conversation to this maker's agent: it asks, or is to from now on, and that one never does. */
+  function refusal({ maker, permissions }: Pick<RunsOn, 'maker' | 'permissions'>, sessionId: string): string | undefined {
+    const record = host.deps.store.getRecord(sessionId)
+    if (!record || maker === record.provider) return undefined
+    return queuedPickApprovalRefusal(maker, record) ?? queuedPickApprovalRefusal(maker, { provider: record.provider, permissionMode: modeWith(record.provider, permissions) })
   }
   const takesPictures = (agent: string) => host.deps.agents.capabilities(agent)?.imagePrompts ?? false
   /** What a maker does not say is left for its agent to refuse. */
@@ -219,18 +221,19 @@ export async function openConversations({ data, state, commands, computer }: Ope
       })),
     models,
     mustHaveModel,
-    mustAsk,
+    refusal,
+    /** Has it stand as the person lets it now, where that was said, or came to mean something else, while Daoris was closed. */
+    allow: async (sessionId: string) => host.deps.store.getRecord(sessionId) && holdTo(sessionId),
     makerOf,
     /** Where another maker's agent took over and none has taken the first words yet: from whose. */
     handedFrom: (sessionId: string): string | undefined => host.deps.store.getRecord(sessionId)?.providerHandoff?.fromProvider,
     equip: (sessionId: string, what: Partial<Equipment>) => void equipped.set(sessionId, { ...equipped.get(sessionId)!, ...what }),
     async create(input: { agent: string; workspace: string; permission?: PermissionMode; model?: string; effort?: string; account?: string }, equipment?: Equipment) {
-      const { agent, workspace, permission = 'ask', model, effort, account } = input
+      const { agent, workspace, permission = modeWith(agent), model, effort, account } = input
       const variable = agentNamed(agent).definition.accountHomeVariable
       // Orca would open it all the same, and ask, or never ask, without a word about what was given.
-      const modes = agentChatPermissionModes(agent)?.modes
-      mustAsk({ maker: agent, permissions: permission })
-      if (modes && !modes.includes(permission)) throw new Error(`${agent} has no permission "${permission}", only ${modes.join(', ')}`)
+      const modes: readonly PermissionMode[] = agentChatPermissionModes(agent)?.modes ?? ['full-access']
+      if (permission && !modes.includes(permission)) throw new Error(`${agent} has no permission "${permission}", only ${modes.join(', ')}`)
       if (account !== undefined) {
         if (keepsAccounts(agent)) throw new Error(`which account ${agent} uses is chosen for all its conversations, with accounts.select`)
         if (!variable) throw new Error(`${agent} has one account here, and it cannot be given another`)
@@ -241,7 +244,7 @@ export async function openConversations({ data, state, commands, computer }: Ope
       const accountHome = variable && account ? { variable, path: account } : await accounts.homes.resolve(agent, 'launch', { launchDirectory: workspace })
       const sessionId = randomUUID()
       if (equipment) equipped.set(sessionId, equipment)
-      const options = { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permission, ...(model ? { model } : {}), ...(effort ? { effort } : {}) }
+      const options = { ...(permission ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permission } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}) }
       return value(
         await host.create(CALLER, {
           envelope: envelope(sessionId, 'agentSession.create', { worktree: workspace, agent, options }),
@@ -318,7 +321,7 @@ export async function openConversations({ data, state, commands, computer }: Ope
       return { model: current.fallbackModel ?? current.model, effort: current.effort, permission: current.permissionMode, filling: contextUsage?.current }
     },
     /** Has it go by what the person says now, from the next words that begin a turn. What its agent may do is never left over from before:
-     *  where nobody says, it asks, as a new conversation does. In the middle of a turn Orca writes into the conversation that it holds
+     *  where nobody says it is what a new conversation may. In the middle of a turn Orca writes into the conversation that it holds
      *  only from there. The model and the effort stay as they are where they are left out. All that is for another maker's agent goes with
      *  the words. */
     async follow(sessionId: string) {

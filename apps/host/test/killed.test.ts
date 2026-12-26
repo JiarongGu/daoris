@@ -43,7 +43,7 @@ describe('a host killed while an agent waits for an answer', { concurrency: true
 test('a window that no longer listens ends the host as closing it does', { timeout: 60_000 }, async (t) => {
   const at = place('deaf')
   const first = await openHost(t, at, { STAND_IN_REPORT: at('report.json') })
-  const { sessionId } = await first.call('agentSession.create', { agent: 'claude', workspace: at('workspace') })
+  const { sessionId } = await first.call('agentSession.create', { agent: 'claude', workspace: at('workspace'), permission: 'ask' })
   await first.call('agentSession.subscribe', { sessionId })
   await first.call('agentSession.send', { sessionId, text: 'hello' })
   await until('its question', () => first.find('approval'))

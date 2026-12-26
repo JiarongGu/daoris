@@ -4,7 +4,7 @@ import type { Message } from '@daoris/kernel'
 import type { PermissionMode } from '@daoris/refs/orca'
 import { join } from 'node:path'
 import type { Notify } from './actions.ts'
-import { modeWith, type Conversations } from './conversations.ts'
+import { modeWith, UNSAID, type Conversations } from './conversations.ts'
 import { handOver } from './handover.ts'
 import { openMemory } from './memory.ts'
 import { followOwnTurns } from './own-turns.ts'
@@ -101,8 +101,11 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
   // Whoever speaks to one of them first, its agent is started with a room's tools and may do what it may there.
   for (const { id } of kernel.find({ is: 'seat' })) {
     const { session } = seat(id)
-    if (session) conversations.equip(session.id, { tools: tools.tools, runsOn: () => runsOn(kernel, seat(id)) })
+    if (!session) continue
+    conversations.equip(session.id, { tools: tools.tools, runsOn: () => runsOn(kernel, seat(id)) })
+    void conversations.allow(session.id).catch((error) => console.error('what one of them may do is not as the person has it yet', error))
   }
+  const everybodyMay = () => kernel.identity(person.id).attributes.permissions as PermissionMode | undefined
 
   const seats = (room: number): SeatInRoom[] =>
     characters.seats(room).map(({ id, name }) => {
@@ -181,9 +184,7 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
 
   /** `what` is all of it, and `said` what the person says of it now. */
   async function check(is: keyof Defined, what: any, said: object): Promise<void> {
-    if (is !== 'role') return
-    if (what.model && ('model' in said || 'maker' in said)) await conversations.mustHaveModel(what.maker, what.model)
-    conversations.mustAsk({ maker: what.maker, permissions: what.permissions ?? kernel.identity(person.id).attributes.permissions })
+    if (is === 'role' && what.model && ('model' in said || 'maker' in said)) await conversations.mustHaveModel(what.maker, what.model)
   }
 
   /** Has somebody go by what the person says of them now. */
@@ -237,7 +238,9 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
       },
       'cast.list': () => ({
         person: person.id,
-        permissions: kernel.identity(person.id).attributes.permissions as PermissionMode | undefined,
+        permissions: everybodyMay() ?? UNSAID,
+        /** Or it is so because they have said nothing. */
+        permissionsChosen: everybodyMay() !== undefined,
         companions: characters.list('companion'),
         roles: characters.list('role'),
         projects: characters.list('project'),
@@ -262,19 +265,21 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
       async 'room.choose'({ seat: id, ...choice }: Choice & { seat: number }) {
         const chosen = { ...seat(id), choice }, wanted = runsOn(kernel, chosen)
         if (choice.model) await conversations.mustHaveModel(wanted.maker, choice.model)
-        conversations.mustAsk(wanted, chosen.session?.id)
+        const refusal = chosen.session && conversations.refusal(wanted, chosen.session.id)
+        if (refusal) throw new Error(refusal)
         characters.change('seat', id, { choice })
         changed(chosen.room)
         await hold(id)
       },
       /** What would go along if another maker's agent took over from somebody now: how much was said and done, about how many tokens that
-       *  is, how many its model holds where that is known, and what it would be let do. */
+       *  is, how many its model holds where that is known, and what it would be let do. `refused` where it cannot, since the conversation
+       *  still asks and that agent never does. */
       async 'room.handing'({ seat: id, maker, model }: { seat: number; maker: string; model?: string }) {
-        const somebody = seat(id), { session } = somebody
+        const somebody = seat(id), { session } = somebody, { permissions } = runsOn(kernel, somebody)
         const { said, steps, shortened, left, tokens, holds, out } = handOver({
           before: characters.before(id), items: session ? (await conversations.keptOf(session.id)).items : [], file: '', holds: session && conversations.holds(session.id, model, maker)
         }).about
-        return { said, steps, shortened: shortened.length + left, tokens, holds, out, permission: modeWith(maker, runsOn(kernel, somebody).permissions) }
+        return { said, steps, shortened: shortened.length + left, tokens, holds, out, permission: modeWith(maker, permissions), refused: !!session && !!conversations.refusal({ maker, permissions }, session.id) }
       },
       'room.read': ({ room }: { room: number }) => ({
         seats: seats(room),
@@ -311,6 +316,8 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
         memory.keep({ owner, text, always, replaces, why, by: 'the person', heardFrom: 'the person', source: message ?? 0 }),
       'memory.end': ({ id, why, ...owner }: Owner & { id: number; why?: string }) => memory.end(owner, id, why)
     },
+    /** What the person lets everybody do, where they have said. */
+    everybodyMay,
     /** Before the conversations close, so that a turn is left to be taken up again and not told as failed. */
     async close() {
       closing.abort()

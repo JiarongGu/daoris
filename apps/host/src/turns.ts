@@ -21,7 +21,6 @@ import {
   type ConversationEvent,
   type ConversationJournal,
   type Item,
-  type PermissionMode,
   type PromptOption,
   type Question,
   type Submission,
@@ -83,7 +82,7 @@ export type TookOver = HandedOver & { from: string; to: string; model?: string |
 
 type Rooms = {
   data: string
-  conversations: Pick<Conversations, 'create' | 'equip' | 'ready' | 'send' | 'respond' | 'cancel' | 'cancelOutside' | 'subscribe' | 'goesOn' | 'onStatus' | 'accountOf' | 'follow' | 'takesPictures' | 'makerOf' | 'handedFrom' | 'mustAsk' | 'keepFile' | 'startOver' | 'end' | 'measure' | 'holds'>
+  conversations: Pick<Conversations, 'create' | 'equip' | 'ready' | 'send' | 'respond' | 'cancel' | 'cancelOutside' | 'subscribe' | 'goesOn' | 'onStatus' | 'accountOf' | 'follow' | 'takesPictures' | 'makerOf' | 'handedFrom' | 'refusal' | 'keepFile' | 'startOver' | 'end' | 'measure' | 'holds'>
   tools: ReturnType<typeof openTools>
   own: Pick<OwnTurns, 'rowsOf' | 'untaken' | 'call' | 'take' | 'told' | 'attend'>
   /** A conversation is there for somebody's work, and its agent has no words yet. */
@@ -109,7 +108,8 @@ export function runTurns({ data, conversations, tools, own, opened, writing, wai
     if (turn.session === undefined) opened({ room: turn.room, seat: turn.seat, session: sessionId })
     // What an agent goes into by itself runs on what the conversation runs on.
     if (turn.session !== undefined && turn.begun === undefined) {
-      conversations.mustAsk(runsOn(), sessionId)
+      const refusal = conversations.refusal(runsOn(), sessionId)
+      if (refusal) throw new Error(refusal)
       await conversations.follow(sessionId)
     }
     /** Whose agent works there now, and whether the words are for another maker's. Orca has that one take over with them, as soon as the
@@ -714,7 +714,7 @@ export function runTurns({ data, conversations, tools, own, opened, writing, wai
   async function open({ folder, room }: Turn, { maker: agent, model, effort, permissions }: RunsOn, equipment: Equipment): Promise<string> {
     const workspace = folder ?? roomFolder(data, room)
     mkdirSync(workspace, { recursive: true })
-    const { sessionId } = await conversations.create({ agent, workspace, model, effort, permission: modeWith(agent, permissions) ?? (permissions as PermissionMode | undefined) }, equipment)
+    const { sessionId } = await conversations.create({ agent, workspace, model, effort, permission: modeWith(agent, permissions) }, equipment)
     return sessionId
   }
 }

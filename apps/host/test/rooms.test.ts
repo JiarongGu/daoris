@@ -15,12 +15,14 @@ const env = (at: (...path: string[]) => string) => ({
   STAND_IN_GO: at('go')
 })
 
-/** Wren and Kai, a role for each maker, and a dinner: a project with no folder. */
-async function house(t: TestContext, name: string) {
+/** Wren and Kai, a role for each maker, and a dinner: a project with no folder. The person has said that they are to be asked, or nothing
+ *  of it yet. */
+async function house(t: TestContext, name: string, isAsked = true) {
   const at = place(`rooms-${name}`)
   limit(at, {})
   const open = () => openHost(t, at, env(at), '--allow-net')
   const host = await open()
+  if (isAsked) await host.call('person.allow', { permissions: 'ask' })
   const add = async (is: string, what: object): Promise<number> => (await host.call(`${is}.add`, what)).id
   const wren = await add('companion', { name: 'Wren', nature: 'Few words.' })
   const kai = await add('companion', { name: 'Kai', nature: 'Counts twice.' })
@@ -68,6 +70,35 @@ test('two makers write and check a notice, a step is asked about, and a killed h
   assert.ok(second.notices.some(({ method, params }) => method === 'room.writing' && params.room === room))
   await second.close()
   assert.deepEqual(lines(at('watch.jsonl')).flatMap((line) => line.refused ?? []), [])
+})
+
+test('where nobody has said what they may do they do it without a word, and one that never asks works all the same, but takes over from none that does', { timeout: 60_000 }, async (t) => {
+  const { host, wren, kai, role, log } = await house(t, 'unsaid', false)
+  const allowed = async () => { const { permissions, permissionsChosen } = await host.call('cast.list'); return [permissions, permissionsChosen] }
+  assert.deepEqual(await allowed(), ['full-access', false])
+  const { id: room, seats } = await host.call('room.open', { seats: [{ companion: wren, role: await role('claude') }, { companion: kai, role: await role('codex') }] }), seat = seatOf(seats, 'Wren')
+  const say = (text: string) => host.call('room.say', { room, text, to: [seat] })
+  await say('Write a notice for the dinner. Put it up.')
+  await said(host, room, /It is up\.$/)
+  assert.ok(!host.notices.some(({ method, params }) => method === 'person.waiting' && params.waiting.length))
+
+  await host.call('person.allow', { permissions: 'ask' })
+  assert.deepEqual(await allowed(), ['ask', true])
+  assert.equal((await host.call('room.handing', { seat, maker: 'pi' })).refused, true)
+  await assert.rejects(host.call('room.choose', { seat, maker: 'pi' }), /Pi can't ask before it acts, so this chat stays on Claude/)
+  await host.call('room.choose', { seat, permissions: 'full-access' })
+  assert.equal((await host.call('room.handing', { seat, maker: 'pi' })).refused, false)
+  await assert.rejects(host.call('room.choose', { seat, maker: 'pi' }), /this chat stays on Claude/, 'it would ask again, as everybody does')
+  await host.call('room.choose', { seat, maker: 'pi', permissions: 'full-access' })
+  await say('Check it.')
+  await said(host, room, /^Checked/)
+
+  // A role can be its own, whatever the person says for everybody.
+  const { id: other } = await host.call('room.open', { seats: [{ companion: wren, role: await role('pi') }] })
+  await host.call('room.say', { room: other, text: 'What day is the dinner?' })
+  await said(host, other, /^Dinner on Saturday/)
+  assert.deepEqual(log().filter(({ agent }) => agent === 'pi').length, 2)
+  await host.close()
 })
 
 test('a convention told to one maker\'s agent is used by the next one\'s, and after a correction only the new one is', { timeout: 60_000 }, async (t) => {
@@ -202,8 +233,6 @@ test('a role names its model and says what the work is, and what is changed of e
 
   const [{ id }] = (await host.call('cast.list')).roles
   await assert.rejects(host.call('role.change', { id, model: 'minni' }), /codex has no model "minni", only stand-in, mini/)
-  await assert.rejects(host.call('role.change', { id, maker: 'pi', model: null }), /Pi never asks before it acts/)
-  assert.equal((await host.call('cast.list')).roles[0].maker, 'codex')
   await host.call('role.change', { id, model: 'stand-in', work: 'Check what others write.' })
   await host.call('companion.change', { id: wren, nature: 'Many words.' })
   for (const [text, answer] of [['Check it.', /Checked/], ['What day is the dinner?', /Dinner on Saturday the 3rd\.$/]] as const) {
@@ -244,9 +273,9 @@ for (const maker of ['claude', 'codex']) test(`what the person chooses for one r
 
   const may = async () => (await host.call('agentSession.options', { sessionId: session })).permission
   await host.call('room.choose', { seat, model: 'mini' })
-  assert.equal(await may(), 'ask', 'where nobody says')
+  assert.equal(await may(), 'ask', 'as the person says for everybody')
   await host.call('person.allow', { permissions: 'full-access' })
-  assert.equal(await may(), 'full-access', 'what the person says for everybody')
+  assert.equal(await may(), 'full-access', 'and as they say then')
 
   // In the middle of a turn the agent goes on as it was let, and the conversation says so.
   await host.call('room.say', { room, text: 'Take your time.' })
@@ -350,7 +379,6 @@ describe('an agent that goes on by itself', { concurrency: true, timeout: 60_000
     await host.call('room.say', { room, text: 'Heat the oven.' })
     await said(host, room, /It is on/)
     const { session } = (await host.call('room.read', { room })).seats[0]
-    await assert.rejects(host.call('room.choose', { seat, maker: 'pi' }), /never asks before it acts/)
     await host.call('room.choose', { seat, maker: 'codex', permissions: 'full-access' })
     if (isEarly) await host.call('room.say', { room, text: 'Check it.' })
     const leave = await waiting(host)

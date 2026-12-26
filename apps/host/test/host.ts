@@ -12,6 +12,8 @@ const HOST = join(import.meta.dirname, '..', 'dist', 'main.js')
 
 /** Each played by ./stand-in.mjs. Grok and OpenCode speak ACP, in two of its dialects. */
 export const AGENTS = ['grok', 'opencode', 'codex', 'claude']
+/** One that never asks leave has nothing to show in most of the tests. */
+const ALL = [...AGENTS, 'pi']
 
 export type Item = { sessionId: string; itemId: string; revision: number; body: Record<string, any> & { kind: string } }
 
@@ -49,11 +51,11 @@ export function place(name: string): At {
   }
   before.set(at, theirs(at))
   const standIn = join(import.meta.dirname, 'stand-in.mjs')
-  const commands = Object.fromEntries(AGENTS.map((agent) => [agent, `"${process.execPath}" "${standIn}" ${agent}`]))
+  const commands = Object.fromEntries(ALL.map((agent) => [agent, `"${process.execPath}" "${standIn}" ${agent}`]))
   writeFileSync(at('data', 'host.json'), JSON.stringify({ commands }))
   // Signing in and reading limits use the program that is installed. PowerShell starts it, so ./watch.mjs would not see.
   mkdirSync(at('programs'))
-  for (const agent of AGENTS) writeFileSync(at('programs', `${agent}.cmd`), `@${commands[agent]} %*\r\n`)
+  for (const agent of ALL) writeFileSync(at('programs', `${agent}.cmd`), `@${commands[agent]} %*\r\n`)
   return at
 }
 /** Git's own folder and Windows's: enough to work with, and no agent in them. */

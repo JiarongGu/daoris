@@ -4,7 +4,7 @@ import type { Waiting } from '@daoris/character'
 import { openLocalRegularFile, readFileHandleRange, readLocalFileBounded, type ConversationEvent, type ConversationStatus } from '@daoris/refs/orca'
 import { writeFileSync } from 'node:fs'
 import type { Accounts } from './accounts.ts'
-import { onComputer, type Conversations } from './conversations.ts'
+import { modeWith, onComputer, type Conversations } from './conversations.ts'
 import type { Asking } from './questions.ts'
 import type { Line, openRooms, RoomInList } from './rooms.ts'
 import type { Waiting as Waits, Writing } from './turns.ts'
@@ -66,7 +66,7 @@ export function actionsOf({ conversations, rooms, notify, file, commands, comput
       }
     },
     'file.keep': conversations.keepFile,
-    'agentSession.create': (input: Parameters<Conversations['create']>[0]) => conversations.create(input),
+    'agentSession.create': (input: Parameters<Conversations['create']>[0]) => conversations.create({ ...input, permission: input.permission ?? modeWith(input.agent, rooms.everybodyMay()) }),
     'agentSession.modelCatalog': async (params: { agent: string; workspace?: string }) => ({ models: await conversations.models(params) }),
     async 'agentSession.send'(words: Parameters<Conversations['send']>[0]) {
       await conversations.ready(words.sessionId)

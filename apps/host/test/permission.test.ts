@@ -56,7 +56,7 @@ test('a question is marked unless the call it is about is seen to only read, and
   const host = await openHost(t, at)
   const seen = QUESTIONS.flatMap(({ what, agents, asks, marked, unclear }) =>
     agents.map(async (agent) => {
-      const { sessionId } = await host.call('agentSession.create', { agent, workspace: at('workspace') })
+      const { sessionId } = await host.call('agentSession.create', { agent, workspace: at('workspace'), permission: 'ask' })
       await host.call('agentSession.subscribe', { sessionId })
       await host.call('agentSession.send', { sessionId, text: JSON.stringify(asks) })
       const { itemId } = await until(`${agent}, ${what}`, () => host.find('approval', (item) => item.sessionId === sessionId), 40_000)
@@ -74,8 +74,7 @@ test('what a conversation is opened with is taken as given, or refused', async (
   const host = await openHost(t, at)
   const create = (given: object) => host.call('agentSession.create', { workspace: at('workspace'), ...given })
   const REFUSED: [object, RegExp][] = [
-    [{ agent: 'pi' }, /Pi never asks before it acts/],
-    [{ agent: 'pi', permission: 'auto' }, /Pi never asks before it acts/],
+    [{ agent: 'pi', permission: 'auto' }, /pi has no permission "auto", only full-access/],
     [{ agent: 'codex', permission: 'accept-edits' }, /codex has no permission "accept-edits", only ask, auto, full-access/],
     [{ agent: 'opencode', permission: 'full-acess' }, /opencode has no permission "full-acess", only ask, full-access/],
     [{ agent: 'claude', permission: 'own' }, /claude has no permission "own"/],
@@ -89,6 +88,10 @@ test('what a conversation is opened with is taken as given, or refused', async (
   ]
   for (const [given, why] of REFUSED) await assert.rejects(create(given), why, JSON.stringify(given))
   assert.deepEqual(await host.call('agentSession.list'), [], 'none of them was opened')
+  const mayBy = async (given: object) => (await host.call('agentSession.options', await create(given))).permission
+  assert.equal(await mayBy({ agent: 'claude' }), 'full-access', 'where nobody has said anything, as in Orca')
+  await host.call('person.allow', { permissions: 'accept-edits' })
+  assert.deepEqual([await mayBy({ agent: 'claude' }), await mayBy({ agent: 'codex' }), await mayBy({ agent: 'pi' })], ['accept-edits', 'ask', undefined])
   assert.ok((await create({ agent: 'pi', permission: 'full-access' })).sessionId)
   assert.ok((await create({ agent: 'grok', account: at('mine') })).sessionId)
   await host.close()

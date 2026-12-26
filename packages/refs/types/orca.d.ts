@@ -418,6 +418,7 @@ export declare function readFileHandleRange(handle: FileHandle, size: number, of
 export declare function agentChatPermissionModes(agent: string): { modes: readonly PermissionMode[] } | null
 /** How much a mode allows, against the others. */
 export declare function accessRank(mode: PermissionMode): number
+export declare function getDefaultNativeChatSettings(): { nativeChatPermissionMode: PermissionMode }
 export declare const AGENT_CHAT_PERMISSION_MODE_OPTION_ID: string
 
 /** The two makers Orca keeps several accounts for by itself. */
