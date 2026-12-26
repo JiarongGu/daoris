@@ -77,18 +77,17 @@ export function openUsage(state: string) {
     forget(sessionId: string) {
       if (delete efforts[sessionId]) keep()
     },
-    /** What each reply in a conversation took, whichever maker's agent gave it. None of a maker that keeps no such file. `homeOf` says where
-     *  one has its conversations that is not at work there now. */
-    async spent(sessionId: string, record: SessionRecord | null, homeOf: (agent: string) => Promise<SessionRecord['accountHome']>): Promise<Spent[]> {
+    /** What each reply in a conversation took, whichever maker's agent gave it. None of a maker that keeps no such file. */
+    async spent(sessionId: string, record: SessionRecord | null): Promise<Spent[]> {
       if (!record) return []
       const before = (record.pastConversations ?? []).map(({ provider: agent, nativeId }) => ({ agent, nativeId })), now = record.providerHandleChain.at(-1)?.handle
       const all = new Map([...before, ...(now ? [now] : [])].map((one) => [`${one.agent}/${one.nativeId}`, one])), known = efforts[sessionId] ?? []
       const replies = await Promise.all([...all.values()].map(async ({ agent, nativeId }): Promise<Spent[]> => {
-        const read = READS[agent]
-        if (!read) return []
-        const its = { ...record, provider: agent, accountHome: agent === record.provider ? record.accountHome : await homeOf(agent), providerHandleChain: [{ handle: { agent, nativeId } }] }
+        const keeps = KEEPS[agent]
+        if (!keeps) return []
+        const its = { ...record, provider: agent, accountHome: { variable: keeps.variable, path: process.env[keeps.variable]! }, providerHandleChain: [{ handle: { agent, nativeId } }] }
         const { transcriptPath: path } = await structuredSessionRecoveryOptions(its, process.env, { cache: {}, assertCurrent() {} })
-        return path ? (await read(path)).map((one) => ({ ...one, agent, effort: one.effort ?? known.findLast(([at, whose]) => at <= one.at && whose === agent)?.[2] ?? undefined })) : []
+        return path ? (await keeps.read(path)).map((one) => ({ ...one, agent, effort: one.effort ?? known.findLast(([at, whose]) => at <= one.at && whose === agent)?.[2] ?? undefined })) : []
       }))
       return replies.flat().sort((one, other) => one.at - other.at)
     },
@@ -101,8 +100,9 @@ export function openUsage(state: string) {
   }
 }
 
-/** What the files say that the makers' programs keep of a conversation. */
-const READS: Record<string, ((path: string) => Promise<Reply[]>) | undefined> = { claude: fromClaude, codex: fromCodex }
+/** Which makers' programs keep files of a conversation, and what those say. They are in the one folder that all accounts of a maker share
+ *  for that: the account a conversation was begun with can be gone, and a new one's own folder has nothing until it is first used. */
+const KEEPS: Record<string, { variable: string; read(path: string): Promise<Reply[]> } | undefined> = { claude: { variable: 'CLAUDE_CONFIG_DIR', read: fromClaude }, codex: { variable: 'CODEX_HOME', read: fromCodex } }
 
 async function fromClaude(path: string): Promise<Reply[]> {
   return (await readClaudeUsageScanFile(path)).turns.map(({ timestamp, model, ...row }) => ({ at: Date.parse(timestamp), model, ...ofClaude(row) }))

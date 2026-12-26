@@ -1,7 +1,7 @@
 // The kernel and the character system in this process, and what a window can say to them.
 import { openCharacters, runsOn, type Answer, type Asked, type Choice, type Companion, type Defined, type Kinds, type Later, type Owner, type Room, type RunTurn, type Said, type Seat, type Usual } from '@daoris/character'
 import type { Message } from '@daoris/kernel'
-import { accessRank, NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE, type PermissionMode } from '@daoris/refs/orca'
+import { accessRank, type PermissionMode } from '@daoris/refs/orca'
 import { join } from 'node:path'
 import type { Notify } from './actions.ts'
 import { modeWith, UNSAID, type Conversations } from './conversations.ts'
@@ -9,7 +9,7 @@ import { handOver } from './handover.ts'
 import { openMemory } from './memory.ts'
 import { followOwnTurns } from './own-turns.ts'
 import { openTools } from './tools.ts'
-import { roomFolder, runTurns, type Detail, type TookOver, type Waiting } from './turns.ts'
+import { roomFolder, runTurns, type Detail, type GoOn, type TookOver, type Waiting } from './turns.ts'
 
 const line = ({ seq, at, from, re, body }: Message) => ({ seq, at, from, re, ...(body as Omit<Said, 'handed'> & { handed?: TookOver }) })
 export type Line = ReturnType<typeof line>
@@ -44,8 +44,9 @@ type Leave = Pick<Extract<Detail, { kind: 'leave' }>, 'tool' | 'command' | 'file
 export function openRooms({ data, conversations, notify }: { data: string; conversations: Conversations; notify: Notify }) {
   const memory = openMemory(join(data, 'memory.db'))
   const tools = openTools(data)
-  /** Who waits for an account with room, and who is at work since when, by seat. */
+  /** Who waits for an account with room, how each is had go on right away, and who is at work since when, by seat. */
   const waits = new Map<number, Waiting['waits']>()
+  const goOn = new Map<number, GoOn>()
   const since = new Map<number, number>()
   /** The conversations that were opened for somebody whose agent has no words yet, by seat. */
   const opened = new Map<number, string>()
@@ -63,9 +64,11 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
     own,
     opened: ({ seat, session }) => opened.set(seat, session),
     writing: (what) => notify('room.writing', what),
-    waiting(what) {
-      if (what.waits) waits.set(what.seat, what.waits)
-      else {
+    waiting(what, now) {
+      if (what.waits) {
+        waits.set(what.seat, what.waits)
+        if (now) goOn.set(what.seat, now)
+      } else {
         waits.delete(what.seat)
         trying.get(what.seat)?.resolve()
         // Whoever has it try again may know of room that nobody has read of yet.
@@ -311,19 +314,14 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
         changed(room)
       },
       'room.stop': ({ seat }: { seat: number }) => characters.stop(seat),
-      /** Has one that waits for an account with room go on right away, in the words Orca has it go on with, and answers once it does. Still
-       *  used up, it waits again. Asked for more than once meanwhile, it is told once. */
+      /** Has one that waits for an account with room go on right away, and answers once it does. Still used up, it waits again. Asked for more
+       *  than once meanwhile, it is told once. */
       async 'room.tryAgain'({ seat: id }: { seat: number }) {
         if (!waits.has(id)) throw new Error('nobody waits there for an account to have room')
-        const sessionId = seat(id).session!.id, before = trying.get(id), now = before ?? Promise.withResolvers<void>()
+        const before = trying.get(id), now = before ?? Promise.withResolvers<void>()
         if (!before) {
           trying.set(id, now)
-          const go = async () => {
-            await conversations.ready(sessionId)
-            // The person may have stopped it by now, or chosen another maker. Then nothing is to go on there.
-            if (waits.has(id) && runsOn(kernel, seat(id)).maker === conversations.makerOf(sessionId)) await conversations.send({ sessionId, text: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE })
-          }
-          go().catch((error) => {
+          goOn.get(id)!().catch((error) => {
             trying.delete(id)
             now.reject(error)
           })

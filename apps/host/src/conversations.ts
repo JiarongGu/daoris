@@ -429,7 +429,7 @@ export async function openConversations({ data, state, commands, computer }: Ope
     accounts,
     usage: usage.read,
     /** Whose agent and which model gave each reply in a conversation, how hard it thought and how many tokens that took. */
-    spent: async ({ sessionId }: { sessionId: string }) => ({ replies: await usage.spent(sessionId, host.deps.store.getRecord(sessionId), (agent) => accounts.homes.resolve(agent, 'read')) }),
+    spent: async ({ sessionId }: { sessionId: string }) => ({ replies: await usage.spent(sessionId, host.deps.store.getRecord(sessionId)) }),
     /** What every conversation is doing, and what one that a limit stopped waits for. */
     onStatus: (emit: (status: ConversationStatus & { accountId: string | null }) => void) =>
       host.subscribeStatus({

@@ -77,6 +77,8 @@ type At = { room: number; seat: number; session: string }
 export type Writing = At & { text: string }
 /** The maker's accounts are used up. `until` says when one has room again, where that is known. */
 export type Waiting = At & { waits: { maker: string; until: number | null } | null }
+/** Has one that waits go on right away. */
+export type GoOn = () => Promise<void>
 /** Another maker's agent took over from the one before, and what it was given. */
 export type TookOver = HandedOver & { from: string; to: string; model?: string | undefined }
 
@@ -88,7 +90,7 @@ type Rooms = {
   /** A conversation is there for somebody's work, and its agent has no words yet. */
   opened(what: At): void
   writing(what: Writing): void
-  waiting(what: Waiting): void
+  waiting(what: Waiting, goOn?: GoOn): void
 }
 
 export function runTurns({ data, conversations, tools, own, opened, writing, waiting }: Rooms): RunTurn {
@@ -135,8 +137,9 @@ export function runTurns({ data, conversations, tools, own, opened, writing, wai
     /** What it does outside every turn ends without a word. */
     let lookAgain: NodeJS.Timeout | undefined
     /** The turn that a limit ended, where the agent goes on by itself. `itemId` is the last that came of it: the same turn, or a
-     *  later one on an account that was not signed in. `judge` asks whether it still goes on, and `leave` stops looking for when. */
-    let limited: { root: string; itemId: string; judge(): void; leave(): void } | undefined
+     *  later one on an account that was not signed in. `judge` asks whether it still goes on, and `leave` stops looking for when. `on` is
+     *  there once it was told to right away. */
+    let limited: { root: string; itemId: string; judge(): void; leave(): void; on?: Told } | undefined
     /** What is told only once the agent is done with what a limit had kept it from. */
     let later: readonly Line[] = []
     /** What waits in Orca's queue and will not go out by itself, by its id. */
@@ -146,6 +149,8 @@ export function runTurns({ data, conversations, tools, own, opened, writing, wai
     let makesWay: NodeJS.Timeout | undefined
     /** While a message is being handed to Orca, or taken back from it, nothing can be said of where the turn stands. */
     let busy = 0
+    /** What was handed to Orca last. */
+    let line: Promise<unknown> = Promise.resolve()
     let ended = false
     /** Settles when the agent is to wait for a colleague no longer, since the person has something to say to it. */
     let spokenTo = Promise.withResolvers<void>()
@@ -323,17 +328,28 @@ export function runTurns({ data, conversations, tools, own, opened, writing, wai
       return withdrawUnsettledQueuedMessages(getStructuredAgentSessionHost()!, sessionId, { matches })
     }
 
+    /** One message is with Orca before the next is looked at. This can take seconds, and the person can stop it meanwhile or think better of
+     *  whom the words are for. So nothing that they can change is looked at before, and whether it is wanted at all only when nothing is waited
+     *  for any more. */
+    function inLine(hand: () => Promise<void>): Promise<void> {
+      const done = Promise.race([line.then(() => conversations.ready(sessionId)), aborted]).then(hand)
+      line = done.catch(() => {})
+      return done
+    }
+
+    async function hand(text: string, pictures: readonly string[] = [], to?: RunsOn): Promise<Pick<Told, 'clientMessageId' | 'fingerprint'>> {
+      const { clientMessageId } = await conversations.send({ sessionId, text, pictures, ...(to && { to }) })
+      return { clientMessageId, fingerprint: agentSessionSendBodyFingerprint(sessionId, structuredAgentSessionSendBody(text, pictures.map((path) => ({ path })))) }
+    }
+
     async function tell(words: Words): Promise<void> {
       busy++
       try {
-        // This can take seconds, and the person can stop it meanwhile or think better of whom the words are for. So nothing that they can
-        // change is looked at before, and whether it is wanted at all only when nothing is waited for any more.
-        await Promise.race([conversations.ready(sessionId), aborted])
-        const to = target(), text = await words.text(), pictures = picturesIn(words.lines)
-        if (ended || turn.signal.aborted) throw new Error('the turn is over')
-        const { clientMessageId } = await conversations.send({ sessionId, text, pictures, to: runsOn() })
-        const fingerprint = agentSessionSendBodyFingerprint(sessionId, structuredAgentSessionSendBody(text, pictures.map((path) => ({ path }))))
-        told.push({ clientMessageId, fingerprint, here: false, words, ...(to && { to }) })
+        await inLine(async () => {
+          const to = target(), text = await words.text(), pictures = picturesIn(words.lines)
+          if (ended || turn.signal.aborted) throw new Error('the turn is over')
+          told.push({ ...(await hand(text, pictures, runsOn())), here: false, words, ...(to && { to }) })
+        })
       } catch (error) {
         words.missed(error as Error)
       } finally {
@@ -391,7 +407,12 @@ export function runTurns({ data, conversations, tools, own, opened, writing, wai
       return [...submissions.values()]
         .filter(({ clientMessageId }) => words.has(agentJournalSubmissionKey(clientMessageId)))
         .map(({ clientMessageId, payloadFingerprint }): Told => ({ clientMessageId, fingerprint: payloadFingerprint, here: true, root }))
-        .find((one) => turnOf(placed(one)) || ['refused', 'none'].includes(placed(one).kind))
+        .find(cameOf)
+    }
+
+    /** Whether something came of a message, if only that nobody took it. */
+    function cameOf(one: Told): boolean {
+      return !!turnOf(placed(one)) || ['refused', 'none'].includes(placed(one).kind)
     }
 
     /** Whether the agent drops what it is doing to hear the person. Orca declares it of those it can only cancel. Claude it
@@ -500,10 +521,10 @@ export function runTurns({ data, conversations, tools, own, opened, writing, wai
     function hold(root: string, itemId: string, why: string, kind?: string): void {
       let said: number | null | undefined
       const say = (until: number | null) => {
-        if (until !== said) waiting({ room: turn.room, seat: turn.seat, session: sessionId, waits: { maker: maker(), until: (said = until) } })
+        if (until !== said) waiting({ room: turn.room, seat: turn.seat, session: sessionId, waits: { maker: maker(), until: (said = until) } }, goOn)
       }
       let unfollow = () => {}
-      const here = (limited = {
+      const here: NonNullable<typeof limited> = (limited = {
         root,
         itemId,
         judge: () => void judge().catch(end),
@@ -513,9 +534,25 @@ export function runTurns({ data, conversations, tools, own, opened, writing, wai
           if (said !== undefined) waiting({ room: turn.room, seat: turn.seat, session: sessionId, waits: null })
         }
       })
+      /** In the words that Orca has it go on with. By then the person may have stopped it, wanted another maker's or said something else, which
+       *  stands for it then. What they say from here on comes after it, as where Orca goes on by itself. */
+      async function goOn(): Promise<void> {
+        busy++
+        try {
+          await inLine(async () => {
+            const isWanted = (await conversations.goesOn(sessionId, root)) === 'later'
+            if (!isWanted || limited !== here || here.on || ended || turn.signal.aborted || isForNext()) return
+            here.on = { ...(await hand(NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE)), here: true, root }
+          })
+        } finally {
+          busy--
+          here.judge()
+          settle()
+        }
+      }
       async function judge(): Promise<void> {
         const goesOn = await conversations.goesOn(sessionId, root)
-        if (limited !== here || ended || turn.signal.aborted || goesOn === 'now') return
+        if (limited !== here || here.on || ended || turn.signal.aborted || goesOn === 'now') return
         if (goesOn === 'later') return say(said ?? null)
         // Orca does not go on with it where the agent was told something since, and that stands for what the limit left
         // unanswered. While it is on its way nothing can be said yet: this is asked again once it is there.
@@ -581,8 +618,8 @@ export function runTurns({ data, conversations, tools, own, opened, writing, wai
       if (limited) {
         // The agent goes on with Orca's own words to it, or with something it was told meanwhile. Those stand for what the limit
         // left unanswered.
-        const on = goneOn(limited.itemId, limited.root)
-        if (!on && !told.some((one) => turnOf(placed(one)))) return
+        const on = limited.on ?? goneOn(limited.itemId, limited.root)
+        if (!(on && cameOf(on)) && !told.some((one) => turnOf(placed(one)))) return
         if (on) told.unshift(on)
         limited.leave()
       }

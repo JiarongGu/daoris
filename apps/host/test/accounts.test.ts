@@ -257,10 +257,10 @@ test('only what was done in Daoris is counted, and each reply is told with what 
   writeFileSync(at('data', 'state', 'efforts.json'), Buffer.alloc(40))
   const host = await openHost(t, at, { ...env(at), ...elsewhere(at) })
   assert.deepEqual((await host.call('usage.read', { range: 'all' })).makers.map(({ days, models, error }: any) => [days, models, error]), [[[], [], null], [[], [], null]], "the person's own is not Daoris's")
-  const replies = []
+  const replies = [], conversations: Record<string, { sessionId: string }> = {}
   for (const agent of MAKERS) {
     await add(host, at, agent, ONE)
-    const { sessionId } = await host.call('agentSession.create', { agent, workspace: at('workspace'), effort: 'high' })
+    const { sessionId } = (conversations[agent] = await host.call('agentSession.create', { agent, workspace: at('workspace'), effort: 'high' }))
     await host.call('agentSession.send', { sessionId, text: JSON.stringify({ job: 'report' }) })
     await until('the job to be done', () => existsSync(at('workspace', 'job.txt')) && readFileSync(at('workspace', 'job.txt'), 'utf8').includes('finished') && host.statuses.findLast((one) => one.sessionId === sessionId)?.status === 'idle')
     rmSync(at('workspace', 'job.txt'))
@@ -271,6 +271,14 @@ test('only what was done in Daoris is counted, and each reply is told with what 
   assert.deepEqual(makers.map(({ models, cost, isPart }: any) => [models, cost, isPart]), [
     [[{ model: 'stand-in', cost: null, input: 1, cached: 0, output: 1 }], null, true], [[{ model: 'stand-in', cost: null, input: 60, cached: 40, output: 20 }], null, true]
   ], 'a model without a price has no cost, and not none')
+
+  // Also once the account is gone that a conversation was begun with.
+  for (const [agent, { sessionId }] of Object.entries(conversations)) {
+    const { accounts: [{ accountId }] } = await makerOf(host, agent)
+    await add(host, at, agent, TWO)
+    await host.call('accounts.remove', { agent, accountId })
+    assert.equal((await host.call('agentSession.spent', { sessionId })).replies.length, 1, agent)
+  }
   await host.close()
 })
 
