@@ -123,10 +123,10 @@ export function StateGallery() {
         <Sample title="从宽裕到读不到" note="读不到就说读不到，不写成零">
           <div className="du-operations-demo-stack">
             <LimitMeter window={{ id: "a", label: "5 小时", used: 0.2, level: "clear", resetsAt: now + 3 * hour, elapsed: 0.4 }} />
-            <LimitMeter window={{ id: "b", label: "照这样用，撑不到重置", used: 0.72, level: "clear", resetsAt: now + 3 * hour, elapsed: 0.4, runsOutAt: now + 47 * minute }} />
+            <LimitMeter window={{ id: "b", label: "照这样用，撑不到恢复", used: 0.72, level: "clear", resetsAt: now + 3 * hour, elapsed: 0.4, runsOutAt: now + 47 * minute }} />
             <LimitMeter window={{ id: "c", label: "每周", used: 0.93, level: "close", resetsAt: now + 2 * day, elapsed: 0.71, runsOutAt: now + 9 * hour }} />
             <LimitMeter window={{ id: "d", label: "每周", scope: "Spring", used: 1, level: "spent", resetsAt: now + 2 * day }} />
-            <LimitMeter window={{ id: "e", label: "重置之后还没再读", used: 0.9, resetsAt: now - minute }} />
+            <LimitMeter window={{ id: "e", label: "恢复之后还没再读", used: 0.9, resetsAt: now - minute }} />
             <LimitMeter window={{ id: "f", label: "今天" }} />
           </div>
         </Sample>

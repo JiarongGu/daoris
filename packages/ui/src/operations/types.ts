@@ -16,7 +16,7 @@ export type Tone = "neutral" | "accent" | "success" | "warning" | "danger" | "in
 
 /**
  * 一次运行此刻的处境。
- * limited 是额度用完在等重置，manual 是人接过去亲手做，moving 是正在搬到别处，recovering 是出错后自己在恢复。
+ * limited 是额度用完在等恢复，manual 是人接过去亲手做，moving 是正在搬到别处，recovering 是出错后自己在恢复。
  */
 export type Phase =
   | "queued" | "starting" | "running" | "waiting" | "needs-you"

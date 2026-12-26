@@ -39,7 +39,7 @@ export interface ComposerLimitNoticeProps extends RootProps {
   from?: number;
   /** 换账号、换模型，由应用给按钮。 */
   actions?: ReactNode;
-  /** 重置后自动继续。 */
+  /** 恢复后自动继续。 */
   resumes?: boolean;
   onResumesChange?: (resumes: boolean) => void;
   onDismiss?: () => void;

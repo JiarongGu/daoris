@@ -1,6 +1,8 @@
 // 各处都用的小部件：处境、名字、倒数、报错、谁定的，还有列表里的一行。
 import type { RootProps } from "../../foundation/utils.ts";
+import { fullTime } from "../../foundation/format.ts";
 import { SectionHead } from "../../foundation/Layout.tsx";
+import { relativeTime } from "../../foundation/Time.tsx";
 import { Callout } from "../../foundation/Feedback.tsx";
 import { useEffect, useId, useRef, useState, type ComponentPropsWithRef, type ReactNode } from "react";
 import { concealHandle } from "../core/secret.ts";
@@ -64,6 +66,12 @@ export function TimeLeft({ to, say, onEnd, className, style, ref }: TimeLeftProp
   if (at === undefined) return null;
   const left = countdown(at - now);
   return <span style={style} ref={ref} role="timer" aria-live="off" className={cx("du-identity-time", className)}>{say ? say(left) : left}</span>;
+}
+
+/** 额度什么时候恢复。不到一分钟的不能写“刚刚”，那是说过去的。 */
+export function FreeAt({ at }: { at: Moment }) {
+  const { accounts: w, locale } = useAccessWords(), now = useAccessClock(), time = toTime(at);
+  return time === undefined ? null : <time dateTime={new Date(time).toISOString()} title={fullTime(time, locale)}>{w.freeAt(relativeTime(time, now, { locale, justNow: w.soon }))}</time>;
 }
 
 /** 刚才那件事没办成。写在按下的地方旁边，可以关掉。 */

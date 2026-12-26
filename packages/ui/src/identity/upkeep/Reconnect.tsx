@@ -5,7 +5,7 @@ import { byUrgency, linkLook, needsPerson, nextStep } from "../core/state.ts";
 import type { BrokenLink, ReconnectHandlers } from "../core/types.ts";
 import { useAccessWords } from "../Settings.tsx";
 import { useReport, type Reporting } from "../parts/act.ts";
-import { Emblem, Item, LinkStatus, Panel, ProblemText, Trouble, gap, problemTone } from "../parts/Bits.tsx";
+import { Emblem, FreeAt, Item, LinkStatus, Panel, ProblemText, Trouble, gap, problemTone } from "../parts/Bits.tsx";
 import { Banner, Button, Callout, Empty, Icon, Menu, Timestamp } from "../parts/shared.ts";
 import type { ReactNode } from "react";
 import "../styles/base.css";
@@ -18,7 +18,7 @@ function useSay() {
     detail: (link: BrokenLink): ReactNode => (
       <>
         {link.error?.description && link.error.description + (link.waiting ? gap(link.error.description) : "")}
-        {link.state === "limited" && link.freeAt !== undefined && <>{words.accounts.freeAt} <Timestamp at={link.freeAt} />{w.stop}</>}
+        {link.state === "limited" && link.freeAt !== undefined && <><FreeAt at={link.freeAt} />{w.stop}</>}
         {link.state === "expiring" && link.expiresAt !== undefined && <>{words.accounts.expiresAt} <Timestamp at={link.expiresAt} />{w.stop}</>}
         {link.waiting ? w.resumes(link.waiting) : null}
       </>

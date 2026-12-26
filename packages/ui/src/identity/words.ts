@@ -9,7 +9,7 @@ export const zh = {
   failed: "没有办成，请再试一次",
   common: { reveal: "显示完整内容", managedBy: (name: string) => `由${name}管理`, dismiss: "关掉这条提示", raw: "错误原文", cancel: "取消", list, about: (name: string, what: string) => `${name}：${what}` },
   states: {
-    unchecked: "未检查", "signed-out": "未登录", "signing-in": "登录中", ready: "可用", renewing: "续期中", expiring: "快到期", expired: "已过期",
+    unchecked: "未检查", "signed-out": "未登录", "signing-in": "登录中", ready: "可用", renewing: "续期中", expiring: "快到期", expired: "要重新登录",
     revoked: "已失效", partial: "缺少权限", limited: "额度用完", unreachable: "连不上", failed: "出错", off: "已停用",
   } satisfies Record<LinkState, string> as Record<LinkState, string>,
   next: { "sign-in": "登录", reconnect: "重新登录", grant: "补上权限", check: "检查", enable: "启用" },
@@ -40,7 +40,7 @@ export const zh = {
     current: "正在用", next: "下一个", use: "现在就用",
     name: "账号名称", enable: (name: string) => `使用“${name}”`, more: (name: string) => `“${name}”的更多操作`, check: "检查状态", useFirst: "排到最前", signOut: "退出登录", remove: "移除",
     removeAsk: (name: string) => `移除“${name}”？`, removeDetail: "这台设备会忘记它的登录，过去的对话都会保留。", signOutAsk: (name: string) => `退出“${name}”？`, signOutDetail: "名称和顺序会保留，再次使用时要重新登录。",
-    usingNow: (count: number) => `有 ${count} 件工作正在用它，会停下来等待。`, freeAt: "恢复于", expiresAt: "到期于",
+    usingNow: (count: number) => `有 ${count} 件工作正在用它，会停下来等待。`, freeAt: (when: string) => `${when}恢复`, soon: "马上", expiresAt: "到期于",
   },
   rules: {
     title: "在哪里用哪个账号", detail: "没有单独设置的地方沿用上一级。", auto: "自动选择", autoDetail: "按顺序用有余量的账号", none: "不使用", only: "只用一个账号", block: "停用",
@@ -114,7 +114,7 @@ export const zh = {
     title: "需要重新连接", allGood: "所有连接都正常", needYou: (count: number) => `${count} 个需要你处理`, noneNeedYou: "都会自己恢复，不用处理", waiting: (count: number) => `${count} 件工作在等`, resumes: (count: number) => `${count} 件工作停下来等它，恢复后自动继续。`, since: "断开于", stop: "。",
     useInstead: (name: string) => `改用${name}`, instead: "先改用别的", later: "稍后再说",
     titles: {
-      expired: (name) => `“${name}”的登录已过期`, revoked: (name) => `“${name}”的授权已失效`, "signed-out": (name) => `“${name}”还没有登录`, expiring: (name) => `“${name}”的登录快到期了`,
+      expired: (name) => `“${name}”要重新登录`, revoked: (name) => `“${name}”的授权已失效`, "signed-out": (name) => `“${name}”还没有登录`, expiring: (name) => `“${name}”的登录快到期了`,
       partial: (name) => `“${name}”缺少需要的权限`, limited: (name) => `“${name}”的额度用完了`, unreachable: (name) => `连不上“${name}”`, failed: (name) => `“${name}”出了问题`,
     } as Titles,
   },
@@ -136,7 +136,7 @@ export const en: AccessWords = {
   locale: "en",
   failed: "That did not work. Try again",
   common: { reveal: "Show in full", managedBy: (name) => `Managed by ${name}`, dismiss: "Dismiss", raw: "Original error", cancel: "Cancel", list: (names) => names.join(", "), about: (name, what) => `${name}: ${what}` },
-  states: { unchecked: "Not checked", "signed-out": "Signed out", "signing-in": "Signing in", ready: "Ready", renewing: "Renewing", expiring: "Expires soon", expired: "Expired", revoked: "Revoked", partial: "Missing access", limited: "Limit reached", unreachable: "Unreachable", failed: "Error", off: "Off" },
+  states: { unchecked: "Not checked", "signed-out": "Signed out", "signing-in": "Signing in", ready: "Ready", renewing: "Renewing", expiring: "Expires soon", expired: "Sign in again", revoked: "Revoked", partial: "Missing access", limited: "Used up", unreachable: "Unreachable", failed: "Error", off: "Off" },
   next: { "sign-in": "Sign in", reconnect: "Sign in again", grant: "Grant access", check: "Check", enable: "Turn on" },
   secret: {
     change: "Replace", placeholder: "Paste the key", broken: "It contains spaces or unusual characters. It may not have been copied whole", storedIn: (place) => `Kept in ${place}`, keep: "Keep the current one",
@@ -165,7 +165,7 @@ export const en: AccessWords = {
     current: "In use", next: "Next", use: "Use now",
     name: "account name", enable: (name) => `Use “${name}”`, more: (name) => `More for “${name}”`, check: "Check now", useFirst: "Move to the front", signOut: "Sign out", remove: "Remove",
     removeAsk: (name) => `Remove “${name}”?`, removeDetail: "This device forgets its sign-in. Past conversations stay. ", signOutAsk: (name) => `Sign out of “${name}”?`, signOutDetail: "Its name and place are kept. You sign in again to use it. ",
-    usingNow: (count) => `${some(count, "task")} using it will stop and wait.`, freeAt: "Resets", expiresAt: "Expires",
+    usingNow: (count) => `${some(count, "task")} using it will stop and wait.`, freeAt: (when) => `Back ${when}`, soon: "in a moment", expiresAt: "Expires",
   },
   rules: { title: "Which account is used where", detail: "Places with no setting of their own follow the one above.", auto: "Automatic", autoDetail: "The first in order with room left", none: "Do not use", only: "Only one account", block: "Off", missing: "a removed account", inherit: (what) => `Same as above: ${what}` },
   credentials: {
@@ -236,8 +236,8 @@ export const en: AccessWords = {
     title: "Needs reconnecting", allGood: "All connections work", needYou: (count) => `${count} need you`, noneNeedYou: "All will recover without you", waiting: (count) => `${some(count, "task")} waiting`, resumes: (count) => `${some(count, "task")} stopped for it and will go on by themselves.`, since: "Since", stop: ".",
     useInstead: (name) => `Use ${name}`, instead: "Use another for now", later: "Later",
     titles: {
-      expired: (name) => `The sign-in for “${name}” has expired`, revoked: (name) => `Access for “${name}” was withdrawn`, "signed-out": (name) => `“${name}” is not signed in`, expiring: (name) => `The sign-in for “${name}” expires soon`,
-      partial: (name) => `“${name}” lacks access it needs`, limited: (name) => `“${name}” has reached its limit`, unreachable: (name) => `“${name}” cannot be reached`, failed: (name) => `“${name}” has a problem`,
+      expired: (name) => `Sign in to “${name}” again`, revoked: (name) => `Access for “${name}” was withdrawn`, "signed-out": (name) => `“${name}” is not signed in`, expiring: (name) => `The sign-in for “${name}” expires soon`,
+      partial: (name) => `“${name}” lacks access it needs`, limited: (name) => `“${name}” is used up`, unreachable: (name) => `“${name}” cannot be reached`, failed: (name) => `“${name}” has a problem`,
     },
   },
   history: { title: "Sign-in and access history", detail: "Who signed in, when, and what was granted.", filter: "Filter by kind", empty: "Nothing recorded", today: "Today", yesterday: "Yesterday", unusual: "This looks different from usual. Was it you?", mine: "It was me", notMine: "Not me", more: "Older" },

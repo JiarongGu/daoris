@@ -128,7 +128,7 @@ Storybook 按这四层排。原子和分子各有一张总页，把所有种类�
 - 要等结果的事件可以返回 Promise，组件据此显示进行中和失败。
 - 有自己一块地方的组件都收 `className`、`style` 和 `ref`，写成 `RootProps`。提供者、浮层和只摆几样东西的没有自己的最外层，不收。
 
-**文案。** 组件自己说的话放在各组的文案表里，中英文各一份，由一个 `WordsProvider` 统一给。代码里不写中文。农历、时区名、拼音和“下周三下午三点”这类读法是数据，不是文案。
+**文案。** 组件自己说的话放在各组的文案表里，中英文各一份，由一个 `WordsProvider` 统一给。代码里不写中文。同一件事在哪一组都是同一种说法：额度是“用完”和“恢复”，登录失效了是“要重新登录”。农历、时区名、拼音和“下周三下午三点”这类读法是数据，不是文案。
 
 ## 四、状态
 
@@ -170,7 +170,7 @@ Storybook 按这四层排。原子和分子各有一张总页，把所有种类�
 |外面的图|`documents` 的 `OutsidePicture`，正文写 `pictures="ask"`|
 |空、出错、提醒、撤销|`foundation` 的 `Empty` `ErrorState` `Callout` `UndoNotice`|
 |一样东西一张卡来管：名字就地改、不常用的收进“更多”、拖着定先后|`foundation` 的 `Card` 和 `useReorder`（`grid`），照 `identity` 的 `AccountList` 摆|
-|额度条，竖线是时间走到哪|`operations` 的 `LimitMeter`，写成字用 `useLimitLines`|
+|额度条，竖线是时间走到哪；最紧的是哪个窗口|`operations` 的 `LimitMeter`，写成字用 `useLimitLines`；`tightest`|
 |贴在输入框上沿的一条：额度用完、断线|`prompt` 的 `ComposerNotice`|
 |勾选、开关、单选和选一张卡、分段、搜索、就地改名|`forms`；分段是 `foundation` 的 `Segments`|
 |树、版本历史、时间线、讨论与批注、文字前后对比|`navigation` 的 `Tree`，`files` 的 `VersionHistory`，`data` 的 `Timeline`，`documents`|

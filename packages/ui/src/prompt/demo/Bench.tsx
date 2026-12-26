@@ -18,7 +18,7 @@ import { useLocalAgent } from "./useLocalAgent.ts";
 import { Segments } from "../../foundation/Segments.tsx";
 import { useLocalVoice } from "./useLocalVoice.ts";
 
-const scenes = [{ value: "plain", label: "平常" }, { value: "near", label: "接近限额" }, { value: "limit", label: "已达限额" }, { value: "offline", label: "断线" }, { value: "permission", label: "等你批准" }, { value: "question", label: "向你提问" }, { value: "refuse", label: "发送失败" }];
+const scenes = [{ value: "plain", label: "平常" }, { value: "near", label: "接近限额" }, { value: "limit", label: "额度用完" }, { value: "offline", label: "断线" }, { value: "permission", label: "等你批准" }, { value: "question", label: "向你提问" }, { value: "refuse", label: "发送失败" }];
 const widths = [{ value: "100%", label: "自适应" }, { value: "560px", label: "560" }, { value: "390px", label: "390" }];
 
 let made = 0;
@@ -68,7 +68,7 @@ export function Bench() {
     { type: "separator" },
     { id: "web", label: "搜索网页", icon: "globe", checked: tools.web, keepOpen: true, onSelect: () => setTools({ ...tools, web: !tools.web }) }, { id: "study", label: "深入研究", description: "多花些时间，附上来源", icon: "book", checked: tools.study, keepOpen: true, onSelect: () => setTools({ ...tools, study: !tools.study }) },
     { id: "tone", label: "语气", description: tones.find(({ value }) => value === tools.tone)?.label, icon: "edit", entries: [{ type: "choice", id: "tone", value: tools.tone, options: tones, onChange: tone => setTools({ ...tools, tone }) }] },
-    { id: "links", label: "连接器", icon: "plug", entries: [{ id: "mail", label: "邮件", icon: "mail", checked: tools.mail, keepOpen: true, onSelect: () => setTools({ ...tools, mail: !tools.mail }) }, { id: "disk", label: "云盘", icon: "cloud", checked: tools.disk, keepOpen: true, onSelect: () => setTools({ ...tools, disk: !tools.disk }) }, { id: "board", label: "看板", icon: "grid", checked: false, disabledReason: "登录已过期" }] },
+    { id: "links", label: "连接器", icon: "plug", entries: [{ id: "mail", label: "邮件", icon: "mail", checked: tools.mail, keepOpen: true, onSelect: () => setTools({ ...tools, mail: !tools.mail }) }, { id: "disk", label: "云盘", icon: "cloud", checked: tools.disk, keepOpen: true, onSelect: () => setTools({ ...tools, disk: !tools.disk }) }, { id: "board", label: "看板", icon: "grid", checked: false, disabledReason: "要重新登录" }] },
   ];
   const window5h = { id: "5h", label: "五小时额度", resets: Date.now() + 47 * sample.minute };
   const running = agent.activity === "running" || agent.activity === "stopping";
@@ -126,9 +126,9 @@ export function Bench() {
           notice={scene === "near" ? <ComposerLimitNotice window={{ ...window5h, used: 0.88 }} actions={<Button size="xs" onClick={() => setRun({ ...run, model: "yuan-m", effort: "medium" })}>换成远山 中</Button>} onDismiss={() => setScene("plain")} />
             : scene === "limit" ? <ComposerLimitNotice window={{ ...window5h, used: 1 }} resumes={resumes} onResumesChange={setResumes} actions={<Button size="xs" onClick={() => { setRun({ model: "tai-9", effort: "high", account: null }); setScene("plain"); }}>改用云台 九</Button>} />
             : scene === "offline" ? <ComposerNotice tone="danger" icon="globe" description="草稿照常保存，连上以后就能发送">连接断开了</ComposerNotice> : undefined}
-          blocked={scene === "limit" && !resumes ? "五小时额度已达限额，换一个账号或模型，或打开自动继续" : undefined} request={request} requestKey={scene}
+          blocked={scene === "limit" && !resumes ? "五小时额度用完，换一个账号或模型，或打开自动继续" : undefined} request={request} requestKey={scene}
           footer={<span>示例只在这个页面里运行，不连接模型，也不使用麦克风</span>}
-          footEnd={agent.said.length > 2 && !running ? <RunReadout wanted={run} models={sample.models} efforts={sample.efforts} accounts={sample.accounts} tiers={sample.tiers} ran={run.model === "yuan-l" ? { model: "yuan-m", effort: "high", account: "a1", reason: "远山 大 的额度已用完，这一轮改用了远山 中。" } : { model: run.model }} /> : undefined} />
+          footEnd={agent.said.length > 2 && !running ? <RunReadout wanted={run} models={sample.models} efforts={sample.efforts} accounts={sample.accounts} tiers={sample.tiers} ran={run.model === "yuan-l" ? { model: "yuan-m", effort: "high", account: "a1", reason: "远山 大 的额度用完了，这一轮改用了远山 中。" } : { model: run.model }} /> : undefined} />
       </div>
     </div>
   );

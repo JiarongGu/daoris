@@ -18,7 +18,7 @@ export function Timelines() {
     <div className="du-data-demo-grid">
       <DataPanel className="du-data-demo-wide" title="活动"><Timeline events={events} now={now} earlier={{ state: earlier, load }} /></DataPanel>
       <DataPanel className="du-data-demo-wide" title="接下来" description="到点的自己退出"><UpcomingTimeline label="接下来" now={now} items={[
-        { key: "reset", at: now + 48 * 60_000, title: "5 小时额度重置", note: "两个账号一起", tone: "warning" }, { key: "report", at: now + 5 * 3_600_000, title: "每日汇总" }, { key: "week", at: now + 52 * 3_600_000, title: "每周额度重置" }]} /></DataPanel>
+        { key: "reset", at: now + 48 * 60_000, title: "5 小时额度恢复", note: "两个账号一起", tone: "warning" }, { key: "report", at: now + 5 * 3_600_000, title: "每日汇总" }, { key: "week", at: now + 52 * 3_600_000, title: "每周额度恢复" }]} /></DataPanel>
       <DataPanel title="紧凑" description="不分日，写相对时间"><Timeline size="sm" byDay={false} time="relative" now={now} events={makeEvents().slice(0, 9).map(({ icon: _, note: __, description: ___, ...event }) => event)} onEventOpen={(key) => report("onEventOpen", key)} /></DataPanel>
     </div>
   </Chapter>;

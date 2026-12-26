@@ -5,7 +5,7 @@ import { nextStep, needsPerson, usable } from "../core/state.ts";
 import type { Account, AccountAct, AccountHandlers, Provider, SignInAttempt, SignInHandlers } from "../core/types.ts";
 import { useAccessWords } from "../Settings.tsx";
 import { handlerOf, useReport, type HandlerArgs, type Reporting } from "../parts/act.ts";
-import { Emblem, Handle, LinkStatus, ManagedMark, ProblemText, Trouble, problemTone } from "../parts/Bits.tsx";
+import { Emblem, FreeAt, Handle, LinkStatus, ManagedMark, ProblemText, Trouble, problemTone } from "../parts/Bits.tsx";
 import { Grip } from "../../foundation/Grip.tsx";
 import { useReorder } from "../../foundation/reorder.ts";
 import { Badge, Button, Card, Empty, Icon, IconButton, InlineEdit, InlineMessage, Menu, MenuItem, Segmented, Switch, Timestamp, announce, cx, useConfirm, type MenuEntry } from "../parts/shared.ts";
@@ -127,7 +127,7 @@ function AccountCard({ provider, account, attempt, signIn, at, count, report, ch
       title={may(report, account, "rename") ? <InlineEdit value={name} label={w.name} onCommit={(next: string) => (next ? report.send("onRename", [id, next], id) : false)} /> : name}
       description={<span className="du-identity-card-line">
         {standing}
-        {state === "limited" && account.freeAt !== undefined && <span>{w.freeAt} <Timestamp at={account.freeAt} /></span>}
+        {state === "limited" && account.freeAt !== undefined && <FreeAt at={account.freeAt} />}
         <span>{[provider.name, account.plan, account.method, account.owner].filter(Boolean).join(" · ")}</span>
         {account.handle && <Handle>{account.handle}</Handle>}
         {account.managed && <ManagedMark managed={account.managed} />}

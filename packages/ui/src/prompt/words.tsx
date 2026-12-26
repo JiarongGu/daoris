@@ -19,7 +19,7 @@ export const zh = {
   selected: "已选", list: (parts: readonly string[]) => parts.join("、"), restore: "恢复默认", preview: "预览",
   tokens: (n: number) => `${short(n)} 令牌`, amount: short, percent: (n: number) => formatShare(n),
   minutesLeft: (d: number, h: number, m: number) => d ? h ? `${d} 天 ${h} 小时后` : `${d} 天后` : h ? m ? `${h} 小时 ${m} 分后` : `${h} 小时后` : m ? `${m} 分钟后` : "马上",
-  resets: (when: string) => `${when}重置`, today: "今天", yesterday: "昨天", tomorrow: "明天", justNow: "刚刚", ago: (m: number) => m < 60 ? `${m} 分钟前` : `${Math.floor(m / 60)} 小时前`,
+  resets: (when: string) => `${when}恢复`, today: "今天", yesterday: "昨天", tomorrow: "明天", justNow: "刚刚", ago: (m: number) => m < 60 ? `${m} 分钟前` : `${Math.floor(m / 60)} 小时前`,
 
   editor: {
     label: "输入内容", placeholder: "想做什么？输入 @ 引用内容，输入 / 使用命令", hint: "按 Tab 采用",
@@ -60,7 +60,7 @@ export const zh = {
   tier: { title: "速度" },
   account: {
     title: "账号", auto: "自动选择", autoDetail: "按你排好的顺序，用第一个可用的", current: (name: string) => `账号：${name}`, signIn: "登录", manage: "管理账号", refresh: "重新读取额度", unreported: "没有报告额度",
-    states: { unchecked: "未检查", "signed-out": "未登录", "signing-in": "正在登录", ready: "可用", expired: "登录已过期", limited: "已达限额", off: "已停用" } satisfies Record<AccountState, string>,
+    states: { unchecked: "未检查", "signed-out": "未登录", "signing-in": "正在登录", ready: "可用", expired: "要重新登录", limited: "额度用完", off: "已停用" } satisfies Record<AccountState, string>,
     read: (when: string) => `${when}读取`,
   },
   budget: { title: "本次上限", none: "不设上限", custom: "自定", current: (text: string) => `上限：${text}`, used: (used: string, all: string) => `已用 ${used}，上限 ${all}`, reached: "已到上限", detail: "到上限就停下来问你，不会丢掉已做的", between: (low: string, high: string) => `填 ${low} 到 ${high} 之间的数` },
@@ -80,7 +80,7 @@ export const zh = {
     summary: (stage: string, n: number, all: number) => all > 1 ? `${n}/${all} ${stage}` : stage, trail: "送达情况", retry: "再送一次", withdraw: "撤回", nudge: "提醒一下", trouble: (n: number) => `${n} 位没有送到`,
   },
   context: { title: "上下文", used: (used: string, all: string) => `${used} / ${all}`, unknown: "还没有读数", left: (n: string) => `还剩 ${n}`, compact: "现在压缩", compacting: "正在压缩", compactsAt: (p: string) => `到 ${p} 会自动压缩`, near: "快满了", full: "已满", free: "空余" },
-  limit: { near: (label: string, p: string) => `${label}已用 ${p}`, reached: (label: string) => `${label}已达限额`, wait: "重置后自动继续", waiting: (when: string) => `${when}自动继续`, dismiss: "知道了" },
+  limit: { near: (label: string, p: string) => `${label}已用 ${p}`, reached: (label: string) => `${label}额度用完`, wait: "恢复后自动继续", waiting: (when: string) => `${when}自动继续`, dismiss: "知道了" },
   starters: { title: "可以这样开始", all: "全部", another: "换一批" },
   follow: { title: "接着问", dismiss: "收起建议" },
   history: { title: "说过的话", search: "搜索说过的话", empty: "还没有记录", pin: "固定", unpin: "取消固定", remove: "删除这条", reuse: "填入输入框", pinned: "已固定", nothing: "没有找到" },
@@ -110,7 +110,7 @@ export const en: PromptWords = {
   selected: "Selected", list: parts => parts.join(", "), restore: "Restore default", preview: "Preview",
   tokens: n => `${short(n)} tokens`, amount: short, percent: n => formatShare(n, "en"),
   minutesLeft: (d, h, m) => d ? h ? `in ${d}d ${h}h` : `in ${d}d` : h ? m ? `in ${h}h ${m}m` : `in ${h}h` : m ? `in ${m}m` : "now",
-  resets: when => `Resets ${when}`, today: "Today", yesterday: "Yesterday", tomorrow: "Tomorrow", justNow: "just now", ago: m => m < 60 ? `${m}m ago` : `${Math.floor(m / 60)}h ago`,
+  resets: when => `Back ${when}`, today: "Today", yesterday: "Yesterday", tomorrow: "Tomorrow", justNow: "just now", ago: m => m < 60 ? `${m}m ago` : `${Math.floor(m / 60)}h ago`,
   editor: {
     label: "Message", placeholder: "What would you like to do? Type @ to add context, / for commands", hint: "Tab to accept",
     pastedAs: "Long text was added as a card", undoPaste: "Insert as text instead", tooLong: n => `${n} over the limit`, enlarge: "Enlarge input", shrink: "Restore input",
@@ -148,7 +148,7 @@ export const en: PromptWords = {
   tier: { title: "Speed" },
   account: {
     title: "Account", auto: "Automatic", autoDetail: "Uses the first available account in your order", current: name => `Account: ${name}`, signIn: "Sign in", manage: "Manage accounts", refresh: "Refresh usage", unreported: "Usage not reported",
-    states: { unchecked: "Not checked", "signed-out": "Signed out", "signing-in": "Signing in", ready: "Ready", expired: "Sign-in expired", limited: "Limit reached", off: "Off" },
+    states: { unchecked: "Not checked", "signed-out": "Signed out", "signing-in": "Signing in", ready: "Ready", expired: "Sign in again", limited: "Used up", off: "Off" },
     read: when => `Read ${when}`,
   },
   budget: { title: "Limit for this run", none: "No limit", custom: "Custom", current: text => `Limit: ${text}`, used: (used, all) => `${used} of ${all} used`, reached: "Limit reached", detail: "Stops and asks you at the limit. Finished work is kept", between: (low, high) => `Enter a number from ${low} to ${high}` },
@@ -168,7 +168,7 @@ export const en: PromptWords = {
     summary: (stage, n, all) => all > 1 ? `${stage} ${n}/${all}` : stage, trail: "Delivery", retry: "Deliver again", withdraw: "Withdraw", nudge: "Nudge", trouble: n => `${n} not delivered`,
   },
   context: { title: "Context", used: (used, all) => `${used} / ${all}`, unknown: "No reading yet", left: n => `${n} left`, compact: "Compact now", compacting: "Compacting", compactsAt: p => `Compacts automatically at ${p}`, near: "Almost full", full: "Full", free: "Free" },
-  limit: { near: (label, p) => `${label}: ${p} used`, reached: label => `${label} used up`, wait: "Continue when it resets", waiting: when => `Continues ${when}`, dismiss: "Dismiss" },
+  limit: { near: (label, p) => `${label}: ${p} used`, reached: label => `${label} used up`, wait: "Continue when it is back", waiting: when => `Continues ${when}`, dismiss: "Dismiss" },
   starters: { title: "Ways to start", all: "All", another: "Show others" },
   follow: { title: "Follow up", dismiss: "Hide suggestions" },
   history: { title: "Your messages", search: "Search your messages", empty: "Nothing here yet", pin: "Pin", unpin: "Unpin", remove: "Delete", reuse: "Put in the input", pinned: "Pinned", nothing: "Nothing found" },

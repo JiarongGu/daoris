@@ -1,11 +1,11 @@
-// 额度用了多少、哪一刻重置、用完了怎么办；还有这台电脑忙不忙、最多同时跑几件。
+// 额度用了多少、哪一刻恢复、用完了怎么办；还有这台电脑忙不忙、最多同时跑几件。
 import { cx } from "../../foundation/utils.ts";
 import type { RootProps } from "../../foundation/utils.ts";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { formatShare } from "../../foundation/format.ts";
 import { MeterTrack } from "../../foundation/MeterTrack.tsx";
 import { accountLevel, freeAt, isOver, isRead, levelOf, tightest, type AccountData, type LimitLevel, type LimitWindow } from "../core/limits.ts";
-import { MINUTE, moment, momentText } from "../core/time.ts";
+import { HOUR, MINUTE, moment, momentText } from "../core/time.ts";
 import { useClock, useOperationsSettings, useWords, type OperationsSettings } from "../Settings.tsx";
 import type { Handled, Moment, Tone } from "../types.ts";
 import { useAct } from "../parts/act.ts";
@@ -15,6 +15,18 @@ import "../base.css";
 import "./limits.css";
 
 const levelTone: Record<LimitLevel, Tone> = { clear: "accent", close: "warning", spent: "danger", unknown: "neutral" };
+
+/** 会走的现在，到了哪个窗口恢复的那一刻当场再看一次：那时就该改口，不等钟下一次走到。 */
+function useLimitClock(windows: readonly LimitWindow[]): number {
+  const { now: held } = useOperationsSettings(), [seen, see] = useState(0), now = Math.max(useClock(), held ?? seen);
+  const next = Math.min(...windows.flatMap((window) => moment(window.resetsAt) ?? []).filter((at) => at > now)), near = held === undefined && next - now < HOUR;
+  useEffect(() => {
+    if (!near) return;
+    const timer = setTimeout(() => see(next), next - Date.now());
+    return () => clearTimeout(timer);
+  }, [next, near]);
+  return now;
+}
 
 /** 一个窗口此刻该怎么说。条和一行字都从这里取，两处不会说得不一样。 */
 function describe(window: LimitWindow, now: number, { words: { limits: w }, zone, locale }: OperationsSettings) {
@@ -27,12 +39,12 @@ function describe(window: LimitWindow, now: number, { words: { limits: w }, zone
   };
 }
 
-/** 一行说完的额度，用在正说着别的事的地方，例如上下文浮窗的附注。已经重置过的不再写旧数。 */
+/** 一行说完的额度，用在正说着别的事的地方，例如上下文浮窗的附注。已经恢复过的不再写旧数。 */
 export interface LimitLine { id: string; label: string; value?: string; note?: string; tone?: "warning" | "danger" }
 
-/** 把几个窗口各说成一行。跟着钟走，过了重置时刻会自己改口。 */
+/** 把几个窗口各说成一行。跟着钟走，过了恢复时刻会自己改口。 */
 export function useLimitLines(windows: readonly LimitWindow[]): LimitLine[] {
-  const settings = useOperationsSettings(), { words } = settings, now = useClock();
+  const settings = useOperationsSettings(), { words } = settings, now = useLimitClock(windows);
   return windows.map((window) => {
     const { level, over, reset, value, state, stale } = describe(window, now, settings);
     return {
@@ -47,9 +59,9 @@ export interface LimitMeterProps extends RootProps {
   window: LimitWindow;
 }
 
-/** 一个额度窗口。竖线是时间走到的位置：填充超过它，就是用得比时间快。过了重置时刻，最后的读数留着，只是不再当作现在的。 */
+/** 一个额度窗口。竖线是时间走到的位置：填充超过它，就是用得比时间快。过了恢复时刻，最后的读数留着，只是不再当作现在的。 */
 export function LimitMeter({ window, className, style, ref }: LimitMeterProps) {
-  const settings = useOperationsSettings(), { words, zone, locale } = settings, w = words.limits, now = useClock();
+  const settings = useOperationsSettings(), { words, zone, locale } = settings, w = words.limits, now = useLimitClock([window]);
   const { level, over, reset, value, state, stale } = describe(window, now, settings), pace = over ? undefined : window.elapsed;
   const passed = pace !== undefined && w.elapsed(formatShare(pace, locale)), out = over || level === "spent" ? undefined : moment(window.runsOutAt);
   return (
@@ -80,7 +92,7 @@ export interface AccountHandlers {
 }
 
 export function AccountCard({ account, onRefresh, onSignIn, onExtra, onUsing, className, style, ref }: { account: AccountData } & AccountHandlers & RootProps<HTMLElement>) {
-  const words = useWords(), w = words.limits, act = useAct(), now = useClock(), level = accountLevel(account, now), free = freeAt(account, now);
+  const words = useWords(), w = words.limits, act = useAct(), now = useLimitClock(account.windows), level = accountLevel(account, now), free = freeAt(account, now);
   const out = account.state === "signed-out";
   return (
     <section style={style} ref={ref} className={cx("du-operations du-operations-account", className)} data-level={level} aria-label={account.maker}>
@@ -118,7 +130,7 @@ export interface LimitBoardProps extends AccountHandlers, RootProps<HTMLElement>
 }
 
 export function LimitBoard({ accounts, actions, className, style, ref, ...on }: LimitBoardProps) {
-  const words = useWords(), w = words.limits, now = useClock();
+  const words = useWords(), w = words.limits, now = useLimitClock(accounts.flatMap(({ windows }) => windows));
   const free = accounts.filter((one) => ["clear", "close"].includes(accountLevel(one, now))).length;
   return (
     <Card className={className} style={style} ref={ref} title={w.title} icon="bolt" description={accounts.length ? w.free(free, accounts.length) : undefined} actions={actions}>
@@ -140,7 +152,7 @@ export interface LimitNoticeProps extends RootProps<HTMLElement> {
   account: AccountData;
   /** 正被它拦住的是什么。 */
   subject?: string;
-  /** 可以怎么办：等重置、换人、换小一点的型号、用额外付费。由宿主给，这里不猜。 */
+  /** 可以怎么办：等恢复、换人、换小一点的型号、用额外付费。由宿主给，这里不猜。 */
   choices: readonly LimitChoice[];
   onSelect: (choice: string) => Handled;
   onClose?: () => void;
@@ -148,7 +160,7 @@ export interface LimitNoticeProps extends RootProps<HTMLElement> {
 
 /** 快用完或已经用完时出现。把什么时候恢复和能怎么办放在一起。 */
 export function LimitNotice({ account, subject, choices, onSelect, onClose, className, style, ref }: LimitNoticeProps) {
-  const { words, zone, locale } = useOperationsSettings(), w = words.limits, act = useAct(), now = useClock();
+  const { words, zone, locale } = useOperationsSettings(), w = words.limits, act = useAct(), now = useLimitClock(account.windows);
   const level = accountLevel(account, now), free = freeAt(account, now), window = tightest(account, now);
   if (level !== "spent" && level !== "close") return null;
   const spent = level === "spent";

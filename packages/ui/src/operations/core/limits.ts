@@ -1,4 +1,4 @@
-// 一个账号的几个额度窗口。紧不紧、撑不撑得到重置由宿主说，这里只挑出该先说的那个。
+// 一个账号的几个额度窗口。紧不紧、撑不撑得到恢复由宿主说，这里只挑出该先说的那个。
 import type { Moment } from "../../conversation/types.ts";
 import { moment } from "./time.ts";
 
@@ -17,7 +17,7 @@ export interface LimitWindow {
   resetsAt?: Moment;
   /** 时间走到窗口的几成，0 到 1。 */
   elapsed?: number;
-  /** 照现在的用法，哪一刻用完。撑得到重置就不写。 */
+  /** 照现在的用法，哪一刻用完。撑得到恢复就不写。 */
   runsOutAt?: Moment;
   /** 只限某个型号时写上。 */
   scope?: string;
@@ -43,7 +43,7 @@ export interface AccountData {
 
 export type LimitLevel = "clear" | "close" | "spent" | "unknown";
 
-/** 过了重置时刻的旧读数不能再当真。 */
+/** 过了恢复时刻的旧读数不能再当真。 */
 export const isOver = (window: LimitWindow, now: number): boolean => {
   const at = moment(window.resetsAt);
   return at !== undefined && at <= now;
@@ -55,7 +55,7 @@ export const isRead = (window: LimitWindow): window is LimitWindow & { used: num
 export const levelOf = (window: LimitWindow, now: number): LimitLevel => isOver(window, now) ? "unknown" : window.level ?? (isRead(window) ? "clear" : "unknown");
 
 /** 一个账号里最紧的那个窗口，它决定现在还能不能用。 */
-export function tightest(account: AccountData, now: number): LimitWindow | undefined {
+export function tightest(account: Pick<AccountData, "windows">, now: number): LimitWindow | undefined {
   const order: Record<LimitLevel, number> = { unknown: 0, clear: 1, close: 2, spent: 3 };
   const weight = (window: LimitWindow) => order[levelOf(window, now)];
   // 先比结论，再比用量：来源说用完的那个，即使没报用量也排在前面。
@@ -70,7 +70,7 @@ export function accountLevel(account: AccountData, now: number): LimitLevel {
   return window ? levelOf(window, now) : "unknown";
 }
 
-/** 全部用完的窗口都重置之后才能再用，所以取最晚的那个。 */
+/** 全部用完的窗口都恢复之后才能再用，所以取最晚的那个。 */
 export function freeAt(account: AccountData, now: number): number | undefined {
   const spent = account.windows.filter((window) => levelOf(window, now) === "spent").map((window) => moment(window.resetsAt));
   return spent.length && spent.every((at) => at !== undefined) ? Math.max(...(spent as number[])) : undefined;

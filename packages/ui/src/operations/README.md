@@ -18,7 +18,7 @@ import "@daoris/ui/style.css";
 - **数据归宿主。** 组件从不自己改运行、定时或额度。按下之后变成什么样，等宿主更新数据。
 - **给了哪个回调，才有哪个按钮。** `RunData.acts` 再写明此刻能做哪几样；不写就都能做。
 - **回调可以返回 Promise。** 等待时，按下的那个按钮显示进行中；被拒绝时，把 `Error.message` 写在按下的地方，已经填的内容保留。
-- **读不到就说读不到。** `used` 不写表示未知，画成斜纹，不会当作 0。过了重置时刻的旧读数留在条上，变成灰色，并写明之后没有新读数；它不再算作现在的余量。
+- **读不到就说读不到。** `used` 不写表示未知，画成斜纹，不会当作 0。过了恢复时刻的旧读数留在条上，变成灰色，并写明之后没有新读数；它不再算作现在的余量。
 - **时刻**接受毫秒、ISO 字符串或 `Date`。定时规则里的时刻是所选时区的墙上时间，夏令时由日历组换算。
 - **结论由宿主给。** 接下来哪几次、额度紧不紧、谁在顶替、是不是在打转，都从属性进来。这里不推算，倒数到点也不替宿主动手。
 - **宽窄**看组件自己有多宽，不看窗口。放进侧栏会自动折成窄的样子。
@@ -43,7 +43,7 @@ import "@daoris/ui/style.css";
 | --- | --- |
 | 需要你 `attention` | `needs-you` 等人回答或批准、`failed` 没做成、`manual` 人正在亲手做 |
 | 进行中 `active` | `starting` `running` `waiting` `pausing` `moving` `recovering` `stopping` |
-| 等着 `held` | `queued` `paused` `limited` 额度用完在等重置 |
+| 等着 `held` | `queued` `paused` `limited` 额度用完在等恢复 |
 | 已结束 `finished` | `done` `stopped` |
 
 `phaseGroups` 是四组的次序，`groupOf` `groupRuns` `countPhases` 用来分组和计数；`isLive` 说时间还在不在走。

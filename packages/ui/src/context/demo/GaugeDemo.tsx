@@ -44,8 +44,8 @@ function sample(en: boolean) {
   const asides: ContextAside[] = [
     { id: "cuts", title: say("压缩记录", "Compactions"), lines: [{ id: "1", label: say("第 21 轮 · 压缩了较长的结果", "Turn 21 · Long results shortened"), note: say("14 条内容", "14 entries") }] },
     { id: "quota", title: say("账号额度 · 工作", "Account allowance · Work"), lines: [
-      { id: "5h", label: say("5 小时", "5 hours"), value: say("已用 41%", "41% used"), note: say("2 小时后重置", "Resets in 2 hours") },
-      { id: "7d", label: say("7 天", "7 days"), value: say("已用 86%", "86% used"), note: say("3 天后重置", "Resets in 3 days"), tone: "warning" }] },
+      { id: "5h", label: say("5 小时", "5 hours"), value: say("已用 41%", "41% used"), note: say("2 小时后恢复", "Back in 2 hours") },
+      { id: "7d", label: say("7 天", "7 days"), value: say("已用 86%", "86% used"), note: say("3 天后恢复", "Back in 3 days"), tone: "warning" }] },
   ];
   return { usages, asides, name: say("远山 大 · 高", "Yuan Large · high"), folder: say("在 春季导览手册 中工作", "Works in spring-guide") };
 }
