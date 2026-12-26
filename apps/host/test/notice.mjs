@@ -122,10 +122,11 @@ export default async function atWork(words) {
     return write('Everybody brings a dish.')
   }
 
-  // Another server's tool, called as one of ours is and given the same. It thinks for a moment about what comes of it.
+  // Another server's tool, called as one of ours is and given the same. It thinks for a moment about what comes of it, or for many steps.
   if (/Look it up/.test(last)) {
     const found = await tool('remember', { text: 'dinner', whose: 'mine' }, 'notes_daoris')
     await delay(300)
+    if (/at length/.test(last)) for (let step = 1; step <= 60; step++) write(`Step ${step}.`)
     return write(found)
   }
 

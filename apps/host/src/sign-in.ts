@@ -2,7 +2,7 @@
 // says which sign-in it takes. On Windows it has the maker's program do it in a console window, where the page and the code are only for
 // whoever looks there. Here the window of Daoris shows them, so the program is started without one and what it says is passed on.
 import {
-  CODEX_SIGN_IN_MS, handOver, isClaudeLocalSignInLink, removeClaudeReauthStagingFolder, resolveClaudeCommandAsync, runClaudeCommandProcess, runClaudePastedCodeLogin, signInToCodex, undoHandOver,
+  CODEX_SIGN_IN_MS, handOver, isClaudeLocalSignInLink, removeClaudeReauthStagingFolder, resolveClaudeCommandAsync, runClaudeCommandProcess, runClaudePastedCodeLogin, runKeyedSerializedOperation, signInToCodex, undoHandOver,
   type AccountMaker, type RuntimeAccountController
 } from '@daoris/refs/orca'
 import { randomUUID } from 'node:crypto'
@@ -30,7 +30,7 @@ export type SignIn = {
   problem?: Problem | undefined
 }
 /** `who` is whom the person signed in as, where that was somebody else. */
-type Problem = { kind: 'code' | 'here' | 'other' | 'refused' | 'late' | 'silent' | 'program' | 'failed'; who?: string | undefined; detail: string }
+type Problem = { kind: 'code' | 'here' | 'other' | 'refused' | 'late' | 'silent' | 'program' | 'held' | 'failed'; who?: string | undefined; detail: string }
 
 /** Where to sign in. `code` is the page of the other way, and `asks` the code it wants, where it does not give one. */
 type Pages = { page?: string; code?: string; asks?: string }
@@ -38,6 +38,8 @@ type Pages = { page?: string; code?: string; asks?: string }
 type Enter = (step: () => Promise<unknown>) => Promise<void>
 type Flow = { shown: SignIn; readonly pages: Pages; readonly stop: AbortController; readonly pasted: PromiseWithResolvers<string>; readonly enter: Enter; done: Promise<void>; say(what: Partial<SignIn>): void; give(pages: Pages): void }
 
+/** What another program is still at by then in the folder of a sign-in, it goes on being at. */
+const HELD = 2_000
 /** A program that has given no page by then gives none. */
 const SILENT = 60_000
 /** Claude prints the page that gives a code and hands its browser the one that comes back by itself, which has this long to turn up. */
@@ -68,7 +70,7 @@ function lending<T>(more: Record<string, string>, start: () => T): T {
   }
 }
 
-const KINDS = [[/did not accept that code/, 'code'], [/already added/, 'here'], [/denied/i, 'refused'], [/too long|timed out|exceeded \d+ms/, 'late'], [/no page/, 'silent'], [/not installed|spawn .*ENOENT/, 'program']] as const
+const KINDS = [[/did not accept that code/, 'code'], [/already added/, 'here'], [/denied/i, 'refused'], [/too long|timed out|exceeded \d+ms/, 'late'], [/no page/, 'silent'], [/not installed|spawn .*ENOENT/, 'program'], [/still in use/, 'held']] as const
 function problemOf(error: unknown): Problem {
   const detail = error instanceof Error ? error.message : String(error), who = /You signed in as (.+?), (?:not|which)/.exec(detail)?.[1]
   return { kind: who ? 'other' : (KINDS.find(([says]) => says.test(detail))?.[1] ?? 'failed'), who, detail }
@@ -99,12 +101,20 @@ export async function openSignIns(controller: RuntimeAccountController, programs
       await undoHandOver(folder, accountId, accounts.some(({ id }) => id === accountId))
     }
   }
-  /** Of what could not be taken away word is left for the next time. */
-  async function clear(agent: AccountMaker): Promise<void> {
-    const folder = await readFile(join(placeOf(agent), 'into'), 'utf8').catch(() => ''), accountId = INTO.exec(folder)?.[1]
-    if (accountId) await undo[agent](folder, accountId)
-    await rm(placeOf(agent), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
-  }
+  const clearing = new Map<AccountMaker, Promise<void>>()
+  /** Of what could not be taken away word is left for the next time. One waits for the other, or it would take away what is needed again. */
+  const clear = (agent: AccountMaker): Promise<void> =>
+    runKeyedSerializedOperation(clearing, agent, async () => {
+      const folder = await readFile(join(placeOf(agent), 'into'), 'utf8').catch(() => ''), accountId = INTO.exec(folder)?.[1]
+      if (accountId) await undo[agent](folder, accountId)
+      for (const end = Date.now() + HELD; ; await delay(100)) {
+        try {
+          return await rm(placeOf(agent), { recursive: true, force: true })
+        } catch (error) {
+          if (Date.now() > end) throw error
+        }
+      }
+    })
   const clearAll = (...agents: AccountMaker[]) => Promise.all(agents.map((agent) => clear(agent).catch((error) => console.error(`a sign-in to ${agent} left something behind`, error))))
   await clearAll('claude', 'codex')
 
@@ -166,10 +176,15 @@ export async function openSignIns(controller: RuntimeAccountController, programs
     try {
       await Promise.all([end(before), programs])
       signal.throwIfAborted()
-      await clear(agent)
+      await clear(agent).catch((cause) => { throw new Error(`what the last sign-in to ${agent} left is still in use`, { cause }) })
       await mkdir(placeOf(agent))
-      await { claude: toClaude, codex: toCodex }[agent](flow).finally(() => clearAll(agent))
+      await { claude: toClaude, codex: toCodex }[agent](flow).catch(async (error) => {
+        await clearAll(agent)
+        throw error
+      })
+      // The account is there. What is cleared away after it keeps nobody waiting.
       if (going.get(agent) === flow) going.delete(agent)
+      void clearAll(agent)
     } catch (error) {
       const isLeft = signal.aborted && signal.reason instanceof DOMException
       if (isLeft && going.get(agent) === flow) going.delete(agent)
@@ -218,6 +233,9 @@ export async function openSignIns(controller: RuntimeAccountController, programs
       if (flow && going.get(agent) === flow) going.delete(agent)
       changed()
     },
-    close: () => Promise.all([...going.values()].map(end))
+    async close() {
+      await Promise.all([...going.values()].map(end))
+      await Promise.all(clearing.values())
+    }
   }
 }

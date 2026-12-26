@@ -83,8 +83,8 @@ const zh = {
     lapsed: "那一家不再认这次登录。重新登录以后接着用，名字和先后都在。",
     problems: {
       code: () => "那一家不认这段码。再试一次，从网页上整段复制。", here: () => "这个账号已经在这里了，不用再加一次。", other: (who: string) => `登录的是 ${who}，不是这个账号。换成原来的人再登录，或者把 ${who} 另外添加。`, refused: () => "网页上没有同意，所以没有登录。",
-      late: () => "等得太久，这次登录已经失效。", silent: () => "那一家的程序一直没有给出登录网页。看看它是不是太旧了，更新以后再试。", program: () => "这台电脑上没有找到那一家的程序，装好以后再试。", failed: () => "没有登录成功。",
-    } as Record<"code" | "here" | "other" | "refused" | "late" | "silent" | "program" | "failed", (who: string) => string>,
+      late: () => "等得太久，这次登录已经失效。", silent: () => "那一家的程序一直没有给出登录网页。看看它是不是太旧了，更新以后再试。", program: () => "这台电脑上没有找到那一家的程序，装好以后再试。", held: () => "上一次登录留下的文件还被别的程序占着，过一会儿再试。", failed: () => "没有登录成功。",
+    } as Record<"code" | "here" | "other" | "refused" | "late" | "silent" | "program" | "held" | "failed", (who: string) => string>,
   },
   usage: {
     range: "多久", ranges: { "7d": "7 天", "30d": "30 天", "90d": "90 天" }, again: "重新数一遍", counting: "正在数用了多少", failed: "没有数成。", uncounted: (maker: string, before: string | undefined) => before ? `${maker} 的这次没有数成。下面是 ${before} 数到的，之后用的还没有算进来。` : `${maker} 的没有数成，下面不包括它。`, nothing: "这段时间还没有用过", only: "只数得到 Claude 和 Codex",
@@ -169,7 +169,7 @@ const en: typeof zh = {
     lapsed: "The maker no longer takes this sign-in. Sign in again to go on with it. Its name and place are kept.",
     problems: {
       code: () => "The maker does not take this code. Try again and copy all of it from the page.", here: () => "This account is here already.", other: who => `You signed in as ${who}, not as this account. Sign in as who it was, or add ${who} as an account of its own.`, refused: () => "The page was not agreed to, so nobody was signed in.",
-      late: () => "This took too long and the sign-in has expired.", silent: () => "The maker's program gave no page to sign in on. It may be too old: update it and try again.", program: () => "The maker's program was not found on this computer. Install it and try again.", failed: () => "Nobody was signed in.",
+      late: () => "This took too long and the sign-in has expired.", silent: () => "The maker's program gave no page to sign in on. It may be too old: update it and try again.", program: () => "The maker's program was not found on this computer. Install it and try again.", held: () => "Another program is still using what the last sign-in left. Try again in a while.", failed: () => "Nobody was signed in.",
     },
   },
   usage: {

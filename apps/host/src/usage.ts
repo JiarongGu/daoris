@@ -9,6 +9,8 @@ import { join } from 'node:path'
 type Tokens = { input: number; cached: number; output: number }
 /** One reply of a model, out of the many that a turn can take. */
 export type Spent = Tokens & { at: number; model: string | null; effort?: string | undefined }
+/** From when to when a turn went on. */
+export type Span = { from: number; to: number }
 
 type ClaudeTokens = { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number }
 const ofClaude = ({ inputTokens, outputTokens: output, cacheReadTokens: cached, cacheWriteTokens }: ClaudeTokens): Tokens => ({ input: inputTokens + cacheWriteTokens, cached, output })
@@ -67,15 +69,18 @@ export function openUsage(state: string) {
     forget(sessionId: string) {
       if (delete efforts[sessionId]) keep()
     },
-    /** What each reply in a conversation took. None where the maker keeps no such file. `began` is when each turn did: what is chosen
-     *  in the middle of one holds from the next. */
-    async spent(sessionId: string, record: SessionRecord | null, env: NodeJS.ProcessEnv, began: readonly number[]): Promise<Spent[]> {
+    /** What each reply in a conversation took. None where the maker keeps no such file. What is chosen in the middle of a turn holds from
+     *  the next, so `turnsBackTo` is asked for them, the last one first, back to the one that was under way then. */
+    async spent(sessionId: string, record: SessionRecord | null, env: NodeJS.ProcessEnv, turnsBackTo: (since: number) => Promise<readonly Span[]>): Promise<Spent[]> {
       const { transcriptPath: path } = await structuredSessionRecoveryOptions(record, env, { cache: {}, assertCurrent() {} })
       if (!path) return []
       const replies = record?.provider === 'claude' ? (await readClaudeUsageScanFile(path)).turns.map(({ timestamp, model, ...row }): Spent => ({ at: Date.parse(timestamp), model, ...ofClaude(row) })) : await fromCodex(path)
-      const known = efforts[sessionId] ?? []
+      const known = efforts[sessionId] ?? [], [, changed] = known
+      // One that never changed holds for all of them.
+      const turns = changed && replies.some(({ effort }) => !effort) ? await turnsBackTo(changed[0]) : []
       return replies.map((one) => {
-        const from = began.findLast((at) => at <= one.at) ?? one.at
+        // The first of a turn can be stamped a moment before the host saw that begin, and is in none then. It is not the one's before.
+        const from = turns.find(({ from, to }) => from <= one.at && one.at <= to)?.from ?? one.at
         // Of the first turn it is only known once that is under way.
         const [, effort] = known.findLast(([at]) => at <= from) ?? known.find(([at]) => at <= one.at) ?? []
         return { ...one, effort: one.effort ?? effort }

@@ -34,6 +34,7 @@ import {
   type ConversationJournal,
   type ConversationStatus,
   type Envelope,
+  type HistoryPage,
   type Model,
   type PermissionMode
 } from '@daoris/refs/orca'
@@ -46,7 +47,7 @@ import { fileURLToPath } from 'node:url'
 import { keepsAccounts, openAccounts } from './accounts.ts'
 import { followQuestions, type Asking } from './questions.ts'
 import { previewRewind } from './rewind.ts'
-import { openUsage } from './usage.ts'
+import { openUsage, type Span } from './usage.ts'
 
 /** By then a maker has said how full its model is. */
 const MEASURED = 1_500
@@ -240,6 +241,19 @@ export async function openConversations({ data, state, commands, computer }: Ope
     const { provider } = record, { permissions } = wanted
     return queuedPickApprovalRefusal(wanted.maker, record) ?? queuedPickApprovalRefusal(wanted.maker, { provider, permissionMode: modeWith(provider, permissions) }) ? { maker: provider, permissions } : wanted
   }
+  /** The turns of a conversation, the last one first, back to the one that was under way at `since`. */
+  async function turnsBackTo(sessionId: string, since: number): Promise<Span[]> {
+    const turns: { from: number; to?: number | undefined }[] = []
+    for (let from: { direction: 'tail' } | { direction: 'before'; cursor: HistoryPage['window']['nextCursor'] } = { direction: 'tail' }; ; ) {
+      const { items, hasOlder, window }: HistoryPage = (await host.history({ sessionId, limit: 200, ...from })).page
+      // A helper's turns are no turns of the conversation.
+      for (const { body, observedAt, agentId } of items) if (body.kind === 'turn' && !agentId) turns.push({ from: body.startedAt ?? observedAt, to: body.completedAt })
+      turns.sort((one, other) => other.from - one.from)
+      // One that was cut off does not say when it ended.
+      if (!hasOlder || !items.length || (turns.at(-1)?.from ?? Infinity) <= since) return turns.map(({ from, to }, at) => ({ from, to: to ?? turns[at - 1]?.from ?? Infinity }))
+      from = { direction: 'before', cursor: window.nextCursor }
+    }
+  }
   const takesPictures = (agent: string) => host.deps.agents.capabilities(agent)?.imagePrompts ?? false
 
   /** Every maker whose agent can be used here. `permissions` is empty for one that never asks before it acts, and `pictures` says
@@ -428,9 +442,8 @@ export async function openConversations({ data, state, commands, computer }: Ope
     usage: usage.read,
     /** Which model gave each reply in a conversation, how hard it thought and how many tokens that took. */
     async spent({ sessionId }: { sessionId: string }) {
-      const record = host.deps.store.getRecord(sessionId), { items } = (await host.history({ sessionId, direction: 'tail' })).page
-      const began = items.flatMap(({ body }) => (body.kind === 'turn' ? (body.startedAt ?? []) : []))
-      return { replies: await usage.spent(sessionId, record, { ...process.env, ...(record ? accounts.environmentOf(record.provider) : {}) }, began) }
+      const record = host.deps.store.getRecord(sessionId)
+      return { replies: await usage.spent(sessionId, record, { ...process.env, ...(record ? accounts.environmentOf(record.provider) : {}) }, (since) => turnsBackTo(sessionId, since)) }
     },
     /** What every conversation is doing, and what one that a limit stopped waits for. */
     onStatus: (emit: (status: ConversationStatus & { accountId: string | null }) => void) =>

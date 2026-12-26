@@ -319,12 +319,12 @@ for (const maker of ['claude', 'codex']) test(`what the person chooses for one r
   const { seats: [{ session }] } = await now()
   await until('the title', () => host.notices.some(({ method, params }) => method === 'room.changed' && params.title === 'About Write a notice'))
 
-  // Chosen in the middle of a turn, it holds from the next.
-  await host.call('room.say', { room, text: 'Look it up.' })
+  // Chosen in the middle of a turn, it holds from the next, however long that one is.
+  await host.call('room.say', { room, text: 'Look it up, at length.' })
   const [{ seq, options }] = (await until('the person to be asked', () => host.notices.find(({ method, params }) => method === 'person.waiting' && params.waiting.length))).params.waiting
   await host.call('room.choose', { seat, effort: 'high' })
   await host.call('person.answer', { question: seq, choice: options.find(({ label }: any) => /Deny|Reject/.test(label)).id })
-  await said(host, room, /^refused$/)
+  await said(host, room, /refused$/)
 
   await host.call('room.choose', { seat, model: 'mini', effort: 'high', permissions: 'full-access' })
   const files = [(await host.call('file.keep', { name: 'table.png', base64: Buffer.from('not much of a picture').toString('base64') })).path, (await host.call('file.keep', { name: 'guests.txt', from: import.meta.filename })).path]
@@ -333,7 +333,8 @@ for (const maker of ['claude', 'codex']) test(`what the person chooses for one r
   assert.deepEqual((await said(host, room, /Check it/)).files, files)
   await said(host, room, /Checked/)
   assert.deepEqual(log().map(({ model, effort, pictures }) => [model, effort, pictures]), [['stand-in', 'low', 0], ['stand-in', 'low', 0], ['mini', 'high', 1]])
-  assert.deepEqual((await host.call('agentSession.spent', { sessionId: session })).replies.map(({ effort }: any) => effort), ['low', 'low', 'high'])
+  const thought = (await host.call('agentSession.spent', { sessionId: session })).replies.map(({ effort }: any) => effort)
+  assert.deepEqual([thought.at(-1), new Set(thought.slice(0, -1))], ['high', new Set(['low'])])
   assert.ok(log()[2].heard.endsWith(`Check it.\n[Shown with this: table.png]\n[A file that came with this: ${files[1]}]`))
   const { seats: [after] } = await now()
   assert.deepEqual([after.session, after.choice], [session, { model: 'mini', effort: 'high', permissions: 'full-access' }])

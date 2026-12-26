@@ -116,7 +116,8 @@ export type Submission = {
 export type Journal = { items: readonly Item[]; submissions: readonly Submission[] }
 /** What is new, and what is gone since the last. */
 type Rows = Journal & { removedItemIds: readonly string[] }
-export type HistoryPage = Rows & { epoch: string; hasOlder: boolean }
+type Cursor = { readonly cursor: unique symbol }
+export type HistoryPage = Rows & { epoch: string; hasOlder: boolean; window: { nextCursor: Cursor } }
 
 /** Something sent that waits for the turn before it to end. A `returned` one waits for a person, and so does all that waits
  *  when an agent was stopped or its turn failed. */
@@ -258,7 +259,8 @@ export interface ConversationHost {
     startAttemptsEnded(sessionId: string): Promise<void>
   }
   /** Not `ok` when the caller's place in the conversation is gone; the page is the newest either way. */
-  history(request: { sessionId: string; direction: 'tail'; limit?: number }): Promise<{ ok: boolean; page: HistoryPage }>
+  /** 40 rows where no `limit` is given, and never more than 200 or so many bytes. `before` goes on from the page that gave the cursor. */
+  history(request: { sessionId: string; limit?: number } & ({ direction: 'tail' } | { direction: 'before'; cursor: Cursor })): Promise<{ ok: boolean; page: HistoryPage }>
 }
 
 /** The one that is open. */

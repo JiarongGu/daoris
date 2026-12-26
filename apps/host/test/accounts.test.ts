@@ -1,5 +1,6 @@
 // Several accounts with one maker: signing in, their order, and work that goes on when one of them is used up.
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test, type TestContext } from 'node:test'
@@ -98,9 +99,19 @@ describe('a sign-in is gone through in the window', { concurrency: true, timeout
     await until('the job to be finished on the next', () => existsSync(at('workspace', 'job.txt')) && /finished/.test(readFileSync(at('workspace', 'job.txt'), 'utf8')), 40_000)
     const [{ accountId: one }] = (await makerOf(host, agent)).accounts
     await host.call('accounts.select', { agent, accountId: one })
+    // A program that is in the folder of the sign-in keeps nobody from the account, and only the next sign-in from beginning.
+    const inside = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { cwd: at('data', 'temp', `${agent}-sign-in`), stdio: 'ignore', windowsHide: true })
+    t.after(() => inside.kill())
     await letIn(url)
     await gone(host, agent)
     assert.deepEqual(await accountsOf(host, agent), [[ONE, true], [TWO, false], [THREE, false]])
+    await host.call('accounts.add', { agent })
+    assert.equal((await signIn(host, agent, 'failed')).problem.kind, 'held')
+    inside.kill()
+    await until('it to be gone', () => inside.signalCode)
+    writeFileSync(at('person.txt'), 'four@example.invalid')
+    await letIn(await pageFor('four@example.invalid'))
+    await gone(host, agent)
     await host.close()
   })
 
