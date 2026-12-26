@@ -25,7 +25,7 @@ export function Moving({ move, folder, onClose, onMove }: { move: Move | undefin
   return <ConfirmDialog open={!!move} onOpenChange={onClose} title={move && say.ask(makerName(makers, move.choice.maker), move.seat.name)} description={say.same} confirmLabel={say.go} cancelLabel={say.stay} onConfirm={() => onMove(move!)}>
     {what && <Stack gap={2}>
       <Text as="p">{say.said(what.said)}</Text>
-      <Text as="p">{say.steps(what.steps)}</Text>
+      {what.steps > 0 && <Text as="p">{say.steps(what.steps)}</Text>}
       {what.out > 0 && <Text as="p">{say.out(what.out)}</Text>}
       <Text as="p" tone="subtle">{say.along(what.tokens, what.holds)}</Text>
       {what.shortened > 0 ? <Text as="p" tone="subtle">{say.shortened(what.shortened, 0)}</Text> : what.holds === undefined && <Text as="p" tone="subtle">{say.unsure}</Text>}

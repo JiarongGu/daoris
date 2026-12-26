@@ -73,7 +73,7 @@ export type Writing = At & { text: string }
 /** The maker's accounts are used up. `until` says when one has room again, where that is known. */
 export type Waiting = At & { waits: { maker: string; until: number | null } | null }
 /** Another maker's agent took over from the one before, and what it was given. */
-export type TookOver = HandedOver & { from: string; to: string }
+export type TookOver = HandedOver & { from: string; to: string; model?: string | undefined }
 
 type Rooms = {
   data: string
@@ -198,7 +198,7 @@ export function runTurns({ data, conversations, tools, own, writing, waiting }: 
     }
 
     function reached(): void {
-      if (handed) hands.tookOver({ from: former!, to: turn.maker, ...handed } satisfies TookOver)
+      if (handed) hands.tookOver({ from: former!, to: turn.maker, model: turn.model, ...handed } satisfies TookOver)
       handed = undefined
       // It took over with no more than the one before was let do. What the person lets this one do beyond that is set as any such word.
       if (former !== undefined) conversations.setOptions(sessionId, runsOn).catch((error) => console.error('what the person chose does not hold yet', error))
@@ -221,9 +221,9 @@ export function runTurns({ data, conversations, tools, own, writing, waiting }: 
       return text
     }
 
-    /** Whether the agent that takes over was given more of what came before than its model holds. */
+    /** Whether the agent that takes over was given more of what came before than its model holds, and there is less to give it. */
     function isTooMuch(one: Told, why: string, rows: readonly Item[] = [], turnItemId?: string): boolean {
-      if (one.reached !== reached || given === undefined || failedAt !== undefined || turn.signal.aborted) return false
+      if (one.reached !== reached || given === undefined || given >= (failedAt ?? Infinity) || turn.signal.aborted) return false
       // Refused before any turn, Orca puts its own words in front of the maker's.
       return [{ message: why }, { message: why.slice(why.indexOf(': ') + 2) }, ...rows.flatMap((row) => (row.turnScope?.turnItemId === turnItemId ? errorIn(row) : []))].some((error) => providerContextFullFailure(error))
     }

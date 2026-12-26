@@ -105,7 +105,7 @@ function handoffOf(one: Exchange, from: Participant, to: Participant, folder: st
 function movedOf({ seq, handed }: Line, from: Participant, to: Participant, { moved: say }: Say): HandoffData {
   const { said, steps, shortened, left, unknown, out, tokens, holds, file } = handed!;
   const items: (HandoffItem | false)[] = [
-    { id: "said", kind: "context", label: say.said(said) }, { id: "steps", kind: "context", label: say.steps(steps) },
+    { id: "said", kind: "context", label: say.said(said) }, steps > 0 && { id: "steps", kind: "context", label: say.steps(steps) },
     out > 0 && { id: "out", kind: "open", label: say.out(out) }, unknown.length > 0 && { id: "unknown", kind: "open", label: say.unknown(unknown.length), description: unknown.join("\n") },
     shortened.length + left > 0 && { id: "short", kind: "context", label: say.shortened(shortened.length, left), description: shortened.join("\n") }, { id: file, kind: "file", label: say.file },
   ];
@@ -133,14 +133,17 @@ export function entriesOf({ talk: { seats, said, asked }, folder, sessions, writ
   const during = ({ at, until = Infinity }: Exchange) => (turn: Turn) => at <= turn.at && turn.at <= until;
 
   function stretches(seat: Seat): Stretch[] {
-    const { turns, loose } = went.get(seat.id)!, own = said.filter(line => line.from === seat.id), by = (maker = seat.maker) => people.seat({ ...seat, maker });
+    const { turns, loose } = went.get(seat.id)!, own = said.filter(line => line.from === seat.id);
     const answers = asked.filter(({ to }) => to === seat.id), answering = answers.some(({ until }) => until === undefined);
     const mine = turns.filter(turn => !answers.some(one => during(one)(turn))), found: Stretch[] = [];
     // What was done by another maker's agent stands there as that one's.
-    let last = 0, before = "", from = by(own.find(({ handed }) => handed)?.handed?.from);
-    for (const line of own) {
+    const first = own.find(({ handed }) => handed)?.handed, latest = own.findLast(({ handed }) => handed);
+    let last = 0, before = "", from = people.seat(first ? { ...seat, maker: first.from, model: null } : seat);
+    for (const [nth, line] of own.entries()) {
+      // Given more than its model holds, it was given less right after. The person is told of that alone.
+      if (line.handed && own[nth + 1]?.handed?.from === line.handed.from && own[nth + 1]!.handed!.to === line.handed.to) continue;
       if (line.handed) {
-        const was = from, to = from = by(line.handed.to);
+        const was = from, to = from = people.seat(line === latest ? seat : { ...seat, maker: line.handed.to, model: line.handed.model ?? null });
         found.push({ at: mine.findLast(({ at }) => at > last && at <= line.at)?.at ?? line.at, entries: [{ at: line.at, entry: once(line, [was, to, say], () => ({ kind: "handoff", id: `moved-${line.seq}`, at: line.at, handoff: movedOf(line, was, to, say) }), ends) }] });
         continue;
       }

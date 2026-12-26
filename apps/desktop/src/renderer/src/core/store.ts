@@ -26,6 +26,8 @@ export interface State {
   host: HostState;
   /** Undefined until the host has told it. */
   cast?: Cast;
+  /** With those that were removed. What they said is still theirs. */
+  everybody?: Cast;
   rooms: readonly Room[];
   makers: readonly Maker[];
   accounts: readonly MakerAccounts[];
@@ -66,8 +68,8 @@ export const call = <Name extends keyof Actions>(name: Name, ...params: Params<N
 
 /** Reads the people, roles, projects and rooms again, after one of them was changed. */
 export async function readCast() {
-  const { rooms, ...cast } = await call("cast.list");
-  set({ cast, rooms });
+  const { rooms, ...everybody } = await call("cast.list"), here = <One extends { removed?: true | undefined }>(all: readonly One[]) => all.filter(({ removed }) => !removed);
+  set({ everybody, cast: { ...everybody, companions: here(everybody.companions), roles: here(everybody.roles), projects: here(everybody.projects) }, rooms });
 }
 
 const asking = new Set<string>();

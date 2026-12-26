@@ -23,6 +23,7 @@ export interface Memory {
   createdAt?: TimeInput;
   updatedAt?: TimeInput;
   usedAt?: TimeInput;
+  /** 用过几次。不写就是没有人数过，不显示。 */
   used?: number;
   expiresAt?: TimeInput;
   pinned?: boolean;

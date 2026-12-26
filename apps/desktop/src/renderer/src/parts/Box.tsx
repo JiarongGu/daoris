@@ -44,6 +44,6 @@ export function Box({ draftId, run, still, choice, who = "", filling, onRun, onS
   </>;
   return <PromptComposer {...composer} ref={root} draft={drafts[draftId] ?? []} onDraftChange={draft => setDraft(draftId, draft)}
     attachments={files.items} onFiles={files.add} attach={{ onRemove: files.remove, onRetry: files.retry, onOpen: id => { const path = files.pathOf(id); if (path) void bridge.open(path); } }}
-    permission={run && modes?.length ? { modes, value: run.permissions ?? "ask", onChange: permissions => change({ permissions }) } : undefined} footEnd={foot}
+    permission={run && modes?.length ? { modes, value: modes.find(({ id }) => id === run.permissions)?.id ?? "ask", onChange: permissions => change({ permissions }) } : undefined} footEnd={foot}
     onSubmit={async ({ text, how }) => { await onSend(text, files.paths, how); setDraft(draftId, []); files.clear(); }} />;
 }

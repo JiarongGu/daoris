@@ -8,7 +8,7 @@ import { RecipientParts, RecipientSeats, type Recipient } from "@daoris/ui/promp
 import { leaveSignIn, signIn, useSigningIn } from "../core/accounts.ts";
 import { useDesk, type Chosen } from "../core/desk.ts";
 import { makerName, usePeople } from "../core/people.ts";
-import { useStore } from "../core/store.ts";
+import { call, readCast, useStore } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
 
 /** What stands under the box until there is an account, and whether the team can be given anything. */
@@ -43,7 +43,10 @@ export function Directory({ open, onClose }: { open: boolean; onClose: () => voi
     return part ? [{ role: part.role }] : mate ? [{ companion: mate.companion, role }] : [];
   }) });
   const come = start.people.flatMap(({ companion, role }) => { const mate = companions.find(one => one.companion === companion); return mate && role !== undefined ? [{ who: mate.who, part: cast.roles.find(({ id }) => id === role)?.name ?? "" }] : []; });
-  const keyed = (event: KeyboardEvent) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && shown[0]) { event.preventDefault(); if (chosen.length) onClose(); else choose([shown[0].who.id]); } };
+  const wanted = query.trim(), isNew = !!wanted && group !== "roles" && !companions.some(({ who }) => who.name.toLowerCase() === wanted.toLowerCase());
+  /** Written on the spot, there is one more, and it is with them. */
+  const create = async () => { const { id } = await call("companion.add", { name: wanted, nature: "" }); await readCast(); setStart({ ...start, people: [...start.people, { companion: id, role: usual(id) }] }); seek(""); };
+  const keyed = (event: KeyboardEvent) => { if (event.key !== "Enter" || event.nativeEvent.isComposing) return; if (shown[0]) { event.preventDefault(); if (chosen.length) onClose(); else choose([shown[0].who.id]); } else if (isNew) { event.preventDefault(); void create(); } };
   const manage = () => { onClose(); go({ to: "settings", section: group === "companions" ? "companions" : "roles" }); };
   return <Dialog open={open} width="lg" title={say.people.title} onOpenChange={onClose} footerStart={<TextButton tone="neutral" onClick={() => { setStart({ ...start, people: [] }); onClose(); }}>{say.people.team}</TextButton>}
     footer={<Button variant="solid" onClick={onClose}>{say.people.done}</Button>}>
@@ -57,6 +60,7 @@ export function Directory({ open, onClose }: { open: boolean; onClose: () => voi
         }} />}<Button size="sm" variant="ghost" icon="sliders" onClick={manage}>{say.people.manage}</Button></Row>
       </Row>
       {shown.length ? <RecipientSeats grid label={say.people.title} people={shown} value={chosen} activePart={start.people[0]?.companion === undefined ? cast.roles.find(({ id }) => id === start.people[0]?.role)?.name : undefined} onChange={choose} /> : <Text tone="subtle">{say.people.none}</Text>}
+      {isNew && <Row><Button size="sm" icon="heart" action={create}>{say.people.create(wanted)}</Button></Row>}
       <Row><TextButton icon="plus" onClick={() => { onClose(); go({ to: "settings", section: "companions", id: 0 }); }}>{say.people.addCompanion}</TextButton><TextButton icon="plus" onClick={() => { onClose(); go({ to: "settings", section: "roles", id: 0 }); }}>{say.people.addRole}</TextButton></Row>
     </Stack>
   </Dialog>;

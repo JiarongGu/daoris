@@ -16,13 +16,14 @@ import { doing, lineId } from "../core/talk.ts";
 import { calledOf } from "../core/tasks.tsx";
 import { useSay } from "../core/words.ts";
 import { Box } from "../parts/Box.tsx";
+import { Teach, type Lesson } from "../parts/Learned.tsx";
 import { Moving, type Move } from "../parts/Moving.tsx";
 import { WaitingCard } from "../parts/Waiting.tsx";
 
 /** The one line that says what goes on now, over the box. */
 function AtWork({ seat, folder }: { seat: Seat; folder: string }) {
   const say = useSay(), { words } = useConversationSettings(), people = usePeople(), rows = useStore(state => state.sessions[seat.session ?? ""]), { waits } = seat;
-  const roles = useStore(state => state.cast?.roles), besides = useStore(state => state.besides), makers = useStore(state => state.makers);
+  const roles = useStore(state => state.everybody?.roles), besides = useStore(state => state.besides), makers = useStore(state => state.makers);
   // Whoever is to take over waits for what the one before has going. Once that is answering, what it does is what goes on.
   const next = useMemo(() => rows?.some(({ body }) => body.kind === "turn" && body.state === "running") ? undefined : nextAt(seat, roles, besides), [rows, seat, roles, besides]), going = next?.going ?? [];
   const now = useMemo(() => waits ? heldUntil(waits, say) : next ? going.length ? say.talk.movesAfter(going.map(one => calledOf(one, rows ?? [], folder)), makerName(makers, next.maker)) : say.talk.moves(makerName(makers, next.maker)) : doing(rows, folder, say, words), [waits, next, makers, rows, folder, say, words]), plan = useMemo(() => stepsIn(rows), [rows]);
@@ -33,14 +34,23 @@ function AtWork({ seat, folder }: { seat: Seat; folder: string }) {
 
 export function Talk({ room, entries, flow, entry }: { room: Room; entries: ConversationEntry[]; flow: RefObject<ConversationFlowHandle | null>; entry?: string }) {
   const say = useSay(), people = usePeople(), { go } = useDesk(), { sidebar, inspector } = useWorkspace()!, { items, open, place, made } = useOutputs();
-  const waiting = useStore(state => state.waiting), person = useStore(state => state.cast?.person), projects = useStore(state => state.cast?.projects), roles = useStore(state => state.cast?.roles), talk = useStore(state => state.talks[room.id]);
+  const waiting = useStore(state => state.waiting), person = useStore(state => state.cast?.person), projects = useStore(state => state.everybody?.projects), roles = useStore(state => state.everybody?.roles), talk = useStore(state => state.talks[room.id]);
   const [drafts] = useKept("drafts"), id = String(room.id), draftId = roomDraft(room.id), draft = drafts[draftId], editor = useRef<PromptEditorHandle>(null), finding = useConversationFind(flow);
   const [places] = useState(() => new Map<string, ReadingPlace>(Object.entries(kept("places")))), folds = useReadingPlace(flow, id, { ready: !!talk, skip: !!entry, places, onRest: (at, id) => setPlace(id, at) });
   const working = room.seats.filter(({ since }) => since !== undefined), [first, ...later] = waitsIn(room, waiting), project = projects?.find(one => one.id === room.project);
   // One that waits for a colleague's answer does nothing itself. What the colleague does is what goes on.
-  const besides = useStore(state => state.besides), busy = room.seats.filter(seat => seat.since === undefined ? nextAt(seat, roles, besides)?.going.length : !talk?.asked.some(({ from, to, until }) => from === seat.id && until === undefined && working.some(({ id }) => id === to)));
+  // One whose next maker waits for what is still going is told of all the same: the person can stop that.
+  const besides = useStore(state => state.besides), busy = room.seats.filter(seat => nextAt(seat, roles, besides)?.going.length || seat.since !== undefined && !talk?.asked.some(({ from, to, until }) => from === seat.id && until === undefined && working.some(({ id }) => id === to)));
 
-  const toast = useToast(), [move, setMove] = useState<Move>();
+  const toast = useToast(), [move, setMove] = useState<Move>(), [lesson, teach] = useState<Lesson>();
+  /** Somebody can be told to remember something of any words here, whoever said them. Whoever said them comes first. */
+  const learn = (id: string, text: string, from: string) => {
+    const seated = room.seats.filter(({ companion }) => companion !== undefined).sort((one, other) => Number(people.seat(other).id === from) - Number(people.seat(one).id === from)), where = project?.memory ?? "daoris";
+    // A line of the room, or the words of a turn that a later line is about.
+    const at = entries.findIndex(entry => entry.id === id), [, message] = entries.slice(at).map(entry => /^(?:said|turn)-(\d+)$/.exec(entry.id)).find(Boolean) ?? [];
+    return { reaches: [...seated.map(({ companion, name }) => ({ owner: { companion: companion! }, name })), ...project ? [{ owner: { project: project.id }, name: project.name, blocked: where === "documents" ? say.learn.elsewhere : where === "none" ? say.learn.nowhere : undefined }] : []], message: message ? Number(message) : undefined, quote: text };
+  };
+  const canLearn = room.seats.some(({ companion }) => companion !== undefined) || !!project && (project.memory ?? "daoris") === "daoris";
 
   // What was new when the person came is marked, and with that they have seen it.
   const [unread] = useState(() => isUnread(room, person) ? talkFrom(room) : undefined);
@@ -105,12 +115,13 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
           onSend={send} />
       </>}>
       <ConversationFlow key={room.id} ref={flow} entries={entries} loading={!talk} folds={folds} together={room.seats.length > 1} unreadFrom={unreadFrom === undefined ? undefined : lineId(unreadFrom)}
-        onOpenTarget={(target, call) => show(call, target)} onOpenChange={(path, call) => show(call, path)} onOpenAttachment={({ id }) => void bridge.open(id)}
+        onOpenTarget={(target, call) => show(call, target)} onOpenChange={(path, call) => show(call, path)} onOpenAttachment={({ id }) => void bridge.open(id)} menu={({ id, text, from, state }) => canLearn && state !== "streaming" ? [{ id: "learn", label: say.learn.menu, icon: "bulb", onSelect: () => teach(learn(id, text, from.id)) }] : []}
         empty={<ConversationEmpty title={say.talk.empty} />}>
         {finding.open && <ConversationFind {...finding.bar} entries={entries} />}
         {!sidebar.over && <ConversationOutline flow={flow} entries={entries} />}
       </ConversationFlow>
     </Conversation>
+    <Teach lesson={lesson} onClose={() => teach(undefined)} onKept={() => toast.show({ title: say.learn.kept })} />
     <Moving move={move} folder={room.folder} onClose={() => setMove(undefined)} onMove={({ seat, choice }) => runOn(seat, choice)} />
   </div>;
 }

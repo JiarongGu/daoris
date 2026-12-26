@@ -1,7 +1,7 @@
 // The window: its title bar and menus, the list on the left, the place in the middle and what stands beside it on the right.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { canOpen, type Edit } from "../../bridge.ts";
-import { useConversationSettings, type ConversationEntry, type ConversationFlowHandle, type ConversationListHandle } from "@daoris/ui/conversation";
+import { ConversationProvider, useConversationSettings, type ConversationEntry, type ConversationFlowHandle, type ConversationListHandle } from "@daoris/ui/conversation";
 import { Button, Center, Empty, ErrorState, Heading, IconButton, Loading, Row, Shortcut, Stack, StatusDot, Text, useTheme } from "@daoris/ui/foundation";
 import { CommandPalette, Dialog, floating, HistoryButtons, Menu, Menubar, MenubarMenu, TitleBar, useCommands, useWorkspace, Workspace, type Command, type MenuEntryList, type PaletteSource, type WorkspaceView } from "@daoris/ui/navigation";
 import { joinOutputs, OutputsProvider, withReplyOutputs, type OutputItem, type OutputsView } from "@daoris/ui/outputs";
@@ -16,6 +16,7 @@ import { entriesOf } from "./core/talk.ts";
 import { useSay } from "./core/words.ts";
 import { Beside } from "./parts/Beside.tsx";
 import { Side } from "./parts/Side.tsx";
+import { Face } from "./parts/Somebody.tsx";
 import { Home } from "./places/Home.tsx";
 import { Inbox } from "./places/Inbox.tsx";
 import { Members } from "./places/Members.tsx";
@@ -123,6 +124,8 @@ function Help({ what, close }: { what?: "keys" | "intro"; close: () => void }) {
   </>;
 }
 
+const faces = (who: ComponentProps<typeof Face>["who"], size: ComponentProps<typeof Face>["size"]) => <Face who={who} size={size} />;
+
 export function App() {
   const say = useSay(), { theme } = useTheme(), host = useStore(state => state.host), cast = useStore(state => state.cast), rooms = useStore(state => state.rooms);
   const [trail, walk] = useState<{ stops: Stop[]; at: number }>({ stops: [{ to: "home" }], at: 0 }), at = trail.stops[trail.at]!, [start, setStart] = useState<Start>({ people: [] }), [seeking, seek] = useState(false), [helping, help] = useState<"keys" | "intro">();
@@ -169,7 +172,7 @@ export function App() {
     return () => window.removeEventListener("keydown", leave);
   }, [at, desk, go]);
 
-  return <DeskContext value={desk}>
+  return <DeskContext value={desk}><ConversationProvider faces={faces}>
     <OutputsProvider session={String(room?.id ?? "")} items={outputs.items} turns={outputs.turns} announces={false} onViewChange={onView} onStop={stopTask} onLoad={(item, { part }) => readResult(item, folder, part)} onReveal={item => flow.current?.toEntry(item.entry ?? item.turn, { mark: true, focus: true }) ?? false}
       onOpenPlace={({ place = "" }: OutputItem) => bridge.reveal(whole(place, folder))} onOpenFile={path => void bridge.open(whole(path, folder))} onOpenLink={url => window.open(url)} menu={({ place }: OutputItem) => place && canOpen(place) ? [{ id: "open", label: say.talk.open, icon: "external", onSelect: () => void bridge.open(whole(place, folder)) }] : []}>
       <Workspace className="window" sidebarRoom={{ default: 260 }} inspectorRoom={{ default: 340, max: 900 }} inspectorFrom={1040} sidebarOpen={sidebar} onSidebarOpenChange={setSidebar} inspectorOpen={beside || !!reads[String(room?.id)]} onInspectorOpenChange={open => { setBeside(open); if (!open) setReads(String(room?.id), false); }}
@@ -183,5 +186,5 @@ export function App() {
         <Help what={helping} close={() => help(undefined)} />
       </Workspace>
     </OutputsProvider>
-  </DeskContext>;
+  </ConversationProvider></DeskContext>;
 }

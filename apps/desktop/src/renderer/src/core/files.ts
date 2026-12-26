@@ -1,6 +1,6 @@
 // What the person puts with their words. The host keeps each file from the moment it is there, so it is still there after a restart,
 // as the words are.
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { base64, imageType } from "@daoris/documents";
 import type { Attachment } from "@daoris/ui/conversation";
 import type { PromptAttachment } from "@daoris/ui/prompt";
@@ -20,6 +20,17 @@ function lookOf(path: string) {
   if (!type) return undefined;
   if (!looks.has(path)) looks.set(path, () => call("file.read", { path }).then(({ base64 }) => `data:${type};base64,${base64}`));
   return looks.get(path);
+}
+const seen = new Map<string, string>();
+/** A picture the host keeps, once it is read. */
+export function usePicture(path: string): string | undefined {
+  const [, draw] = useState(0);
+  useEffect(() => {
+    let here = true;
+    if (!seen.has(path)) void lookOf(path)?.().then(src => { if (src) seen.set(path, src); if (here) draw(times => times + 1); }, () => {});
+    return () => { here = false; };
+  }, [path]);
+  return seen.get(path);
 }
 const named = (path: string) => path.split(/[\\/]/).at(-1)!;
 

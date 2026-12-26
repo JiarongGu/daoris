@@ -565,6 +565,25 @@ test('what the person chose for somebody in one room wins over the role there, a
   await characters.close()
 })
 
+test('whoever has only had a role gets a name and stays, and one who is removed is to be had no more, though what they said is still theirs', async () => {
+  const { characters } = stage(newFile(), { async anthropic(_, hands) { hands.session('s1'); return { text: 'It is 12.' } } })
+  const { kai, checker, writer, shop } = theShop(characters)
+  const room = characters.openRoom({ project: shop, seats: [{ role: writer }] }), [alone] = characters.seats(room)
+  characters.say(room, 'What is the price?')
+  await until(() => characters.kernel.messages(room).length === 2)
+  const mei = characters.add('companion', { name: 'Mei', nature: 'Counts.' })
+  characters.become(alone!.id, mei)
+  assert.deepEqual(characters.seats(room).map(({ id, name }) => [id, name]), [[alone!.id, 'Mei']])
+  assert.throws(() => characters.become(alone!.id, kai), /Mei is somebody already/)
+
+  characters.change('project', shop, { companions: [{ companion: mei, role: writer }, { companion: kai, role: checker }] })
+  characters.remove('companion', mei)
+  assert.deepEqual(characters.list('project').find(({ id }) => id === shop)!.companions, [{ companion: kai, role: checker }])
+  assert.throws(() => characters.openRoom({ seats: [{ companion: mei, role: writer }] }), /Mei was removed/)
+  assert.deepEqual(characters.seats(room).map(({ name }) => name), ['Mei'])
+  await characters.close()
+})
+
 test('a colleague that gives no sign of life loses the question to the person, and one that writes or runs a command does not', async () => {
   let now = 0
   const rings = new Set<() => void>()

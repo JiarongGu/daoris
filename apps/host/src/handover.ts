@@ -7,6 +7,7 @@ import { toolInputCommand } from '@daoris/refs/orca-tools'
 import { isOwnCall } from './own-tools.ts'
 import { isShownBy } from './questions.ts'
 import { keepsSteps, stepsIn } from './steps.ts'
+import { tokensIn } from './tokens.ts'
 
 /** What a text keeps of its beginning where it has to make room, in characters. */
 const BEGINNING = 300
@@ -35,11 +36,6 @@ export type HandedOver = {
 
 type Part = { at: number; rank: 0 | 1 | 2; name: string; head: string; text: string }
 
-/** About as many as a model counts. A character of Chinese is one, and four of most others are. */
-const tokensIn = (text: string): number => {
-  const wide = text.match(/[\u2e80-\uffff]/g)?.length ?? 0
-  return Math.ceil(wide + (text.length - wide) / 4)
-}
 const whole = ({ head, text }: Part) => [head, text].filter(Boolean).join('\n')
 
 export function handOver({ before: { lines, out }, items, file, holds, failedAt }: { before: Before; items: readonly Item[]; file: string; holds?: number | undefined; failedAt?: number | undefined }): { text: string; about: HandedOver } {

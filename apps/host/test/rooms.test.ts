@@ -388,6 +388,23 @@ for (const to of ['codex', 'claude', 'grok']) test(`a long room goes over to a m
   await host.close()
 })
 
+test('a long talk goes over to a model that holds a quarter of it: it is given less until it fits, and every one of the person\'s words is still there', { timeout: 60_000 }, async (t) => {
+  const { host, wren, role, log } = await house(t, 'given-least')
+  const { id: room, seats: [{ id: seat }] } = await host.call('room.open', { seats: [{ companion: wren, role: await role('claude') }] })
+  const checked = () => host.notices.filter(({ params }) => /Checked/.test(params.message?.text)).length
+  for (let n = 1; n <= 16; n++) {
+    await host.call('room.say', { room, text: `Bed ${n}. ${'We talked about what to plant in the garden there. '.repeat(70)}Check it.` })
+    while (checked() < n) await new Promise((next) => setTimeout(next, 10))
+  }
+  await host.call('room.choose', { seat, maker: 'codex', model: 'mini' })
+  await host.call('room.say', { room, text: 'What day is the dinner?' })
+  await said(host, room, /Dinner on Saturday/)
+  const { heard } = log().at(-1)
+  for (let n = 1; n <= 16; n++) assert.ok(heard.includes(`the person: Bed ${n}. We talked`))
+  assert.ok((await handings(host, room)).length > 2)
+  await host.close()
+})
+
 test('what one is taught goes along to another project and another maker, and is gone once the person takes it back', { timeout: 60_000 }, async (t) => {
   const { host, wren, role, dinner } = await house(t, 'taught')
   const matter = async (maker: string, project?: number) => (await host.call('room.open', { project, seats: [{ companion: wren, role: await role(maker) }] })).id
@@ -402,7 +419,8 @@ test('what one is taught goes along to another project and another maker, and is
   }
   await ask(/^Done, and here is the rest/)
   const [kept] = (await host.call('memory.history', { companion: wren })).memories
-  assert.deepEqual([kept.heardFrom, kept.from], ['the person', { room: first, text: 'Say it first.' }])
+  const { person } = await host.call('cast.list')
+  assert.deepEqual([kept.heardFrom, kept.from], ['the person', { room: first, by: person, text: 'Say it first.' }])
   assert.equal(Number(kept.message), seq)
   // Put another way by the person, it is still what they said there. Taken back, it holds no more, and why stays on record.
   const { kept: id } = await host.call('memory.keep', { companion: wren, text: 'Says how it came out first.', message: seq, replaces: [kept.id] })

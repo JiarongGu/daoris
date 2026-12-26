@@ -31,6 +31,9 @@ html, body, #root { height: 100%; overflow: hidden; }
 .page { height: 100%; overflow-y: auto; }
 .column { max-width: 800px; margin-inline: auto; padding: var(--du-space-10) var(--du-space-6) var(--du-space-16); }
 
+/* What stands under a form, within the same entry. */
+.below { padding: 0 var(--du-space-4) var(--du-space-2); }
+
 .home { display: flex; flex-direction: column; gap: var(--du-space-6); max-width: 760px; min-height: 100%; margin-inline: auto; padding: 5vh var(--du-space-6) var(--du-space-16); }
 .home[data-alone] { justify-content: center; padding-block: var(--du-space-6) 12vh; }
 .greeting { display: flex; align-items: center; justify-content: center; gap: var(--du-space-3); text-align: center; text-wrap: balance; }

@@ -301,7 +301,7 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
       /** Each with the words it came from, where those were said in a room. */
       async 'memory.history'(owner: Owner) {
         const memories = await memory.history(owner), wanted = new Set(memories.map(({ message }) => Number(message)))
-        const from = new Map(kernel.messages().flatMap((message) => (wanted.has(message.seq) ? [[String(message.seq), { room: roomOf(message), text: (message.body as Said).text }] as const] : [])))
+        const from = new Map(kernel.messages().flatMap((message) => (wanted.has(message.seq) ? [[String(message.seq), { room: roomOf(message), by: message.from, text: (message.body as Said).text }] as const] : [])))
         return { memories: memories.map((one) => ({ ...one, from: from.get(one.message) })) }
       },
       /** The person has somebody keep something, as they say it. `message` is what it came from, and `replaces` what it corrects. */

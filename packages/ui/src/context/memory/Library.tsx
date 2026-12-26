@@ -134,7 +134,7 @@ export function MemoryCard({
           <Meta>
             {memory.trust && <span>{w.trust[memory.trust]}</span>}
             {memory.by && <ActorName actor={memory.by} />}
-            <span>{memory.used ? w.used(memory.used) : w.unused}</span>
+            {memory.used !== undefined && <span>{memory.used ? w.used(memory.used) : w.unused}</span>}
             {memory.usedAt !== undefined && <Timestamp at={memory.usedAt} prefix={`${w.lastUsed} `} />}
             {memory.expiresAt !== undefined && <Timestamp at={memory.expiresAt} prefix={`${w.expires} `} />}
           </Meta>

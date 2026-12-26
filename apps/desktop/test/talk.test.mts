@@ -134,7 +134,7 @@ test("what one did by itself after a turn that failed stands with what the room 
 
 test("where another maker's agent took over, what the one before did stays there as its own, and what went along is told once", () => {
   const handed = { from: "one", to: "two", said: 2, steps: 1, shortened: ["long.txt"], left: 0, unknown: [], out: 1, tokens: 300, file: "D:\\kept\\before.txt" }, orcas = { ...row("", 311, { kind: "status", text: "Switched from One to Two", harnessSwitch: {} }), turnScope: { kind: "thread" } } as unknown as Item;
-  const said = [line(10, 100, PERSON, "Go on."), line(20, 200, WRITER, "Written."), line(30, 300, PERSON, "Check it."), line(31, 325, WRITER, "", { handed }), line(40, 400, WRITER, "Checked.")];
+  const said = [line(10, 100, PERSON, "Go on."), line(20, 200, WRITER, "Written."), line(30, 300, PERSON, "Check it."), line(30.5, 322, WRITER, "", { handed: { ...handed, tokens: 9000 } }), line(31, 325, WRITER, "", { handed }), line(40, 400, WRITER, "Checked.")];
   const entries = read({ seats: [{ ...seats[0], maker: "two" }], said }, { w: [turn("a", 110), row("a", 120, write("completed")), row("a", 130, words("Written.")), orcas, turn("b", 320), row("b", 330, words("Checked."))] });
   assert.deepEqual(told(entries), ["You: Go on.", "Writer edit notice.md", "Writer: Written.", "Writer done", "You: Check it.", "one to two, about 300: 2 said, 1 steps, 1 out, 1 cut 0 left, all of it", "Writer: Checked.", "Writer done"]);
   assert.deepEqual(entries.flatMap(entry => entry.kind === "message" ? entry.message.from.maker ?? "" : []), ["", "one", "", "two"]);

@@ -12,21 +12,23 @@ export const makerName = (makers: readonly Maker[], agent: string) => makers.fin
 
 export interface People {
   me: Participant;
-  /** As whoever's agent does the work there: `maker`, or else the one that was chosen, or the role's. */
-  seat: (seat: Pick<Seat, "name" | "role" | "companion"> & Partial<Pick<Seat, "maker" | "choice">>) => Participant;
+  /** As whoever's agent does the work there: `maker`, or else the one that was chosen, or the role's. `model` is given for what was once
+   *  so, and null where nobody knows it any more. */
+  seat: (seat: Pick<Seat, "name" | "role" | "companion"> & Partial<Pick<Seat, "maker" | "choice">> & { model?: string | null }) => Participant;
   role: (role: Role) => Participant;
   companion: (companion: Companion, role?: number) => Participant;
 }
 
 export function usePeople(): People {
-  const cast = useStore(state => state.cast), makers = useStore(state => state.makers), say = useSay();
+  const cast = useStore(state => state.everybody), makers = useStore(state => state.makers), say = useSay();
   return useMemo(() => {
     const known = new Map<string, Participant>(), once = (key: string, make: () => Participant) => { if (!known.has(key)) known.set(key, make()); return known.get(key)!; };
-    const roles = new Map(cast?.roles.map(role => [role.id, role]));
-    const seat: People["seat"] = ({ name, role: id, companion, choice, maker: at }) => {
-      const role = roles.get(id), wanted = choice?.maker ?? role?.maker, maker = at ?? wanted, model = maker !== wanted ? undefined : choice?.model ?? (maker === role?.maker ? role?.model : undefined);
+    const roles = new Map(cast?.roles.map(role => [role.id, role])), faces = new Map(cast?.companions.map(({ id, face }) => [id, face]));
+    const seat: People["seat"] = ({ name, role: id, companion, choice, maker: at, model: was }) => {
+      const role = roles.get(id), wanted = choice?.maker ?? role?.maker, maker = at ?? wanted, model = was !== undefined ? was ?? undefined : maker !== wanted ? undefined : choice?.model ?? (maker === role?.maker ? role?.model : undefined);
+      const face = companion === undefined ? undefined : faces.get(companion);
       return once([companion ?? "", id, name, maker, model].join("/"), () => ({
-        id: companion === undefined ? `role/${id}` : `companion/${companion}`, name, role: companion === undefined ? undefined : role?.name, maker: maker && makerName(makers, maker), model,
+        id: companion === undefined ? `role/${id}` : `companion/${companion}`, name, role: companion === undefined ? undefined : role?.name, maker: maker && makerName(makers, maker), model, ...face && { face },
       }));
     };
     return {
