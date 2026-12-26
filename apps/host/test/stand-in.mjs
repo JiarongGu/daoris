@@ -13,7 +13,7 @@
 // nothing at all. Asked to sign in, it does so at once, as whoever the file STAND_IN_PERSON names.
 //
 // With STAND_IN_SCRIPT, a module, it works through that instead and ends its turn: see ./notice.mjs. While the file
-// STAND_IN_BROKEN names is there, it does not start. Asked for a title it says how the words began. The model `mini` holds little.
+// STAND_IN_BROKEN names is there, it does not start, and while STAND_IN_HELD is, it is not done with starting. Asked for a title it says how the words began. The model `mini` holds little.
 // Where the conversation comes to more, it refuses after a while as its maker does, and what it refused stays in its own record.
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -31,6 +31,7 @@ if (args.includes('--version')) {
   process.exit(0)
 }
 if (process.env.STAND_IN_BROKEN && existsSync(process.env.STAND_IN_BROKEN)) process.exit(1)
+if (process.env.ORCA_AGENT_SESSION_ID && !args.includes('mcp')) while (existsSync(process.env.STAND_IN_HELD ?? '')) await delay(20)
 if (agent === 'codex' && args.includes('mcp')) {
   console.log('[]')
   process.exit(0)
@@ -263,10 +264,10 @@ function keepTurns() {
   const databases = process.env.CODEX_SQLITE_HOME ?? JSON.parse(/^sqlite_home = (".*?")/m.exec(settings)?.[1] ?? 'null') ?? account
   writeFileSync(join(databases, 'stand-in.sqlite'), threadId)
 }
-/** What was put into the running turn. Codex reads it at its next step, which here is when none of the turn's tools is at work
- *  any more. Before the first of them it is asked to begin a turn instead. */
+/** What was put into the running turn. Codex reads it at its next step, which here is as soon as none of the turn's tools is at work.
+ *  It has one turn at a time, and ends none with something in it unread. */
 const steers = []
-let toolsAtWork
+let toolsAtWork = 0, readOn
 const window = (resetsAt) => ({ usedPercent: resetsAt ? 100 : 20, windowDurationMins: 300, resetsAt: Math.ceil((resetsAt || Date.now() + 3_600_000) / 1000) })
 const codex = {
   handle({ id, method, params, result }) {
@@ -301,7 +302,11 @@ const codex = {
       return reply({ thread: { id: threadId }, model: report.model })
     }
     if (method === 'turn/interrupt') return reply({}), stop()
-    if (method === 'turn/steer' && toolsAtWork !== undefined) return steers.push(params), reply({ turnId: params.expectedTurnId })
+    if (method === 'turn/steer' && readOn) {
+      steers.push(params)
+      reply({ turnId: params.expectedTurnId })
+      return toolsAtWork ? undefined : readOn()
+    }
     if (method === 'thread/revert') {
       turns = turns.slice(0, turns.findIndex(({ id }) => id === params.beforeTurnId))
       keepTurns()
@@ -309,9 +314,9 @@ const codex = {
     }
     if (method === 'turn/start') {
       const turnId = randomUUID()
-      toolsAtWork = undefined
       if (params.model) report.model = params.model
       if (params.effort) report.effort = params.effort
+      report.mode = `${params.approvalPolicy} ${params.sandboxPolicy?.type}`
       report.knows = turns.map(({ message }) => message)
       turns.push({ type: 'user_message', id: turnId, message: params.input.map(({ text }) => text ?? '').join('') })
       keepTurns()
@@ -324,7 +329,7 @@ const codex = {
       }
       read(`user-${turnId}`, params.clientUserMessageId)
       notify('item/started', { turnId, item: { type: 'agentMessage', id: itemId, text: '' } })
-      return void turn(params.input, {
+      const say = {
         all: () => turns.map(({ message }) => message).join(''),
         piece: (delta) => notify('item/agentMessage/delta', { turnId, itemId, delta }),
         whole: (text) => notify('item/completed', { turnId, item: { type: 'agentMessage', id: itemId, text } }),
@@ -355,7 +360,7 @@ const codex = {
         async use({ server, name, input }, call) {
           const id = `tool-${randomUUID()}`
           const item = { type: 'mcpToolCall', id, server, tool: name, arguments: input }
-          toolsAtWork = (toolsAtWork ?? 0) + 1
+          toolsAtWork++
           notify('item/started', { turnId, item: { ...item, status: 'inProgress' } })
           const _meta = { codex_approval_kind: 'mcp_tool_call', tool_params: input }
           const message = `Allow the ${server} MCP server to run tool "${name}"?`
@@ -363,12 +368,7 @@ const codex = {
           const { action } = await ask(id, { id, method: 'mcpServer/elicitation/request', params: request })
           const said = action === 'accept' ? await call() : 'refused'
           notify('item/completed', { turnId, item: { ...item, status: 'completed' } })
-          if (!--toolsAtWork) {
-            for (const { clientUserMessageId, input } of steers.splice(0)) {
-              read(`user-${randomUUID()}`, clientUserMessageId)
-              void turn(input, this)
-            }
-          }
+          if (!--toolsAtWork) readOn?.()
           return said
         },
         async choose() {
@@ -385,6 +385,7 @@ const codex = {
         fail(message) {
           const error = { message, codexErrorInfo: null, additionalDetails: null }
           notify('error', { turnId, willRetry: false, error })
+          readOn = undefined
           notify('thread/status/changed', { status: { type: 'idle' } })
           notify('turn/completed', { turn: { id: turnId, status: 'failed', error } })
         },
@@ -401,11 +402,19 @@ const codex = {
         },
         end(status = 'interrupted', error) {
           const used = { totalTokens: 1000, inputTokens: 900, cachedInputTokens: 0, outputTokens: 100, reasoningOutputTokens: 0 }
+          readOn = undefined
           notify('thread/tokenUsage/updated', { turnId, tokenUsage: { total: used, last: used, modelContextWindow: holds() } })
           notify('thread/status/changed', { status: { type: 'idle' } })
           notify('turn/completed', { turn: { id: turnId, status, error } })
         }
-      })
+      }
+      readOn = () => {
+        for (const { clientUserMessageId, input } of steers.splice(0)) {
+          read(`user-${randomUUID()}`, clientUserMessageId)
+          void turn(input, say)
+        }
+      }
+      return void turn(params.input, say)
     }
     send({ id, error: { code: -32601, message: 'method not found' } })
   }
@@ -536,6 +545,8 @@ function claudeStandIn() {
   /** `origin` is there for what nobody told it. */
   function answer(content, origin) {
       const reply = message([])
+      // Orca has it owe an answer until it says that it is idle again.
+      say({ type: 'system', subtype: 'session_state_changed', state: 'running' })
       event({ type: 'message_start', message: reply })
       event({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })
       void turn(content, {
@@ -600,7 +611,10 @@ function claudeStandIn() {
           say({ type: 'assistant', error: 'rate_limit', message: message([{ type: 'text', text }]) })
           this.end('success', { is_error: true, api_error_status: 429, result: text })
         },
-        end: (how, more) => result(how, { ...(origin && { origin }), ...more })
+        end(how, more) {
+          result(how, { ...(origin && { origin }), ...more })
+          say({ type: 'system', subtype: 'session_state_changed', state: 'idle' })
+        }
       })
   }
 }

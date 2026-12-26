@@ -17,7 +17,7 @@ const zh = {
   talk: {
     search: "在对话里查找", results: "产出", overview: "概览", files: "产物与文件", beside: "概览", closeBeside: "关上", placeholder: "输入消息", bring: "请一位进来", everyone: "所有人", writing: "正在写", thinking: "正在想", remembered: (what: string) => `记下了：${what}`, waits: (until: string) => `额度用完了，${until}接着做`, waitsAny: "额度用完了，有别的账号可用时接着做",
     unheard: (n: number) => `停下之前说的 ${n} 句它还没听到，下次说话时一起告诉它。`, leftToYou: "留给你决定。", empty: "从这里开始", archive: "归档", unarchive: "取消归档", unread: "标为未读", folder: "打开文件夹", open: "用它自己的程序打开",
-    movesAfter: (what: string[], maker: string) => `等 ${what.join("、")} 结束，就换成 ${maker}`, moves: (maker: string) => `正在换成 ${maker}`, stays: "不换了",
+    movesAfter: (what: string[], maker: string) => `等 ${what.join("、")} 结束，就换成 ${maker}`, moves: (maker: string) => `正在换成 ${maker}`, stays: "不换了", fromNext: (mode: string) => `从你的下一句起用“${mode}”。想现在就用，先停下这一轮`,
     /** What the host says of a turn that came to nothing. What is not here is shown as it came. */
     why: { "The agent before could not be ended, so the next one has not begun. Say something again to try once more.": "原来那家的程序收不掉，所以还没有换过去。再说一句就会重试。",
       "There is more here than this model holds, also with what came before cut as short as it can be. Say less at once, or choose a model that holds more.": "这个模型装不下：前面的已经截到最短，还是太长。一次少说一点，或者换一个装得多的模型。" } as Record<string, string>,
@@ -51,10 +51,10 @@ const zh = {
   become: { title: "起个名字，留下这一位", note: "从现在起它是一位伙伴，这段对话接着算它的。以后在别的项目、别的角色里，用的都是同一位。", go: "留下" },
   hands: {
     title: (who: string) => `${who}手上有什么`, parts: { role: "做什么", project: "这个项目的规矩", self: "它自己", own: "它自己记得的", shared: "这个项目的惯例", later: "说到时才带上的", talk: "这段对话" } as Record<string, string>,
-    setting: "每一轮都照它做，改了从下一句话起算", own: "每一轮都带着，换项目、换厂家也在", shared: "每一轮都带着", later: "说到相关的事才带上", talk: "换一家接手时，这些一起交过去",
+    setting: "每一轮都照它做，改了从下一轮起算", own: "每一轮都带着，换项目、换厂家也在", shared: "每一轮都带着", later: "说到相关的事才带上", talk: "换一家接手时，这些一起交过去",
   },
   learn: {
-    menu: "记下由此学到的", title: "让它记住", about: (words: string) => `由这句话来的：“${words}”`, own: "它自己的，换项目、换厂家都带着", shared: "在这个项目里干活的都知道", keep: "记住", kept: "记住了，下一句话就算数", byHand: "你直接写的", somebody: "有人",
+    menu: "记下由此学到的", title: "让它记住", about: (words: string) => `由这句话来的：“${words}”`, own: "它自己的，换项目、换厂家都带着", shared: "在这个项目里干活的都知道", keep: "记住", kept: "记住了，从下一轮起算数", byHand: "你直接写的", somebody: "有人",
     elsewhere: "这个项目把惯例写在自己的文档里", nowhere: "这个项目选了不存",
   },
   remove: { action: "移除", ask: (name: string) => `移除“${name}”？`, note: "以后挑不到它了。已经在的对话照旧，说过的话还在它名下。", project: "以后不再列出来。文件夹和里面的文件一个也不动，对话都还在。" },
@@ -62,7 +62,7 @@ const zh = {
   settings: {
     title: "设置", back: "返回",
     general: "常规", generalNote: "语言、外观和提醒，只管你自己的窗口。", look: "语言与外观", language: "语言", theme: "外观", system: "跟随系统", light: "浅色", dark: "深色", density: "疏密", comfortable: "宽松", compact: "紧凑", textSize: "字号", small: "小", medium: "中", large: "大", alerts: "提醒", remind: "有事等你、而窗口不在眼前时提醒",
-    work: "做事", may: "默认能做什么", mayNote: "哪一家都照这个。角色或一段对话里另选了的，照那里的。", open: { title: "都完全放行？", description: "没有另选过的，做什么都不再问你，也没有什么拦着它们。", action: "都完全放行" },
+    work: "做事", may: "默认能做什么", mayNote: "哪一家都照这个。角色或一段对话里另选了的，照那里的。正在做的那一轮照原来的做完。", open: { title: "都完全放行？", description: "没有另选过的，做什么都不再问你，也没有什么拦着它们。", action: "都完全放行" },
     accounts: "账号", accountsNote: "用你自己的订阅。登录只存在这台电脑上。一个用完了，照这里的先后换下一个，同一段对话接着做。",
     companions: "伙伴", companionsNote: "伙伴在哪个角色、哪个项目里都是同一位，记得自己的经历。", roles: "角色", rolesNote: "角色写明做什么、由哪一家来做、能做什么。", projects: "项目", projectsNote: "项目有自己的规矩和文件夹。学到的惯例大家都用得上。",
   },
@@ -97,7 +97,7 @@ const en: typeof zh = {
   talk: {
     search: "Find in this conversation", results: "Results", overview: "Overview", files: "Results & files", beside: "Overview", closeBeside: "Close", placeholder: "Write a message", bring: "Ask someone in", everyone: "Everyone", writing: "Writing", thinking: "Thinking", remembered: what => `Noted: ${what}`, waits: until => `Used up. Goes on at ${until}`, waitsAny: "Used up. Goes on when another account has room",
     unheard: n => `It had not heard ${n === 1 ? "the last thing" : `the last ${n} things`} you said before it was stopped. It will with your next words.`, leftToYou: "Left to you.", empty: "Begin here", archive: "Archive", unarchive: "Take out of the archive", unread: "Mark as unread", folder: "Open the folder", open: "Open in its own program",
-    movesAfter: (what, maker) => `${maker} takes over once this is over: ${what.join(", ")}`, moves: maker => `${maker} is taking over`, stays: "Stay as it is", why: {},
+    movesAfter: (what, maker) => `${maker} takes over once this is over: ${what.join(", ")}`, moves: maker => `${maker} is taking over`, stays: "Stay as it is", fromNext: mode => `“${mode}” holds from your next words. Stop this turn to have it hold now`, why: {},
   },
   moved: {
     said: n => `${n} things that were said`, steps: n => `${n} steps, with what came of them`, out: n => `${n} asked and not answered yet. The answer goes to whoever took over`, unknown: n => `${n} steps nobody knows the end of. They are looked at first`,
@@ -120,10 +120,10 @@ const en: typeof zh = {
   become: { title: "Give them a name and keep them", note: "From now on they are a companion, and this conversation is theirs. In other projects and roles they are the same one.", go: "Keep them" },
   hands: {
     title: who => `What ${who} has at hand`, parts: { role: "What it does", project: "The rules of this project", self: "Who they are", own: "What they remember", shared: "What is known in this project", later: "Brought along when it comes up", talk: "This conversation" },
-    setting: "Holds for every turn. A change holds from your next words", own: "With every turn, in every project and with every maker", shared: "With every turn", later: "When it comes up", talk: "Goes along when another maker takes over",
+    setting: "Holds for every turn. A change holds from the next turn", own: "With every turn, in every project and with every maker", shared: "With every turn", later: "When it comes up", talk: "Goes along when another maker takes over",
   },
   learn: {
-    menu: "Note what is learned from this", title: "Have it remembered", about: words => `From these words: “${words}”`, own: "Their own, in every project and with every maker", shared: "Known to everybody who works in this project", keep: "Remember it", kept: "Remembered. It holds from your next words", byHand: "Written by you", somebody: "Somebody",
+    menu: "Note what is learned from this", title: "Have it remembered", about: words => `From these words: “${words}”`, own: "Their own, in every project and with every maker", shared: "Known to everybody who works in this project", keep: "Remember it", kept: "Remembered. It holds from the next turn", byHand: "Written by you", somebody: "Somebody",
     elsewhere: "This project keeps what it learns in its own documents", nowhere: "This project keeps nothing",
   },
   remove: { action: "Remove", ask: name => `Remove “${name}”?`, note: "They cannot be chosen any more. Conversations they are in go on, and what they said stays theirs.", project: "It is not listed any more. Its folder and the files in it are not touched, and the conversations stay." },
@@ -131,7 +131,7 @@ const en: typeof zh = {
   settings: {
     title: "Settings", back: "Back",
     general: "General", generalNote: "Language, appearance and alerts, for your own window.", look: "Language and appearance", language: "Language", theme: "Appearance", system: "System", light: "Light", dark: "Dark", density: "Spacing", comfortable: "Comfortable", compact: "Compact", textSize: "Text size", small: "Small", medium: "Medium", large: "Large", alerts: "Alerts", remind: "A reminder when something waits for you and the window is not in front",
-    work: "Work", may: "What everybody may do", mayNote: "The same with every maker. Where a role or a conversation says otherwise, that holds.", open: { title: "Full access for everybody?", description: "Where nothing else was chosen they ask you nothing any more, and nothing is held back.", action: "Full access for everybody" },
+    work: "Work", may: "What everybody may do", mayNote: "The same with every maker. Where a role or a conversation says otherwise, that holds. A turn under way ends as it began.", open: { title: "Full access for everybody?", description: "Where nothing else was chosen they ask you nothing any more, and nothing is held back.", action: "Full access for everybody" },
     accounts: "Accounts", accountsNote: "Your own subscriptions. The sign-in stays on this computer. When one is used up the next in this order goes on with the same conversation.",
     companions: "Companions", companionsNote: "A companion stays the same one in every role and project, and keeps its own experience.", roles: "Roles", rolesNote: "A role says what the work is, whose agent does it and what it may do.", projects: "Projects", projectsNote: "A project has rules and a folder of its own. What is learned there serves everyone in it.",
   },

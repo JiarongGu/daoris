@@ -27,6 +27,7 @@ import {
   type Submission,
   type TurnState
 } from '@daoris/refs/orca'
+import { readAgentPermissionNextMessageFrame } from '@daoris/refs/orca-tools'
 import { mkdirSync } from 'node:fs'
 import { copyFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
@@ -85,19 +86,19 @@ type Rooms = {
   conversations: Pick<Conversations, 'create' | 'equip' | 'send' | 'respond' | 'cancel' | 'cancelOutside' | 'subscribe' | 'goesOn' | 'onStatus' | 'accountOf' | 'follow' | 'takesPictures' | 'makerOf' | 'handedFrom' | 'mustAsk' | 'keepFile' | 'startOver' | 'end' | 'measure' | 'holds'>
   tools: ReturnType<typeof openTools>
   own: Pick<OwnTurns, 'rowsOf' | 'untaken' | 'call' | 'take' | 'told' | 'attend'>
+  /** A conversation is there for somebody's work, and its agent has no words yet. */
+  opened(what: At): void
   writing(what: Writing): void
   waiting(what: Waiting): void
 }
 
-export function runTurns({ data, conversations, tools, own, writing, waiting }: Rooms): RunTurn {
+export function runTurns({ data, conversations, tools, own, opened, writing, waiting }: Rooms): RunTurn {
   return async (turn, hands) => {
     const itself = turn.resumed ? undefined : turn.begun
     // Whoever was at work there before has told of it with their own answer.
     if (itself !== undefined && (turn.session === undefined || !own.take(itself))) return {}
     const { runsOn } = turn
-    /** What an agent that took over was given, until the room is told of it. */
-    let handed: TookOver | undefined
-    /** How many tokens that was, and how many it was the last time that its model did not hold as many. */
+    /** How many tokens an agent that took over was given, and how many it was the last time that its model did not hold as many. */
     let given: number | undefined
     let failedAt: number | undefined
     /** The record of what came before, for it to look things up in. */
@@ -105,6 +106,7 @@ export function runTurns({ data, conversations, tools, own, writing, waiting }: 
     const equipment: Equipment = { tools: tools.tools, instructions: turn.instructions, runsOn, handOver: giveOver }
     const sessionId = turn.session ?? (await open(turn, runsOn(), equipment))
     conversations.equip(sessionId, equipment)
+    if (turn.session === undefined) opened({ room: turn.room, seat: turn.seat, session: sessionId })
     // What an agent goes into by itself runs on what the conversation runs on.
     if (turn.session !== undefined && turn.begun === undefined) {
       conversations.mustAsk(runsOn(), sessionId)
@@ -217,8 +219,6 @@ export function runTurns({ data, conversations, tools, own, writing, waiting }: 
     }
 
     function reached(): void {
-      if (handed) hands.tookOver(handed)
-      handed = undefined
       hands.session(sessionId, maker())
       listen()
     }
@@ -233,7 +233,7 @@ export function runTurns({ data, conversations, tools, own, writing, waiting }: 
       const { transcriptPath } = await writeContinuationContext({ context, journal, sessionId, wslDistro: null })
       if (transcriptPath) await copyFile(transcriptPath, file)
       const { text, about } = handOver({ before: turn.before(), items: context.items, excerpts: new Set(context.continued.map(({ itemId }) => itemId)), file, holds: conversations.holds(sessionId, model), failedAt: failedAt === Infinity ? undefined : failedAt })
-      handed = { from: conversations.handedFrom(sessionId) ?? maker(), to: maker(), model, ...about }
+      hands.handing(maker(), { from: conversations.handedFrom(sessionId) ?? maker(), to: maker(), model, ...about } satisfies TookOver)
       given = about.tokens
       return text
     }
@@ -626,7 +626,7 @@ export function runTurns({ data, conversations, tools, own, writing, waiting }: 
         }
         // Ended only to take the words that come next, it is not over yet. Nor is it while what it was called on for is to come:
         // that is told together with what the agent did by itself before.
-        if (told.length && (its.turn.steered || told.some((one) => one.words?.reached === reached))) return settle()
+        if (told.length && (its.turn.steered || isForNewMode(its.itemId) || told.some((one) => one.words?.reached === reached))) return settle()
         const cut = its.turn.state !== 'completed' && !its.turn.steered
         if (cut || its.turn.outcome === 'failure') {
           why = structuredAgentSessionTurnFailureLine(rows, its.itemId) ?? `${maker()} ${cut ? 'was cut short' : 'could not finish'}`
@@ -643,6 +643,12 @@ export function runTurns({ data, conversations, tools, own, writing, waiting }: 
         if (!turn.signal.aborted && kind === SIGNED_OUT && first.root) return hold(first.root, agentJournalSubmissionKey(first.clientMessageId), why, kind)
       }
       pass(why === undefined || turn.signal.aborted ? undefined : new Error(reasonOf(kind, why))).catch(end)
+    }
+
+    /** Whether what the agent may do was changed in the middle of that turn. Orca ends it then as the next words come, which are for one
+     *  that goes by the new mode. */
+    function isForNewMode(turnItemId: string): boolean {
+      return [...items.values()].some(({ body, turnScope }) => body.kind === 'status' && turnScope?.turnItemId === turnItemId && readAgentPermissionNextMessageFrame(body.providerFrame))
     }
 
     function prompted(item: Item, body: Approval | Question): void {

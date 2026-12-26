@@ -76,11 +76,14 @@ export interface Seat {
   role: Id
   companion?: Id | undefined
   choice?: Choice | undefined
-  /** The one session all its work is in, whichever maker's agent does it, and the last of the room's messages that agent has. */
-  session?: { id: string; told: number }
+  /** The one session all its work is in, whichever maker's agent does it, the last of the room's messages that agent has, and as of when
+   *  it was told what is remembered. */
+  session?: { id: string; told: number; knows?: number | undefined }
+  /** What an agent of that maker is given of what came before, until it has taken over and the room is told so. */
+  handing?: { to: string; what: unknown } | undefined
   /** The message its latest turn answers. */
   turn?: number
-  /** What it asked colleagues in turns that are over, by the numbers of the questions, for as long as its agent has no answer. */
+  /** What it asked colleagues, by the numbers of the questions, for as long as its agent has no answer. */
   out?: readonly number[]
 }
 

@@ -15,6 +15,8 @@ export { isCommandToolName } from '../../../refs/orca/src/shared/native-chat/too
 export { isAskUserQuestionTool } from '../../../refs/orca/src/shared/agent-status/lifecycle/agent-question-answered-intent'
 /** Whether a row only says that somebody asked for a stop. */
 export { isStructuredAgentSessionStopNote } from '../../../refs/orca/src/shared/agent-session/view/structured-agent-session-stop-note-identity'
+/** What a row says of a mode that was chosen in the middle of a turn, and holds only from the next words. */
+export { readAgentPermissionNextMessageFrame } from '../../../refs/orca/src/shared/native-chat/transcript/notices/agent-permission-next-message-notice'
 /** The files a finished call changed, line by line. */
 export { editFilesFromToolPair } from '../../../refs/orca/src/shared/native-chat/tools/native-chat-edit-normalize'
 export { nativeChatEditFilePatchText } from '../../../refs/orca/src/shared/native-chat/tools/native-chat-edit-cards'

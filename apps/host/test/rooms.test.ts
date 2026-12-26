@@ -9,6 +9,7 @@ const env = (at: (...path: string[]) => string) => ({
   STAND_IN_SCRIPT: join(import.meta.dirname, 'notice.mjs'),
   STAND_IN_LOG: at('log.jsonl'),
   STAND_IN_BROKEN: at('broken'),
+  STAND_IN_HELD: at('held'),
   STAND_IN_PERSON: at('person.txt'),
   STAND_IN_LIMITS: at('limits.json'),
   STAND_IN_GO: at('go')
@@ -126,6 +127,49 @@ test('an agent that did not start knows who it is once it does, and all that was
   await host.close()
 })
 
+for (const [maker, next] of [['claude', 'codex'], ['codex', 'claude']] as const) test(`what ${maker} may do is what the person said last, also while its agent is still starting and as ${next}'s takes over, and words it was stopped before are told once`, { timeout: 60_000 }, async (t) => {
+  const { at, host, wren, role, log } = await house(t, `starting-${maker}`)
+  const { id: room, seats: [{ id: seat }] } = await host.call('room.open', { seats: [{ companion: wren, role: await role(maker, { permissions: 'full-access' }) }] })
+  const say = (text: string) => host.call('room.say', { room, text }), modes = () => log().map(({ agent, mode }) => [agent, /bypass|danger/i.test(mode)])
+  const wait = (time: number) => new Promise((next) => setTimeout(next, time))
+  writeFileSync(at('held'), '')
+  await say('Write a notice for the dinner.')
+  await wait(1_000)
+  await host.call('room.choose', { seat, permissions: 'ask' })
+  rmSync(at('held'))
+  await said(host, room, /Dinner on Saturday/)
+
+  const seated = async () => (await host.call('room.read', { room })).seats[0]
+  const takesOver = async (who: string) => { while ((await seated()).maker !== who) await wait(5) }
+  const rests = async () => { while ((await seated()).since) await wait(20) }
+  for (const [who, before, after] of [[next, 'full-access', 'ask'], [maker, 'ask', 'full-access']]) {
+    await host.call('room.choose', { seat, maker: who, permissions: before })
+    await say('What day is the dinner?')
+    // Orca takes no change of a conversation from here until the agent is there.
+    await takesOver(who!)
+    await host.call('room.choose', { seat, maker: who, permissions: after })
+    await rests()
+  }
+  assert.deepEqual(modes(), [[maker, false], [next, false], [maker, true]])
+
+  // The second time its program is there, and Orca has not put it to the conversation yet.
+  for (const [who, after] of [[next, 1_000], [maker, 60]] as const) {
+    writeFileSync(at('held'), '')
+    await host.call('room.choose', { seat, maker: who })
+    await say(`Wait ${after}.`)
+    await takesOver(who)
+    await wait(after)
+    await host.call('room.stop', { seat })
+    await rests()
+    rmSync(at('held'))
+    await say('Check it.')
+    await rests()
+    const { agent, heard } = log().at(-1)
+    assert.deepEqual([agent, heard.split(`Wait ${after}.`).length], [who, 2])
+  }
+  await host.close()
+})
+
 test('one of a room that the person speaks to first after a restart has the room\'s tools', { timeout: 60_000 }, async (t) => {
   const { open, host: first, wren, role, log } = await house(t, 'spoken-to')
   const { id: room } = await first.call('room.open', { seats: [{ companion: wren, role: await role('codex') }] })
@@ -198,6 +242,19 @@ for (const maker of ['claude', 'codex']) test(`what the person chooses for one r
   assert.equal(await may(), 'ask', 'where nobody says')
   await host.call('person.allow', { permissions: 'full-access' })
   assert.equal(await may(), 'full-access', 'what the person says for everybody')
+
+  // In the middle of a turn the agent goes on as it was let, and the conversation says so.
+  await host.call('room.say', { room, text: 'Take your time.' })
+  await until('it to be at it', () => log().length === 3)
+  await host.call('room.choose', { seat, permissions: 'ask' })
+  const isTold = async () => (await host.call('agentSession.history', { sessionId: session })).items.some(({ body }: any) => body.providerFrame?.kind === 'notice:permission-next-message')
+  while (!(await isTold())) await new Promise((next) => setTimeout(next, 50))
+  assert.ok((await now()).seats[0].since, 'it is not stopped for that')
+  // The next words are where that turn ends, as any words in the middle of one are, and nothing has failed.
+  await host.call('room.say', { room, text: 'Check it.' })
+  await until('it to have dealt with them', () => host.notices.filter(({ params }) => /Checked/.test(params.message?.text)).length === 2)
+  assert.doesNotMatch(log().at(-1).mode, /bypass|danger/i)
+  assert.ok(!host.notices.some(({ params }) => params.message?.failed))
   await host.close()
 })
 

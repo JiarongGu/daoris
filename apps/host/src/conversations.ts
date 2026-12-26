@@ -106,20 +106,33 @@ export async function openConversations({ data, state, commands, computer }: Ope
   const equipped = new Map<string, Equipment>()
   setHandoffText(async (journal) => equipped.get(journal.identity.sessionId)?.handOver?.(journal))
   /** What an agent has not been told yet, or not as it is now, goes ahead of the next words to it. Orca keeps what it has been told. */
-  async function toTell(sessionId: string, _: unknown, held?: string | null) {
+  function toTell(sessionId: string, held?: string | null) {
     const { instructions } = equipped.get(sessionId) ?? {}
     if (instructions === undefined) return null
     const instructionsKey = createHash('sha256').update(instructions).digest('hex').slice(0, 16)
     return held === instructionsKey ? null : { text: held ? `This is new since you were last told. All of it holds from here on, in place of what you were told before:\n\n${instructions}` : instructions, instructionsKey, given() {} }
   }
   /** Has whoever works there do what the person lets them, no more and no less. One who is to make way for another maker's agent is only
-   *  kept from more. The person can think better of it meanwhile, so it is asked again after each change. */
-  async function holdTo(sessionId: string, change: (permission: PermissionMode) => Promise<unknown>): Promise<void> {
+   *  kept from more. The person can think better of it meanwhile, so it is asked again after each change, for as long as `change` can
+   *  make one. */
+  async function holdTo(
+    sessionId: string,
+    change = async (permissionMode: PermissionMode): Promise<unknown> =>
+      host.deps.store.replaceSessionOptions({ sessionId, fence: host.deps.store.getConversation(sessionId)!.currentFence, permissionMode, now: Date.now() })
+  ): Promise<void> {
     for (let wanted; (wanted = equipped.get(sessionId)?.runsOn?.()); ) {
       const { provider, permissionMode: may = 'ask' } = host.deps.store.getRecord(sessionId)!, to = modeWith(provider, wanted.permissions)
       if (!to || to === may || (wanted.maker !== provider && accessRank(to) > accessRank(may))) return
-      await change(to)
+      if ((await change(to)) === false) return
     }
+  }
+  /** Orca asks for this each time an agent is about to get words that begin a turn, and only then looks what it may do. So nobody begins
+   *  one with more or less than the person lets them at that moment, however long the agent took to start. */
+  async function beforeWords(sessionId: string, _: unknown, held?: string | null) {
+    const wanted = equipped.get(sessionId)?.runsOn?.()
+    if (wanted?.maker === host.deps.store.getRecord(sessionId)!.provider) mustAsk(wanted)
+    await holdTo(sessionId)
+    return toTell(sessionId, held)
   }
   const host = await ensureStructuredAgentSessionHost({
     stateDirectory: state,
@@ -141,11 +154,10 @@ export async function openConversations({ data, state, commands, computer }: Ope
     prepareLaunchAccountHome: (...about) => accounts.homes.prepareForRecord(...about),
     resolveAgentAccountHome: (agent) => accounts.homes.resolve(agent, 'read'),
     resolveSwitchAccountHome: (agent, record) => accounts.homes.resolve(agent, agent === 'codex' ? 'read' : 'launch', { launchDirectory: record.launchDirectory ?? record.location.workspaceId }),
-    // Orca lets nobody do more by a change of maker than they might before. What the person has said beyond that holds from here, before
-    // the next one is started.
-    onProviderSwitched: ({ sessionId }) =>
-      holdTo(sessionId, (permissionMode) => host.deps.store.replaceSessionOptions({ sessionId, fence: host.deps.store.getConversation(sessionId)!.currentFence, permissionMode, now: Date.now() })),
-    turnContext: { plan: toTell, launchUpdate: toTell },
+    // Orca lets nobody do more by a change of maker than they might before. What the person has said beyond that holds from here, so that
+    // the next one need not be started twice.
+    onProviderSwitched: ({ sessionId }) => holdTo(sessionId),
+    turnContext: { plan: beforeWords, launchUpdate: beforeWords },
     usageLimitAutoContinue: accounts.waiting,
     // The rooms go on showing what came with somebody's words, long after no agent needs it.
     owedItemAttachmentUploads: async () => null,
@@ -246,11 +258,14 @@ export async function openConversations({ data, state, commands, computer }: Ope
      *  nothing and owes nothing. It may do there what it may do here and no more. */
     async send({ sessionId, text, pictures = [], to }: { sessionId: string; text: string; pictures?: readonly string[]; to?: RunsOn }) {
       const { maker: agent = '', model, effort, permissions } = to ?? {}, mode = modeWith(agent, permissions)
+      // A start that a stop gave up holds the conversation until its program is gone. What Orca is given before that it calls impossible,
+      // or leaves lying, and nothing wakes it again.
+      if (!host.reads.agentStarting(sessionId)) await host.reads.startAttemptsEnded(sessionId)
       const fields = {
         body: structuredAgentSessionSendBody(text, pictures.map((path) => ({ path }))),
         ...(to && agent !== makerOf(sessionId) ? { targetSelection: { agent, options: { ...(model ? { model } : {}), ...(effort ? { effort } : {}) }, ...(mode ? { permissionMode: mode } : {}) } } : {})
       }
-      return value(await host.send(CALLER, { envelope: envelope(sessionId, 'agentSession.send', fields), ...fields, userSend: true }))
+      return value(await host.send(CALLER, { envelope: envelope(sessionId, 'agentSession.send', fields), ...fields, ...(to ? { personsMessage: true as const } : { userSend: true as const }) }))
     },
     async cancel({ sessionId }: { sessionId: string }) {
       return value(await host.cancel(CALLER, { envelope: envelope(sessionId, 'agentSession.cancel', {}) }))
@@ -300,13 +315,18 @@ export async function openConversations({ data, state, commands, computer }: Ope
       const { current, contextUsage } = await host.readOptions(sessionId)
       return { model: current.fallbackModel ?? current.model, effort: current.effort, permission: current.permissionMode, filling: contextUsage?.current }
     },
-    /** Has it go by what the person says now. What its agent may do holds at once, and is never left over from before: where nobody says,
-     *  it asks, as a new conversation does. The model and the effort hold from the next turn, and stay as they are where they are left
-     *  out. All that is for another maker's agent goes with the words. */
+    /** Has it go by what the person says now, from the next words that begin a turn. What its agent may do is never left over from before:
+     *  where nobody says, it asks, as a new conversation does. In the middle of a turn Orca writes into the conversation that it holds
+     *  only from there. The model and the effort stay as they are where they are left out. All that is for another maker's agent goes with
+     *  the words. */
     async follow(sessionId: string) {
       const { runsOn, changed } = equipped.get(sessionId) ?? {}
       if (!runsOn) return
-      const set = async (key: string, wanted: string) => value(await host.setOption(CALLER, { envelope: envelope(sessionId, 'agentSession.setOption', { key, value: wanted }), key, value: wanted }))
+      const set = async (key: string, wanted: string) => {
+        const answer = await host.setOption(CALLER, { envelope: envelope(sessionId, 'agentSession.setOption', { key, value: wanted }), key, value: wanted })
+        // While an agent is being started Orca takes nothing. It is asked again before that one gets any words.
+        return !answer.ok && answer.refusal.code === 'agent_session_ownership_unknown' ? false : value(answer)
+      }
       await holdTo(sessionId, (permission) => set(AGENT_CHAT_PERMISSION_MODE_OPTION_ID, permission))
       const { maker, model, effort } = runsOn()
       for (const [key, wanted] of Object.entries({ model, effort })) {

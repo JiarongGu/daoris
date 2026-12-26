@@ -45,6 +45,8 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
   /** Who waits for an account with room, and who is at work since when, by seat. */
   const waits = new Map<number, Waiting['waits']>()
   const since = new Map<number, number>()
+  /** The conversations that were opened for somebody whose agent has no words yet, by seat. */
+  const opened = new Map<number, string>()
   const own = followOwnTurns({
     conversations,
     seatOf: (sessionId) => kernel.find({ is: 'seat' }).find(({ id }) => seat(id).session?.id === sessionId)?.id,
@@ -55,6 +57,7 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
     conversations,
     tools,
     own,
+    opened: ({ seat, session }) => opened.set(seat, session),
     writing: (what) => notify('room.writing', what),
     waiting(what) {
       if (what.waits) waits.set(what.seat, what.waits)
@@ -76,6 +79,7 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
       return await turns(turn, { ...hands, session })
     } finally {
       since.delete(turn.seat)
+      opened.delete(turn.seat)
       changed(turn.room)
     }
   }
@@ -184,13 +188,12 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
 
   /** Has somebody go by what the person says of them now. */
   async function hold(id: number): Promise<void> {
-    const { session } = seat(id)
+    const session = seat(id).session?.id ?? opened.get(id)
     if (!session) return
-    const { maker, permissions } = runsOn(kernel, seat(id)), at = conversations.makerOf(session.id)!
-    // One that waits for its account to have room has nothing going, and another maker's agent need not wait with it. One that never asks
-    // can only be kept from anything by being stopped.
-    if ((maker !== at && waits.has(id)) || (since.has(id) && !modeWith(at, permissions) && permissions !== 'full-access')) characters.stop(id)
-    await conversations.follow(session.id)
+    // One that waits for its account to have room has nothing going, and another maker's agent need not wait with it. Nobody else is
+    // stopped for what they may do from now on, one that never asks no more than the others: that is for the person to say.
+    if (waits.has(id) && runsOn(kernel, seat(id)).maker !== conversations.makerOf(session)) characters.stop(id)
+    await conversations.follow(session)
   }
   /** Whatever comes of it with one, it holds for all the others. */
   const holdAll = async (which: object) => {

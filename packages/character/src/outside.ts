@@ -76,8 +76,9 @@ export interface Hands {
   ask(colleague: Id, text: string, patience?: AbortSignal): Promise<Answer | undefined>
   /** What the maker's side wants decided. It goes to whomever the role says, then to the person. */
   raise(question: Asked, signal?: AbortSignal): Promise<Answer>
-  /** Another maker's agent has taken over in the session. The room keeps what the maker's side has to say of that. */
-  tookOver(what: unknown): void
+  /** An agent of that maker is given what came before, to take over in the session. Once it has its words the room is told so, with what
+   *  the maker's side has to say of it. */
+  handing(to: string, what: unknown): void
   remember(note: Pick<Note, 'text' | 'replaces'> & { whose: 'mine' | 'project'; always?: boolean | undefined }): Promise<Kept>
 }
 

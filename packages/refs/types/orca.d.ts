@@ -190,7 +190,8 @@ export interface ConversationHost {
       getRecord(sessionId: string): SessionRecord | null
       listConversations(): ConversationRecord[]
       updateRecord(sessionId: string, command: { kind: 'commit-provider-switch'; commit: Switched }): Promise<unknown>
-      /** As `setOption` does in the end. That one waits for what is under way in the conversation, and this does not. */
+      /** As `setOption` does in the end. That one waits for what is under way in the conversation, and this does not. While an agent is
+       *  being started neither does it. */
       replaceSessionOptions(change: { sessionId: string; fence: number; permissionMode: PermissionMode; now: number }): Promise<unknown>
     }
   }
@@ -223,8 +224,9 @@ export interface ConversationHost {
     }
   ): Promise<Answer<{ sessionId: string }>>
   /** In the middle of a turn it goes into that turn, however the agent takes it. After a stop nothing that waits goes out
-   *  until something is sent as a person's. With another maker it waits until the agent there is at nothing and owes no answer. */
-  send(caller: Caller, params: { envelope: Envelope; body: SendBody; targetSelection?: Target; userSend?: true }): Promise<Answer<{ clientMessageId: string }>>
+   *  until something is sent as a person's: `userSend` by themselves, `personsMessage` for them by whoever keeps their words. What the
+   *  first had not got through before a stop, Orca says again with the next. With another maker it waits until the agent there is at nothing and owes no answer. */
+  send(caller: Caller, params: { envelope: Envelope; body: SendBody; targetSelection?: Target; userSend?: true; personsMessage?: true }): Promise<Answer<{ clientMessageId: string }>>
   /** Ends the turn, and what a limit keeps from going on does not go on by itself any more. With a scope it ends only what goes on
    *  beside the turn, one thing or all of it. */
   /** The turn, one thing beside it, or all of these where no `taskId` is given. Or a `prompt`, which is refused with that. */
@@ -245,6 +247,12 @@ export interface ConversationHost {
     emit(event: ConversationEvent): void
   }): Promise<() => void>
   journalReads(sessionId: string): Promise<ConversationJournal['reads']>
+  readonly reads: {
+    /** An agent is being started, and nobody has given that up. */
+    agentStarting(sessionId: string): boolean
+    /** Resolves once every start is over and has given back what it held, those included that a stop gave up. */
+    startAttemptsEnded(sessionId: string): Promise<void>
+  }
   /** Not `ok` when the caller's place in the conversation is gone; the page is the newest either way. */
   history(request: { sessionId: string; direction: 'tail'; limit?: number }): Promise<{ ok: boolean; page: HistoryPage }>
 }

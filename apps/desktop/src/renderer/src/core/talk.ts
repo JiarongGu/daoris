@@ -5,7 +5,7 @@ import type { Item, ItemBody } from "@daoris/refs/orca";
 import { ownTool } from "../../../../../host/src/own-tools.ts";
 import { isOutside } from "../../../../../host/src/own-turns.ts";
 import { actWords, type ConversationEntry, type ConversationWords, type HandoffData, type HandoffItem, type Participant } from "@daoris/ui/conversation";
-import { isAskUserQuestionTool, isStructuredAgentSessionStopNote, normalizeToolInput } from "@daoris/refs/orca-tools";
+import { isAskUserQuestionTool, isStructuredAgentSessionStopNote, normalizeToolInput, readAgentPermissionNextMessageFrame } from "@daoris/refs/orca-tools";
 import { answerOf, callOf, gistOf, heldBy, isCall, leaveIn, type CallItem } from "./calls.ts";
 import { attached } from "./files.ts";
 import type { People } from "./people.ts";
@@ -191,6 +191,12 @@ export function entriesOf({ talk: { seats, said, asked }, folder, sessions, writ
           for (const { entry } of entriesIn(turn, mate, to)) if (entry.kind !== "message" && entry.kind !== "reasoning") put(item, entry);
         return true;
       };
+      const later = is(item, "status") ? readAgentPermissionNextMessageFrame(item.body.providerFrame) : null;
+      if (later) {
+        close();
+        put(item, once(item, [from, say], () => ({ kind: "step", id: item.itemId, at: item.observedAt, title: say.talk.fromNext(say.cast.permissions[later.mode]?.[0] ?? later.mode), from })));
+        return true;
+      }
       if (isCall(item)) {
         const own = ownOf(item);
         if (own === "ask_colleague" && exchange(askedHere.find(({ text }) => JSON.stringify(item.body).includes(JSON.stringify(text).slice(1, -1))))) return true;

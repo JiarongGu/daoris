@@ -7,6 +7,8 @@ export declare function nativeChatToolCategory(name: string, server?: undefined,
 export declare function isCommandToolName(name: string): boolean
 export declare function isAskUserQuestionTool(name: string | undefined): boolean
 export declare function isStructuredAgentSessionStopNote(itemId: string): boolean
+/** Null for any other row. */
+export declare function readAgentPermissionNextMessageFrame(frame: object | undefined): { mode: string; agent: string } | null
 
 export type EditLine = { kind: 'context' | 'add' | 'del' | 'gap'; text: string; oldLineNumber: number | null; newLineNumber: number | null }
 export type EditFile = { path: string; changeKind: 'added' | 'deleted' | 'edited' | 'renamed'; lines: EditLine[]; added: number; removed: number; truncated: boolean }

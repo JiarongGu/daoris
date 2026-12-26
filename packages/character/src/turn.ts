@@ -106,7 +106,7 @@ export function beforeOf(kernel: Kernel, seat: Id, told = get(kernel, 'seat', se
  *  the seat again after a restart (what the seat has committed). */
 export function beginTurn(seat: Id, calls: Message[], cutOff: number | undefined, { kernel, clock, run, memory, leftOpen, started, closing }: Workplace): RunningTurn {
   const me = kernel.consumer(seat)
-  const mine = get(kernel, 'seat', seat), { room, companion, session, out = [] } = mine
+  const mine = get(kernel, 'seat', seat), { room, companion, session } = mine
   const { project: projectId } = get(kernel, 'room', room)
   const project = projectId === undefined ? undefined : get(kernel, 'project', projectId)
   const role = roleOf(kernel, mine)
@@ -120,6 +120,8 @@ export function beginTurn(seat: Id, calls: Message[], cutOff: number | undefined
   let sessionId = session?.id
   /** The agent has all of the room up to this message. */
   let told = session?.told ?? 0
+  /** As of when it was told what is remembered, and as of when this turn tells it, where it does. */
+  let knows = session?.knows, telling: number | undefined
   /** Whose agent has the words of this turn, once one has. Until then they are for whomever the person wants. */
   let by = begun !== undefined || call.seq <= told ? role.maker : undefined
   const resumed = cutOff === call.seq || (begun !== undefined ? call.at < started : !question && call.ends === undefined && call.seq <= told)
@@ -184,14 +186,18 @@ export function beginTurn(seat: Id, calls: Message[], cutOff: number | undefined
       conclude()
       keep()
       dealtWith(calls.filter(({ ends }) => ends !== undefined && heard.has(ends)))
-      const still = [...new Set([...out, ...kernel.questions({ from: seat, after: opening[0]!.seq }).filter(isAside).map(({ seq }) => seq)])].filter(seq => !heard.has(seq) && kernel.question(seq).ending?.kind !== 'withdrawn')
-      if (still.join() !== out.join()) kernel.describe(seat, { out: still })
     })
+  }
+
+  function out(): readonly number[] {
+    return get(kernel, 'seat', seat).out ?? []
   }
 
   /** An answer is not among what a reader reads, so there is no place to keep for one. */
   function keep(): void {
     me.commit(...[opener, given].filter(({ ends }) => ends === undefined))
+    const still = out().filter(seq => !heard.has(seq) && kernel.question(seq).ending?.kind !== 'withdrawn')
+    if (still.length < out().length) kernel.describe(seat, { out: still })
   }
 
   async function prepare(): Promise<Turn> {
@@ -202,10 +208,14 @@ export function beginTurn(seat: Id, calls: Message[], cutOff: number | undefined
       ...projectId === undefined || (project?.memory ?? 'daoris') !== 'daoris' ? [] : [{ project: projectId }],
     ]
     const isAlone = question !== undefined || begun !== undefined, had = isAlone ? told : Math.min(told, call.seq - 1)
-    const since = kernel.messages(room).findLast(({ seq }) => seq <= told)?.at
-    const remembered = await Promise.all(owners.map(owner => memory.find(owner, about, since)))
+    const unheard = resumed && call.seq <= told ? newsAfter(told).map(({ line }) => line) : undefined
+    // One that has its words already may go on without being told anything.
+    if (!unheard) telling = clock.now()
+    const remembered = await Promise.all(owners.map(owner => memory.find(owner, about, knows)))
     const news = begun !== undefined && !resumed ? [] : newsAfter(had), lines = news.map(({ line }) => line)
-    const answers = isAlone ? [] : out.map(seq => kernel.question(seq)).filter(({ ending }) => ending?.kind === 'answer')
+    // What it asked in this very turn comes after the words it asked about.
+    const own = resumed ? asked() : []
+    const answers = isAlone ? [] : out().filter(seq => !own.some(one => one.seq === seq)).map(seq => kernel.question(seq)).filter(({ ending }) => ending?.kind === 'answer')
     brought.push(...answers.map(({ seq }) => seq))
     dealtWith(answers.map(({ ending }) => calls.find(({ seq }) => seq === ending!.seq)).filter(one => one !== undefined))
     const back = answers.flatMap(one => linesOf(kernel, one))
@@ -223,11 +233,11 @@ export function beginTurn(seat: Id, calls: Message[], cutOff: number | undefined
       remembered: remembered.flat(),
       colleagues: colleagues(),
       // What it is to answer comes last.
-      lines: [...opener.ends === undefined ? [...back, ...lines] : [...lines, ...back], ...await settledSince()],
+      lines: [...opener.ends === undefined ? [...back, ...lines] : [...lines, ...back], ...await settledSince(own)],
       question: asks && { from: nameOf(kernel, question!.message.from), ...asks },
       begun,
       resumed,
-      unheard: resumed && call.seq <= told ? newsAfter(told).map(({ line }) => line) : undefined,
+      unheard,
       signal: ending,
     }
   }
@@ -247,9 +257,9 @@ export function beginTurn(seat: Id, calls: Message[], cutOff: number | undefined
     })
   }
 
-  async function settledSince(): Promise<Line[]> {
+  async function settledSince(own: readonly Question[]): Promise<Line[]> {
     const lines: Line[] = []
-    for (const one of resumed ? asked() : []) {
+    for (const one of own) {
       const settled = await me.ended(one.seq, ending)
       if (settled.kind === 'withdrawn') continue
       brought.push(one.seq)
@@ -260,7 +270,7 @@ export function beginTurn(seat: Id, calls: Message[], cutOff: number | undefined
 
   function hasAll(through: number): void {
     told = Math.max(told, through)
-    if (sessionId !== undefined) kernel.describe(seat, { session: { id: sessionId, told } })
+    if (sessionId !== undefined) kernel.describe(seat, { session: { id: sessionId, told, knows } })
   }
 
   function hear(): void {
@@ -305,7 +315,13 @@ export function beginTurn(seat: Id, calls: Message[], cutOff: number | undefined
       session(id, maker) {
         sessionId = id
         by = maker
-        hasAll(given.seq)
+        knows = telling ?? knows
+        kernel.atomically(() => {
+          const { handing } = get(kernel, 'seat', seat)
+          if (handing?.to === maker) say({ text: '', handed: handing.what })
+          if (handing) kernel.describe(seat, { handing: undefined })
+          hasAll(given.seq)
+        })
         for (const seq of brought) heard.add(seq)
       },
       sign(busy) { sign = { at: clock.now(), busy } },
@@ -324,11 +340,15 @@ export function beginTurn(seat: Id, calls: Message[], cutOff: number | undefined
       },
       says: text => say({ text }),
       async ask(colleague, text, patience) {
-        const known = ({ seq, put: [first], message, ending: end }: Question) => first!.about === colleague && (message.body as Asked).text === text && end?.kind !== 'withdrawn' && (message.re === call.seq || out.includes(seq))
+        const known = ({ seq, put: [first], message, ending: end }: Question) => first!.about === colleague && (message.body as Asked).text === text && end?.kind !== 'withdrawn' && (message.re === call.seq || out().includes(seq))
         let at = kernel.questions({ from: seat }).findLast(known)?.seq
         if (at === undefined) {
           if (waitsFor(kernel, colleague, seat)) throw new Error(`${nameOf(kernel, colleague)} is waiting for your answer`)
-          at = me.ask({ kind: 'question', about: colleague, body: { text }, re: call.seq }).seq
+          at = kernel.atomically(() => {
+            const { seq } = me.ask({ kind: 'question', about: colleague, body: { text }, re: call.seq })
+            kernel.describe(seat, { out: [...out(), seq] })
+            return seq
+          })
         }
         try {
           const answer = await answerTo(at, patience)
@@ -349,7 +369,7 @@ export function beginTurn(seat: Id, calls: Message[], cutOff: number | undefined
           owner: ownerOf(whose), text, always, replaces, by: nameOf(kernel, seat), heardFrom: nameOf(kernel, given.from), source: given.seq,
         })
       },
-      tookOver: what => say({ text: '', handed: what }),
+      handing: (to, what) => kernel.describe(seat, { handing: { to, what } }),
     }
   }
 
