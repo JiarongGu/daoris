@@ -1,7 +1,7 @@
 // All a window can ask of the host, by name, and all the host says by itself. A window takes its types from here, so both sides
 // have one way to say a thing.
 import type { Waiting } from '@daoris/character'
-import { openLocalRegularFile, readFileHandleRange, readLocalFileBounded, type ConversationEvent, type ConversationStatus } from '@daoris/refs/orca'
+import { AGENT_SESSION_ATTACHMENT_MAX_BYTES as READABLE, openLocalRegularFile, readFileHandleRange, readLocalFileBounded, type ConversationEvent, type ConversationStatus } from '@daoris/refs/orca'
 import { writeFileSync } from 'node:fs'
 import type { Accounts } from './accounts.ts'
 import { modeWith, onComputer, type Conversations } from './conversations.ts'
@@ -9,8 +9,6 @@ import type { Asking } from './questions.ts'
 import type { Line, openRooms, RoomInList } from './rooms.ts'
 import type { Waiting as Waits, Writing } from './turns.ts'
 
-/** A larger file is for the program it belongs to. */
-const READABLE = 20 * 1024 * 1024
 /** So much of a file that is still being written is read at once. */
 const LATELY = 512 * 1024
 

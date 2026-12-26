@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from "electron";
 import type { Bridge } from "../bridge.ts";
 
 const follow = (channel: string, hear: (...given: any[]) => void) => {
@@ -27,6 +27,7 @@ const bridge: Bridge = {
     edit: what => ipcRenderer.send("window.edit", what),
   },
   chooseFolder: () => ipcRenderer.invoke("folder.choose"),
+  pathOf: file => webUtils.getPathForFile(file),
   open: path => ipcRenderer.invoke("path.open", path),
   reveal: path => ipcRenderer.send("path.reveal", path),
 };

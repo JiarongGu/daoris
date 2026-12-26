@@ -31,6 +31,8 @@ export const keepsAccounts = (agent: string): agent is AccountMaker => (MAKERS a
 const KEYS = ['OPENAI_API_KEY', 'CODEX_API_KEY', 'OPENAI_BASE_URL', 'XAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GENERATIVE_AI_API_KEY',
   'CURSOR_API_KEY', 'COPILOT_GITHUB_TOKEN', 'DEEPSEEK_API_KEY', 'MOONSHOT_API_KEY', 'KIMI_API_KEY', 'DASHSCOPE_API_KEY', 'MISTRAL_API_KEY',
   'GROQ_API_KEY', 'OPENROUTER_API_KEY']
+/** Those of them that sign in the maker's own agent, or name its folder. The rest it gets, as Orca's agents do: the work can need them. */
+const OWN_KEYS = { claude: /^(ANTHROPIC_|CLAUDE_|AWS_BEARER_TOKEN_BEDROCK$)/i, codex: /^(OPENAI_|CODEX_|CLAUDE_CONFIG_DIR$)/i }
 const signsIn = (name: string) => KEYS.includes(name) || name in privateClaudeEnv({ [name]: '' }) || codexEnvironmentOverridesLogin({ [name]: 'set' })
 
 /** One program under two names, whose account is not a folder that one variable names. */
@@ -61,8 +63,8 @@ export async function openAccounts({ data, state, commands, computer }: Options)
 
   /** What an agent gets on top of the host's environment. */
   const environmentOf = (agent: string): Record<string, string> => {
-    if (keepsAccounts(agent)) return {}
-    // It may sign in with any maker's key.
+    if (keepsAccounts(agent)) return Object.fromEntries(Object.entries(keys).filter(([name]) => !OWN_KEYS[agent].test(name)))
+    // Any other may sign in with any maker's key.
     if (computer.includes(agent)) return keys
     if (isOpenCode(agent)) {
       // The variables Orca sets for an OpenCode account it keeps itself.
@@ -81,11 +83,10 @@ export async function openAccounts({ data, state, commands, computer }: Options)
     leaveUsageSharingUnset: true
   })
   // Orca's hooks report what agents in its terminals do. There are none here, and they would be written into the folders.
-  // Its trust in a workspace is written into the person's own Codex settings too, whichever account is used.
   const settings = () => store.getSettings()
   const { sourceControlAi } = settings()
   store.updateSettings({
-    agentCmdOverrides: commands, agentStatusHooksEnabled: false, agentWorkspaceTrustEnabled: false, automaticAccountSwitching: true,
+    agentCmdOverrides: commands, agentStatusHooksEnabled: false, agentWorkspaceTrustEnabled: true, automaticAccountSwitching: true,
     // Orca asks for a title in English and does not say in which language it is to be.
     sourceControlAi: { ...sourceControlAi, actions: { ...sourceControlAi?.actions, conversationName: { commandInputTemplate: '{basePrompt}\n\nWrite the title in the language of the first request.' } } }
   })
@@ -113,7 +114,8 @@ export async function openAccounts({ data, state, commands, computer }: Options)
     getCodexLaunchPreparer: () => services.runtimeDeps.prepareCodexStructuredLaunch,
     getCodexLaunchHomeReader: () => services.runtimeDeps.resolveCodexStructuredLaunchHome,
     requireStore: () => store,
-    launchEnv: environmentOf,
+    // That a folder is trusted Orca writes into the Codex settings of this home folder too, whichever account is used. No agent gets this.
+    launchEnv: (agent) => (agent === 'codex' ? { ...environmentOf(agent), HOME: folder('.'), USERPROFILE: folder('.') } : environmentOf(agent)),
     resolveWorktreePath: async (workspace) => workspace
   })
 

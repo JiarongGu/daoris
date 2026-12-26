@@ -17,7 +17,7 @@ Orca 的入口都在 `refs/orca/src/main/` 下，DeepSeek harness 的都在 `ref
 | 接各家 agent | `runtime/agent-session/installation/structured-agent-session-runtime.ts` | 26 种 agent 同一套动作，能边写边出、能问人、能停、能接着聊。DeepSeek harness 也有 ACP、Claude、Codex 三个客户端，但只跑一次就结束，许可由写死的规则回答，不问人 | 在用 |
 | 会话和历史 | 同上 | 随会话主机一起来，存在 SQLite 里。DeepSeek harness 的存法绑在它自己的事件格式上 | 在用 |
 | 命令解析 | `../shared/agent-session/requests/tool-call-side-effects.ts` | 手写的，能认出只读命令，看不透的都算可能改动。DeepSeek harness 没有解析命令的产品代码 | 在用 |
-| 许可和问话 | 随会话主机；各家的模式在 `../shared/agent-launch/permissions/` | 每家 agent 自己的许可模式都对上了。人没有选过时用哪一档，也读它的设置 `../shared/settings/default-native-chat-settings.ts`。DeepSeek harness 的许可服务只认它自己的会话 | 在用 |
+| 许可和问话 | 随会话主机；各家的模式在 `../shared/agent-launch/permissions/` | 每家 agent 自己的许可模式都对上了。人没有选过时用哪一档，也读它的设置 `../shared/settings/default-native-chat-settings.ts`。DeepSeek harness 的许可服务只认它自己的会话；它的预设（`packages/interaction/permission-presets`）把“在哪能动”和“问不问”配成一档，人只看见一个选择，道衍各档的说明照这个写法 | 在用 |
 | 退回 | 随会话主机；存点在 `native-chat/checkpoints/` | 每轮开始前用 git 存一个点，写在项目仓库的 `refs/orca/checkpoints` 下，退回时对话和文件可以分开退。它退之前只问文件退不退，不说会动哪些，这一步是道衍加的：用它存点的函数把现在也存一份，两份一比。DeepSeek harness 里没找到 | 在用 |
 | 删除对话 | `native-chat/chat-deletion/orca-chat-delete.ts` | 停下 agent，记录、文件和回退点一起删。它按 Orca 有标签页和 bot 来写，道衍告诉它一个都没有 | 在用 |
 | 账号 | `orcad/account-launch/orcad-account-services.ts` | Claude 和 Codex 的多账号、登录、切换、各自的目录、共用对话记录，按 Orca 自己不带窗口的那套来装。DeepSeek harness 只有 DeepSeek 自己的账号 | 在用 |

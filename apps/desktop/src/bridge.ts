@@ -34,6 +34,8 @@ export interface Bridge {
   };
   /** Undefined where nobody chose one. */
   chooseFolder(): Promise<string | undefined>;
+  /** Where a file is that the person gave the page. Empty for one that is nowhere, such as a picture that was copied. */
+  pathOf(file: File): string;
   /** A folder, or a file that `canOpen`. Any other file is pointed out in its folder. */
   open(path: string): Promise<void>;
   reveal(path: string): void;

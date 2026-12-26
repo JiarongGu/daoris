@@ -1,6 +1,6 @@
 import { openKernel, systemClock, type Clock, type Consumer, type Id, type Kernel, type Message } from '@daoris/kernel'
 import { randomUUID } from 'node:crypto'
-import { get, nameOf, personIn, seatsIn, type Choice, type Kinds, type Later, type Room, type Usual } from './cast.ts'
+import { get, nameOf, personIn, runsOn, seatsIn, type Choice, type Kinds, type Later, type Room, type RunsOn, type Usual } from './cast.ts'
 import type { Answer, Asked, Before, Colleague, Memory, RunTurn } from './outside.ts'
 import { roomRules } from './rules.ts'
 import { tend } from './seat.ts'
@@ -10,6 +10,8 @@ export interface CharactersOptions {
   file: string
   run: RunTurn
   memory: Memory
+  /** What somebody can run on where the person wants this. The maker's side knows of agents that a session cannot go to. */
+  reaches?(wanted: RunsOn, seat: Id): RunsOn
   clock?: Clock
 }
 
@@ -34,6 +36,8 @@ export interface Characters {
   /** It is not to be had for anything new, and no project names it any more. */
   remove(is: keyof Defined, id: Id): void
   seats(room: Id): Colleague[]
+  /** Whose agent does somebody's work with the next words, on what, and what it may do. */
+  runsOn(seat: Id): RunsOn
   /** What everybody may do where neither the room nor the role says. */
   allow(permissions: unknown): void
 
@@ -65,7 +69,7 @@ export interface Characters {
   close(): Promise<void>
 }
 
-export function openCharacters({ file, run, memory, clock = systemClock }: CharactersOptions): Characters {
+export function openCharacters({ file, run, memory, reaches = (wanted) => wanted, clock = systemClock }: CharactersOptions): Characters {
   const kernel: Kernel = openKernel({ file, clock, gate: roomRules(() => kernel) })
   const known = kernel.find({ is: 'person' })[0]
   const person = known ? kernel.consumer(known.id) : kernel.register({ is: 'person' })
@@ -74,10 +78,11 @@ export function openCharacters({ file, run, memory, clock = systemClock }: Chara
   const tended = new Map<Id, Promise<void>>()
   const atWork = new Set<Id>()
   const started = clock.now()
+  const runsOnNow = (seat: Id): RunsOn => reaches(runsOn(kernel, get(kernel, 'seat', seat)), seat)
   for (const { id } of kernel.find({ is: 'seat' })) start(id)
 
   function start(seat: Id): Id {
-    if (!tended.has(seat)) tended.set(seat, tend(seat, { kernel, clock, run, memory, leftOpen, atWork, rested, started, closing: closing.signal }))
+    if (!tended.has(seat)) tended.set(seat, tend(seat, { kernel, clock, run, memory, runsOn: runsOnNow, leftOpen, atWork, rested, started, closing: closing.signal }))
     return seat
   }
 
@@ -172,6 +177,7 @@ export function openCharacters({ file, run, memory, clock = systemClock }: Chara
     },
     allow: permissions => kernel.describe(personIn(kernel).id, { permissions }),
     seats: room => seatsIn(kernel, room),
+    runsOn: runsOnNow,
     openRoom({ seats, ...room } = {}) {
       const present = seats ?? (room.project === undefined ? [] : get(kernel, 'project', room.project).companions ?? [])
       const opened = kernel.atomically(() => {

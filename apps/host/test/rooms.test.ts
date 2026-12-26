@@ -72,7 +72,7 @@ test('two makers write and check a notice, a step is asked about, and a killed h
   assert.deepEqual(lines(at('watch.jsonl')).flatMap((line) => line.refused ?? []), [])
 })
 
-test('where nobody has said what they may do they do it without a word, and one that never asks works all the same, but takes over from none that does', { timeout: 60_000 }, async (t) => {
+test('where nobody has said what they may do they do it without a word, and one that never asks works all the same, but whoever still has to ask goes on in its place', { timeout: 60_000 }, async (t) => {
   const { host, wren, kai, role, log } = await house(t, 'unsaid', false)
   const allowed = async () => { const { permissions, permissionsChosen } = await host.call('cast.list'); return [permissions, permissionsChosen] }
   assert.deepEqual(await allowed(), ['full-access', false])
@@ -84,14 +84,15 @@ test('where nobody has said what they may do they do it without a word, and one 
 
   await host.call('person.allow', { permissions: 'ask' })
   assert.deepEqual(await allowed(), ['ask', true])
-  assert.equal((await host.call('room.handing', { seat, maker: 'pi' })).refused, true)
-  await assert.rejects(host.call('room.choose', { seat, maker: 'pi' }), /Pi can't ask before it acts, so this chat stays on Claude/)
-  await host.call('room.choose', { seat, permissions: 'full-access' })
-  assert.equal((await host.call('room.handing', { seat, maker: 'pi' })).refused, false)
-  await assert.rejects(host.call('room.choose', { seat, maker: 'pi' }), /this chat stays on Claude/, 'it would ask again, as everybody does')
+  const stays = async () => (await host.call('room.read', { room })).seats.find(({ id }: any) => id === seat).stays, by = () => log().findLast(({ heard }) => heard).agent
+  await host.call('room.choose', { seat, maker: 'pi' })
+  await say('What day is the dinner?')
+  await said(host, room, /the 3rd\.$/)
+  assert.deepEqual([await stays(), by()], [true, 'claude'])
   await host.call('room.choose', { seat, maker: 'pi', permissions: 'full-access' })
   await say('Check it.')
   await said(host, room, /^Checked/)
+  assert.deepEqual([await stays(), by()], [undefined, 'pi'])
 
   // A role can be its own, whatever the person says for everybody.
   const { id: other } = await host.call('room.open', { seats: [{ companion: wren, role: await role('pi') }] })
@@ -232,8 +233,8 @@ test('a role names its model and says what the work is, and what is changed of e
   const before = await session()
 
   const [{ id }] = (await host.call('cast.list')).roles
-  await assert.rejects(host.call('role.change', { id, model: 'minni' }), /codex has no model "minni", only stand-in, mini/)
-  await host.call('role.change', { id, model: 'stand-in', work: 'Check what others write.' })
+  // One that is not listed is for the agent to take or refuse: a list can be old, or another project's.
+  await host.call('role.change', { id, model: 'newer', work: 'Check what others write.' })
   await host.call('companion.change', { id: wren, nature: 'Many words.' })
   for (const [text, answer] of [['Check it.', /Checked/], ['What day is the dinner?', /Dinner on Saturday the 3rd\.$/]] as const) {
     await host.call('room.say', { room, text })
@@ -241,7 +242,7 @@ test('a role names its model and says what the work is, and what is changed of e
     await said(host, room, answer)
   }
   assert.equal(await session(), before)
-  assert.deepEqual(log().map(({ model }) => model), ['mini', 'stand-in', 'stand-in'])
+  assert.deepEqual(log().map(({ model }) => model), ['mini', 'newer', 'newer'])
   assert.match(log()[0].heard, /^# Your work here[^]*Write what the house is told\.[^]*Few words\./)
   assert.match(log()[1].heard, /^This is new since you were last told[^]*Check what others write\.[^]*Many words\.[^]*the person: Check it\.$/)
   assert.equal(log()[2].heard, 'the person: What day is the dinner?')
@@ -258,9 +259,9 @@ for (const maker of ['claude', 'codex']) test(`what the person chooses for one r
   const { seats: [{ session }] } = await now()
   await until('the title', () => host.notices.some(({ method, params }) => method === 'room.changed' && params.title === 'About Write a notice'))
 
-  await assert.rejects(host.call('room.choose', { seat, model: 'minni' }), /has no model "minni"/)
   await host.call('room.choose', { seat, model: 'mini', effort: 'high', permissions: 'full-access' })
-  const files = [(await host.call('file.keep', { name: 'table.png', base64: Buffer.from('not much of a picture').toString('base64') })).path, (await host.call('file.keep', { name: 'guests.txt', base64: '' })).path]
+  const files = [(await host.call('file.keep', { name: 'table.png', base64: Buffer.from('not much of a picture').toString('base64') })).path, (await host.call('file.keep', { name: 'guests.txt', from: import.meta.filename })).path]
+  assert.equal(readFileSync(files[1]!, 'utf8'), readFileSync(import.meta.filename, 'utf8'))
   await host.call('room.say', { room, text: 'Check it.', files })
   assert.deepEqual((await said(host, room, /Check it/)).files, files)
   await said(host, room, /Checked/)

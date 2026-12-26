@@ -1,5 +1,5 @@
 import type { Clock, Draft, Id, Kernel, Message, Question } from '@daoris/kernel'
-import { get, isPerson, nameOf, roleOf, runsOn, seatsIn, waitsFor, type RunsOn } from './cast.ts'
+import { get, isPerson, nameOf, roleOf, seatsIn, waitsFor, type RunsOn } from './cast.ts'
 import { introduce } from './introduce.ts'
 import { Stopped, type Answer, type Asked, type Before, type Colleague, type Hands, type Line, type Memory, type Owner, type Reply, type RunTurn, type Turn } from './outside.ts'
 
@@ -29,6 +29,7 @@ export interface Workplace {
   clock: Clock
   run: RunTurn
   memory: Memory
+  runsOn(seat: Id): RunsOn
   /** The questions nobody had answered yet when Daoris started. Whoever asked them never heard the answer. */
   leftOpen: ReadonlySet<number>
   /** Who has something to answer, or is at it. */
@@ -104,7 +105,7 @@ export function beforeOf(kernel: Kernel, seat: Id, told = get(kernel, 'seat', se
  *  Two things are kept apart for each of the person's words. Whether the agent has it: until then it is told again, whatever
  *  happened (`session.told`). And whether the room has the answer, a failure or a stop included: until then the word calls on
  *  the seat again after a restart (what the seat has committed). */
-export function beginTurn(seat: Id, calls: Message[], cutOff: number | undefined, { kernel, clock, run, memory, leftOpen, started, closing }: Workplace): RunningTurn {
+export function beginTurn(seat: Id, calls: Message[], cutOff: number | undefined, { kernel, clock, run, memory, runsOn, leftOpen, started, closing }: Workplace): RunningTurn {
   const me = kernel.consumer(seat)
   const mine = get(kernel, 'seat', seat), { room, companion, session } = mine
   const { project: projectId } = get(kernel, 'room', room)
@@ -156,13 +157,9 @@ export function beginTurn(seat: Id, calls: Message[], cutOff: number | undefined
     return kernel.questions({ from: seat, after: call.seq }).filter(({ message }) => message.re === call.seq)
   }
 
-  function now(): RunsOn {
-    return runsOn(kernel, get(kernel, 'seat', seat))
-  }
-
   /** Another maker's agent has the seat by now, and begins once the one that has these words is done. */
   function isGivenOn(): boolean {
-    return by !== undefined && now().maker !== by
+    return by !== undefined && runsOn(seat).maker !== by
   }
 
   async function work(): Promise<void> {
@@ -223,7 +220,7 @@ export function beginTurn(seat: Id, calls: Message[], cutOff: number | undefined
       seat,
       room,
       folder: project?.folder,
-      runsOn: now,
+      runsOn: () => runsOn(seat),
       session: sessionId,
       instructions: introduce({
         role, project, colleagues: colleagues(), companion: companion === undefined ? undefined : get(kernel, 'companion', companion),

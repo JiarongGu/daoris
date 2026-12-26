@@ -2,13 +2,14 @@
 // as the words are.
 import { useEffect, useMemo, useState } from "react";
 import { base64, imageType } from "@daoris/documents";
+import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from "@daoris/refs/orca-tools";
 import type { Attachment } from "@daoris/ui/conversation";
 import type { PromptAttachment } from "@daoris/ui/prompt";
 import { keep, kept, useKept } from "./kept.ts";
-import { call, now, put, useStore } from "./store.ts";
+import { bridge, call, now, put, useStore } from "./store.ts";
 
 /** A larger one could not be shown here again. */
-export const LARGEST = 20 * 1024 * 1024;
+export const LARGEST = AGENT_SESSION_ATTACHMENT_MAX_BYTES;
 export interface KeptFile { id: string; name: string; size?: number; path: string }
 /** One that is on its way to the host, or did not get there. */
 export interface Coming { id: string; file: File; error?: string }
@@ -44,7 +45,8 @@ async function send(draft: string, { id, file }: Coming, tooLarge: string) {
   setComing(draft, files => [...files.filter(one => one.id !== id), { id, file }]);
   try {
     if (file.size > LARGEST) throw new Error(tooLarge);
-    const { path } = await call("file.keep", { name: file.name, base64: base64(new Uint8Array(await file.arrayBuffer())) });
+    // The host reads a large one from where it is in no time. Handed over whole it would take seconds.
+    const from = bridge.pathOf(file), { path } = await call("file.keep", { name: file.name, ...from ? { from } : { base64: base64(new Uint8Array(await file.arrayBuffer())) } });
     // It was taken away meanwhile.
     if (!now().coming[draft]?.some(one => one.id === id)) return;
     setKept(draft, [...kept("files")[draft] ?? [], { id, name: file.name, size: file.size, path }]);

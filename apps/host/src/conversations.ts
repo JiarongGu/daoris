@@ -13,7 +13,6 @@ import {
   finishedListingIds,
   getAgentSessionAttachmentStore,
   getDefaultNativeChatSettings,
-  matchListedModel,
   optionCatalogAgent,
   queuedPickApprovalRefusal,
   readSavedUsageLimitCut,
@@ -39,6 +38,7 @@ import {
 import type { RunsOn } from '@daoris/character'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { keepsAccounts, openAccounts } from './accounts.ts'
@@ -155,6 +155,8 @@ export async function openConversations({ data, state, commands, computer }: Ope
     launchAccountHome: (record, purpose) => accounts.homes.resolveForRecord(record, purpose),
     prepareLaunchAccountHome: (...about) => accounts.homes.prepareForRecord(...about),
     resolveAgentAccountHome: (agent) => accounts.homes.resolve(agent, 'read'),
+    // Without it Claude passes over what a project allows in its own settings, and Cursor does not start at all.
+    workspaceTrust: { workspaceTrustSettings: accounts.store.getSettings, workspaceTrustRepoDecision: () => undefined },
     resolveSwitchAccountHome: (agent, record) => accounts.homes.resolve(agent, agent === 'codex' ? 'read' : 'launch', { launchDirectory: record.launchDirectory ?? record.location.workspaceId }),
     // Orca lets nobody do more by a change of maker than they might before. What the person has said beyond that holds from here, so that
     // the next one need not be started twice.
@@ -195,18 +197,15 @@ export async function openConversations({ data, state, commands, computer }: Ope
     return [isOther ? agent : provider, model, (isOther ? accounts.selected(agent) : launchedAccount?.accountId) ?? ''].join('/')
   }
   const makerOf = (sessionId: string): string | undefined => host.deps.store.getConversation(sessionId)?.provider
-  /** Why Orca would not give a conversation to this maker's agent: it asks, or is to from now on, and that one never does. */
-  function refusal({ maker, permissions }: Pick<RunsOn, 'maker' | 'permissions'>, sessionId: string): string | undefined {
+  /** What a conversation can run on where the person wants this. Orca gives none that asks, or is to from now on, to an agent that never
+   *  does. Whoever is there goes on with it, until it need not ask any more. */
+  function reachable(wanted: RunsOn, sessionId: string): RunsOn {
     const record = host.deps.store.getRecord(sessionId)
-    if (!record || maker === record.provider) return undefined
-    return queuedPickApprovalRefusal(maker, record) ?? queuedPickApprovalRefusal(maker, { provider: record.provider, permissionMode: modeWith(record.provider, permissions) })
+    if (!record || wanted.maker === record.provider) return wanted
+    const { provider } = record, { permissions } = wanted
+    return queuedPickApprovalRefusal(wanted.maker, record) ?? queuedPickApprovalRefusal(wanted.maker, { provider, permissionMode: modeWith(provider, permissions) }) ? { maker: provider, permissions } : wanted
   }
   const takesPictures = (agent: string) => host.deps.agents.capabilities(agent)?.imagePrompts ?? false
-  /** What a maker does not say is left for its agent to refuse. */
-  async function mustHaveModel(agent: string, model: string, workspace?: string): Promise<void> {
-    const offered = await models({ agent, workspace })
-    if (offered.length && !matchListedModel(optionCatalogAgent(agent), model, offered)) throw new Error(`${agent} has no model "${model}", only ${offered.map(({ id }) => id).join(', ')}`)
-  }
 
   return {
     /** Every maker whose agent can be used here. `permissions` is empty for one that never asks before it acts, and `pictures` says
@@ -220,8 +219,7 @@ export async function openConversations({ data, state, commands, computer }: Ope
         pictures: takesPictures(agent)
       })),
     models,
-    mustHaveModel,
-    refusal,
+    reachable,
     /** Has it stand as the person lets it now, where that was said, or came to mean something else, while Daoris was closed. */
     allow: async (sessionId: string) => host.deps.store.getRecord(sessionId) && holdTo(sessionId),
     makerOf,
@@ -240,7 +238,6 @@ export async function openConversations({ data, state, commands, computer }: Ope
         if (!isAbsolute(account)) throw new Error('an account is a folder, by its absolute path')
         mkdirSync(account, { recursive: true })
       }
-      if (model) await mustHaveModel(agent, model, workspace)
       const accountHome = variable && account ? { variable, path: account } : await accounts.homes.resolve(agent, 'launch', { launchDirectory: workspace })
       const sessionId = randomUUID()
       if (equipment) equipped.set(sessionId, equipment)
@@ -347,9 +344,9 @@ export async function openConversations({ data, state, commands, computer }: Ope
       return made && 'name' in made ? made.name : undefined
     },
     takesPictures,
-    /** Keeps a file that is to come with somebody's words. */
-    async keepFile({ name, base64 }: { name: string; base64: string }) {
-      return { path: await getAgentSessionAttachmentStore()!.storeFile(name, Buffer.from(base64, 'base64')) }
+    /** Keeps a file that is to come with somebody's words: what is in it, or what is in the one at `from` now. */
+    async keepFile({ name, from, base64 = '' }: { name: string; from?: string; base64?: string }) {
+      return { path: await getAgentSessionAttachmentStore()!.storeFile(name, from ? await readFile(from) : Buffer.from(base64, 'base64')) }
     },
     async respond(
       kind: 'approval' | 'question',

@@ -10,6 +10,8 @@ export declare function isStructuredAgentSessionStopNote(itemId: string): boolea
 /** Null for any other row. */
 export declare function readAgentPermissionNextMessageFrame(frame: object | undefined): { mode: string; agent: string } | null
 
+export declare const AGENT_SESSION_ATTACHMENT_MAX_BYTES: number
+
 export type EditLine = { kind: 'context' | 'add' | 'del' | 'gap'; text: string; oldLineNumber: number | null; newLineNumber: number | null }
 export type EditFile = { path: string; changeKind: 'added' | 'deleted' | 'edited' | 'renamed'; lines: EditLine[]; added: number; removed: number; truncated: boolean }
 /** Null for a call that changed no file, or has not yet. */

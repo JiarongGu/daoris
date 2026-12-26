@@ -290,6 +290,8 @@ export declare function ensureStructuredAgentSessionHost(deps: {
   /** Laid over that environment for one maker's agents. */
   resolveAgentLaunchEnv(agent: string): Record<string, string>
   resolveAgentCommandSettings(): CommandSettings
+  /** Whether the folder a conversation works in is trusted as its agent starts. Asked for Claude and Cursor. */
+  workspaceTrust: { workspaceTrustSettings(): Settings; workspaceTrustRepoDecision(): undefined }
   /** Without these two, Codex and Claude ignore the settings above and start what is installed. */
   resolveCodexCommand(options?: SearchOptions): Promise<Command>
   resolveClaudeCommand(options?: SearchOptions): Promise<Command>
@@ -337,6 +339,8 @@ export declare function computeAgentSessionPayloadFingerprint(input: {
 export declare function createStructuredAgentSessionOperationId(randomUuid: () => string): string
 export declare function structuredAgentSessionSendBody(text: string, pictures: readonly { path: string }[]): SendBody
 
+/** As large as a file may be that comes with somebody's words. */
+export declare const AGENT_SESSION_ATTACHMENT_MAX_BYTES: number
 /** Keeps the bytes under this name and says where. */
 export declare function getAgentSessionAttachmentStore(): { storeFile(name: string, bytes: Buffer): Promise<string> } | null
 /** What a conversation was told to run on. Orca fills in what nobody chose with what it ran on. */
@@ -401,7 +405,6 @@ export declare class SessionMcpTools {
 export declare function optionCatalogAgent(agent: string): string
 /** Undefined for a list still being made, or that could not be. */
 export declare function finishedListingIds(list: ModelList): string[] | undefined
-export declare function matchListedModel(agent: string, model: string, models: readonly Pick<Model, 'id' | 'label' | 'description' | 'isDefault'>[]): object | null
 
 export declare function toolCallHasSideEffects(name: string, input: unknown): boolean
 /** The object in a text that is JSON; anything else as it is. */

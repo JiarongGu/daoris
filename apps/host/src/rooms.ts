@@ -28,6 +28,8 @@ export type SeatInRoom = {
    *  takes over with the next words, once that one is done with all it has going. */
   session?: string | undefined
   maker?: string | undefined
+  /** Another maker's was wanted, but never asks, and this conversation still has to. Whoever is there goes on. */
+  stays?: true | undefined
   /** Since when it has been at work. */
   since?: number | undefined
   waits?: Waiting['waits'] | undefined
@@ -94,7 +96,13 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
     characters.change('room', id, { title })
     changed(id)
   }
-  const characters = openCharacters({ file: join(data, 'daoris.db'), run, memory })
+  const characters = openCharacters({
+    file: join(data, 'daoris.db'), run, memory,
+    reaches(wanted, id) {
+      const session = seat(id).session?.id ?? opened.get(id)
+      return session === undefined ? wanted : conversations.reachable(wanted, session)
+    }
+  })
   const { kernel, person } = characters
   const seat = (id: number) => kernel.identity(id).attributes as unknown as Seat
   own.follow()
@@ -102,7 +110,7 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
   for (const { id } of kernel.find({ is: 'seat' })) {
     const { session } = seat(id)
     if (!session) continue
-    conversations.equip(session.id, { tools: tools.tools, runsOn: () => runsOn(kernel, seat(id)) })
+    conversations.equip(session.id, { tools: tools.tools, runsOn: () => characters.runsOn(id) })
     void conversations.allow(session.id).catch((error) => console.error('what one of them may do is not as the person has it yet', error))
   }
   const everybodyMay = () => kernel.identity(person.id).attributes.permissions as PermissionMode | undefined
@@ -110,7 +118,8 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
   const seats = (room: number): SeatInRoom[] =>
     characters.seats(room).map(({ id, name }) => {
       const { role, companion, choice, session } = seat(id)
-      return { id, name, role, companion, choice, session: session?.id, maker: session && conversations.makerOf(session.id), since: since.get(id), waits: waits.get(id) }
+      const stays = runsOn(kernel, seat(id)).maker !== characters.runsOn(id).maker || undefined
+      return { id, name, role, companion, choice, session: session?.id, maker: session && conversations.makerOf(session.id), stays, since: since.get(id), waits: waits.get(id) }
     })
   const ends = new Map<number, Pick<RoomInList, 'first' | 'last'>>()
   const inList = (room: Room & { id: number }): RoomInList => ({
@@ -182,18 +191,13 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
       })
       .sort((one, other) => one.seq - other.seq)
 
-  /** `what` is all of it, and `said` what the person says of it now. */
-  async function check(is: keyof Defined, what: any, said: object): Promise<void> {
-    if (is === 'role' && what.model && ('model' in said || 'maker' in said)) await conversations.mustHaveModel(what.maker, what.model)
-  }
-
   /** Has somebody go by what the person says of them now. */
   async function hold(id: number): Promise<void> {
     const session = seat(id).session?.id ?? opened.get(id)
     if (!session) return
     // One that waits for its account to have room has nothing going, and another maker's agent need not wait with it. Nobody else is
     // stopped for what they may do from now on, one that never asks no more than the others: that is for the person to say.
-    if (waits.has(id) && runsOn(kernel, seat(id)).maker !== conversations.makerOf(session)) characters.stop(id)
+    if (waits.has(id) && characters.runsOn(id).maker !== conversations.makerOf(session)) characters.stop(id)
     await conversations.follow(session)
   }
   /** Whatever comes of it with one, it holds for all the others. */
@@ -201,14 +205,9 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
     for (const how of await Promise.allSettled(kernel.find({ is: 'seat', ...which }).map(({ id }) => hold(id)))) if (how.status === 'rejected') console.error('what the person said does not hold yet', how.reason)
   }
 
-  const add = <Is extends keyof Defined>(is: Is) => async (what: Defined[Is]) => {
-    await check(is, what, what)
-    return { id: characters.add(is, what) }
-  }
+  const add = <Is extends keyof Defined>(is: Is) => (what: Defined[Is]) => ({ id: characters.add(is, what) })
   const change = <Is extends keyof Defined>(is: Is) => async ({ id, ...wanted }: Changes<Defined[Is]>) => {
-    const changes = given<Kinds[Is]>(wanted)
-    await check(is, { ...characters.list(is).find((one) => one.id === id), ...changes }, changes)
-    characters.change(is, id, changes)
+    characters.change(is, id, given<Kinds[Is]>(wanted))
     if (is === 'role') await holdAll({ role: id })
   }
   const remove = (is: keyof Defined) => ({ id }: { id: number }) => characters.remove(is, id)
@@ -263,23 +262,17 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
       },
       /** All that is chosen for one of them here from now on. It goes on in the conversation it has, whichever maker's agent it is. */
       async 'room.choose'({ seat: id, ...choice }: Choice & { seat: number }) {
-        const chosen = { ...seat(id), choice }, wanted = runsOn(kernel, chosen)
-        if (choice.model) await conversations.mustHaveModel(wanted.maker, choice.model)
-        const refusal = chosen.session && conversations.refusal(wanted, chosen.session.id)
-        if (refusal) throw new Error(refusal)
         characters.change('seat', id, { choice })
-        changed(chosen.room)
-        await hold(id)
+        await hold(id).finally(() => changed(seat(id).room))
       },
       /** What would go along if another maker's agent took over from somebody now: how much was said and done, about how many tokens that
-       *  is, how many its model holds where that is known, and what it would be let do. `refused` where it cannot, since the conversation
-       *  still asks and that agent never does. */
+       *  is, how many its model holds where that is known, and what it would be let do. */
       async 'room.handing'({ seat: id, maker, model }: { seat: number; maker: string; model?: string }) {
-        const somebody = seat(id), { session } = somebody, { permissions } = runsOn(kernel, somebody)
+        const { session } = seat(id)
         const { said, steps, shortened, left, tokens, holds, out } = handOver({
           before: characters.before(id), items: session ? (await conversations.keptOf(session.id)).items : [], file: '', holds: session && conversations.holds(session.id, model, maker)
         }).about
-        return { said, steps, shortened: shortened.length + left, tokens, holds, out, permission: modeWith(maker, permissions), refused: !!session && !!conversations.refusal({ maker, permissions }, session.id) }
+        return { said, steps, shortened: shortened.length + left, tokens, holds, out, permission: modeWith(maker, characters.runsOn(id).permissions) }
       },
       'room.read': ({ room }: { room: number }) => ({
         seats: seats(room),

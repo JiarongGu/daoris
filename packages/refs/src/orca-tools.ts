@@ -17,6 +17,8 @@ export { isAskUserQuestionTool } from '../../../refs/orca/src/shared/agent-statu
 export { isStructuredAgentSessionStopNote } from '../../../refs/orca/src/shared/agent-session/view/structured-agent-session-stop-note-identity'
 /** What a row says of a mode that was chosen in the middle of a turn, and holds only from the next words. */
 export { readAgentPermissionNextMessageFrame } from '../../../refs/orca/src/shared/native-chat/transcript/notices/agent-permission-next-message-notice'
+/** As large as a file may be that comes with somebody's words. */
+export { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../refs/orca/src/shared/agent-session/agent-session-attachments'
 /** The files a finished call changed, line by line. */
 export { editFilesFromToolPair } from '../../../refs/orca/src/shared/native-chat/tools/native-chat-edit-normalize'
 export { nativeChatEditFilePatchText } from '../../../refs/orca/src/shared/native-chat/tools/native-chat-edit-cards'

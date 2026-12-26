@@ -19,8 +19,6 @@ export { queuedPickApprovalRefusal } from '../../../refs/orca/src/main/native-ch
 export { optionCatalogAgent } from '../../../refs/orca/src/shared/agent-session/options/option-catalog-agent'
 /** The models a list names, once it is whole. */
 export { finishedListingIds } from '../../../refs/orca/src/shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
-/** Which of them a person means, who may use one of a maker's shorter names. */
-export { matchListedModel } from '../../../refs/orca/src/main/native-chat/agent-model-catalog/listed-model-match'
 /** What each agent is called. */
 export { tuiAgentDisplayName } from '../../../refs/orca/src/shared/agent-launch/catalog/tui-agent-display-names'
 /** Which agents there are, and which variable names each one's account folder. */
@@ -35,6 +33,7 @@ export { createStructuredAgentSessionOperationId } from '../../../refs/orca/src/
 export { agentSessionSendBodyFingerprint, structuredAgentSessionSendBody } from '../../../refs/orca/src/shared/agent-session/requests/structured-agent-session-send-mutation'
 /** Where files that come with a message are kept, each under a folder of its own that the agents may read. */
 export { getAgentSessionAttachmentStore } from '../../../refs/orca/src/main/native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+export { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../refs/orca/src/shared/agent-session/agent-session-attachments'
 /** Has a conversation's agent, started once more for this alone, say in a few words what it is about. */
 export { structuredChatNamingDeps } from '../../../refs/orca/src/main/runtime/agent-session/naming/structured-chat-naming-runtime'
 /** Keeps what every agent has going beside its turn, such as a command left running or a helper. The server is never started here. */

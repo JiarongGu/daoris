@@ -1,6 +1,7 @@
 // Several accounts with one maker: signing in, their order, and work that goes on when one of them is used up.
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, test, type TestContext } from 'node:test'
 import { addAccount as add, AGENTS, limit, lines, openHost, place, saved, until } from './host.ts'
 
@@ -75,17 +76,20 @@ describe('nothing signs an agent in but what was chosen', { concurrency: true, t
     await host.call('agentSession.send', { sessionId, text: JSON.stringify({ writes: {} }) })
     return until('the agent to be told', () => lines(at('report.json')).slice(before).find(({ heard }) => heard.length))
   }
-  test('nothing in the environment signs an agent in, has it pay another way or sends it to another folder', async (t) => {
+  test('nothing in the environment signs an agent in, has it pay another way or sends it to another folder; what is of no use for that it gets, and the folder it works in is trusted, which only the host\'s own files say', async (t) => {
     const at = place('keys')
-    const more = plant('CLAUDE_CODE_USE_FOUNDRY', 'CLAUDE_SECURESTORAGE_CONFIG_DIR', 'OPENAI_FEDERATION_RULE_ID', 'CODEX_SQLITE_HOME')
+    const more = plant('CLAUDE_CODE_USE_FOUNDRY', 'CLAUDE_SECURESTORAGE_CONFIG_DIR', 'OPENAI_FEDERATION_RULE_ID', 'CODEX_SQLITE_HOME', 'AWS_PROFILE', 'AWS_BEARER_TOKEN_BEDROCK')
+    const GIVEN: Record<string, string[]> = { claude: ['AWS_PROFILE', 'OPENAI_API_KEY', 'OPENAI_FEDERATION_RULE_ID', 'XAI_API_KEY'], codex: ['ANTHROPIC_API_KEY', 'AWS_BEARER_TOKEN_BEDROCK', 'AWS_PROFILE', 'CLAUDE_CODE_USE_FOUNDRY', 'XAI_API_KEY'] }
     const host = await openHost(t, at, { ...env(at), ...KEYS, ...more, STAND_IN_LIMITS: '' })
     for (const agent of MAKERS) await add(host, at, agent, ONE)
     assert.deepEqual(lines(at('report.json')).map(({ planted }) => planted), [[], []], 'nor a sign-in')
     for (const agent of AGENTS) {
       const { sessionId } = await host.call('agentSession.create', { agent, workspace: at('workspace') })
       const { planted, account } = await startedAs(host, at, sessionId)
-      assert.deepEqual(planted, [], agent)
+      assert.deepEqual(planted.sort(), GIVEN[agent] ?? [], agent)
       assert.ok(account.startsWith(at('data')), `${account} is not the host's own`)
+      const [file, trusted] = { claude: ['.claude.json', /"hasTrustDialogAccepted": ?true/], codex: ['config.toml', /trust_level = "trusted"/] }[agent] as [string, RegExp] ?? []
+      if (file) assert.match(readFileSync(join(account, file), 'utf8'), trusted)
     }
     for (const agent of MAKERS) await assert.rejects(host.call('accounts.useComputer', { agent, use: true }), /cannot use the sign-in this computer has[^]*accounts\.add/)
     // A maker of one account gets the person's folder and keys, once they say so.

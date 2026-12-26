@@ -82,7 +82,7 @@ export type TookOver = HandedOver & { from: string; to: string; model?: string |
 
 type Rooms = {
   data: string
-  conversations: Pick<Conversations, 'create' | 'equip' | 'ready' | 'send' | 'respond' | 'cancel' | 'cancelOutside' | 'subscribe' | 'goesOn' | 'onStatus' | 'accountOf' | 'follow' | 'takesPictures' | 'makerOf' | 'handedFrom' | 'refusal' | 'keepFile' | 'startOver' | 'end' | 'measure' | 'holds'>
+  conversations: Pick<Conversations, 'create' | 'equip' | 'ready' | 'send' | 'respond' | 'cancel' | 'cancelOutside' | 'subscribe' | 'goesOn' | 'onStatus' | 'accountOf' | 'follow' | 'takesPictures' | 'makerOf' | 'handedFrom' | 'keepFile' | 'startOver' | 'end' | 'measure' | 'holds'>
   tools: ReturnType<typeof openTools>
   own: Pick<OwnTurns, 'rowsOf' | 'untaken' | 'call' | 'take' | 'told' | 'attend'>
   /** A conversation is there for somebody's work, and its agent has no words yet. */
@@ -107,11 +107,7 @@ export function runTurns({ data, conversations, tools, own, opened, writing, wai
     conversations.equip(sessionId, equipment)
     if (turn.session === undefined) opened({ room: turn.room, seat: turn.seat, session: sessionId })
     // What an agent goes into by itself runs on what the conversation runs on.
-    if (turn.session !== undefined && turn.begun === undefined) {
-      const refusal = conversations.refusal(runsOn(), sessionId)
-      if (refusal) throw new Error(refusal)
-      await conversations.follow(sessionId)
-    }
+    if (turn.session !== undefined && turn.begun === undefined) await conversations.follow(sessionId)
     /** Whose agent works there now, and whether the words are for another maker's. Orca has that one take over with them, as soon as the
      *  one there is done with all it has going. */
     const maker = () => conversations.makerOf(sessionId)!
@@ -217,7 +213,7 @@ export function runTurns({ data, conversations, tools, own, opened, writing, wai
     }
 
     function recordOf(): Promise<string> {
-      return (past ??= conversations.keepFile({ name: 'before.txt', base64: '' }).then(({ path }) => path))
+      return (past ??= conversations.keepFile({ name: 'before.txt' }).then(({ path }) => path))
     }
 
     function reached(): void {

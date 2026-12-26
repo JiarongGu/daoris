@@ -20,19 +20,20 @@ export function runsOf(role: Pick<Role, "maker" | "model" | "permissions"> | und
 /** What there is to let a maker's agent do. One that never asks does everything. */
 export const modesOf = (maker: Maker | undefined): readonly string[] => maker?.permissions.length ? maker.permissions : ["full-access"];
 
-/** Whose agent is to take over from the one that works there now, and what that one still has going. It takes over once nothing is. */
-export function nextAt({ maker, role: id, choice, session = "" }: Seat, roles: readonly Role[] | undefined, besides: State["besides"]) {
+/** Whose agent is to take over from the one that works there now, and what that one still has going. It takes over once nothing is. Where it
+ *  cannot, whoever is there `stays`. */
+export function nextAt({ maker, role: id, choice, session = "", stays }: Seat, roles: readonly Role[] | undefined, besides: State["besides"]) {
   const next = choice?.maker ?? roles?.find(role => role.id === id)?.maker;
-  return maker && next && next !== maker ? { maker: next, going: besides[session]?.children?.filter(({ settledAt }) => settledAt === undefined) ?? [] } : undefined;
+  return maker && next && next !== maker && !stays ? { maker: next, going: besides[session]?.children?.filter(({ settledAt }) => settledAt === undefined) ?? [] } : undefined;
 }
 
 /** Models are told apart across makers. */
 export const modelKey = (maker: string, model: string) => `${maker}/${model}`;
 export const fromKey = (key: string) => { const at = key.indexOf("/"); return { maker: key.slice(0, at), model: key.slice(at + 1) }; };
 
-/** Every model there is to choose from, of the makers that are signed in and of those already at work. */
+/** Every model there is to choose from, of the makers that are signed in, those already at work and those the person has a role with. */
 export function useModels(own: readonly string[], say: Say) {
-  const makers = useStore(state => state.makers), accounts = useStore(state => state.accounts), models = useStore(state => state.models), key = own.join();
+  const makers = useStore(state => state.makers), accounts = useStore(state => state.accounts), models = useStore(state => state.models), roles = useStore(state => state.cast?.roles), key = [...own, ...roles?.map(({ maker }) => maker) ?? []].join();
   const offered = useMemo(() => [...new Set([...key.split(",").filter(Boolean), ...accounts.filter(({ accounts }) => accounts.some(({ needsSignIn }) => !needsSignIn)).map(({ agent }) => agent)])], [key, accounts]);
   return useMemo(() => {
     const efforts = new Map<string, EffortOption>();

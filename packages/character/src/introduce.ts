@@ -20,7 +20,7 @@ export function introduce({ role, project, companion, colleagues }: Introduction
     project && section(`The project: ${project.name}`, project.rules, project.memory === 'documents' ? IN_DOCUMENTS : undefined),
     companion && section(`Who you are: ${companion.name}`,
       companion.nature,
-      'You stay the same one in every role, project and model. Your role and the project decide what is done here and how. Being who you are permits nothing.'),
+      'You stay the same one in every role, project and model. Your role and the project decide what is done here and how.'),
     section('Who is in the room', ['- the person you all work for', ...colleagues.map(({ id, name, role }) => `- ${name} (${id}), ${role}`)].join('\n')),
   ].filter(Boolean).join('\n\n')
 }
