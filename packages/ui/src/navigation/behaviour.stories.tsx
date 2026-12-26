@@ -3,7 +3,7 @@ import { useState } from "react";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { Button } from "../foundation/Button.tsx";
 import { TextField } from "../forms/index.ts";
-import { Breadcrumbs, ConfirmDialog, ContextMenu, Dialog, List, Menu, MenuAt, Menubar, MenubarMenu, MenuButton, NavigationProvider, Popover, TabStrip, Tree, type MenuEntryList, type TreeNode } from "./index.ts";
+import { Breadcrumbs, ConfirmDialog, ContextMenu, Dialog, List, Menu, MenuAt, Menubar, MenubarMenu, MenuButton, NavigationProvider, Popover, TabStrip, TitleBar, Tree, Workspace, type MenuEntryList, type TreeNode } from "./index.ts";
 
 export default { title: "组织/导航与浮层/行为", decorators: [(Story) => <NavigationProvider><Story /></NavigationProvider>] } satisfies Meta;
 type Story = StoryObj;
@@ -15,8 +15,13 @@ const entries: MenuEntryList = [
   { id: "to", label: "移到", entries: [{ id: "docs", label: "资料", onSelect: () => chosen("docs") }, { id: "bin", label: "回收站", onSelect: () => chosen("bin") }] },
 ];
 
+function Called() {
+  const [open, setOpen] = useState(false);
+  return <><MenuButton label="更多" entries={entries} open={open} onOpenChange={setOpen} /><input aria-label="写字" onKeyDown={({ key }) => { if (key === "F10") setOpen(true); }} /></>;
+}
+
 export const 用键盘走菜单: Story = {
-  render: () => <MenuButton label="更多" entries={entries} />,
+  render: () => <Called />,
   play: async ({ canvas, userEvent }) => {
     chosen.mockClear();
     const button = canvas.getByRole("button", { name: "更多" });
@@ -39,6 +44,32 @@ export const 用键盘走菜单: Story = {
     await userEvent.keyboard("{Enter}");
     await expect(chosen).toHaveBeenCalledExactlyOnceWith("rename");
     await waitFor(() => expect(button).toHaveFocus());
+    // 在别处按键打开的，收起后回到那里
+    const box = canvas.getByRole("textbox", { name: "写字" });
+    box.focus();
+    await userEvent.keyboard("{F10}");
+    await waitFor(() => expect(page.getByRole("menuitem", { name: "打开" })).toHaveFocus());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(box).toHaveFocus());
+  },
+};
+
+/** 一页自带左边一列，顶替侧栏。 */
+function Replaced({ width }: { width: number }) {
+  const [own, setOwn] = useState(false);
+  return <div style={{ width, height: 200 }}><Workspace defaultLayout={{ sizes: { sidebar: 420 }, collapsed: [] }} sidebar={own ? undefined : <div data-testid="左列">侧栏</div>}
+    titleBar={<TitleBar platform="web" side={own ? "var(--du-nav-sidebar)" : undefined} start={<Button size="sm" onClick={() => setOwn(!own)}>设置</Button>} />}>
+    {own && <div data-testid="左列" style={{ width: "var(--du-nav-sidebar)" }}>自带的一列</div>}
+  </Workspace></div>;
+}
+export const 顶替侧栏的一列和它一样宽: Story = {
+  render: () => <>{[1240, 1000, 730].map(width => <Replaced key={width} width={width} />)}</>,
+  play: async ({ canvas, userEvent }) => {
+    const wide = () => [...canvas.getAllByTestId("左列"), ...canvas.getAllByRole("button", { name: "设置" }).map(button => button.parentElement!)].map(node => Math.round(node.getBoundingClientRect().width));
+    await waitFor(() => expect(wide()).toEqual([420, 420, 410, 420, 420, 410]));
+    for (const button of canvas.getAllByRole("button", { name: "设置" })) await userEvent.click(button);
+    await waitFor(() => expect(canvas.getAllByText("自带的一列")).toHaveLength(3));
+    await expect(wide()).toEqual([420, 420, 410, 420, 420, 410]);
   },
 };
 

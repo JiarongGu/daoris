@@ -1,5 +1,5 @@
 import {
-  createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode,
+  createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { useLabels, useSize } from "../core/labels";
@@ -36,6 +36,8 @@ export const Top = createContext<{ hold: (place: HTMLElement | null) => void; si
 export const HeadPlace = createContext<HTMLElement | null | undefined>(undefined);
 
 export interface PaneRoom { default?: number; min?: number; max?: number }
+/** The least that is kept for the page. A sidebar gives way before that does. */
+const PAGE = 320;
 
 export interface WorkspaceProps {
   titleBar?: ReactNode;
@@ -91,6 +93,9 @@ export function Workspace({
   const [over, setOver] = useState<"sidebar" | "inspector" | null>(null);
   const [head, hold] = useState<HTMLElement | null>(null);
   const narrow = !!width && width < sidebarFrom, tight = !!width && width < inspectorFrom;
+  // Where a page brings a column of its own in place of the sidebar, that can be as wide as the sidebar is, and nothing moves.
+  const [sizes, setSizes] = useState(defaultLayout?.sizes), side = { default: sidebarRoom?.default ?? 264, min: sidebarRoom?.min ?? 200, max: sidebarRoom?.max ?? 420 };
+  const stands = Math.max(side.min, Math.min(side.max, sizes?.sidebar ?? side.default, width - PAGE));
   if (over === "sidebar" && !narrow || over === "inspector" && !tight) setOver(null);
 
   useLayoutEffect(() => {
@@ -139,15 +144,15 @@ export function Workspace({
     side={name === "sidebar" ? "left" : "right"} label={labels[name]} container={body} bare defaultBreadth={Math.min(room?.default ?? 288, 360)}><Outlet keeper={keeper} className="du-navigation-workspace-outlet" /></Drawer>;
 
   return <View value={view}><Top value={top}><HeadPlace value={titleBar ? head : undefined}>
-    <div ref={root} className={cx("du-navigation-scope du-navigation-workspace", className)} data-size={own} data-narrow={narrow ? "" : undefined}>
+    <div ref={root} className={cx("du-navigation-scope du-navigation-workspace", className)} data-size={own} data-narrow={narrow ? "" : undefined} style={{ "--du-nav-sidebar": `${stands}px` } as CSSProperties}>
       <a className="du-navigation-workspace-skip" href={`#${id}-main`} onClick={event => { event.preventDefault(); main.current?.focus(); }}>{labels.skip}</a>
       {titleBar}
       {banner && <div className="du-navigation-workspace-banner">{banner}</div>}
       <div ref={setBody} className="du-navigation-workspace-body">
-        <Split defaultLayout={defaultLayout} onLayoutChange={onLayoutChange}>
-          {sidebar && !narrow && <SplitPanel id="sidebar" label={labels.sidebar} defaultSize={sidebarRoom?.default ?? 264} min={sidebarRoom?.min ?? 200} max={sidebarRoom?.max ?? 420} collapsible collapsedSize={rail}
+        <Split defaultLayout={defaultLayout} onLayoutChange={layout => { setSizes(layout.sizes); onLayoutChange?.(layout); }}>
+          {sidebar && !narrow && <SplitPanel id="sidebar" label={labels.sidebar} defaultSize={side.default} min={side.min} max={side.max} collapsible collapsedSize={rail}
             collapsed={!sideOpen} onCollapsedChange={folded => change("sidebar", !folded)} className="du-navigation-workspace-sidebar"><Outlet keeper={left} className="du-navigation-workspace-outlet" /></SplitPanel>}
-          <SplitPanel id="main" label={labels.main} grow min={320}>
+          <SplitPanel id="main" label={labels.main} grow min={PAGE}>
             <main ref={main} id={`${id}-main`} tabIndex={-1} data-du-nav-region="" className="du-navigation-workspace-main">{children}</main>
           </SplitPanel>
           {inspector && !tight && <SplitPanel id="inspector" label={labels.inspector} defaultSize={inspectorRoom?.default ?? 320} min={inspectorRoom?.min ?? 240} max={inspectorRoom?.max ?? 560} collapsible

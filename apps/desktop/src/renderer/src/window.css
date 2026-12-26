@@ -1,7 +1,8 @@
 /* Where things stand in the window. How a thing looks is in the component library. */
 html, body, #root { height: 100%; overflow: hidden; }
 
-.sheet { height: 100%; overflow: hidden; }
+/* The list of the settings takes the place of the sidebar, and is as wide, so nothing moves on the way there and back. */
+.sheet { --du-preferences-rail: var(--du-nav-sidebar); height: 100%; overflow: hidden; }
 .sheet:focus { outline: none; }
 
 /* The window has one line at the top. The system draws its three buttons into the end of it. */

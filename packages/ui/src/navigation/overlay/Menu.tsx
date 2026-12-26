@@ -167,14 +167,17 @@ export function Menu({ trigger, open: held, defaultOpen = false, onOpenChange, l
   const own = useSize(size), id = useId(), anchor = useRef<HTMLElement>(null), panel = useRef<HTMLDivElement>(null);
   const reason = useRef<DismissReason>("trigger"), [entering, setEntering] = useState<Entering>("first");
   const [open, setOpen] = useControlled(held, defaultOpen, next => onOpenChange?.(next, reason.current));
+  // Opened by its control, it gives the focus back to that, and opened by the caller, as with a key, to where the focus was.
+  const pressed = useRef(false);
+  useEffect(() => { if (!open) pressed.current = false; }, [open]);
   const close = useEvent((why: DismissReason) => { reason.current = why; setOpen(false); });
-  const opener = useOpener(open, (next, how) => { reason.current = "trigger"; setEntering(how); setOpen(next); });
+  const opener = useOpener(open, (next, how) => { reason.current = "trigger"; pressed.current ||= next; setEntering(how); setOpen(next); });
   const slot = useSlot(trigger, {
     ...opener, id: (trigger.props as { id?: string }).id ?? id + "-trigger", "aria-haspopup": "menu", "aria-expanded": open, "aria-controls": open ? id : undefined,
     "data-state": open ? "open" : "closed",
   }, anchor);
   return <>{slot}
-    <MenuPanel open={open} close={close} root={close} entering={entering} anchor={() => anchor.current} anchors={() => [anchor.current]} returnTo={() => anchor.current}
+    <MenuPanel open={open} close={close} root={close} entering={entering} anchor={() => anchor.current} anchors={() => [anchor.current]} returnTo={() => pressed.current ? anchor.current : undefined}
       panel={panel} id={id} label={label} labelledBy={(trigger.props as { id?: string }).id ?? id + "-trigger"} side={side} align={align} size={own} matchWidth={matchWidth}
       className={className}>{entries ? <MenuEntries entries={entries} /> : children}</MenuPanel>
   </>;

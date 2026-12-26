@@ -1,5 +1,5 @@
 // The window: its title bar and menus, the list on the left, the place in the middle and what stands beside it on the right.
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { canOpen, type Edit } from "../../bridge.ts";
 import { ConversationProvider, useConversationSettings, type ConversationEntry, type ConversationFlowHandle, type ConversationListHandle } from "@daoris/ui/conversation";
 import { Button, Center, Empty, ErrorState, IconButton, Loading, Row, Shortcut, Stack, Text, useTheme } from "@daoris/ui/foundation";
@@ -38,7 +38,7 @@ function useEdits() {
 }
 
 /** The window's one line at the top. A conversation puts its own head into it: see `places/Talk.tsx`. */
-function Bar({ trail, step, help, column }: { trail: { stops: Stop[]; at: number }; step: (to: number) => void; help: (what: "keys" | "intro") => void; /** How wide the settings' own list is, which stands where the sidebar does elsewhere. */ column: string }) {
+function Bar({ trail, step, help }: { trail: { stops: Stop[]; at: number }; step: (to: number) => void; help: (what: "keys" | "intro") => void }) {
   const say = useSay(), desk = useDesk(), { sidebar, inspector } = useWorkspace()!, rooms = useStore(state => state.rooms), edits = useEdits(), [listed, list] = useState(false), { at, go } = desk;
   useCommands(useMemo((): Command[] => [{ id: "menu", title: say.menu.all, hidden: true, shortcut: "F10", run: () => list(true) }], [say]));
   const names = (stop: Stop) => stop.to === "room" ? titleOf(rooms.find(({ id }) => id === stop.room)) : say.nav[stop.to];
@@ -50,7 +50,8 @@ function Bar({ trail, step, help, column }: { trail: { stops: Stop[]; at: number
       { id: "home", label: say.nav.home, onSelect: () => go({ to: "home" }) }, { id: "inbox", label: say.nav.inbox, onSelect: () => go({ to: "inbox" }) }, { id: "members", label: say.nav.members, onSelect: () => go({ to: "members" }) }] },
     { id: "help", label: say.menu.help, entries: [{ id: "intro", label: say.menu.intro, onSelect: () => help("intro") }, { id: "keys", label: say.menu.keys, shortcut: "F1", onSelect: () => help("keys") }] },
   ];
-  return <TitleBar className="caption" platform={bridge.platform === "darwin" ? "mac" : "web"} side={at.to === "settings" && !sidebar.over ? column : undefined} title={at.to === "inbox" || at.to === "members" ? say.nav[at.to] : undefined} start={<>
+  // The settings bring a list of their own, as wide as the sidebar it takes the place of: see `.sheet`.
+  return <TitleBar className="caption" platform={bridge.platform === "darwin" ? "mac" : "web"} side={at.to === "settings" && !sidebar.over ? "var(--du-nav-sidebar)" : undefined} title={at.to === "inbox" || at.to === "members" ? say.nav[at.to] : undefined} start={<>
     <Menu open={listed} onOpenChange={list} label={say.menu.all} trigger={<IconButton size="sm" icon="menu" label={say.menu.all} shortcut="F10" hintSide="bottom" />} entries={menus} />
     <IconButton size="sm" icon="panelLeft" label={sidebar.open ? say.nav.hideList : say.nav.showList} shortcut="Mod+B" hintSide="bottom" disabled={at.to === "settings"} onClick={sidebar.toggle} />
     <span className="caption-ways"><HistoryButtons places={trail.stops.map((stop, at) => ({ id: `${at}`, label: names(stop), icon: stop.to === "room" ? "chat" : undefined }))} index={trail.at} onNavigate={step} /></span>
@@ -179,14 +180,12 @@ export function App() {
     return () => window.removeEventListener("keydown", leave);
   }, [at, desk, go]);
 
-  // The settings bring a list of their own. It is as wide as the one it takes the place of, so nothing moves.
-  const layout_ = kept("layout"), column = `min(${layout_?.sizes.sidebar ?? 260}px, 33vw)`;
   return <DeskContext value={desk}><ConversationProvider faces={faces}>
     <OutputsProvider session={String(room?.id ?? "")} items={outputs.items} turns={outputs.turns} announces={false} onViewChange={onView} onStop={stopTask} onLoad={(item, { part }) => readResult(item, folder, part)} onReveal={item => flow.current?.toEntry(item.entry ?? item.turn, { mark: true, focus: true }) ?? false}
       onOpenPlace={({ place = "" }: OutputItem) => bridge.reveal(whole(place, folder))} onOpenFile={path => void bridge.open(whole(path, folder))} onOpenLink={url => window.open(url)} menu={({ place }: OutputItem) => place && canOpen(place) ? [{ id: "open", label: say.talk.open, icon: "external", onSelect: () => void bridge.open(whole(place, folder)) }] : []}>
       <Workspace className="window" sidebarRoom={{ default: 260 }} inspectorRoom={{ default: 340, max: 900 }} inspectorFrom={1040} sidebarOpen={sidebar} onSidebarOpenChange={setSidebar} inspectorOpen={beside || !!reads[String(room?.id)]} onInspectorOpenChange={open => { setBeside(open); if (!open) setReads(String(room?.id), false); }}
-        defaultLayout={layout_ ?? undefined} onLayoutChange={layout => keep("layout", layout)} titleBar={<Bar trail={trail} step={step} help={help} column={column} />} sidebar={at.to === "settings" ? undefined : <Side list={list} />} inspector={room && <Beside room={room} />}>
-        <div ref={sheet} tabIndex={-1} className="sheet" style={{ "--du-preferences-rail": column } as CSSProperties}>
+        defaultLayout={kept("layout") ?? undefined} onLayoutChange={layout => keep("layout", layout)} titleBar={<Bar trail={trail} step={step} help={help} />} sidebar={at.to === "settings" ? undefined : <Side list={list} />} inspector={room && <Beside room={room} />}>
+        <div ref={sheet} tabIndex={-1} className="sheet">
           {host.phase === "gone" ? <Center><ErrorState title={host.kept ? say.host.closed : say.host.gone} detail={host.why} onRetry={() => void bridge.host.restart()} retryLabel={say.host.again} /></Center>
             : !cast ? <Center><Loading label={say.host.starting} /></Center> : <Place at={at} room={room} entries={entries} flow={flow} />}
         </div>
