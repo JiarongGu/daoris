@@ -1,7 +1,14 @@
 // One host serves a folder, and whatever a host starts ends with it, even when it is ended without warning.
-import { acquireOrcadInstanceLock, assignHostProcessToKillOnCloseJobWithNative } from '@daoris/refs/orca'
+import { acquireOrcadInstanceLock, assignHostProcessToKillOnCloseJobWithNative, snapshotWindowsProcessTree, terminateWindowsProcessTreeMembers } from '@daoris/refs/orca'
 
 export class FolderInUse extends Error {}
+
+/** Ends the programs of this process that still run. On Windows a thread that told one something and then closed its input cannot end
+ *  before the program has read that or is gone, and it may never read. Elsewhere nothing waits so, and this does nothing. */
+export async function endPrograms(): Promise<void> {
+  const left = await snapshotWindowsProcessTree(process.pid)
+  if (left) terminateWindowsProcessTreeMembers(left)
+}
 
 /** Takes the folder for this process and says how to give it back. A folder whose host is gone is taken over. */
 export function holdFolder(data: string, onLost: () => void): () => void {

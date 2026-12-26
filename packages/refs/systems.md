@@ -50,7 +50,7 @@ Orca 的入口都在 `refs/orca/src/main/` 下，DeepSeek harness 的都在 `ref
 | 语音 | `speech/stt-service.ts` | 会下载模型，另起一个进程 | 能打包 |
 | 浏览器、电脑操作 | `orcad/browser-providers/orcad-browser-provider.ts`、`computer/computer-provider-lifecycle.ts` | 都要另起进程。DeepSeek harness 有好几种接法，都要 Cordis | 能打包 |
 | 一个目录只许一个后台 | `orcad/instance-lock/orcad-instance-lock.ts` | 前一个被强行结束的，后来的可以接手。DeepSeek harness 只管窗口不重复打开 | 在用 |
-| 后台结束时带走它启动的程序 | `windows/windows-host-job.ts` | 用 Windows 的作业对象，被强行结束时也有效。一次管住整个后台。DeepSeek harness 的是给每个子程序单独建一个，要多带一个原生包 | 在用 |
+| 后台结束时带走它启动的程序 | `windows/windows-host-job.ts`、`windows/windows-process-tree-identity.ts` | 用 Windows 的作业对象，被强行结束时也有效。一次管住整个后台。正常关时用后一个先结束还在的，免得起它们的线程等着退不了；它按启动时刻核对，不会错杀后来用了同一个编号的。DeepSeek harness 的是给每个子程序单独建一个，要多带一个原生包 | 在用 |
 
 ## 用 DeepSeek harness 的
 

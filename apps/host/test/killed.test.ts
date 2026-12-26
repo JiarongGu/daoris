@@ -50,7 +50,7 @@ test('a window that no longer listens ends the host as closing it does', { timeo
   const exited = first.deafen()
   // Its answer is the first thing the host cannot write.
   first.call('agentSession.list').catch(() => {})
-  assert.equal(await exited, 0, first.log())
+  assert.ok((await exited) === 0 || /all is kept/.test(first.log()), first.log())
   assert.equal(alive(lines(at('report.json'))[0].pid), false)
 
   const second = await openHost(t, at)
@@ -59,7 +59,8 @@ test('a window that no longer listens ends the host as closing it does', { timeo
   await second.close()
 })
 
-test('a program that neither answers nor ends does not keep the host', { timeout: 60_000 }, async (t) => {
+// On Windows a thread that told a program something and closed its input is there until the program has read that, or is gone.
+test('a program that neither answers nor ends does not hold up the host', { timeout: 60_000 }, async (t) => {
   const at = place('never-ends')
   const host = await openHost(t, at, { STAND_IN_PERSON: at('person.txt') })
   writeFileSync(at('person.txt'), 'one@example.invalid')
@@ -69,9 +70,18 @@ test('a program that neither answers nor ends does not keep the host', { timeout
   host.call('accounts.refresh').catch(() => {})
   const pid = await until('the limits to be asked for', () => existsSync(at('pid.txt')) && Number(readFileSync(at('pid.txt'), 'utf8')))
   t.after(() => alive(pid) && process.kill(pid))
-  const closed = host.close().then(() => 'closed', () => 'closed')
-  assert.equal(await Promise.race([closed, delay(8_000, 'still there')]), 'closed')
+  assert.deepEqual(await host.close(), [])
   assert.equal(alive(pid), false)
+})
+
+test('a thread that does not end is not waited for once all is kept, and the host says which it was', { timeout: 60_000 }, async (t) => {
+  // Nothing gets in between while native code works.
+  const busy = `new Worker("require('node:crypto').pbkdf2Sync('a', 'b', 40_000_000, 64, 'sha512')", { eval: true, name: 'counts' }).unref()`
+  const at = place('thread'), host = await openHost(t, at, {}, `--import=data:text/javascript,${encodeURIComponent(`import { isMainThread, Worker } from 'node:worker_threads'; if (isMainThread) setTimeout(() => ${busy}, 300)`)}`)
+  await delay(1_000)
+  assert.deepEqual(await host.close(), ['counts'])
+  assert.match(host.log(), /all is kept[^]*counts/)
+  await (await openHost(t, at)).close()
 })
 
 test('a folder is served by one host: a second is refused, and a killed one gives way', { timeout: 60_000 }, async (t) => {

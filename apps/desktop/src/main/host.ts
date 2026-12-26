@@ -60,7 +60,7 @@ export class Host {
     // Whoever calls hears of it. Nobody has to.
     ready.promise.catch(() => {});
     const child = this.#child = spawn(node, [entry, "--data", data], { stdio: "pipe", windowsHide: true });
-    let last = "";
+    let last = "", heldUp = false;
     child.stderr.setEncoding("utf8").on("data", (said: string) => {
       process.stderr.write(said);
       last = (last + said).slice(-LAST_WORDS);
@@ -72,17 +72,18 @@ export class Host {
       if (name === "ready") {
         ready.resolve();
         this.#say({ phase: "ready" });
-      } else onNotice(name, params);
+      } else if (name === "heldUp") heldUp = true;
+      else onNotice(name, params);
     });
     line.start();
     this.#left = new Promise(resolve => {
-      const gone = (why: string) => {
+      const gone = (why: string, kept = false) => {
         ready.reject(new Error(why));
         resolve();
-        this.#say({ phase: "gone", why });
+        this.#say({ phase: "gone", why, kept });
       };
       child.once("error", error => gone(error.message));
-      child.once("close", code => gone(last.trim() || `${code}`));
+      child.once("close", code => gone(last.trim() || (code ? `${code}` : ""), code === 0 || heldUp));
     });
   }
 }

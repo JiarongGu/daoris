@@ -5,8 +5,8 @@ export type { Actions, Notices };
 export type Params<Name extends keyof Actions> = Parameters<Actions[Name]> extends [infer Given, ...unknown[]] ? [params: Given] : [];
 export type Result<Name extends keyof Actions> = Awaited<ReturnType<Actions[Name]>>;
 
-/** `gone` says why in the host's own last words. */
-export type HostState = { phase: "starting" | "ready" } | { phase: "gone"; why: string };
+/** `gone` says why in the host's own last words, and whether all was `kept`: it closed in order then, or was only held up as it left. */
+export type HostState = { phase: "starting" | "ready" } | { phase: "gone"; why: string; kept: boolean };
 
 export type Edit = "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll";
 

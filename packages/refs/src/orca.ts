@@ -115,6 +115,8 @@ export { deleteOrcaChat } from '../../../refs/orca/src/main/native-chat/chat-del
 export { acquireOrcadInstanceLock } from '../../../refs/orca/src/main/orcad/instance-lock/orcad-instance-lock'
 /** On Windows, nothing the host starts outlives it. */
 export { assignHostProcessToKillOnCloseJobWithNative } from '../../../refs/orca/src/main/windows/windows-host-job'
+/** The programs a process has started, and their own, each known by when it began. */
+export { snapshotWindowsProcessTree, terminateWindowsProcessTreeMembers } from '../../../refs/orca/src/main/windows/windows-process-tree-identity'
 /** Where its code finds the application it runs in. */
 export { setAppEnvironment } from '../../../refs/orca/src/shared/app-lifecycle/app-environment'
 /** That application, for a plain Node process. */

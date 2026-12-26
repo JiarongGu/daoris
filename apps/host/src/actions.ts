@@ -15,6 +15,8 @@ const LATELY = 512 * 1024
 /** What the host says by itself. */
 export type Notices = {
   ready: { pid: number }
+  /** The last it says, where it could not leave by itself and has to be ended: all is kept, and these threads would not end. */
+  heldUp: { threads: string[] }
   'agentSession.event': { sessionId: string; event: ConversationEvent } & Asking
   'agentSession.status': ConversationStatus & { accountId: string | null }
   'accounts.event': { makers: Awaited<ReturnType<Accounts['list']>> }

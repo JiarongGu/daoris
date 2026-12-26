@@ -107,6 +107,8 @@ export async function openHost(test: TestContext, at: (...path: string[]) => str
   let log = ''
   child.stderr.on('data', (chunk) => (log += chunk))
   const exited = new Promise<number | null>((resolve) => child.on('exit', resolve))
+  /** Once all that it said has been heard as well. */
+  const closed = new Promise<number | null>((resolve) => child.on('close', resolve))
   const untouched = () => assert.deepEqual(theirs(at), before.get(at), "the person's own Claude and Codex")
   const waiting = new Map<number, (frame: any) => void>()
   const items = new Map<string, Item>()
@@ -117,9 +119,11 @@ export async function openHost(test: TestContext, at: (...path: string[]) => str
   const statuses: any[] = []
   const accounts: any[] = []
   let ready = false
+  let heldUp: string[] | undefined
   createInterface({ input: child.stdout }).on('line', (line) => {
     const frame = JSON.parse(line)
     if (frame.method === 'ready') ready = true
+    else if (frame.method === 'heldUp') heldUp = frame.params.threads
     else if (frame.method === 'agentSession.status') statuses.push(frame.params)
     else if (frame.method === 'accounts.event') accounts.push(frame.params.makers)
     else if (frame.method === 'agentSession.event') {
@@ -178,14 +182,15 @@ export async function openHost(test: TestContext, at: (...path: string[]) => str
     /** As a window does that is there and no longer listens. Says what the host exits with. */
     async deafen() {
       child.stdout.destroy()
-      return exited
+      return closed
     },
-    /** As the window closing does. */
-    async close() {
+    /** As the window closing does. Nothing is wrong where all was kept and only a thread would not end: it answers with those that would not. */
+    async close(): Promise<string[]> {
       child.stdin.end()
-      const code = await exited
-      if (code !== 0) throw new Error(`the host closed with ${code}\n${log}`)
+      const code = await closed
+      if (code !== 0 && !heldUp) throw new Error(`the host closed with ${code}\n${log}`)
       untouched()
+      return heldUp ?? []
     }
   }
 }

@@ -6,7 +6,7 @@ const zh = {
   nav: { start: "新对话", home: "首页", inbox: "待办", members: "成员", settings: "设置", search: "搜索", accounts: "账号", hideList: "收起侧栏", showList: "展开侧栏", unread: (n: number) => `${n} 项有更新`, needs: (n: number) => `${n} 件事等你` },
   menu: { all: "菜单", file: "文件", edit: "编辑", view: "视图", help: "帮助", folder: "打开项目文件夹…", undo: "撤销", redo: "重做", cut: "剪切", copy: "复制", paste: "粘贴", selectAll: "全选", back: "后退", forward: "前进", list: "显示侧栏", beside: "显示概览", keys: "快捷键", intro: "怎么用道衍" },
   intro: ["登录一个账号，然后用自己的话说想做什么。没有指定交给谁时，由团队里的一位做，另一位检查。", "做的过程里可以随时插话或者停下。只有你能决定的事会放进待办，答一次就够。", "做出来的文件和改动，在对话旁边的“产物与文件”里。"],
-  host: { starting: "正在打开…", gone: "后台停了，正在做的事都停在原处。", again: "重新打开" },
+  host: { starting: "正在打开…", gone: "后台停了，正在做的事都停在原处。", closed: "后台自己关了，东西都存好了。", again: "重新打开" },
   start: {
     ask: "今天想一起做什么？", askIn: (project: string) => `在 ${project} 里做什么？`, withWho: (who: string) => `想和${who}聊什么？`, withWhoIn: (who: string, project: string) => `想和${who}在 ${project} 里做什么？`,
     placeholder: "想聊点什么，或交代一件事…", people: "伙伴与角色", place: "选择项目或文件夹", nowhere: "不归项目", nowhereNote: "文件放在道衍自己的目录里", newProject: (name: string) => `新建项目“${name}”`, projectName: "搜索，或者写一个新项目的名字",
@@ -90,7 +90,7 @@ const en: typeof zh = {
   nav: { start: "New chat", home: "Home", inbox: "Inbox", members: "Members", settings: "Settings", search: "Search", accounts: "Accounts", hideList: "Hide the sidebar", showList: "Show the sidebar", unread: n => n === 1 ? "1 update" : `${n} updates`, needs: n => `${n} waiting for you` },
   menu: { all: "Menu", file: "File", edit: "Edit", view: "View", help: "Help", folder: "Open a project folder…", undo: "Undo", redo: "Redo", cut: "Cut", copy: "Copy", paste: "Paste", selectAll: "Select all", back: "Back", forward: "Forward", list: "Show the sidebar", beside: "Show the overview", keys: "Keyboard shortcuts", intro: "How Daoris works" },
   intro: ["Sign in to an account, then say in your own words what you would like done. When you name nobody, one of the team does it and another checks it.", "You can speak or stop them at any time. What only you can decide goes to the inbox, and one answer is enough.", "The files and changes they make are in Results & files, beside the conversation."],
-  host: { starting: "Opening…", gone: "The background process has stopped. Everything stands where it was.", again: "Start it again" },
+  host: { starting: "Opening…", gone: "The background process has stopped. Everything stands where it was.", closed: "The background process has closed, and everything is kept.", again: "Start it again" },
   start: {
     ask: "What would you like done?", askIn: project => `What would you like done in ${project}?`, withWho: who => `What would you like to say to ${who}?`, withWhoIn: (who, project) => `What would you like done with ${who} in ${project}?`,
     placeholder: "Ask a question or describe a task…", people: "Companions and roles", place: "Choose a project or folder", nowhere: "No project", nowhereNote: "Files go to a folder of Daoris's own", newProject: name => `New project “${name}”`, projectName: "Search, or name a new project",

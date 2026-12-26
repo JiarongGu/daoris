@@ -17,7 +17,7 @@ const LEAVING = 2_000
 
 async function main(): Promise<void> {
   // Loaded only now, after ./environment.ts has said where things are kept.
-  const { FolderInUse, holdFolder } = await import('./folder.ts')
+  const { endPrograms, FolderInUse, holdFolder } = await import('./folder.ts')
   const { openConversations } = await import('./conversations.ts')
   const { openRooms } = await import('./rooms.ts')
   const { actionsOf } = await import('./actions.ts')
@@ -30,7 +30,9 @@ async function main(): Promise<void> {
     threads.add(thread)
     thread.once('exit', () => threads.delete(thread))
   })
-  /** Leaving waits for every thread, and a thread for the programs it started, one of which may never end. This does not. */
+  const window = new JsonRpcLineTransport(process.stdin, process.stdout)
+  const notify: Notify = (name, params) => window.notify(name, params)
+  /** Leaving waits for every thread, and nothing ends one that is in the middle of something native. This does not wait. */
   const drop = () => process.kill(process.pid, 'SIGKILL')
   let closing: Promise<void> | undefined
   const close = () => {
@@ -40,13 +42,22 @@ async function main(): Promise<void> {
     })
   }
   async function end(): Promise<void> {
-    const atMost = (ms: number) => setTimeout(drop, ms)
-    atMost(SAVING)
+    const late = setTimeout(() => {
+      console.error(`closing took more than ${SAVING / 1000} seconds, and not all of it may be kept`)
+      drop()
+    }, SAVING)
     await rooms?.close()
     await conversations?.close()
+    clearTimeout(late)
     release()
-    atMost(LEAVING)
-    await Promise.all([...threads].map((thread) => thread.terminate()))
+    setTimeout(() => {
+      const left = [...threads].map(({ threadName }) => threadName || 'one without a name')
+      console.error(`all is kept, but the host could not leave within ${LEAVING / 1000} seconds and ends itself. Threads that had not ended: ${left.join(', ') || 'none'}`)
+      notify('heldUp', { threads: left })
+      drop()
+    }, LEAVING)
+    // The threads are told first, so that none of them starts another program meanwhile.
+    await Promise.all([...[...threads].map((thread) => thread.terminate()), endPrograms()])
     process.exit(0)
   }
   try {
@@ -64,8 +75,6 @@ async function main(): Promise<void> {
   conversations = await openConversations({ data: DATA, state: STATE, commands, computer: computerSignIn }).catch((error) => {
     throw new Error(`with what host.json says, the host cannot start: ${error.message}`, { cause: error })
   })
-  const window = new JsonRpcLineTransport(process.stdin, process.stdout)
-  const notify: Notify = (name, params) => window.notify(name, params)
   rooms = openRooms({ data: DATA, conversations, notify })
   conversations.onStatus((status) => notify('agentSession.status', status))
   conversations.onMakers((makers) => notify('makers.changed', { makers }))

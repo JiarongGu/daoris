@@ -614,6 +614,11 @@ export declare function acquireOrcadInstanceLock(
 ): { release(): void }
 /** Does nothing off Windows, and says so with false. */
 export declare function assignHostProcessToKillOnCloseJobWithNative(loadNative: () => null): boolean
+type ProgramsOfAProcess = { readonly members: readonly { pid: number; born: number }[] }
+/** Null off Windows, and where it cannot be told. */
+export declare function snapshotWindowsProcessTree(pid: number): Promise<ProgramsOfAProcess | null>
+/** Ends each that is still the same one. */
+export declare function terminateWindowsProcessTreeMembers(programs: ProgramsOfAProcess): boolean
 
 type AppEnvironment = {
   getPath(name: string): string
