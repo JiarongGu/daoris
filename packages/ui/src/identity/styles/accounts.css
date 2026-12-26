@@ -1,3 +1,22 @@
+/* ---- 一个账号一张卡 ---- */
+.du-identity-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: var(--du-space-3); }
+/* 每家各排各的先后，卡片连着往下铺。 */
+.du-identity-cards > ul { display: contents; }
+.du-identity-cards > ul > li { display: grid; min-width: 0; border-radius: var(--du-radius-lg); }
+.du-identity-cards > ul > li > .du-foundation-grip { position: absolute; z-index: 1; inset-block-start: var(--du-space-4); inset-inline-start: -2px; width: 18px; }
+.du-identity-cards > ul > li[data-arrived] { animation: du-identity-arrive 2.4s var(--du-ease); }
+@keyframes du-identity-arrive { 0%, 60% { box-shadow: 0 0 0 2px var(--du-accent); } 100% { box-shadow: 0 0 0 2px transparent; } }
+.du-identity-cards-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--du-space-2); }
+.du-identity-cards-bar > .du-identity-acts { margin-inline-start: auto; }
+.du-identity-cards .du-foundation-card-icon { width: auto; height: auto; background: none; }
+.du-identity-cards .du-foundation-card-title { font-weight: var(--du-weight-medium); }
+.du-identity-cards .du-foundation-card-actions { align-items: center; gap: var(--du-space-1h); }
+.du-identity-card-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--du-space-half) var(--du-space-1h); }
+.du-identity-card-body { display: grid; gap: var(--du-space-2h); }
+.du-identity-card-body:empty { display: none; }
+.du-identity-cards [data-off] :is(.du-foundation-card-icon, .du-foundation-card-words) { opacity: 0.6; }
+.du-identity-cards > ul > li[data-new] > * { border-color: var(--du-accent); }
+
 .du-identity-rule { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(0, 3fr); gap: var(--du-space-3) var(--du-space-4); padding: var(--du-space-3) var(--du-space-3h); }
 .du-identity-rule-place { display: flex; align-items: flex-start; gap: var(--du-space-2); min-width: 0; }
 .du-identity-rule-place > svg { flex: none; margin-top: var(--du-space-1); color: var(--du-subtle); }

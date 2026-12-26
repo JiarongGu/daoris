@@ -3,7 +3,7 @@ import { defineWords, useTable } from "@daoris/ui/foundation";
 
 const zh = {
   name: "道衍", me: "你",
-  nav: { start: "新对话", home: "首页", inbox: "待办", members: "成员", settings: "设置", search: "搜索", accounts: "账号", hideList: "收起侧栏", showList: "展开侧栏", unread: (n: number) => `${n} 项有更新`, needs: (n: number) => `${n} 件事等你` },
+  nav: { start: "新对话", home: "首页", inbox: "待办", members: "成员", settings: "设置", search: "搜索", accounts: "账号", hideList: "收起侧栏", showList: "展开侧栏", unread: (n: number) => `${n} 项有更新`, needs: (n: number) => `${n} 件事等你`, lapsedOne: (maker: string) => `${maker} 要重新登录`, lapsed: (n: number) => `${n} 个账号要重新登录` },
   menu: { all: "菜单", file: "文件", edit: "编辑", view: "视图", help: "帮助", folder: "打开项目文件夹…", undo: "撤销", redo: "重做", cut: "剪切", copy: "复制", paste: "粘贴", selectAll: "全选", back: "后退", forward: "前进", list: "显示侧栏", beside: "显示概览", keys: "快捷键", intro: "怎么用道衍" },
   intro: ["登录一个账号，然后用自己的话说想做什么。没有指定交给谁时，由团队里的一位做，另一位检查。", "做的过程里可以随时插话或者停下。只有你能决定的事会放进待办，答一次就够。", "做出来的文件和改动，在对话旁边的“产物与文件”里。"],
   host: { starting: "正在打开…", gone: "后台停了，正在做的事都停在原处。", closed: "后台自己关了，东西都存好了。", again: "重新打开" },
@@ -20,7 +20,7 @@ const zh = {
   },
   people: { title: "伙伴与角色", search: "搜索名字、职责、厂家或模型", all: "全部", companions: "伙伴", roles: "角色", team: "交给团队", done: "完成", manage: "管理", none: "没有找到。", companion: "伙伴", addCompanion: "添加伙伴", addRole: "新建角色", create: (name: string) => `新来一位，叫“${name}”` },
   talk: {
-    search: "在对话里查找", results: "产出", overview: "概览", files: "产物与文件", beside: "概览", closeBeside: "关上", placeholder: "输入消息", bring: "请一位进来", everyone: "所有人", writing: "正在写", thinking: "正在想", remembered: (what: string) => `记下了：${what}`, waits: (until: string) => `额度用完了，${until}接着做`, waitsAny: "额度用完了，有别的账号可用时接着做",
+    search: "在对话里查找", results: "产出", overview: "概览", files: "产物与文件", beside: "概览", closeBeside: "关上", placeholder: "输入消息", bring: "请一位进来", everyone: "所有人", writing: "正在写", thinking: "正在想", remembered: (what: string) => `记下了：${what}`, waits: (until: string) => `额度用完了，${until} 接着做`, waitsAny: "额度用完了，有别的账号可用时接着做",
     unheard: (n: number) => `停下之前说的 ${n} 句它还没听到，下次说话时一起告诉它。`, leftToYou: "留给你决定。", empty: "从这里开始", archive: "归档", unarchive: "取消归档", unread: "标为未读", folder: "打开文件夹", open: "用它自己的程序打开",
     movesAfter: (what: string[], maker: string) => `等 ${what.join("、")} 结束，就换成 ${maker}`, moves: (maker: string) => `正在换成 ${maker}`, stays: "不换了", comes: (maker: string, along: string[], asks: boolean) => `下一句起换成 ${maker}${along.length ? `，${along.join("、")}一起带过去` : ""}${asks ? "。它没有现在这一档，所以每次都问" : ""}`,
     cannot: (next: string, maker: string) => `${next} 做事之前从来不问，而这段对话还要先问你，所以还由 ${maker} 做`, letGo: "完全放行，换过去", fromNext: (mode: string) => `从你的下一句起用“${mode}”。现在就插进去说，手上这一轮会断在那里。想马上换，先停下这一轮`, noAuto: (maker: string) => `${maker} 的这个账号没有“自己判断”这一档，所以改成每次都问`,
@@ -67,11 +67,19 @@ const zh = {
     title: "设置", back: "返回",
     general: "常规", generalNote: "语言、外观和提醒，只管你自己的窗口。", look: "语言与外观", language: "语言", theme: "外观", system: "跟随系统", light: "浅色", dark: "深色", density: "疏密", comfortable: "宽松", compact: "紧凑", textSize: "字号", small: "小", medium: "中", large: "大", alerts: "提醒", remind: "有事等你、而窗口不在眼前时提醒",
     work: "做事", may: "默认能做什么", mayNote: "哪一家都照这个。角色或一段对话里另选了的，照那里的。正在做的那一轮照原来的做完。",
-    accounts: "账号", accountsNote: "用你自己的订阅。登录只存在这台电脑上。一个用完了，照这里的先后换下一个，同一段对话接着做。",
+    accounts: "账号", accountsNote: "用你自己的订阅，登录只存在这台电脑上。一个用完了，照这里的先后换下一个，同一段对话接着做。",
     companions: "伙伴", companionsNote: "伙伴在哪个角色、哪个项目里都是同一位，记得自己的经历。", roles: "角色", rolesNote: "角色写明做什么、由哪一家来做、能做什么。", projects: "项目", projectsNote: "项目有自己的规矩和文件夹。学到的惯例大家都用得上。",
   },
   accounts: {
-    add: "登录", more: "再登录一个", signingIn: "请在打开的窗口里完成登录", cancel: "不登录了", use: "现在就用", using: "正在用", needsSignIn: "需要重新登录", usedUp: "已用完", usedUpUntil: (at: string) => `已用完，${at}恢复`, session: "5 小时", weekly: "一周", refresh: "重读额度", unread: "还没有读到额度", left: (n: number) => `用了 ${n}%`,
+    needsSignIn: "要重新登录", usedUp: "已用完", taken: (share: number) => `用了 ${share}%`, back: (at: string) => `${at} 恢复`, windows: { session: "5 小时", weekly: "一周", monthly: "一个月", fableWeekly: "一周 · Fable" }, refresh: "重读额度", left: "额度", readAt: "读于",
+    byPage: "在网页上登录", byCode: "用登录码", byPaste: "贴回登录码", notWhole: "这段码不全，或者是另一次登录的。回网页整段复制，再贴一次。",
+    sameAs: (name: string) => `和“${name}”是同一个账号，共用一份额度。`, was: (before: string, now: string) => `登录的人换了：原来是 ${before}，现在是 ${now}。`,
+    notYet: "还没有读过额度", reading: "正在读额度", why: { network: "没有读到：连不上那一家", "rate-limited": "没有读到：问得太勤，那一家让等一会儿", server: "没有读到：那一家那边出了错", "no-subscription": "没有读到：这个账号没有订阅", "stale-token": "没有读到：等它下次干活时一起更新", unknown: "没有读到" } as Record<string, string>,
+    lapsed: "那一家不再认这次登录。重新登录以后接着用，名字和先后都在。",
+    problems: {
+      code: () => "那一家不认这段码。再试一次，从网页上整段复制。", here: () => "这个账号已经在这里了，不用再加一次。", other: (who: string) => `登录的是 ${who}，不是这个账号。换成原来的人再登录，或者把 ${who} 另外添加。`, refused: () => "网页上没有同意，所以没有登录。",
+      late: () => "等得太久，这次登录已经失效。", silent: () => "那一家的程序一直没有给出登录网页。看看它是不是太旧了，更新以后再试。", program: () => "这台电脑上没有找到那一家的程序，装好以后再试。", failed: () => "没有登录成功。",
+    } as Record<"code" | "here" | "other" | "refused" | "late" | "silent" | "program" | "failed", (who: string) => string>,
   },
   cast: {
     name: "名字", nature: "性子", natureHelp: "说话和做事的样子。写给它自己看。", work: "做什么", workHelp: "写清它负责什么、做到什么样算好。", maker: "由谁来做", model: "模型", modelDefault: "用那一家默认的", permission: "能做什么", askFirst: "要许可时先问", askFirstHelp: "先由这一位决定，只批这一次。它拿不准的才来问你。", nobody: "直接问你", rules: "规矩", rulesHelp: "在这个项目里干活都要遵守的。", folder: "文件夹", pick: "选择…", noFolder: "没有文件夹", memory: "学到的惯例存在哪", usual: "常来的伙伴", usualNone: "没有", face: "头像", facePick: "选一张图", faceDrop: "不用图",
@@ -87,7 +95,7 @@ const zh = {
 
 const en: typeof zh = {
   name: "Daoris", me: "You",
-  nav: { start: "New chat", home: "Home", inbox: "Inbox", members: "Members", settings: "Settings", search: "Search", accounts: "Accounts", hideList: "Hide the sidebar", showList: "Show the sidebar", unread: n => n === 1 ? "1 update" : `${n} updates`, needs: n => `${n} waiting for you` },
+  nav: { start: "New chat", home: "Home", inbox: "Inbox", members: "Members", settings: "Settings", search: "Search", accounts: "Accounts", hideList: "Hide the sidebar", showList: "Show the sidebar", unread: n => n === 1 ? "1 update" : `${n} updates`, needs: n => `${n} waiting for you`, lapsedOne: maker => `Sign in to ${maker} again`, lapsed: n => `${n} accounts to sign in to again` },
   menu: { all: "Menu", file: "File", edit: "Edit", view: "View", help: "Help", folder: "Open a project folder…", undo: "Undo", redo: "Redo", cut: "Cut", copy: "Copy", paste: "Paste", selectAll: "Select all", back: "Back", forward: "Forward", list: "Show the sidebar", beside: "Show the overview", keys: "Keyboard shortcuts", intro: "How Daoris works" },
   intro: ["Sign in to an account, then say in your own words what you would like done. When you name nobody, one of the team does it and another checks it.", "You can speak or stop them at any time. What only you can decide goes to the inbox, and one answer is enough.", "The files and changes they make are in Results & files, beside the conversation."],
   host: { starting: "Opening…", gone: "The background process has stopped. Everything stands where it was.", closed: "The background process has closed, and everything is kept.", again: "Start it again" },
@@ -143,7 +151,15 @@ const en: typeof zh = {
     companions: "Companions", companionsNote: "A companion stays the same one in every role and project, and keeps its own experience.", roles: "Roles", rolesNote: "A role says what the work is, whose agent does it and what it may do.", projects: "Projects", projectsNote: "A project has rules and a folder of its own. What is learned there serves everyone in it.",
   },
   accounts: {
-    add: "Sign in", more: "Sign in to another", signingIn: "Finish signing in in the window that opened", cancel: "Stop signing in", use: "Use it now", using: "In use", needsSignIn: "Sign in again", usedUp: "Used up", usedUpUntil: at => `Used up until ${at}`, session: "5 hours", weekly: "A week", refresh: "Read the limits again", unread: "Limits not read yet", left: n => `${n}% used`,
+    needsSignIn: "Sign in again", usedUp: "Used up", taken: share => `${share}% used`, back: at => `back at ${at}`, windows: { session: "5 hours", weekly: "A week", monthly: "A month", fableWeekly: "A week · Fable" }, refresh: "Read the limits again", left: "Limits", readAt: "Read",
+    byPage: "Sign in on the page", byCode: "Use a code", byPaste: "Paste a code back", notWhole: "This code is not whole, or is from another sign-in. Copy all of it from the page and paste it again.",
+    sameAs: name => `The same account as “${name}”. They share one limit.`, was: (before, now) => `Somebody else signed in: it was ${before}, and is ${now} now.`,
+    notYet: "Limits not read yet", reading: "Reading the limits", why: { network: "Not read: the maker could not be reached", "rate-limited": "Not read: asked too often, the maker wants a pause", server: "Not read: something failed on the maker's side", "no-subscription": "Not read: this account has no subscription", "stale-token": "Not read: brought up to date when it next works", unknown: "Not read" },
+    lapsed: "The maker no longer takes this sign-in. Sign in again to go on with it. Its name and place are kept.",
+    problems: {
+      code: () => "The maker does not take this code. Try again and copy all of it from the page.", here: () => "This account is here already.", other: who => `You signed in as ${who}, not as this account. Sign in as who it was, or add ${who} as an account of its own.`, refused: () => "The page was not agreed to, so nobody was signed in.",
+      late: () => "This took too long and the sign-in has expired.", silent: () => "The maker's program gave no page to sign in on. It may be too old: update it and try again.", program: () => "The maker's program was not found on this computer. Install it and try again.", failed: () => "Nobody was signed in.",
+    },
   },
   cast: {
     name: "Name", nature: "Nature", natureHelp: "How they speak and go about things. They read this themselves.", work: "What it does", workHelp: "Say what it is responsible for and what good work looks like.", maker: "Whose agent", model: "Model", modelDefault: "The maker's default", permission: "What it may do", askFirst: "Whom it asks first", askFirstHelp: "They decide first, for this once. What they are not sure of comes to you.", nobody: "You, right away", rules: "Rules", rulesHelp: "What everybody who works in this project keeps to.", folder: "Folder", pick: "Choose…", noFolder: "No folder", memory: "Where what is learned is kept", usual: "Usual companions", usualNone: "None", face: "Face", facePick: "Choose a picture", faceDrop: "No picture",

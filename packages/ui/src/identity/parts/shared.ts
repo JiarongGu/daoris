@@ -2,7 +2,7 @@ export { InlineEdit } from "../../forms/inputs/Inline.tsx";
 // 别的目录已经做好的部件都从这一处引入。对方改名或搬家时只改这个文件。
 export { announce } from "../../foundation/announce.ts";
 export { Avatar, type AvatarSize } from "../../foundation/Avatar.tsx";
-export { Button, ConfirmButton, CopyButton, IconButton } from "../../foundation/Button.tsx";
+export { Button, ConfirmButton, CopyButton, IconButton, TextButton } from "../../foundation/Button.tsx";
 export { Card, Facts, type Fact } from "../../foundation/Card.tsx";
 export { Disclosure } from "../../foundation/Disclosure.tsx";
 export { Empty } from "../../foundation/Empty.tsx";

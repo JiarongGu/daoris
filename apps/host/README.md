@@ -58,18 +58,19 @@ Claude 和 Codex 可以各有几个账号。`agent` 写 `claude` 或 `codex`，`
 | `accounts.list` | 无 | 两家的账号，见下面 |
 | `accounts.subscribe`、`unsubscribe` | 无 | 开始或停止收 `accounts.event`，里面的 `makers` 和 `accounts.list` 答的一样。开始时先答一份现在的 |
 | `accounts.refresh` | 无 | 马上重读额度，答新的一份 |
-| `accounts.add` | `agent` | 登录一个新的，答 `accountId`。正在用的不变 |
-| `accounts.signIn` | `agent`、`accountId` | 重新登录这一个 |
-| `accounts.cancelSignIn` | `agent` | 不登了，正在等的那次 `add` 或 `signIn` 会答错误 |
+| `accounts.add` | `agent` | 开始登录一个新的，马上答这次登录的 `id`。走到哪一步在 `accounts.event` 里说，见[下面](#账号和登录)。正在用的不变 |
+| `accounts.signIn` | `agent`、`accountId` | 同样，重新登录这一个 |
+| `accounts.signInBy` | `agent`、`way` | 换一种方式接着登：`page` 是网页自己回来，`code` 是用登录码 |
+| `accounts.pasteCode` | `agent`、`code` | 把网页给的码交回去。`taken` 为 `false` 是这段码不全，或者是另一次登录的，可以再贴 |
+| `accounts.cancelSignIn` | `agent` | 不登了，等它的程序退了、留下的目录删了才答 |
 | `accounts.rename` | `agent`、`accountId`、`name` | 起名，`null` 去掉名字 |
 | `accounts.order` | `agent`、`accountIds` | 排先后，要写全 |
-| `accounts.select` | `agent`、`accountId` | 现在就用这一个 |
+| `accounts.select` | `agent`、`accountId` | 现在就用这一个。停用着的也就开了 |
+| `accounts.enable` | `agent`、`accountId`、`on` | 参不参加。停用的不会自己换过去；正用着的停用时，换到后面第一个能用的，没有就不许停 |
 | `accounts.remove` | `agent`、`accountId` | 拿掉，连它的登录一起删。正用着它时，改用登录着的里面排在最前的那个 |
 | `accounts.useComputer` | `agent`、`use` | 许不许用这台电脑上本来的登录，下次打开后台才生效。Claude 和 Codex 不行，见[下面](#账号和登录) |
 
-`accounts.list` 按家答，每家的 `accounts` 照人排的先后。一个账号有 `email`、`name`、`workspace`、`needsSignIn`、`selected`、`limits`，用完了的还有 `usedUp.until`（什么时候恢复，说不准时是 `null`）。`limits` 是上一次读到的，没读过时没有：`session` 是 5 小时的，`weekly` 是一周的，各有 `usedPercent` 和 `resetsAt`；`status` 不是 `ok` 时 `error` 说为什么。
-
-时间都是 1970 年以来的毫秒数。
+`accounts.list` 按家答，每家的 `accounts` 照人排的先后，正在登录时还有 `signIn`。一个账号有 `email`、`name`、`workspace`、`needsSignIn`、`selected`、`off`（停用着）、`limits`，用完了的还有 `usedUp.until`（什么时候恢复，说不准时是 `null`）。`sameAs` 是它和排在前面的哪一个其实是同一个账号，`was` 是重新登录时换了人、原来是谁，后台重开以后不再提。`limits` 是上一次读到的，没读过时没有：`session` 是 5 小时的，`weekly` 是一周的，各有 `usedPercent` 和 `resetsAt`；`status` 不是 `ok` 时 `why` 说是哪一种原因，`error` 是原话。
 
 ## 房间
 
@@ -92,7 +93,7 @@ Claude 和 Codex 可以各有几个账号。`agent` 写 `claude` 或 `codex`，`
 | `room.read` | `room` | 在座的几位，说过的话，和他们互相问过的事 `asked`：谁问谁、问什么、怎么答的，`passed` 是留给了人，`until` 是到什么时候，要许可的还有 `leave`，和它在问的那位的会话里是哪一条 `mark`。哪一位在等额度，它的 `waits` 里写着 |
 | `room.say` | `room`、`text`，可省的 `to`（座位编号的列表）、`files`（附件的路径）、`later` | 人说话。图给看图的那几家直接看，别的附件告诉它在哪。`later` 为 `true` 时，要听的几位都做完手上的再说；都闲着就马上说。不写 `to`，在座的都答。对方正干着活，话就插进它这一轮，怎么插由 Orca 照各家的做法定 |
 | `room.takeBack`、`sayNow` | `room`、`id` | 排着的一句：拿回来，答 `was`；或者不排了，现在就说。有人被停下或者没做成，排着的就不自己往下送，等人再说一句或者按 `sayNow`。后台重开以后也一样 |
-| `room.stop` | `seat` | 停下这一位，别人不受影响。它正在做着的，留在后台的命令和派出去的下手也一起结束，这是 Orca 的做法；它没在做、只是话在等着换厂家的，停下的只是那句话，命令还在跑，要停用 `agentSession.stopTask`。在这之前说的、它还没拿到的话不会接着送，下次跟它说话时一起带上 |
+| `room.stop` | `seat` | 停下这一位，别人不受影响。正在等额度的，到点也不再接着做。它正在做着的，留在后台的命令和派出去的下手也一起结束，这是 Orca 的做法；它没在做、只是话在等着换厂家的，停下的只是那句话，命令还在跑，要停用 `agentSession.stopTask`。在这之前说的、它还没拿到的话不会接着送，下次跟它说话时一起带上 |
 | `person.waiting` | 无 | 等人决定的事。`notes` 是先问过的同事怎么说，要许可时 `detail` 是它要做什么，见下面的“许可” |
 | `person.answer` | `question`（那件事的 `seq`），加 `choice` 或 `text` | 人的决定。要许可时只写 `text` 算拒绝，话会带给支持的 agent |
 | `memory.history` | `companion` 或 `project` | 记过的每一条：谁记的、听谁说的、为什么 `why`、从哪天起、被哪条换掉。来自房间里的一句话时，`from` 是哪间房、谁说的 `by`、那句原话，`message` 是它的 `seq` |
@@ -159,13 +160,17 @@ Claude 和 Codex 可以各有几个账号。`agent` 写 `claude` 或 `codex`，`
 
 ## 账号和登录
 
-**登录在那一家自己的页面里完成。** `accounts.add` 在 Windows 上打开那一家的命令行窗口，它再打开浏览器，后台等到登完才答。用的是 PATH 上装好的 `claude` 或 `codex`，读 Codex 的额度也用它，`host.json` 里指定的程序管不到这两处。Codex 重新登录时换了一个人，这个账号就变成那个人的；Claude 会拒绝。
+**登录在那一家自己的网页里完成，后台只把网页和码交出来。** 不开命令行窗口，也不替人打开浏览器。`accounts.event` 里那一家的 `signIn` 说走到哪一步：`phase` 是 `starting`（在等程序给网页）、`waiting`（等人）、`checking`（在核对）或 `failed`；`url` 是要打开的网页，`until` 是最晚到几点；`code` 有时是网页要填的码，`pastes` 为 `true` 时是网页会给一段码、要贴回来；`problem.kind` 说为什么没成。登好了 `signIn` 就没有了，账号多出一个。一家同时只有一次，再来一次就顶掉前一次。中途不登了、没登成或者关了后台，程序结束，新账号的目录删掉。
+
+两家给的东西不一样。Claude 的程序一次给两个网页：一个登完自己回到这台电脑，一个最后给一段码；它只把后一个印出来，前一个交给浏览器，所以由后台充当它的浏览器，把网址接下来。Codex 的问它自己的服务要，自己回来的网页和登录码各是一种，换一种要重新开始。用的是 PATH 上装好的 `claude` 或 `codex`，读 Codex 的额度也用它，`host.json` 里指定的程序管不到这两处。
+
+Codex 重新登录时换了一个人，这个账号就变成那个人的，`was` 里说原来是谁；同一个人登了两次，后一个的 `sameAs` 会说。Claude 遇到这两种都不收，`problem.kind` 是 `other` 或 `here`。
 
 **选用哪个账号，对这一家的所有会话都算数。** 一家的账号共用一份对话记录，所以换了账号，同一段对话接着聊。第一个账号加好就用它，后加的都排着等，不会换掉正在用的。
 
 **Claude 和 Codex 只用在道衍里登录的账号，不用这台电脑上本来的登录。** 要用同一份订阅，就用 `accounts.add` 再登录一次，效果一样。道衍不读 `~/.claude` 和 `~/.codex` 里的登录和设置，也不往里写；`CLAUDE_CONFIG_DIR`、`CODEX_HOME` 这类变量把它们指到别处时，那里也不碰。只有技能目录会看：Claude 列不出自己的命令时，Orca 改读主目录里各家的 `skills`，这两处也在内。几个账号共用的对话记录，在数据目录的 `accounts/.claude/projects` 和 `accounts/.codex/sessions`。
 
-**环境变量里会盖过所选账号的，不传给那一家的 agent，也不带进登录窗口。** Claude 拿不到 `ANTHROPIC_`、`CLAUDE_` 开头的，Codex 拿不到 `OPENAI_`、`CODEX_` 开头的，否则会换一个账号，或者换一种方式付钱。别的照给，和 Orca 一样，例如 Claude 干活时要用的 `OPENAI_API_KEY`，命令行里用云服务要的 `AWS_`、`AZURE_`、`GOOGLE_` 开头的几个。别家是同一个道理：
+**环境变量里会盖过所选账号的，不传给那一家的 agent，登录时也不带。** Claude 拿不到 `ANTHROPIC_`、`CLAUDE_` 开头的，Codex 拿不到 `OPENAI_`、`CODEX_` 开头的，否则会换一个账号，或者换一种方式付钱。别的照给，和 Orca 一样，例如 Claude 干活时要用的 `OPENAI_API_KEY`，命令行里用云服务要的 `AWS_`、`AZURE_`、`GOOGLE_` 开头的几个。别家是同一个道理：
 
 | 哪一家 | 拿不到的 |
 | --- | --- |
@@ -195,11 +200,11 @@ $env:XDG_DATA_HOME = '<数据目录>\accounts\opencode\data'; opencode auth logi
 
 ## 额度和用完了怎么办
 
-额度照 Orca 的频率读：`accounts.subscribe` 之后，正在用的账号约 15 分钟一次，别的账号只在开始看的时候读一次。要新的就用 `accounts.refresh`，每个都重读。Claude 的问 `api.anthropic.com`，Codex 的问装好的 `codex` 和 `chatgpt.com`。带着账号时，后台自己只联这两处。
+额度照 Orca 的频率读：`accounts.subscribe` 之后，正在用的账号约 15 分钟一次，别的账号在开始看的时候和刚登录好时读一次。要新的就用 `accounts.refresh`，每个都重读，没在用的 Claude 账号一分钟里只读一次。换账号时 Orca 会丢掉新的那个读过的数，后台替它留着，`updatedAt` 是哪时读的。Claude 的问 `api.anthropic.com`，Codex 的问装好的 `codex` 和 `chatgpt.com`。带着账号时，后台自己只联这两处。
 
 一轮做到一半用完了，那一轮以失败结束，接着：
 
-1. 照人排的先后，从现在这个往后找，到底了绕回开头，换到第一个有余量的账号；读不到额度的放在最后试。在同一段对话里让 agent 从停下的地方接着做，原来的话不再说一遍。对话里留一条“Moved to …”，`agentSession.status` 的 `accountId` 变成新的。换过去才发现那个账号没有登录，就再往下找；没有别的可换就停在那里，对话里说没有登录，是哪个账号看 `accountId`。登录好以后它可能自己接着做，也可能要人再说一句。
+1. 照人排的先后，从现在这个往后找，到底了绕回开头，换到第一个有余量的账号；读不到额度的放在最后试。在同一段对话里让 agent 从停下的地方接着做，原来的话不再说一遍。停用的跳过。对话里留一条“Moved to …”，`agentSession.status` 的 `accountId` 变成新的。换过去才发现那个账号没有登录，就再往下找；没有别的可换就停在那里，对话里说没有登录，是哪个账号看 `accountId`。登录好以后它可能自己接着做，也可能要人再说一句。
 2. 都没有余量就等。`usageLimitContinue` 说在等什么：`resetsAt` 是这个账号恢复的时间，`continueAt` 是真正接着做的时间（和前者不同时才有），`switchResetAt` 是别的账号更早恢复的时间。`state` 是 `scheduled` 时到点自己接着做，`cancelled` 是人说了不要，`failed` 是试了几次都不成。
 3. 等的时候登录了新的账号，或者人用 `accounts.select` 换了一个，马上接着做。再选一次本来就在用的那个不算换。
 4. 等的时候后台被关掉或强行结束，再打开还在等。
@@ -259,4 +264,4 @@ git for-each-ref --format='%(refname)' refs/orca/checkpoints | ForEach-Object { 
 
 ## 测试
 
-`test/stand-in.mjs` 代替四家 agent 的程序，说它们各自真实的协议，也代替登录和额度，里面的登录信息都是假的。`test/notice.mjs` 是它在房间里照着做的剧本。测试时由 Node 自己禁止后台联网、禁止写测试目录以外的地方，主目录换成测试目录里的一个。里面预先放着这个人自己的 Claude 和 Codex，环境变量会指到的别处也放一份；每次关掉后台都核对，多了、少了、改了一个文件，或者多出一个链接的名字，就不通过。对话和房间那两组只要被禁止过一次就不通过，房间的只放行本机回环；账号那一组只许想联那一家自己的服务器。除了 `node`、`git` 和 Windows 自带的程序，什么都不许启动，PATH 上也只有替身，所以不会碰到本机装着的、已经登录的 agent。登录本来会弹的窗口，测试时不弹。人自己的 PowerShell 配置也不运行：测试的主目录里有 `profile.ps1` 就用它，没有就当这台电脑上没有 PowerShell。
+`test/stand-in.mjs` 代替四家 agent 的程序，说它们各自真实的协议，也代替登录和额度，里面的登录信息都是假的。`test/notice.mjs` 是它在房间里照着做的剧本。测试时由 Node 自己禁止后台联网、禁止写测试目录以外的地方，主目录换成测试目录里的一个。里面预先放着这个人自己的 Claude 和 Codex，环境变量会指到的别处也放一份；每次关掉后台都核对，多了、少了、改了一个文件，或者多出一个链接的名字，就不通过。对话和房间那两组只要被禁止过一次就不通过，房间的只放行本机回环；账号那一组只许想联那一家自己的服务器。除了 `node`、`git` 和 Windows 自带的程序，什么都不许启动，PATH 上也只有替身，所以不会碰到本机装着的、已经登录的 agent。登录的网页也由替身给，在本机上等人回来。哪一步要开窗口，测试就不通过。人自己的 PowerShell 配置也不运行：测试的主目录里有 `profile.ps1` 就用它，没有就当这台电脑上没有 PowerShell。

@@ -28,6 +28,12 @@
 .du-identity-finished-who { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--du-space-1) var(--du-space-2); color: var(--du-subtle); }
 .du-identity-stopped { display: grid; gap: var(--du-space-3); padding: var(--du-space-4); border: 1px solid color-mix(in srgb, var(--du-danger) 30%, transparent); border-radius: var(--du-radius-lg); background: color-mix(in srgb, var(--du-danger-soft) 45%, var(--du-surface)); }
 
+/* 放在一张卡里时，边框和留白由那张卡给。 */
+.du-identity-sign-in[data-compact], .du-identity-sign-in[data-compact] > .du-identity-sign-in-body { gap: var(--du-space-3); }
+.du-identity-sign-in[data-compact] :is(.du-identity-browser, .du-identity-device-code, .du-identity-stopped) { grid-template-columns: minmax(0, 1fr); gap: var(--du-space-3); padding: 0; border: 0; background: none; }
+.du-identity-sign-in[data-compact] .du-identity-device-code > .du-identity-waiting { padding-top: 0; border-top: 0; }
+.du-identity-sign-in[data-compact] .du-identity-code { font-size: var(--du-text-2xl); }
+
 .du-identity-providers { display: grid; gap: var(--du-space-4); }
 .du-identity-providers h4 { margin-bottom: var(--du-space-2); color: var(--du-subtle); font-size: var(--du-text-sm); font-weight: var(--du-weight-medium); }
 .du-identity-provider-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: var(--du-space-2); }

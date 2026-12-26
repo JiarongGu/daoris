@@ -435,8 +435,16 @@ export declare const AGENT_CHAT_PERMISSION_MODE_OPTION_ID: string
 
 /** The two makers Orca keeps several accounts for by itself. */
 export type AccountMaker = 'claude' | 'codex'
-type SavedAccount = { id: string; email: string; displayName?: string; organizationName?: string | null; workspaceLabel?: string | null; needsSignIn?: true }
+type SavedAccount = {
+  id: string; email: string; displayName?: string
+  /** Claude's and Codex's word for on whose behalf, with what tells two of the same name apart. */
+  organizationName?: string | null; organizationUuid?: string | null; workspaceLabel?: string | null; workspaceAccountId?: string | null
+  /** Its folder has no sign-in. Codex's accounts never say it. */
+  needsSignIn?: true
+}
 type AccountsOf = { accounts: readonly SavedAccount[]; activeAccountId: string | null }
+/** `signedOutAt` is when an agent was last told that its sign-in is no longer taken. */
+type KeptAccount = { id: string; email: string; lastAuthenticatedAt: number; signedOutAt?: number }
 export type LimitWindow = { usedPercent: number; windowMinutes: number; resetsAt: number | null }
 /** What was last read of an account's limits. */
 export type Limits = {
@@ -448,9 +456,23 @@ export type Limits = {
   weekly: LimitWindow | null
   monthly?: LimitWindow | null
   fableWeekly?: LimitWindow | null
+  /** What kept them from being read, in one of Orca's own words for it, such as `network` or `rate-limited`. */
+  usageMetadata?: { failureKind?: string }
 }
 type ReadLimits = { readonly read: unique symbol }
 export declare function getObservedAccountUsage(read: ReadLimits, account: { accountId: string; runtime: 'host'; wslDistro: null }): Limits | null
+export declare function usageSignedOutAt(reading: Limits): number | undefined
+
+/** How a sign-in reaches a person who is not where the maker's program runs. The page asks for `userCode`, or gives one with `needsCode`. */
+type SignInChannel = { signal: AbortSignal; onPrompt(prompt: { url: string; userCode: string | null; needsCode: boolean }): void; nextCode(): Promise<string> }
+/** Where the program keeps what it signs in to. Another system's folder has the last two, and Windows's has null for them. */
+type SignInFolder = { windowsPath: string; linuxPath: string | null; wslDistro: string | null }
+type RunProgram = (args: string[], folder: SignInFolder, timeoutMs: number, options?: { browser?: string }) => Promise<string>
+export declare const runClaudeCommandProcess: RunProgram
+/** Rejects where the program ends without having let anybody in, and once the channel is aborted. */
+export declare function runClaudePastedCodeLogin(folder: SignInFolder, run: RunProgram, channel: SignInChannel, setCancel: () => void): Promise<void>
+export declare function isClaudeLocalSignInLink(link: string): boolean
+export declare const CODEX_SIGN_IN_MS: number
 
 export type Settings = {
   agentCmdOverrides: Readonly<Record<string, string>>
@@ -463,8 +485,10 @@ export type Settings = {
   accountCooldowns?: object
   accountFallbackCooldowns?: object
   automaticAccountSwitchFloors?: object
-  claudeManagedAccounts: readonly { id: string; email: string }[]
-  codexManagedAccounts: readonly { id: string; email: string }[]
+  /** Those that nothing goes over to by itself. */
+  pausedAccounts?: Partial<Record<AccountMaker, readonly string[]>>
+  claudeManagedAccounts: readonly KeptAccount[]
+  codexManagedAccounts: readonly KeptAccount[]
   providerAccountOrder?: Partial<Record<AccountMaker, readonly string[]>>
 }
 export interface SettingsStore {
@@ -505,6 +529,14 @@ interface MakerAccounts {
   /** Null stands for the account Orca calls the system's. */
   selectAccount(accountId: string): Promise<unknown>
 }
+interface CodexAccounts extends MakerAccounts {
+  /** To a new account, or to the one that is named. */
+  signInWithDeviceCode(channel: SignInChannel, accountId?: string): Promise<unknown>
+  /** The page of the sign-in under way, and null once that is over. */
+  onPendingLoginUrlChanged(listener: (url: string | null) => void): void
+}
+/** One begun in a folder of its own, which only becomes the account's once it is finished. */
+type ClaudeSignIn = { accountId: string; configDir: string }
 type AccountServices = { claudeAccounts: MakerAccounts; codexAccounts: MakerAccounts; rateLimits: LimitsReader }
 type CodexLaunch = { readonly codex: unique symbol }
 export declare function createOrcadAccountServices(options: {
@@ -524,7 +556,12 @@ export declare function createOrcadAccountServices(options: {
 }
 export declare class RuntimeAccountController {
   setServices(services: AccountServices): void
+  hostAccountSelection(maker: 'codex'): CodexAccounts
   hostAccountSelection(maker: AccountMaker): MakerAccounts
+  beginClaudeSignIn(to: { accountId: string } | { runtime: 'host' }): Promise<ClaudeSignIn>
+  /** Rejects where it is an account that is there already, or somebody else than the one that was to sign in again. */
+  finishClaudeSignIn(begun: ClaudeSignIn): Promise<unknown>
+  cancelClaudeSignIn(begun: ClaudeSignIn): Promise<void>
   usageRateLimits(): LimitsReader
   getSnapshot(): Promise<Record<AccountMaker, AccountsOf>>
   renameAccount(maker: AccountMaker, accountId: string, name: string | null): Promise<unknown>

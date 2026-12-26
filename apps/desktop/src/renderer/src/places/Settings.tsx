@@ -1,13 +1,11 @@
-// The person's own window, their accounts, and who works here on what.
-import { useEffect, useState, useRef, type ReactNode } from "react";
+// The person's own window, and who works here on what. Their accounts have a page of their own in here.
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Field, Segmented, Select, Switch, TextArea, TextField } from "@daoris/ui/forms";
-import { Badge, Button, Empty, IconButton, InlineMessage, Row, Stack, Text, useTheme } from "@daoris/ui/foundation";
-import { AccountList, type Account as Listed } from "@daoris/ui/identity";
+import { Badge, Button, Empty, InlineMessage, Row, Stack, Text, useTheme } from "@daoris/ui/foundation";
 import { ParticipantMark } from "@daoris/ui/conversation";
 import { ConfirmDialog } from "@daoris/ui/navigation";
-import { LimitMeter } from "@daoris/ui/operations";
 import { SettingsDraft, SettingsEntry, SettingsPart, SettingsRow, SettingsRows, SettingsShell } from "@daoris/ui/preferences";
-import { leaveSignIn, signIn, useSigningIn, windowsOf } from "../core/accounts.ts";
+import { lapsedIn } from "../core/accounts.ts";
 import { useDesk } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
 import { makerName, usePeople, type Companion, type Project, type Role } from "../core/people.ts";
@@ -17,6 +15,7 @@ import type { Result } from "../../../bridge.ts";
 import { useSay } from "../core/words.ts";
 import { Learned } from "../parts/Learned.tsx";
 import { FacePicker } from "../parts/Somebody.tsx";
+import { Accounts } from "./Accounts.tsx";
 
 const modes = ["ask", "accept-edits", "auto", "full-access"] as const;
 
@@ -32,29 +31,6 @@ function General() {
     <SettingsPart title={say.work}><SettingsRows label={say.work}><SettingsRow title={say.may} description={say.mayNote} control={<Select aria-label={say.may} size="sm" listWidth={260} value={may} options={modes.map(id => ({ value: id, label: all.cast.permissions[id]![0], description: all.cast.permissions[id]![1] }))}
       onChange={permissions => { if (permissions) void letAll(permissions); }} />} /></SettingsRows></SettingsPart>
     <SettingsPart title={say.alerts}><SettingsRows label={say.alerts}><SettingsRow title={say.remind} control={<Switch aria-label={say.remind} checked={reminds} onChange={remind} />} /></SettingsRows></SettingsPart>
-  </Stack>;
-}
-
-function Accounts() {
-  const say = useSay().accounts, makers = useStore(state => state.makers), accounts = useStore(state => state.accounts), under = useSigningIn();
-  const agentOf = (id: string) => accounts.find(({ accounts }) => accounts.some(({ accountId }) => accountId === id))!.agent;
-  const listed = accounts.flatMap(({ agent, accounts }) => accounts.map((one): Listed => ({
-    id: one.accountId, provider: agent, name: one.name ?? one.email, handle: one.name ? one.email : undefined, plan: one.limits?.planType ?? undefined, owner: one.workspace ?? undefined,
-    state: under?.accountId === one.accountId ? "signing-in" : one.needsSignIn ? "expired" : one.usedUp ? "limited" : "ready", freeAt: one.usedUp?.until ?? undefined, checkedAt: one.limits?.updatedAt,
-  })));
-  const find = (id: string) => accounts.flatMap(({ accounts }) => accounts).find(({ accountId }) => accountId === id)!;
-  return <Stack gap={4}>
-    {under && <InlineMessage tone="info"><Row>{say.signingIn}<Button size="xs" onClick={() => void leaveSignIn()}>{say.cancel}</Button></Row></InlineMessage>}
-    <Row wrap>{accounts.map(({ agent, accounts }) => <Button key={agent} size="sm" variant={accounts.length ? "outline" : "solid"} icon="plus" busy={under?.agent === agent && !under.accountId} action={() => signIn(agent)}>{`${accounts.length ? say.more : say.add} · ${makerName(makers, agent)}`}</Button>)}
-      <IconButton size="sm" icon="refresh" label={say.refresh} action={() => call("accounts.refresh")} /></Row>
-    {listed.length > 0 && <AccountList title="" description="" providers={accounts.map(({ agent }) => ({ id: agent, name: makerName(makers, agent), methods: [{ id: "browser", kind: "browser", title: say.add }] }))} accounts={listed}
-      onSignIn={id => signIn(agentOf(id), id)} onRename={(id, name) => call("accounts.rename", { agent: agentOf(id), accountId: id, name })} onRemove={id => call("accounts.remove", { agent: agentOf(id), accountId: id })}
-      onMove={(id, to) => { const agent = agentOf(id), ids = accounts.find(one => one.agent === agent)!.accounts.map(({ accountId }) => accountId).filter(other => other !== id); return call("accounts.order", { agent, accountIds: ids.toSpliced(to, 0, id) }); }}>
-      {({ id }) => { const one = find(id), windows = windowsOf(one, say); return <Stack gap={3}>
-        <Row wrap>{one.selected ? <Badge tone="success" icon="check">{say.using}</Badge> : !one.needsSignIn && <Button size="xs" action={() => call("accounts.select", { agent: agentOf(id), accountId: id })}>{say.use}</Button>}{!windows.length && <Text size="sm" tone="faint" title={one.limits?.error ?? undefined}>{say.unread}</Text>}</Row>
-        {windows.map(window => <LimitMeter key={window.id} window={window} />)}
-      </Stack>; }}
-    </AccountList>}
   </Stack>;
 }
 
@@ -134,18 +110,19 @@ function Kept<What extends One>({ all, open, make, summary, mark, form }: { all:
   </Stack>;
 }
 
-export function Settings({ section = "general", id }: { section?: string; id?: number }) {
+export function Settings({ section = "general", id, account }: { section?: string; id?: number; account?: string }) {
   const say = useSay(), words = say.settings, { go, back } = useDesk(), people = usePeople(), cast = useStore(state => state.cast)!, makers = useStore(state => state.makers), accounts = useStore(state => state.accounts);
-  const lapsed = accounts.flatMap(({ accounts }) => accounts).filter(({ needsSignIn }) => needsSignIn).length;
+  const lapsed = lapsedIn(accounts).length;
   const pages = [
     { id: "general", title: words.general, description: words.generalNote, icon: "sliders" as const }, { id: "accounts", title: words.accounts, description: words.accountsNote, icon: "key" as const, waiting: lapsed, waitingLabel: say.accounts.needsSignIn },
     { id: "companions", title: words.companions, description: words.companionsNote, icon: "heart" as const, group: "cast" }, { id: "roles", title: words.roles, description: words.rolesNote, icon: "people" as const, group: "cast" }, { id: "projects", title: words.projects, description: words.projectsNote, icon: "folder" as const, group: "cast" },
   ];
-  // The keys begin at the page that is open.
+  // The keys begin at the page that is open, and each is read from its top, unless the person came for something on it.
   const shell = useRef<HTMLDivElement>(null);
-  useEffect(() => { shell.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus({ preventScroll: true }); }, []);
+  useEffect(() => { if (!account) shell.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus({ preventScroll: true }); }, []);
+  useEffect(() => { if (!account) shell.current?.scrollIntoView(); }, [section]);
   return <SettingsShell ref={shell} title={words.title} back={{ label: words.back, onBack: () => back ? back() : go({ to: "home" }), keys: "Escape" }} pages={pages} page={section} onPageChange={section => go({ to: "settings", section })}>
-    {section === "general" ? <General /> : section === "accounts" ? <Accounts />
+    {section === "general" ? <General /> : section === "accounts" ? <Accounts account={account} />
       : section === "companions" ? <Kept<Companion> all={cast.companions} open={id} make={say.people.addCompanion} summary={one => one.nature} mark={one => <ParticipantMark who={people.companion(one)} size="md" />} form={(was, done) => <CompanionForm was={was} done={done} />} />
       : section === "roles" ? <Kept<Role> all={cast.roles} open={id} make={say.people.addRole} summary={one => [makerName(makers, one.maker), one.model].filter(Boolean).join(" · ")} mark={one => <ParticipantMark who={people.role(one)} size="md" />} form={(was, done) => <RoleForm was={was} done={done} />} />
       : <Kept<Project> all={cast.projects} open={id} make={say.find.projects} summary={one => one.folder} mark={() => null} form={(was, done) => <ProjectForm was={was} done={done} />} />}

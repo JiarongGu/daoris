@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { describe, test, type TestContext } from 'node:test'
-import { addAccount, limit, lines, openHost, place, saved, until, type Limits } from './host.ts'
+import { addAccount, limit, lines, makerOf, openHost, place, saved, until, type Limits } from './host.ts'
 
 const env = (at: (...path: string[]) => string) => ({
   STAND_IN_SCRIPT: join(import.meta.dirname, 'notice.mjs'),
@@ -687,9 +687,7 @@ describe('an account used up in the middle of a turn', { concurrency: true, time
     const failed = await until('it to be said', () => failures(host)[0], 25_000)
     assert.match(failed.params.message.text, /^Sign in to two@example\.invalid again: The agent is not signed in/)
     limit(at, {})
-    const { accounts } = (await host.call('accounts.list')).find((maker: any) => maker.agent === agent)
-    writeFileSync(at('person.txt'), TWO)
-    await host.call('accounts.signIn', { agent, accountId: accounts.find(({ email }: any) => email === TWO).accountId })
+    await addAccount(host, at, agent, TWO, (await makerOf(host, agent)).accounts.find(({ email }: any) => email === TWO).accountId)
     await host.call('room.say', { room, text: 'Go on.' })
     await said(host, room, /Dinner on Saturday/)
     assert.equal(failures(host).length, 1)
@@ -757,7 +755,8 @@ describe('an account used up in the middle of a turn', { concurrency: true, time
     await until('it to wait', () => waits(host))
     await host.call('room.stop', { seat })
     const { text } = (await until('it to have stopped', () => host.notices.find(({ params }) => params.message?.stopped), 5_000)).params.message
-    assert.equal(text, 'Let me see.\n\nLet me see.', 'as far as it got, on either account')
+    // Once it is known that the other has nothing left either, that one is not tried.
+    assert.match(text, /^Let me see\.(\n\nLet me see\.)?$/, 'as far as it got')
     assert.equal(waits(host), null)
     await until('Orca to let it be', () => host.statuses.at(-1).usageLimitContinue?.state === 'cancelled')
     limit(at, {})

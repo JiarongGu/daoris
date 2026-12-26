@@ -192,6 +192,13 @@ export async function openConversations({ data, state, commands, computer }: Ope
     resolveSessionToolServers: async (record) => (await equipped.get(record.sessionId)?.tools(record)) ?? SessionMcpTools.none
   })
 
+  host.subscribeStatus({
+    id: 'daoris:accounts',
+    emit(event) {
+      if (event.type === 'status' && event.session.status !== 'working') accounts.tell()
+    }
+  })
+
   const envelope = (sessionId: string, method: string, fields: Record<string, unknown>): Envelope => ({
     sessionId,
     clientOperationId: createStructuredAgentSessionOperationId(randomUUID),

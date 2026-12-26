@@ -8,7 +8,7 @@ import { Emblem, Handle, ProblemText, Trouble } from "../parts/Bits.tsx";
 import { ConfigFields, useConfigForm, type FieldEditorProps } from "../parts/Fields.tsx";
 import { usePhase } from "../parts/phase.ts";
 import type { SecretFieldProps } from "../parts/Secret.tsx";
-import { Badge, Button, CopyButton, Dialog, Icon, RadioGroup, Spinner, cx, type IconName } from "../parts/shared.ts";
+import { Badge, Button, CopyButton, Dialog, Icon, RadioGroup, Spinner, TextButton, cx, type IconName } from "../parts/shared.ts";
 import { BrowserWait, DeviceCode } from "./DeviceCode.tsx";
 import "../styles/base.css";
 import "../styles/signin.css";
@@ -58,9 +58,11 @@ export interface SignInProps extends SignInHandlers, Pick<RootProps, "className"
   /** 完成后按钮上的字。 */
   finishLabel?: string;
   hideHeader?: boolean;
+  /** 放进一张卡里：不画标题、边框和二维码，取消由那张卡画。另几种方式直接列在下面，按下就从 onStart 换过去。 */
+  compact?: boolean;
 }
 
-export function SignIn({ provider, attempt: given, account, defaultMethod, reason, renderers, fieldRenderers, recognize, finishLabel, hideHeader, className, style, ...acts }: SignInProps) {
+export function SignIn({ provider, attempt: given, account, defaultMethod, reason, renderers, fieldRenderers, recognize, finishLabel, compact, hideHeader = compact, className, style, ...acts }: SignInProps) {
   const words = useAccessWords(), w = words.signIn, report = useReport<SignInHandlers>(acts);
   const attempt = given && given.provider === provider.id && given.phase !== "cancelled" ? given : undefined;
   const first = provider.methods.find((method) => method.id === (defaultMethod ?? account?.method) && !method.unavailable) ?? provider.methods.find((method) => !method.unavailable);
@@ -68,9 +70,8 @@ export function SignIn({ provider, attempt: given, account, defaultMethod, reaso
   const method = provider.methods.find((one) => one.id === (attempt?.method ?? picked)) ?? first;
   const phase = attempt?.phase ?? "idle";
   const box = usePhase(phase, phase === "idle" ? undefined : attempt?.message ?? w.phases[phase as keyof typeof w.phases]);
-  const start = (values?: FieldValues) => {
-    if (method) report.send("onStart", [{ provider: provider.id, method: method.id, ...(values ? { values } : {}), ...(account ? { account: account.id } : {}) }], "start");
-  };
+  const begin = (id: string, values?: FieldValues) => report.send("onStart", [{ provider: provider.id, method: id, ...(values ? { values } : {}), ...(account ? { account: account.id } : {}) }], "start");
+  const start = (values?: FieldValues) => { if (method) begin(method.id, values); };
   const open = (url: string) => { report.send("onOpenLink", [url], "open"); };
   const Custom = method && renderers?.[method.kind];
   const busy = report.busy("start") || phase === "starting";
@@ -78,18 +79,19 @@ export function SignIn({ provider, attempt: given, account, defaultMethod, reaso
     if (!method) return <p className="du-identity-note">{provider.unavailable ?? w.noMethod}</p>;
     if (attempt?.phase === "done") return <Finished attempt={attempt} label={finishLabel} report={report} />;
     if (attempt?.phase === "choosing") return <Choosing attempt={attempt} report={report} />;
-    if (attempt?.phase === "failed" || attempt?.phase === "expired" && !attempt.code) return <Stopped attempt={attempt} again={() => report.send("onRenew", [attempt.id], "renew")} other={provider.methods.length > 1} report={report} />;
+    if (attempt?.phase === "failed" || attempt?.phase === "expired" && !attempt.code) return <Stopped attempt={attempt} again={() => report.send("onRenew", [attempt.id], "renew")} other={compact ? undefined : provider.methods.length > 1} report={report} />;
     if (Custom) return <Custom provider={provider} method={method} attempt={attempt} busy={busy} start={start} report={report} />;
     if (!attempt) return <Start method={method} busy={busy} start={start} fieldRenderers={fieldRenderers} recognize={recognize} />;
     if ((attempt.phase === "waiting" || attempt.phase === "expired") && attempt.code && attempt.url) return <DeviceCode code={attempt.code} url={attempt.url} fullUrl={attempt.fullUrl} expiresAt={attempt.expiresAt} expired={attempt.phase === "expired" || undefined}
-      message={attempt.message} busy={report.busy("renew")} onOpen={open} onRenew={() => report.send("onRenew", [attempt.id], "renew")} />;
+      message={attempt.message} compact={compact} busy={report.busy("renew")} onOpen={open} onRenew={() => report.send("onRenew", [attempt.id], "renew")} />;
     if (attempt.phase === "waiting" && attempt.url) return <BrowserWait url={attempt.url} expiresAt={attempt.expiresAt} message={attempt.message} onOpen={open}
       busy={report.busy("code")} onCode={attempt.paste ? (code) => report.send("onCode", [attempt.id, code], "code") : undefined} />;
     return <div className="du-identity-waiting" role="status"><Spinner size="sm" /><span>{attempt.message ?? w.phases[attempt.phase === "checking" ? "checking" : "starting"]}</span></div>;
   };
   const running = !!attempt && (attempt.phase === "starting" || attempt.phase === "waiting" || attempt.phase === "checking" || attempt.phase === "choosing" || attempt.phase === "expired");
+  const others = compact && phase !== "checking" ? provider.methods.filter((one) => one !== method && !one.unavailable) : [];
   return (
-    <div style={style} {...box} className={cx("du-identity du-identity-sign-in", className)} data-phase={phase}>
+    <div style={style} {...box} className={cx("du-identity du-identity-sign-in", className)} data-phase={phase} data-compact={compact || undefined}>
       {!hideHeader && (
         <header className="du-identity-sign-in-head">
           <Emblem name={provider.name} icon={provider.icon} hue={provider.hue} size="lg" />
@@ -101,7 +103,8 @@ export function SignIn({ provider, attempt: given, account, defaultMethod, reaso
       {/* 换方法时表单重新开始，上一种填的密钥不留着 */}
       <div key={method?.id} className="du-identity-sign-in-body">{body()}</div>
       {["start", "renew", "code", "choose", "open", "cancel", "finish"].map((key) => <Trouble key={key} of={report} at={key} />)}
-      {running && attempt && (
+      {others.length > 0 && <footer className="du-identity-acts">{others.map((one) => <TextButton key={one.id} disabled={report.busy("start")} onClick={() => begin(one.id)}>{one.title}</TextButton>)}</footer>}
+      {running && attempt && !compact && (
         <footer className="du-identity-acts">
           <Button size="sm" variant="ghost" busy={report.busy("cancel")} onClick={() => report.send("onCancel", [attempt.id], "cancel")}>{provider.methods.length > 1 ? w.otherWay : words.common.cancel}</Button>
         </footer>
@@ -160,14 +163,15 @@ function Finished({ attempt, label, report }: { attempt: SignInAttempt; label?: 
   );
 }
 
-function Stopped({ attempt, again, other, report }: { attempt: SignInAttempt; again: () => void; other: boolean; report: Reporting<SignInHandlers> }) {
+/** 没给 other 的，走开由外面画。 */
+function Stopped({ attempt, again, other, report }: { attempt: SignInAttempt; again: () => void; other: boolean | undefined; report: Reporting<SignInHandlers> }) {
   const w = useAccessWords().signIn;
   return (
     <div className="du-identity-stopped">
       <ProblemText error={attempt.error ?? { title: w.phases[attempt.phase === "expired" ? "expired" : "failed"] }} />
       <div className="du-identity-acts">
-        <Button variant="solid" icon="refresh" data-start="" busy={report.busy("renew")} onClick={again}>{w.tryAgain}</Button>
-        <Button variant="ghost" busy={report.busy("cancel")} onClick={() => report.send("onCancel", [attempt.id], "cancel")}>{other ? w.otherWay : w.startOver}</Button>
+        <Button variant="solid" size={other === undefined ? "sm" : "md"} icon="refresh" data-start="" busy={report.busy("renew")} onClick={again}>{w.tryAgain}</Button>
+        {other !== undefined && <Button variant="ghost" busy={report.busy("cancel")} onClick={() => report.send("onCancel", [attempt.id], "cancel")}>{other ? w.otherWay : w.startOver}</Button>}
       </div>
     </div>
   );

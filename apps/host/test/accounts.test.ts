@@ -1,9 +1,9 @@
 // Several accounts with one maker: signing in, their order, and work that goes on when one of them is used up.
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test, type TestContext } from 'node:test'
-import { addAccount as add, AGENTS, limit, lines, openHost, place, saved, until } from './host.ts'
+import { addAccount as add, AGENTS, alive, limit, lines, makerOf, openHost, place, saved, until } from './host.ts'
 
 const MAKERS = ['claude', 'codex']
 const ONE = 'one@example.invalid'
@@ -38,13 +38,151 @@ describe('accounts are signed in to, named, put in order and taken out', { concu
     if (agent === 'claude') rmSync(at('data', 'state', 'claude-profiles', two, 'home', '.claude.json'))
     await second.call('accounts.remove', { agent, accountId: one })
     assert.deepEqual(await accountsOf(second, agent), [['work', agent !== 'claude']])
-    await second.call('accounts.signIn', { agent, accountId: two })
+    await add(second, at, agent, TWO, two)
     assert.deepEqual(await accountsOf(second, agent), [['work', true]])
     await second.close()
 
     const reached = lines(at('watch.jsonl')).flatMap(({ refused }) => refused?.resource ?? [])
     assert.deepEqual([...new Set(reached)], [{ claude: 'api.anthropic.com', codex: 'chatgpt.com' }[agent]], 'only the maker is asked, for its limits')
   })
+})
+
+describe('a sign-in is gone through in the window', { concurrency: true, timeout: 90_000 }, () => {
+  /** A host whose stand-ins give a page and wait. It may be on the network of this computer, where their pages come back to. */
+  const waitingAt = (name: string) => {
+    const at = place(name)
+    limit(at, {})
+    writeFileSync(at('person.txt'), ONE)
+    return at
+  }
+  const open = (t: TestContext, at: At) => openHost(t, at, { ...env(at), STAND_IN_PAGE: at('page.txt') }, '--allow-net')
+  const signIn = async (host: Host, agent: string, phase: string) => {
+    await host.call('accounts.subscribe')
+    return until(`the sign-in to be ${phase}`, () => {
+      const now = host.accounts.at(-1)?.find((maker: any) => maker.agent === agent).signIn
+      return now?.phase === phase && now
+    }, 20_000)
+  }
+  const gone = (host: Host, agent: string) => until('the sign-in to be over', () => !host.accounts.at(-1)?.find((maker: any) => maker.agent === agent).signIn, 20_000)
+  /** What the person's browser does once they have let Daoris in on the page. */
+  async function letIn(url: string): Promise<void> {
+    const { searchParams: page } = new URL(url)
+    await (await fetch(`${page.get('redirect_uri')}?code=any&state=${page.get('state')}`)).text()
+  }
+  const folders = (at: At) => ['claude-profiles', 'codex-accounts'].flatMap((name) => (existsSync(at('data', 'state', name)) ? readdirSync(at('data', 'state', name)) : []))
+  const running = (at: At) => lines(at('watch.jsonl')).filter(({ started, args }) => started && /login|app-server/.test(String(args))).map(({ pid }) => pid)
+
+  for (const agent of MAKERS) test(`${agent}: on the page, which comes back by itself`, async (t) => {
+    const at = waitingAt(`page-${agent}`)
+    const host = await open(t, at)
+    await host.call('accounts.add', { agent })
+    const { url, until: ends, way } = await signIn(host, agent, 'waiting')
+    assert.equal(way, 'page')
+    assert.ok(ends > Date.now() + 5 * 60_000)
+    await letIn(url)
+    await gone(host, agent)
+    assert.deepEqual(await accountsOf(host, agent), [[ONE, true]])
+    await host.close()
+  })
+
+  test('claude: with the code its page gives, and not with another', async (t) => {
+    const at = waitingAt('code-claude')
+    const host = await open(t, at)
+    const agent = 'claude'
+    await host.call('accounts.add', { agent })
+    await signIn(host, agent, 'waiting')
+    await host.call('accounts.signInBy', { agent, way: 'code' })
+    const { url } = await until('the page that gives a code', () => host.accounts.at(-1).find((maker: any) => maker.agent === agent).signIn?.pastes && host.accounts.at(-1)[0].signIn)
+    const state = new URL(url).searchParams.get('state')
+    for (const code of ['right', 'right#of-another', '']) assert.deepEqual(await host.call('accounts.pasteCode', { agent, code }), { taken: false }, code)
+    assert.deepEqual(await host.call('accounts.pasteCode', { agent, code: `wrong#${state}` }), { taken: true })
+    assert.equal((await signIn(host, agent, 'failed')).problem.kind, 'code')
+    assert.deepEqual([await accountsOf(host, agent), folders(at)], [[], []], 'nothing is left of it')
+
+    await host.call('accounts.add', { agent })
+    await signIn(host, agent, 'waiting')
+    await host.call('accounts.signInBy', { agent, way: 'code' })
+    const again = await until('the page that gives a code', () => host.accounts.at(-1)[0].signIn?.pastes && host.accounts.at(-1)[0].signIn)
+    await host.call('accounts.pasteCode', { agent, code: ` right#${new URL(again.url).searchParams.get('state')}\n` })
+    await gone(host, agent)
+    assert.deepEqual(await accountsOf(host, agent), [[ONE, true]])
+    await host.close()
+  })
+
+  test('codex: with a code taken to its page, to a new account and to one that is there', async (t) => {
+    const at = waitingAt('code-codex')
+    const host = await open(t, at)
+    const agent = 'codex'
+    for (const again of [false, true]) {
+      const accountId = again ? (await host.call('accounts.list'))[1].accounts[0].accountId : undefined
+      rmSync(at('page.txt'), { force: true })
+      await host.call(again ? 'accounts.signIn' : 'accounts.add', { agent, accountId })
+      await signIn(host, agent, 'waiting')
+      await host.call('accounts.signInBy', { agent, way: 'code' })
+      const { code } = await until('a code', () => host.accounts.at(-1)[1].signIn?.code && host.accounts.at(-1)[1].signIn)
+      writeFileSync(at('page.txt'), code)
+      await gone(host, agent)
+      assert.deepEqual(await accountsOf(host, agent), [[ONE, true]])
+    }
+    await host.close()
+  })
+
+  for (const agent of MAKERS) test(`${agent}: given up, or left with the window, it leaves nothing behind`, async (t) => {
+    const at = waitingAt(`left-${agent}`)
+    const host = await open(t, at)
+    await host.call('accounts.add', { agent })
+    const { url } = await signIn(host, agent, 'waiting')
+    await host.call('accounts.cancelSignIn', { agent })
+    assert.deepEqual([(await host.call('accounts.list')).map(({ signIn, accounts }: any) => [signIn, accounts]), folders(at)], [[[undefined, []], [undefined, []]], []])
+    await assert.rejects(letIn(url), 'nothing listens for the page any more')
+
+    await host.call('accounts.add', { agent })
+    await signIn(host, agent, 'waiting')
+    await host.close()
+    assert.deepEqual([folders(at), running(at).filter(alive)], [[], []])
+    const second = await open(t, at)
+    assert.deepEqual(await accountsOf(second, agent), [])
+    await second.close()
+  })
+})
+
+test('two accounts of one person, and one that somebody else has signed in to, are told apart', { timeout: 90_000 }, async (t) => {
+  const at = place('same-person')
+  limit(at, {})
+  const host = await openHost(t, at, env(at))
+  const listed = async (agent: string) => (await makerOf(host, agent)).accounts.map(({ email, sameAs, was }: any) => [email, sameAs, was])
+  // Orca takes neither from Claude.
+  const claude = await add(host, at, 'claude', ONE)
+  const refused = async (agent: string, email: string, accountId?: string) => {
+    await assert.rejects(add(host, at, agent, email, accountId))
+    return (await makerOf(host, agent)).signIn.problem
+  }
+  assert.equal((await refused('claude', ONE)).kind, 'here')
+  const { kind, who } = await refused('claude', TWO, claude)
+  assert.deepEqual([kind, who, await listed('claude')], ['other', TWO, [[ONE, undefined, undefined]]])
+
+  const one = await add(host, at, 'codex', ONE)
+  const two = await add(host, at, 'codex', ONE)
+  assert.deepEqual(await listed('codex'), [[ONE, undefined, undefined], [ONE, one, undefined]])
+  await add(host, at, 'codex', TWO, two)
+  assert.deepEqual(await listed('codex'), [[ONE, undefined, undefined], [TWO, undefined, ONE]])
+  await host.close()
+})
+
+for (const agent of MAKERS) test(`${agent}: one that is kept out makes way, and is not gone over to`, { timeout: 90_000 }, async (t) => {
+  const at = place(`kept-out-${agent}`)
+  limit(at, {})
+  const host = await openHost(t, at, env(at))
+  const [one, two, three] = [await add(host, at, agent, ONE), await add(host, at, agent, TWO), await add(host, at, agent, 'three@example.invalid')]
+  await host.call('accounts.enable', { agent, accountId: two, on: false })
+  const { sessionId } = await host.call('agentSession.create', { agent, workspace: at('workspace') })
+  limit(at, { [ONE]: Date.now() + HOUR })
+  await host.call('agentSession.send', { sessionId, text: JSON.stringify({ job: 'report' }) })
+  await until('it to go on past that one', () => host.statuses.some((status) => status.accountId === three), 60_000)
+  await host.call('accounts.enable', { agent, accountId: three, on: false })
+  assert.deepEqual((await accountsOf(host, agent)).map(([, selected]: any) => selected), [true, false, false], 'the first that is not kept out')
+  await assert.rejects(host.call('accounts.enable', { agent, accountId: one, on: false }), /can take over/)
+  await host.close()
 })
 
 // Claude's are read from its own server, which no test reaches.

@@ -19,12 +19,16 @@ export type Item = { sessionId: string; itemId: string; revision: number; body: 
 
 type At = (...path: string[]) => string
 
-/** What a person who works with Claude and Codex has of their own, in the home folder and in the folders below. */
+/** What a person who works with Claude and Codex has of their own, in the home folder and in the folders below. The conversations have
+ *  taken tokens, none of which are Daoris's to count. */
+const TOOK = { timestamp: '2026-12-20T12:00:00.000Z', sessionId: 'own', type: 'assistant', message: { id: 'own', model: 'claude-opus-5-6', usage: { input_tokens: 9_000_000, output_tokens: 9_000_000 } } }
+const TOTAL = { input_tokens: 9_000_000, cached_input_tokens: 0, output_tokens: 9_000_000, reasoning_output_tokens: 0, total_tokens: 18_000_000 }
 const OWN = {
   '.claude.json': '{"oauthAccount":{"emailAddress":"person@example.invalid"}}',
   '.claude/.credentials.json': '{}', '.claude/settings.json': '{"model":"own"}', '.claude/CLAUDE.md': 'own', '.claude/history.jsonl': '{"display":"own"}\n',
-  '.claude/skills/own/SKILL.md': 'own', '.claude/projects/own/own.jsonl': '{}\n',
-  '.codex/auth.json': '{}', '.codex/config.toml': 'model = "own"\n', '.codex/AGENTS.md': 'own', '.codex/skills/own/SKILL.md': 'own', '.codex/sessions/own.jsonl': '{}\n'
+  '.claude/skills/own/SKILL.md': 'own', '.claude/projects/own/own.jsonl': `${JSON.stringify(TOOK)}\n`,
+  '.codex/auth.json': '{}', '.codex/config.toml': 'model = "own"\n', '.codex/AGENTS.md': 'own', '.codex/skills/own/SKILL.md': 'own',
+  '.codex/sessions/2026/12/20/rollout-2026-12-20T12-00-00-0199a213-81c0-7800-8aa1-bbab2a035a53.jsonl': `${JSON.stringify({ timestamp: TOOK.timestamp, type: 'event_msg', payload: { type: 'token_count', info: { model: 'gpt-5.5', last_token_usage: TOTAL, total_token_usage: TOTAL } } })}\n`
 }
 /** The variables of one who keeps it all elsewhere. */
 export const elsewhere = (at: At) => ({
@@ -69,11 +73,19 @@ export const limit = (at: (...path: string[]) => string, until: Limits) => write
 /** Orca saves within a second who is used up. Killed before that, it tries them once more, and then waits two minutes for
  *  Claude's limits, which no test can read. */
 export const saved = () => new Promise((next) => setTimeout(next, 2_000))
-/** Signs the person in as `email`, as they would in the window that opens. */
-export async function addAccount(host: Awaited<ReturnType<typeof openHost>>, at: (...path: string[]) => string, agent: string, email: string): Promise<string> {
+/** Signs the person in as `email`, to a new account or to the one that is named, and says which it is. */
+export async function addAccount(host: Awaited<ReturnType<typeof openHost>>, at: (...path: string[]) => string, agent: string, email: string, accountId?: string): Promise<string> {
   writeFileSync(at('person.txt'), email)
-  return (await host.call('accounts.add', { agent })).accountId
+  const had = (await makerOf(host, agent)).accounts.map((one: any) => one.accountId)
+  await host.call(accountId ? 'accounts.signIn' : 'accounts.add', { agent, accountId })
+  for (;;) {
+    const { signIn, accounts } = await makerOf(host, agent)
+    if (signIn?.phase === 'failed') throw new Error(signIn.problem.detail)
+    if (!signIn) return accountId ?? accounts.find((one: any) => !had.includes(one.accountId)).accountId
+    await new Promise((next) => setTimeout(next, 20))
+  }
 }
+export const makerOf = async (host: Awaited<ReturnType<typeof openHost>>, agent: string): Promise<any> => (await host.call('accounts.list')).find((maker: any) => maker.agent === agent)
 
 export async function until<T>(what: string, read: () => T | undefined | false | null, ms = 15_000): Promise<T> {
   for (const deadline = Date.now() + ms; ; await new Promise((next) => setTimeout(next, 20))) {

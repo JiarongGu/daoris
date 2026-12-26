@@ -98,9 +98,12 @@ export function actionsOf({ conversations, rooms, notify, file, commands, comput
     'accounts.refresh': accounts.refresh,
     'accounts.add': accounts.add,
     'accounts.signIn': accounts.signIn,
+    'accounts.signInBy': accounts.signInBy,
+    'accounts.pasteCode': accounts.pasteCode,
     'accounts.cancelSignIn': accounts.cancelSignIn,
     'accounts.rename': accounts.rename,
     'accounts.order': accounts.order,
+    'accounts.enable': accounts.enable,
     'accounts.select': accounts.select,
     'accounts.remove': accounts.remove,
     // It holds from the next start.

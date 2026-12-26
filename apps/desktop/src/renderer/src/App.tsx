@@ -5,6 +5,7 @@ import { ConversationProvider, useConversationSettings, type ConversationEntry, 
 import { Button, Center, Empty, ErrorState, Heading, IconButton, Loading, Row, Shortcut, Stack, StatusDot, Text, useTheme } from "@daoris/ui/foundation";
 import { CommandPalette, Dialog, floating, HistoryButtons, Menu, Menubar, MenubarMenu, TitleBar, useCommands, useWorkspace, Workspace, type Command, type MenuEntryList, type PaletteSource, type WorkspaceView } from "@daoris/ui/navigation";
 import { joinOutputs, OutputsProvider, withReplyOutputs, type OutputItem, type OutputsView } from "@daoris/ui/outputs";
+import { lapsedIn } from "./core/accounts.ts";
 import { whole } from "./core/calls.ts";
 import { DeskContext, isUnread, startWith, titleOf, useDesk, type Desk, type Start, type Stop } from "./core/desk.ts";
 import { keep, kept, useKept } from "./core/kept.ts";
@@ -37,7 +38,7 @@ function useEdits() {
 }
 
 function Bar({ trail, step, help }: { trail: { stops: Stop[]; at: number }; step: (to: number) => void; help: (what: "keys" | "intro") => void }) {
-  const say = useSay(), desk = useDesk(), { sidebar, inspector } = useWorkspace()!, rooms = useStore(state => state.rooms), waiting = useStore(state => state.waiting), person = useStore(state => state.cast?.person), edits = useEdits();
+  const say = useSay(), desk = useDesk(), { sidebar, inspector } = useWorkspace()!, rooms = useStore(state => state.rooms), waiting = useStore(state => state.waiting), person = useStore(state => state.cast?.person), makers = useStore(state => state.makers), lapsed = lapsedIn(useStore(state => state.accounts)), edits = useEdits();
   const fresh = rooms.filter(room => !room.archived && isUnread(room, person) && !(desk.at.to === "room" && desk.at.room === room.id)), { go } = desk;
   const names = (stop: Stop) => stop.to === "room" ? titleOf(rooms.find(({ id }) => id === stop.room)) : say.nav[stop.to];
   const menus: { letter: string; label: string; entries: MenuEntryList }[] = [
@@ -55,6 +56,7 @@ function Bar({ trail, step, help }: { trail: { stops: Stop[]; at: number }; step
     <span className="caption-menu"><Menu label={say.menu.all} trigger={<IconButton size="sm" icon="menu" label={say.menu.all} />} entries={menus.map(({ letter, label, entries }) => ({ id: letter, label, entries }))} /></span>
     {!sidebar.open && <IconButton size="sm" icon="edit" label={say.nav.start} hintSide="bottom" onClick={() => go({ to: "start" })} />}
   </>} end={<>
+    {lapsed[0] && !(desk.at.to === "settings" && desk.at.section === "accounts") && <Button size="sm" variant="ghost" className="caption-told" icon={<StatusDot tone="warning" />} onClick={() => go({ to: "settings", section: "accounts", account: lapsed[0]!.accountId })}><Text tone="warning">{lapsed[1] ? say.nav.lapsed(lapsed.length) : say.nav.lapsedOne(makerName(makers, lapsed[0].agent))}</Text></Button>}
     {waiting.length > 0 && desk.at.to !== "inbox" && <Button size="sm" variant="ghost" className="caption-told" icon={<StatusDot tone="warning" />} onClick={() => go({ to: "inbox" })}><Text tone="warning">{say.nav.needs(waiting.length)}</Text></Button>}
     {fresh[0] && <Button size="sm" variant="ghost" className="caption-told" icon={<StatusDot tone="accent" />} title={titleOf(fresh[0])} onClick={() => go({ to: "room", room: fresh[0]!.id })}><Text tone="accent">{say.nav.unread(fresh.length)}</Text></Button>}
     {!sidebar.open && <IconButton size="sm" icon="search" label={say.nav.search} hintSide="bottom" onClick={desk.search} />}
@@ -98,7 +100,7 @@ function Place({ at, room, entries, flow }: { at: Stop; room: Room | undefined; 
   const say = useSay();
   const page = (title: string, children: ReactNode) => <div className="page"><Stack className="column" gap={6}><Heading level={1} size="2xl">{title}</Heading>{children}</Stack></div>;
   if (at.to === "room") return room ? <Talk key={room.id} room={room} entries={entries} flow={flow} entry={at.entry} /> : <Center><Empty title={say.people.none} /></Center>;
-  return at.to === "inbox" ? page(say.nav.inbox, <Inbox />) : at.to === "members" ? page(say.nav.members, <Members />) : at.to === "settings" ? <Settings section={at.section} id={at.id} /> : <Home key={at.to} fresh={at.to === "start"} />;
+  return at.to === "inbox" ? page(say.nav.inbox, <Inbox />) : at.to === "members" ? page(say.nav.members, <Members />) : at.to === "settings" ? <Settings section={at.section} id={at.id} account={at.account} /> : <Home key={at.to} fresh={at.to === "start"} />;
 }
 
 /** The keys that work everywhere. They are the window's commands, so the search and the help name them too. */

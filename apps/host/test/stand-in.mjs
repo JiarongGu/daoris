@@ -10,14 +10,18 @@
 // Two messages it works on, and is done with. { writes: { file: text } } writes those. { job } begins the job in job.txt
 // and finishes it there. STAND_IN_LIMITS is a file that says until when which account is used up, { email: milliseconds }.
 // One that is stops between the two, and any other message finishes what was begun. One that is 'signed out' there does
-// nothing at all. Asked to sign in, it does so at once, as whoever the file STAND_IN_PERSON names.
+// nothing at all. Asked to sign in, it does so at once, as whoever the file STAND_IN_PERSON names. With STAND_IN_PAGE it gives
+// the pages its maker's gives and waits: for a browser to come back from the one, for the code 'right' of the other, or for the code
+// it gave itself to be written into that file.
 //
 // With STAND_IN_SCRIPT, a module, it works through that instead and ends its turn: see ./notice.mjs. While the file
 // STAND_IN_BROKEN names is there, it does not start, and while STAND_IN_HELD is, it is not done with starting. Asked for a title it says how the words began. The model `mini` holds little.
 // Where the conversation comes to more, it refuses after a while as its maker does, and what it refused stays in its own record.
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { text as whole } from 'node:stream/consumers'
@@ -84,9 +88,34 @@ const SIGN_IN = {
 }[agent]
 /** What a test put into the host's environment and it was given all the same. */
 const planted = Object.keys(process.env).filter((name) => process.env[name] === 'planted')
-if (SIGN_IN && args.includes('login')) {
+function letIn() {
   SIGN_IN.write(readFileSync(process.env.STAND_IN_PERSON, 'utf8').trim())
   if (process.env.STAND_IN_REPORT) appendFileSync(process.env.STAND_IN_REPORT, `${JSON.stringify({ planted, heard: [] })}\n`)
+}
+/** A page on the maker's site that sends the browser back to this program, and what settles once it has come. */
+async function pageThatReturns(page, path) {
+  const state = randomUUID(), back = Promise.withResolvers()
+  const server = createServer(({ url }, reply) => {
+    const said = new URL(url, 'http://localhost').searchParams
+    reply.end('You can close this page.')
+    if (said.get('state') === state) back.resolve(said.get('error') ?? undefined)
+  }).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  return { state, back: back.promise, url: `${page}?${new URLSearchParams({ state, redirect_uri: `http://localhost:${server.address().port}${path}` })}` }
+}
+if (agent === 'claude' && args.includes('login')) {
+  if (process.env.STAND_IN_PAGE) {
+    const page = 'https://claude.ai/oauth/authorize', { state, back, url } = await pageThatReturns(page, '/callback')
+    spawn(process.env.BROWSER, [url], { stdio: 'ignore', windowsHide: true })
+    console.log(`Opening browser to sign in…\nIf the browser didn't open, visit: ${page}?${new URLSearchParams({ code: 'true', state })}\n`)
+    const pasted = once(createInterface({ input: process.stdin }), 'line').then(([code]) => (code === `right#${state}` ? undefined : 'invalid code'))
+    const why = await Promise.race([back, pasted])
+    if (why) {
+      console.error(`Login failed: ${why}`)
+      process.exit(1)
+    }
+  }
+  letIn()
   process.exit(0)
 }
 const email = SIGN_IN && existsSync(SIGN_IN.file) ? SIGN_IN.email() : undefined
@@ -261,7 +290,12 @@ let turns = []
 const rollout = () => join(account, 'sessions', '2026', '12', '26', `rollout-2026-12-26T01-02-03-${threadId}.jsonl`)
 function keepTurns() {
   mkdirSync(dirname(rollout()), { recursive: true })
-  const rows = [{ type: 'session_meta', payload: { id: threadId, cwd: process.cwd() } }, ...turns.map((payload) => ({ type: 'event_msg', payload }))]
+  // Each took 100 tokens, 40 of them out of what was kept, and wrote 20.
+  const took = (times) => ({ input_tokens: 100 * times, cached_input_tokens: 40 * times, output_tokens: 20 * times, reasoning_output_tokens: 0, total_tokens: 120 * times })
+  const rows = [{ type: 'session_meta', payload: { id: threadId, cwd: process.cwd() } }, ...turns.flatMap(({ timestamp, model, effort, ...payload }, at) => [
+    { timestamp, type: 'turn_context', payload: { turn_id: payload.id, model, effort } }, { timestamp, type: 'event_msg', payload: { ...payload, timestamp, model, effort } },
+    { timestamp, type: 'event_msg', payload: { type: 'token_count', info: { last_token_usage: took(1), total_token_usage: took(at + 1) } } }
+  ])]
   writeFileSync(rollout(), rows.map((row) => `${JSON.stringify({ timestamp: new Date().toISOString(), ...row })}\n`).join(''))
   const settings = existsSync(join(account, 'config.toml')) ? readFileSync(join(account, 'config.toml'), 'utf8') : ''
   const databases = process.env.CODEX_SQLITE_HOME ?? JSON.parse(/^sqlite_home = (".*?")/m.exec(settings)?.[1] ?? 'null') ?? account
@@ -271,6 +305,22 @@ function keepTurns() {
  *  It has one turn at a time, and ends none with something in it unread. */
 const steers = []
 let toolsAtWork = 0, readOn
+async function signInToCodex(type, reply) {
+  const loginId = randomUUID(), site = 'https://auth.openai.com', userCode = 'WDJB-MJHT7'
+  const over = (error = null) => {
+    if (!error) letIn()
+    send({ method: 'account/login/completed', params: { loginId, success: !error, error } })
+  }
+  if (type === 'chatgptDeviceCode') {
+    reply({ type, loginId, verificationUrl: `${site}/codex/device`, userCode })
+    while (process.env.STAND_IN_PAGE && !(existsSync(process.env.STAND_IN_PAGE) && readFileSync(process.env.STAND_IN_PAGE, 'utf8').includes(userCode))) await delay(50)
+    return over()
+  }
+  if (!process.env.STAND_IN_PAGE) return reply({ type, loginId, authUrl: `${site}/oauth/authorize` }), over()
+  const { back, url } = await pageThatReturns(`${site}/oauth/authorize`, '/auth/callback')
+  reply({ type, loginId, authUrl: url })
+  over(await back)
+}
 const window = (resetsAt) => ({ usedPercent: resetsAt ? 100 : 20, windowDurationMins: 300, resetsAt: Math.ceil((resetsAt || Date.now() + 3_600_000) / 1000) })
 const codex = {
   handle({ id, method, params, result }) {
@@ -291,12 +341,13 @@ const codex = {
       'skills/extraRoots/set': {}
     }
     if (method in LISTS) return reply(LISTS[method])
+    if (method === 'account/login/start') return void signInToCodex(params.type, reply)
     if (method === 'thread/start' || method === 'thread/resume') {
       threadId = params.threadId ?? randomUUID()
       if (method === 'thread/start') keepTurns()
       else {
         if (!existsSync(rollout())) return send({ id, error: { code: -32600, message: `no rollout found for thread id ${threadId}` } })
-        turns = readFileSync(rollout(), 'utf8').trim().split('\n').slice(1).map((row) => JSON.parse(row).payload)
+        turns = readFileSync(rollout(), 'utf8').trim().split('\n').map((row) => JSON.parse(row).payload).filter(({ type }) => type === 'user_message')
         told({ resumed: true })
       }
       report.model = params.model ?? 'stand-in'
@@ -321,7 +372,7 @@ const codex = {
       if (params.effort) report.effort = params.effort
       report.mode = `${params.approvalPolicy} ${params.sandboxPolicy?.type}`
       report.knows = turns.map(({ message }) => message)
-      turns.push({ type: 'user_message', id: turnId, message: params.input.map(({ text }) => text ?? '').join('') })
+      turns.push({ type: 'user_message', id: turnId, message: params.input.map(({ text }) => text ?? '').join(''), timestamp: new Date().toISOString(), model: report.model, effort: report.effort ?? 'low' })
       keepTurns()
       const itemId = `reply-${turnId}`
       reply({ turn: { id: turnId, status: 'inProgress' } })

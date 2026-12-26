@@ -50,10 +50,8 @@ function profiled(options) {
 const start = ChildProcess.prototype.spawn
 ChildProcess.prototype.spawn = function (options) {
   profiled(options)
-  admit(options.file, options.args)
-  // A sign-in gets a console window of its own. Not in a test, while a person works at this computer.
-  const at = options.args?.indexOf('start') ?? -1
-  if (at > 0 && options.args[at + 2] === '/wait') options.args.splice(at + 2, 0, '/b')
+  // `start` opens a window of its own, before whoever works at this computer. Nothing the host does needs one.
+  admit(options.args?.includes('start') ? 'a window of its own' : options.file, options.args)
   return start.call(this, options)
 }
 for (const name of ['spawnSync', 'execFileSync', 'execSync']) {

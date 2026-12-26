@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  AccessHistory, AccountDetail, AccountList, AccountRules, ConnectAccount, ConnectDialog, ConnectorSettings, ConnectorSetup, ConsentPanel, CredentialList, DangerZone, DeviceList, IdentityList, LinkedMethods, MemberList, Pairing,
+  AccessHistory, AccountList, AccountRules, ConnectAccount, ConnectDialog, ConnectorSettings, ConnectorSetup, ConsentPanel, CredentialList, DangerZone, DeviceList, IdentityList, LinkedMethods, MemberList, Pairing,
   ProfileCard, ReconnectList, SetupChecklist, SetupFlow, SignIn, SignInDialog, StartPage, type MethodBodyProps,
 } from "../index.ts";
 import { Button, Dialog, Empty, InlineMessage, RadioGroup, Segmented, Switch, TextField } from "../parts/shared.ts";
@@ -81,13 +81,12 @@ export function People({ host }: { host: Host }) {
 }
 
 export function Accounts({ host }: { host: Host }) {
-  const { world } = host, [seen, setSeen] = useState<string>(), one = world.accounts.find((account) => account.id === seen), provider = one && providers.find((each) => each.id === one.provider);
+  const { world } = host;
   return (
     <div className="du-identity-demo-stack">
-      <AccountList providers={providers} accounts={world.accounts} {...host.account} onOpen={setSeen}>{(account) => account.id === "private" && <small>用量放在这里，由“运行与调度”那一组来画。</small>}</AccountList>
+      <AccountList providers={providers} accounts={world.accounts} {...host.account} attempts={world.attempts.account ? [world.attempts.account] : []} signIn={host.signIn("account")}>{(account) => account.id === "private" && <small>用量放在这里，由“运行与调度”那一组来画。</small>}</AccountList>
       <AccountRules providers={providers} accounts={world.accounts} places={places} rules={world.rules} onChange={host.rule} refuse={(place, account) => (place.id === "me" && account.owner ? "工作室的账号不能用在个人项目" : undefined)} />
       <CredentialList credentials={world.credentials} providers={providers} addFields={credentialFields} recognize={recognize} store="系统钥匙串" {...host.credential} />
-      <Dialog open={!!one} onOpenChange={(open) => { if (!open) setSeen(undefined); }} title="账号详情" width="md">{one && provider && <AccountDetail provider={provider} account={one} {...host.account} />}</Dialog>
     </div>
   );
 }

@@ -12,7 +12,7 @@ import type { Say } from "./words.ts";
 export type Stop =
   | { to: "start" | "home" | "inbox" | "members" }
   | { to: "room"; room: number; /** The line to stand at. */ entry?: string }
-  | { to: "settings"; section?: string; /** The one of its kind that is open there. */ id?: number };
+  | { to: "settings"; section?: string; /** The one of its kind that is open there. */ id?: number; /** The account to stand at. */ account?: string };
 
 /** Whom a new conversation is with. A companion comes in a role, unless there is none yet; a role can come by itself. */
 export interface Chosen { companion?: number | undefined; role?: number | undefined }

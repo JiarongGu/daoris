@@ -51,9 +51,10 @@ export const recognize = (secret: string) => (secret.startsWith("sy-") ? { label
 const studio = { by: "北窗工作室", note: "由工作室统一付费。要调整请找苏禾。" };
 
 export const accounts = (now: number): Account[] => [
-  { id: "private", provider: "songyan", name: "私人订阅", handle: "lin@example.com", method: "订阅", plan: "专业版", state: "ready", using: 2, checkedAt: now - 4 * MINUTE, facts: [{ term: "续费", value: "每月 8 日" }] },
+  { id: "private", provider: "songyan", name: "私人订阅", handle: "lin@example.com", method: "订阅", plan: "专业版", state: "ready", current: true, using: 2, checkedAt: now - 4 * MINUTE },
   { id: "studio", provider: "songyan", name: "工作室", handle: "lin@studio.example.com", method: "订阅", plan: "团队版", owner: "北窗工作室", managed: studio, state: "limited", freeAt: now + 2 * HOUR + 10 * MINUTE, checkedAt: now - 9 * MINUTE },
   { id: "spare", provider: "songyan", name: "备用密钥", method: "自带密钥", state: "ready", enabled: false },
+  { id: "second", provider: "songyan", name: "lin.wei@example.com", method: "订阅", plan: "专业版", state: "ready", next: true, notes: ["和“私人订阅”是同一个账号，共用一份额度。"] },
   { id: "kestrel", provider: "kestrel", name: "Kestrel 团队", handle: "build@studio.example.com", method: "订阅", state: "expired", waiting: 3, checkedAt: now - 20 * MINUTE, error: { title: "登录过期了。", description: "重新登录之后，停下的工作会接着做。", raw: "401 session_expired\nrequest: req_示例_0193" } },
   { id: "room", provider: "gateway", name: "机房", method: "地址和密钥", state: "ready", using: 1, checkedAt: now - MINUTE },
 ];

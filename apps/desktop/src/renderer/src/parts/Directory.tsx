@@ -2,10 +2,9 @@
 // has not signed in anywhere yet.
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { SearchField } from "@daoris/ui/forms";
-import { Avatar, Button, Row, Segments, Stack, Text, TextButton, useToast } from "@daoris/ui/foundation";
+import { Avatar, Button, Row, Segments, Stack, Text, TextButton } from "@daoris/ui/foundation";
 import { Dialog } from "@daoris/ui/navigation";
 import { RecipientParts, RecipientSeats, type Recipient } from "@daoris/ui/prompt";
-import { leaveSignIn, signIn, useSigningIn } from "../core/accounts.ts";
 import { startWith, useDesk, type Chosen } from "../core/desk.ts";
 import { makerName, usePeople } from "../core/people.ts";
 import { call, readCast, useStore } from "../core/store.ts";
@@ -13,13 +12,13 @@ import { useSay } from "../core/words.ts";
 
 /** What stands under the box until there is an account, and whether the team can be given anything. */
 export function useSignIn(): { offers: ReactNode; ready: boolean } {
-  const say = useSay(), { go } = useDesk(), accounts = useStore(state => state.accounts), makers = useStore(state => state.makers), under = useSigningIn(), toast = useToast();
+  const say = useSay(), { go } = useDesk(), accounts = useStore(state => state.accounts), makers = useStore(state => state.makers), show = () => go({ to: "settings", section: "accounts" });
   if (accounts.some(({ accounts }) => accounts.some(({ needsSignIn }) => !needsSignIn))) return { offers: undefined, ready: true };
-  const begin = (agent: string) => void signIn(agent).catch((error: Error) => toast.show({ title: error.message, tone: "danger" }));
-  return { ready: false, offers: under ? <Row justify="center"><Text tone="subtle">{say.accounts.signingIn}</Text><Button size="sm" onClick={() => void leaveSignIn()}>{say.accounts.cancel}</Button></Row>
-    : <Row justify="center" wrap><Text tone="subtle">{say.start.connect}</Text>
-      {accounts.map(({ agent }) => <Button key={agent} icon={<Avatar name={makerName(makers, agent)} size="xs" kind="agent" decorative />} onClick={() => begin(agent)}>{makerName(makers, agent)}</Button>)}
-      <TextButton onClick={() => go({ to: "settings", section: "accounts" })}>{say.start.manage}</TextButton></Row> };
+  // It is gone through where the account will be, so that nobody has to look for it afterwards.
+  const begin = (agent: string) => { show(); void call("accounts.add", { agent }); };
+  return { ready: false, offers: <Row justify="center" wrap><Text tone="subtle">{say.start.connect}</Text>
+    {accounts.map(({ agent, signIn }) => <Button key={agent} icon={<Avatar name={makerName(makers, agent)} size="xs" kind="agent" decorative />} onClick={() => signIn ? show() : begin(agent)}>{makerName(makers, agent)}</Button>)}
+    <TextButton onClick={show}>{say.start.manage}</TextButton></Row> };
 }
 
 /** Everybody there is, as the lists that offer them want it. */

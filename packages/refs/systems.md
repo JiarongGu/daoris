@@ -21,6 +21,7 @@ Orca 的入口都在 `refs/orca/src/main/` 下，DeepSeek harness 的都在 `ref
 | 退回 | 随会话主机；存点在 `native-chat/checkpoints/` | 每轮开始前用 git 存一个点，写在项目仓库的 `refs/orca/checkpoints` 下，退回时对话和文件可以分开退。它退之前只问文件退不退，不说会动哪些，这一步是道衍加的：用它存点的函数把现在也存一份，两份一比。DeepSeek harness 里没找到 | 在用 |
 | 删除对话 | `native-chat/chat-deletion/orca-chat-delete.ts` | 停下 agent，记录、文件和回退点一起删。它按 Orca 有标签页和 bot 来写，道衍告诉它一个都没有 | 在用 |
 | 账号 | `orcad/account-launch/orcad-account-services.ts` | Claude 和 Codex 的多账号、登录、切换、各自的目录、共用对话记录，按 Orca 自己不带窗口的那套来装。DeepSeek harness 只有 DeepSeek 自己的账号 | 在用 |
+| 登录 | `claude-accounts/sign-in/claude-pasted-code-login.ts`、`codex-accounts/service.ts` | 用它给没有屏幕的服务器准备的那条：登录在后台进行，网址和码交出来，由窗口显示。Windows 上它把这条关了，改开命令行窗口：Claude 的换个接法就能走，Codex 的只能[顶替一个文件](README.md#换掉它们的某个文件)。DeepSeek harness 没有 | 在用 |
 | 额度 | `rate-limits/service/rate-limit-service.ts` | 用账号去各家查还剩多少、什么时候恢复，正在用的约 15 分钟一次。它还会查别的十几家，道衍只开这两家。DeepSeek harness 没有 | 在用 |
 | 用完了换账号、等恢复 | `runtime/agent-session/installation/automatic-switch-host-adapters.ts`、`runtime/agent-session/installation/usage-limit-account-usage.ts` | 照人排的先后换，同一段对话接着做；都用完就等到恢复，后台重开也还在等。DeepSeek harness 没有 | 在用 |
 | 用量统计 | `claude-usage/store.ts` | 从本机的对话记录里算用了多少 | 能打包 |

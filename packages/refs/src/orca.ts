@@ -92,6 +92,14 @@ export { createHostAccountRecovery } from '../../../refs/orca/src/main/runtime/a
 export { usageLimitAccountSources, usageLimitAutoContinueSwitchDeps } from '../../../refs/orca/src/main/runtime/agent-session/installation/usage-limit-account-usage'
 /** The limits read for one account, out of all that were read. */
 export { getObservedAccountUsage } from '../../../refs/orca/src/shared/agent-usage/rate-limits/account-usage-observations'
+/** When such a reading said that the maker does not take the sign-in any more. */
+export { usageSignedOutAt } from '../../../refs/orca/src/shared/agent-usage/rate-limits/usage-sign-out'
+/** Signing in to Claude with its page shown elsewhere, the program that does it, and which of its pages comes back by itself. */
+export { runClaudePastedCodeLogin } from '../../../refs/orca/src/main/claude-accounts/sign-in/claude-pasted-code-login'
+export { runClaudeCommandProcess } from '../../../refs/orca/src/main/claude-accounts/sign-in/claude-command-process'
+export { isClaudeLocalSignInLink } from '../../../refs/orca/src/main/claude-accounts/sign-in/claude-sign-in-browser'
+/** How long signing in to Codex may take. What signs in there is ours: see ./codex-login.ts. */
+export { CODEX_SIGN_IN_MS } from './codex-login'
 /** The person's order of accounts. */
 export { isCompleteProviderAccountOrder, normalizeProviderAccountOrder } from '../../../refs/orca/src/shared/agent-accounts/provider-account-order'
 /** The variables that sign Claude in or have it pay another way, and whether one does that to Codex. */

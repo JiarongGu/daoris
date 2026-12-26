@@ -22,7 +22,7 @@ import "@daoris/ui/style.css";
 | 用量、额度进度、额度用完后转接 | operations |
 | 身份、登录、密钥、授权、配对、单个连接器的配置 | 这一组 |
 
-用量可以放进 `AccountList` 的 `children` 或 `AccountDetail` 里，由 operations 来画。
+用量放进 `AccountList` 的 `children`，由 operations 来画。
 
 ## 通用约定
 
@@ -91,6 +91,7 @@ const signIn: Identity.SignInHandlers = {
 ```
 
 - 关掉 `SignInDialog` 不等于取消，登录还在后台走。要取消就在 `onOpenChange` 里自己取消。
+- 放进一张卡里用 `compact`：标题、边框和取消由那张卡画，别的登录方法直接列在下面，按下就带着那种方法再从 `onStart` 出去一次。
 - `onRenew` 是“再试一次”或“换一个代码”。密钥和表单填过的值没有留下，请清掉 `attempt`，让人重新填。
 
 | 组件 | 用处 |
@@ -119,8 +120,7 @@ const signIn: Identity.SignInHandlers = {
 
 | 组件 | 用处 |
 | --- | --- |
-| `AccountList` | 按厂家分组。启用、改名、排先后（拖动，或在把手上按上下键）、退出、移除 |
-| `AccountDetail` | 单个账号的资料与操作 |
+| `AccountList` | 一个账号一张卡，宽了排两列。几家时能只看一家；同一家里的次序就是先后（拖动，或在把手上按方向键）。`current` 是正在用的，`next` 是轮到的下一个，好好的不另外说“可用”。登录走到哪由 `attempts` 给，新账号的那张卡从按下添加起就在它以后的位置 |
 | `AccountRules` | 个人、组织、项目分别用哪个账号；没定的沿用上一级，并写出沿用的结果 |
 | `CredentialList` | 自带的密钥：添加、更换、检查、删除，写明谁在用 |
 | `IdentitySwitcher` | 窗口角上切换身份，提醒别处的未读和邀请。`children` 可以加菜单项 |

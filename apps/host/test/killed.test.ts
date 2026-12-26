@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { describe, test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
-import { AGENTS, alive, lines, openHost, place, textOf, until } from './host.ts'
+import { addAccount, AGENTS, alive, lines, openHost, place, textOf, until } from './host.ts'
 
 describe('a host killed while an agent waits for an answer', { concurrency: true, timeout: 60_000 }, () => {
   for (const agent of AGENTS) test(`${agent}: leaves no program, and says where it stopped without doing it again`, async (t) => {
@@ -63,8 +63,7 @@ test('a window that no longer listens ends the host as closing it does', { timeo
 test('a program that neither answers nor ends does not hold up the host', { timeout: 60_000 }, async (t) => {
   const at = place('never-ends')
   const host = await openHost(t, at, { STAND_IN_PERSON: at('person.txt') })
-  writeFileSync(at('person.txt'), 'one@example.invalid')
-  await host.call('accounts.add', { agent: 'codex' })
+  await addAccount(host, at, 'codex', 'one@example.invalid')
   const code = `require('fs').writeFileSync('${at('pid.txt').replaceAll('\\', '/')}', String(process.pid)); setInterval(() => {}, 1000)`
   writeFileSync(at('programs', 'codex.cmd'), `@"${process.execPath}" -e "${code}"\r\n`)
   host.call('accounts.refresh').catch(() => {})

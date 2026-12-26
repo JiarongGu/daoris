@@ -8,7 +8,7 @@ import { ReviewSubmit } from "../../src/developer/index.ts";
 import { DataTable, type DataColumn } from "../../src/data/index.ts";
 import { CommentComposer } from "../../src/documents/index.ts";
 import { FileView, FolderTree, type FileEntry } from "../../src/files/index.ts";
-import { AccountList, type Account, type Provider } from "../../src/identity/index.ts";
+import { AccountList, type Account, type Provider, type SignInAttempt } from "../../src/identity/index.ts";
 import { CommandPalette, CommandProvider, NavigationProvider, useCommands } from "../../src/navigation/index.ts";
 import { AlertCenter, SwitchDialog, type AlertData } from "../../src/operations/index.ts";
 import { OutputContentView, OutputsProvider, type OutputItem } from "../../src/outputs/index.ts";
@@ -224,6 +224,47 @@ export const 没给的操作不画: Story = {
     await waitFor(() => expect(told).toHaveBeenCalledWith("one", "我的"));
     await userEvent.click(canvas.getByRole("button", { name: "重新登录" }));
     await expect(sent).toHaveBeenCalledWith("two");
+  },
+};
+
+const ways: Provider[] = [{ id: "kestrel", name: "Kestrel", methods: [{ id: "page", kind: "browser", title: "在网页上登录" }, { id: "code", kind: "device", title: "用登录码" }] }, { ...provider, id: "songyan", name: "松烟" }];
+function Joining() {
+  const [all, setAll] = useState<Account[]>([]), [attempt, setAttempt] = useState<SignInAttempt>();
+  const begin = (method: string, account?: string): SignInAttempt => ({ id: "s", provider: "kestrel", method, target: account, phase: "waiting", url: "https://login.example.com/start", ...method === "code" && { code: "WDJB-MJHT" } });
+  return <>
+    <AccountList providers={ways} accounts={all} onAdd={(id) => { told(id); setAttempt(begin("page")); }} onMove={(id, to) => { told(id, to); setAll((was) => { const rest = was.filter((one) => one.id !== id); rest.splice(to, 0, was.find((one) => one.id === id)!); return rest; }); }}
+      attempts={attempt ? [attempt] : []} signIn={{ onStart: ({ method }) => setAttempt(begin(method)), onOpenLink: sent, onCode: told, onChoose: told, onRenew: told, onCancel: () => setAttempt(undefined), onFinish: told }} />
+    <button type="button" onClick={() => { setAttempt(undefined); setAll((was) => [...was, { id: String(was.length), provider: "kestrel", name: `${was.length + 1}@example.com`, state: "ready", current: !was.length }]); }}>网页上点完了</button>
+  </>;
+}
+
+export const 登录在卡里走完: Story = {
+  render: () => <Joining />,
+  play: async ({ canvas, userEvent }) => {
+    told.mockClear(); sent.mockClear();
+    const join = async () => {
+      await userEvent.click(canvas.getByRole("button", { name: /添加账号|连接第一个账号/ }));
+      await userEvent.click(await page.findByRole("menuitem", { name: "Kestrel" }));
+      await waitFor(() => expect(canvas.getByRole("article", { name: "新的 Kestrel 账号" })).toBeVisible());
+    };
+    await join();
+    await expect(told).toHaveBeenLastCalledWith("kestrel");
+    await userEvent.click(canvas.getByRole("button", { name: "在浏览器中打开" }));
+    await expect(sent).toHaveBeenLastCalledWith("https://login.example.com/start");
+    await userEvent.click(canvas.getByRole("button", { name: "用登录码" }));
+    await expect(canvas.getByRole("img", { name: /W D J B/ })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "不登录了" }));
+    await waitFor(() => expect(canvas.queryByRole("article")).toBeNull());
+    for (const name of ["1@example.com", "2@example.com"]) {
+      await join();
+      await userEvent.click(canvas.getByRole("button", { name: "网页上点完了" }));
+      await waitFor(() => expect(canvas.getByRole("article", { name: new RegExp(name) })).toBeVisible());
+    }
+    await expect(canvas.queryByText("可用")).toBeNull();
+    canvas.getAllByRole("button", { name: /先后/ })[1]!.focus();
+    await userEvent.keyboard("{ArrowUp}");
+    await expect(told).toHaveBeenLastCalledWith("1", 0);
+    await waitFor(() => expect(canvas.getAllByRole("article")[0]).toHaveAccessibleName(/2@example.com/));
   },
 };
 

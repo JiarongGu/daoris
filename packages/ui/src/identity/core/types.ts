@@ -146,6 +146,8 @@ export interface SignInChoice {
 export interface SignInAttempt {
   id: string;
   provider: string;
+  /** 给哪个已有的账号重新登录。没有就是连一个新的。 */
+  target?: string;
   method: string;
   phase: "starting" | "waiting" | "checking" | "choosing" | "done" | "failed" | "expired" | "cancelled";
   /** 要打开的网页。 */
@@ -207,19 +209,25 @@ export interface Account {
   freeAt?: Moment;
   checkedAt?: Moment;
   error?: Problem;
+  /** 这一家现在用的就是它；它用完了轮到的下一个。 */
+  current?: boolean;
+  next?: boolean;
+  /** 人该知道的话，例如它和另一张卡是同一个账号。 */
+  notes?: readonly string[];
   /** 正在用它的工作有几件。 */
   using?: number;
   /** 因为它不能用而停下的工作有几件。 */
   waiting?: number;
-  facts?: readonly { term: string; value: string }[];
   /** 允许哪些操作。不写就是都可以；有 managed 时不写就只能登录和检查。 */
   can?: readonly AccountAct[];
 }
 
-export type AccountAct = "sign-in" | "sign-out" | "check" | "enable" | "rename" | "move" | "remove";
+export type AccountAct = "use" | "sign-in" | "sign-out" | "check" | "enable" | "rename" | "move" | "remove";
 
 export interface AccountHandlers {
   onAdd?: (provider?: string) => unknown;
+  /** 现在就用它。 */
+  onUse?: (account: string) => unknown;
   onSignIn?: (account: string) => unknown;
   onSignOut?: (account: string) => unknown;
   onCheck?: (account: string) => unknown;

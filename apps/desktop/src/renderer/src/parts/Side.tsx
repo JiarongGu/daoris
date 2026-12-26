@@ -1,8 +1,9 @@
 // The left side: the ways to every place, the conversations under their projects, and the person's accounts at the foot.
 import { useMemo, type RefObject } from "react";
 import { ConversationList, type ConversationListHandle } from "@daoris/ui/conversation";
-import { Button, Icon, IconButton, Text } from "@daoris/ui/foundation";
-import { Menu, MenuItem, MenuSeparator, Sidebar, SidebarItem, useWorkspace } from "@daoris/ui/navigation";
+import { Button, IconButton, StatusDot, Text } from "@daoris/ui/foundation";
+import { Menu, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, Sidebar, SidebarItem, useWorkspace } from "@daoris/ui/navigation";
+import { nameOf, speaksFor, standOf, tightnessOf } from "../core/accounts.ts";
 import { itemOf, startWith, useDesk, type Stop } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
 import { makerName, usePeople } from "../core/people.ts";
@@ -10,15 +11,21 @@ import { call, useStore } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
 import { Mark } from "./Mark.tsx";
 
+/** Each maker with its accounts, whoever is nearest to having none left first. One that is pressed is used from then on. */
 function AccountMenu() {
-  const say = useSay(), { go } = useDesk(), makers = useStore(state => state.makers), accounts = useStore(state => state.accounts), all = accounts.flatMap(({ agent, accounts }) => accounts.map(one => ({ ...one, agent }))), lapsed = all.filter(({ needsSignIn }) => needsSignIn).length;
-  const time = (at: number) => new Intl.DateTimeFormat(document.documentElement.lang, { hour: "2-digit", minute: "2-digit" }).format(at);
-  return <Menu side="top" label={say.nav.accounts} trigger={<Button variant="ghost" size="sm" icon="person" end="chevronUp">{say.nav.accounts} {lapsed ? <Text tone="warning"><Icon name="alert" size="sm" /> {lapsed}</Text> : all.length}</Button>}>
-    {all.map(({ accountId, agent, name, email, selected, needsSignIn, usedUp, limits }) => <MenuItem key={accountId} description={[makerName(makers, agent), selected && say.accounts.using].filter(Boolean).join(" · ")} onSelect={() => go({ to: "settings", section: "accounts" })}
-      end={<Text size="xs" tone={needsSignIn || usedUp ? "warning" : "subtle"}>{needsSignIn ? say.accounts.needsSignIn : usedUp ? usedUp.until ? say.accounts.usedUpUntil(time(usedUp.until)) : say.accounts.usedUp : limits?.session ? say.accounts.left(Math.round(limits.session.usedPercent)) : ""}</Text>}>{name ?? email}</MenuItem>)}
-    {all.length > 0 && <MenuSeparator />}
-    <MenuItem icon="sliders" onSelect={() => go({ to: "settings", section: "accounts" })}>{say.start.manage}</MenuItem>
-    <MenuItem icon="refresh" keepOpen onSelect={() => void call("accounts.refresh")}>{say.accounts.refresh}</MenuItem>
+  const say = useSay(), { go } = useDesk(), makers = useStore(state => state.makers), accounts = useStore(state => state.accounts), to = (section: string, account?: string) => () => go({ to: "settings", section, account });
+  const listed = accounts.filter(({ accounts }) => accounts.length).map(one => ({ ...one, name: makerName(makers, one.agent), speaks: speaksFor(one.accounts) })).sort((one, other) => tightnessOf(other.speaks, say.accounts) - tightnessOf(one.speaks, say.accounts));
+  const [first] = listed, tight = first?.speaks && standOf(first.speaks, say.accounts);
+  return <Menu side="top" align="end" label={say.nav.accounts} trigger={<Button variant="ghost" size="sm" className="side-account" end="chevronUp" icon={tight?.tone ? <StatusDot tone={tight.tone} /> : undefined} aria-label={[say.nav.accounts, first?.name, tight?.text].filter(Boolean).join(" · ")}>
+    {tight?.short ? <>{first!.name} <Text tone={tight.tone ?? "subtle"}>{tight.short}</Text></> : say.nav.accounts}</Button>}>
+    {listed.map(({ agent, name, accounts }) => <MenuRadioGroup key={agent} label={name} value={accounts.find(({ selected }) => selected)?.accountId} onChange={accountId => void call("accounts.select", { agent, accountId })}>
+      {accounts.filter(({ off, sameAs, selected }) => !off && (!sameAs || selected)).map(one => { const { text, tone } = standOf(one, say.accounts); return one.needsSignIn
+        ? <MenuItem key={one.accountId} icon="alert" description={<Text size="xs" tone="warning">{text}</Text>} onSelect={to("accounts", one.accountId)}>{nameOf(one)}</MenuItem>
+        : <MenuRadioItem key={one.accountId} value={one.accountId} description={<Text size="xs" tone={tone ?? "subtle"}>{text}</Text>}>{nameOf(one)}</MenuRadioItem>; })}
+    </MenuRadioGroup>)}
+    {listed.length > 0 && <MenuSeparator />}
+    <MenuItem icon="sliders" onSelect={to("accounts")}>{say.start.manage}</MenuItem>
+    {listed.length > 0 && <MenuItem icon="refresh" keepOpen onSelect={() => void call("accounts.refresh")}>{say.accounts.refresh}</MenuItem>}
   </Menu>;
 }
 

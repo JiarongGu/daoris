@@ -34,7 +34,9 @@ Orca（`stablyai/orca`，Electron 加 TypeScript，MIT）是一个管编程 agen
 - **系统默认账号和自己管的账号，选好后怎么传到启动**：`src/main/claude-accounts/profiles/claude-profile-paths.ts`、`src/main/claude-accounts/profiles/routing/claude-profile-router.ts`、`src/shared/agent-accounts/claude/claude-profile-routing.ts`。
 - **到了限额换下一个**：`src/main/providers/accounts/automatic-account-switch.ts`、`src/shared/agent-accounts/next-account-in-order.ts`。按排好的顺序走，跳过没登录和用完的，恢复之前不来回跳。
 - **限额恢复后接着做**：`src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue.ts`、`src/renderer/src/components/native-chat/usage/`。
-- **登录**：`src/main/claude-accounts/sign-in/claude-login-session.ts`、`src/main/codex-accounts/login/codex-login-session.ts`。Claude 用 `auth login` 并接住网址，Codex 用 `codex login` 并看着 `auth.json`。
+- **登录**：`src/main/claude-accounts/sign-in/claude-login-session.ts`、`src/main/codex-accounts/login/codex-login-session.ts`。Claude 用 `auth login` 并接住网址，Codex 用 `codex login` 并看着 `auth.json`。在 Windows 上两家都开命令行窗口。
+- **登录的网址和码交给别处显示**：`src/shared/agent-accounts/host-account-sign-in-types.ts`、`src/main/runtime/agent-session/environment/host-account-sign-in-flows.ts`、`src/main/claude-accounts/sign-in/claude-pasted-code-login.ts`。给没有屏幕的服务器用的，一家同时只有一次，后来的顶掉前面的。
+- **账号的界面**：`src/renderer/src/components/settings/accounts/`、`src/renderer/src/components/status-bar/usage/UsageRosterPanel.tsx`。一行里放下名字、在用、额度和切换；左下角每家一行，最紧的在前，就地换账号。
 - **读用量**：`src/main/rate-limits/`、`src/main/rate-limits/providers/codex/codex-rpc-rate-limit-mapper.ts`。窗口在前面时约 15 分钟一次，别的账号打开切换时才读。
 - **用量统计**：`src/main/claude-usage/scanner.ts`、`src/main/claude-usage/claude-model-pricing.ts`、`src/main/claude-usage/worktree-attribution.ts`、`src/renderer/src/components/stats/`。扫各家程序的对话文件，花费是估的。
 

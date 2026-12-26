@@ -69,12 +69,12 @@ export function useHost(failing: boolean) {
       const method = methods.find((one) => one.id === methodId)!, id = fresh("s"), { kind } = method;
       const name = providers.find((one) => one.id === provider)?.name ?? (slot === "library" ? "北窗资料库" : "票务台");
       const who = kind === "secret" || kind === "form" ? { name: `${name} ${kind === "secret" ? "密钥" : "连接"}` } : { name: slot === "account" ? `${name} 新账号` : "林未", handle: "lin.new@example.com", plan: slot === "account" ? "专业版" : undefined };
-      const done = () => step(slot, id, 1100, { phase: "done", account: who, message: undefined }, () => finished(slot, method, who));
+      const done = () => step(slot, id, 1100, { phase: "done", account: who, message: undefined }, () => { finished(slot, method, who); if (!now.current.login.open && slot === "account") put((was) => ({ attempts: { ...was.attempts, account: undefined } })); });
       const check = (ms: number, message?: string) => step(slot, id, ms, { phase: "checking", message }, broken.current
         ? () => step(slot, id, 900, { phase: "failed", message: undefined, error: { title: "没有连上。", description: "示例里的服务没有回应，稍后再试。", raw: "connect ETIMEDOUT identity.example.com:443" } })
         : provider === "songyan" && kind === "device" ? () => step(slot, id, 900, { phase: "choosing", message: undefined, choices: [{ id: "solo", title: "个人", description: "专业版" }, { id: "team", title: "北窗工作室", description: "团队版 · 5 人" }, { id: "old", title: "旧工作区", unavailable: "已经停用" }] })
         : done);
-      put((was) => ({ attempts: { ...was.attempts, [slot]: { id, provider, method: methodId, phase: "starting" } } }));
+      put((was) => ({ attempts: { ...was.attempts, [slot]: { id, provider, method: methodId, phase: "starting", target } } }));
       if (kind === "secret") {
         const good = String(values?.secret ?? "").startsWith("sy-");
         step(slot, id, 300, { phase: "checking" }, good ? done : () => step(slot, id, 900, { phase: "failed", error: { title: "松烟不认这个密钥。", description: "可能复制时漏了几位，或已经停用。示例里以 sy- 开头的都能通过。" } }));
@@ -121,9 +121,11 @@ export function useHost(failing: boolean) {
     const openLogin = (provider: string | null, account?: string) => put((was) => ({ login: { open: true, provider, account }, attempts: { ...was.attempts, account: undefined } }));
 
     const own = (id: string) => now.current.accounts.find((one) => one.id === id);
+    const join = (provider: string, account?: string) => signIn("account").onStart({ provider, method: providers.find((one) => one.id === provider)!.methods[0]!.id, ...(account ? { account } : {}) });
     const account: AccountHandlers = {
-      onAdd: (provider) => openLogin(provider ?? null),
-      onSignIn: (id) => openLogin(own(id)!.provider, id),
+      onAdd: (provider) => join(provider!),
+      onSignIn: (id) => join(own(id)!.provider, id),
+      onUse: (id) => act((was) => ({ accounts: was.accounts.map((one) => (one.provider === own(id)!.provider ? { ...one, current: one.id === id, next: false } : one)) }), 250),
       onSignOut: (id) => act((was) => ({ accounts: edit(was.accounts, id, { state: "signed-out", using: undefined, error: undefined }), records: note(was, `退出了“${own(id)?.name}”`, "账号", "logout") })),
       onCheck: (id) => act((was) => ({ accounts: edit(was.accounts, id, { checkedAt: Date.now(), ...(["failed", "unreachable"].includes(own(id)!.state) ? healed : {}) }) }), 900),
       onEnable: (id, on) => act((was) => ({ accounts: edit(was.accounts, id, { enabled: on }) }), 250),

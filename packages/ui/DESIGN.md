@@ -168,6 +168,8 @@ Storybook 按这四层排。原子和分子各有一张总页，把所有种类�
 |等人决定的一件事：许可、提问、网站上的操作|`prompt` 的 `RequestCard` `PermissionRequest` `QuestionRequest`|
 |外面的图|`documents` 的 `OutsidePicture`，正文写 `pictures="ask"`|
 |空、出错、提醒、撤销|`foundation` 的 `Empty` `ErrorState` `Callout` `UndoNotice`|
+|一样东西一张卡来管：名字就地改、不常用的收进“更多”、拖着定先后|`foundation` 的 `Card` 和 `useReorder`（`grid`），照 `identity` 的 `AccountList` 摆|
+|额度条，竖线是时间走到哪|`operations` 的 `LimitMeter`，写成字用 `useLimitLines`|
 |勾选、开关、单选和选一张卡、分段、搜索、就地改名|`forms`；分段是 `foundation` 的 `Segments`|
 |树、版本历史、时间线、讨论与批注、文字前后对比|`navigation` 的 `Tree`，`files` 的 `VersionHistory`，`data` 的 `Timeline`，`documents`|
 

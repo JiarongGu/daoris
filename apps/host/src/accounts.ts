@@ -18,11 +18,14 @@ import {
   StructuredAgentAccountHomes,
   usageLimitAccountSources,
   usageLimitAutoContinueSwitchDeps,
-  type AccountMaker
+  usageSignedOutAt,
+  type AccountMaker,
+  type Limits
 } from '@daoris/refs/orca'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { takeShellPath } from './shell-path.ts'
+import { openSignIns, type SignIn } from './sign-in.ts'
 
 const MAKERS = ['claude', 'codex'] as const
 export const keepsAccounts = (agent: string): agent is AccountMaker => (MAKERS as readonly string[]).includes(agent)
@@ -161,14 +164,22 @@ export async function openAccounts({ data, state, commands, computer }: Options)
     return { agent, own: controller.hostAccountSelection(agent), saved: () => settings()[`${agent}ManagedAccounts`] }
   }
   const selected = (agent: AccountMaker) => hostSelectionId(agent, settings())
-  /** There is one in use whenever any is signed in: the first of those, in order. */
+  /** Those the person keeps out: none of them is gone over to, and only the person uses one. */
+  const off = (agent: AccountMaker) => settings().pausedAccounts?.[agent] ?? []
+  /** There is one in use whenever any is signed in and not kept out: the first of those, in order. */
   async function choose(agent: AccountMaker): Promise<void> {
-    const { own, saved } = maker(agent)
+    const { saved } = maker(agent)
     for (const { id } of normalizeProviderAccountOrder(saved(), settings().providerAccountOrder?.[agent])) {
       if (selected(agent) !== null) return
-      // Orca refuses one that is signed out.
-      await own.selectAccount(id).catch((error) => console.error(`an account of ${agent} was passed over`, error))
+      if (!off(agent).includes(id)) await over(agent, id)
     }
+  }
+  /** Orca refuses one that is signed out. */
+  async function over(agent: AccountMaker, id: string): Promise<boolean> {
+    return maker(agent).own.selectAccount(id).then(() => true, (error) => {
+      console.error(`an account of ${agent} was passed over`, error)
+      return false
+    })
   }
   /**
    * Orca takes a person's change of account as a wish that what a limit stopped before it stays stopped. Here it is to go
@@ -179,6 +190,10 @@ export async function openAccounts({ data, state, commands, computer }: Options)
     await change()
     store.updateSettings({ automaticAccountSwitchFloors })
   }
+  function keepOut(agent: AccountMaker, accountId: string, isOut: boolean): void {
+    const others = off(agent).filter((id) => id !== accountId)
+    store.updateSettings({ pausedAccounts: { ...settings().pausedAccounts, [agent]: isOut ? [...others, accountId] : others } }, { notifyListeners: true })
+  }
   /** A person's change is saved before it is answered. */
   const saving = <Given, Done>(change: (given: Given) => Promise<Done>) => async (given: Given) => {
     const done = await change(given)
@@ -186,33 +201,92 @@ export async function openAccounts({ data, state, commands, computer }: Options)
     return done
   }
 
+  /** Who shows a change of what Orca keeps no word of. */
+  const viewers = new Set<() => void>()
+  const signIns = openSignIns(controller, programs, () => viewers.forEach((changed) => changed()))
+  /** Whom an account was for, where somebody else has signed in to it since. Said until the host is closed. */
+  const was = new Map<string, string>()
+
+  /** What is known of each account's limits. Orca lets go of it for the one that is gone over to, and reads it anew only minutes later. */
+  const lastRead = new Map<string, Limits>()
+
   async function list() {
     const snapshot = await controller.getSnapshot()
     return MAKERS.map((agent) => {
       const { accounts, activeAccountId } = snapshot[agent]
       const read = limits.cachedAccountUsage(agent, true)
+      const signIn: SignIn | undefined = signIns.of(agent)
+      const inOrder = normalizeProviderAccountOrder(accounts, settings().providerAccountOrder?.[agent])
       return {
         agent,
-        accounts: normalizeProviderAccountOrder(accounts, settings().providerAccountOrder?.[agent]).map(
-          ({ id, email, displayName, organizationName, workspaceLabel, needsSignIn }) => {
-            const seen = getObservedAccountUsage(read, { accountId: id, runtime: 'host', wslDistro: null })
-            const { status, updatedAt, error, planType, session, weekly, monthly, fableWeekly } = seen ?? {}
-            /** By what was read or said of it; undefined when it is not used up. */
-            const until = adapters.get(agent)?.targetHold?.(id, undefined, Date.now())
-            return {
-              accountId: id,
-              email,
-              name: displayName ?? null,
-              workspace: organizationName ?? workspaceLabel ?? null,
-              needsSignIn: needsSignIn ?? false,
-              selected: id === activeAccountId,
-              ...(until === undefined ? {} : { usedUp: { until } }),
-              limits: seen && { status, updatedAt, error, planType, session, weekly, monthly, fableWeekly }
-            }
+        /** The one under way, to an account that is there or to a new one. */
+        signIn,
+        accounts: inOrder.map((account, at) => {
+          const { id, email, displayName, organizationName, organizationUuid, workspaceLabel, workspaceAccountId, needsSignIn } = account
+          const { lastAuthenticatedAt = 0, signedOutAt = -1 } = maker(agent).saved().find((one) => one.id === id) ?? {}
+          const seen = getObservedAccountUsage(read, { accountId: id, runtime: 'host', wslDistro: null })
+          if (seen?.session || seen?.weekly || seen?.monthly) lastRead.set(id, seen)
+          const known = lastRead.get(id) ?? seen
+          const { status, error, usageMetadata } = seen ?? known ?? {}
+          const { updatedAt, planType, session, weekly, monthly, fableWeekly } = known ?? {}
+          /** By what was read or said of it; undefined when it is not used up. */
+          const until = adapters.get(agent)?.targetHold?.(id, undefined, Date.now())
+          // The same person can have one of their own and one of a firm's, each with limits of its own.
+          const same = inOrder.slice(0, at).find((one) => one.email === email && one.organizationUuid === organizationUuid && one.workspaceAccountId === workspaceAccountId)
+          return {
+            accountId: id,
+            email,
+            name: displayName ?? null,
+            workspace: organizationName ?? workspaceLabel ?? null,
+            // Orca says it of an account that has no sign-in. That one is no longer taken shows when it is used, or its limits are read.
+            needsSignIn: needsSignIn || Math.max(signedOutAt, (seen && usageSignedOutAt(seen)) ?? -1) >= lastAuthenticatedAt,
+            selected: id === activeAccountId,
+            off: off(agent).includes(id),
+            ...(same && { sameAs: same.id }),
+            ...(was.has(id) && { was: was.get(id) }),
+            ...(until === undefined ? {} : { usedUp: { until } }),
+            limits: known && { status, updatedAt, error, why: usageMetadata?.failureKind, planType, session, weekly, monthly, fableWeekly }
           }
-        )
+        })
       }
     })
+  }
+
+  /** Reads what is left of those that are not in use, right away. */
+  const readOthers = (agent: AccountMaker) => (agent === 'claude' ? limits.fetchInactiveClaudeAccountsOnOpen(false, true) : limits.fetchInactiveCodexAccountsOnOpen(true))
+
+  /** Orca reads by itself only those that are in use, and the others no more than once a minute. */
+  async function readNew(agent: AccountMaker, again = true): Promise<void> {
+    await readOthers(agent).catch((error) => console.error(`the limits of ${agent} could not be read`, error))
+    const read = limits.cachedAccountUsage(agent, true)
+    const isKnown = ({ id }: { id: string }) => id === selected(agent) || getObservedAccountUsage(read, { accountId: id, runtime: 'host', wslDistro: null })
+    if (again && !maker(agent).saved().every(isKnown)) setTimeout(readNew, 61_000, agent, false).unref()
+  }
+
+  /** Begins it and answers at once: how it goes is told with the accounts. */
+  function enter(agent: string, accountId?: string) {
+    const { agent: name, own, saved } = maker(agent)
+    const who = saved().find(({ id }) => id === accountId)?.email
+    if (accountId !== undefined && !who) throw new Error(`no account of ${agent} has the id ${accountId}`)
+    const before = selected(name)
+    return signIns.begin(name, accountId, (step) => goingOn(async () => {
+      await step()
+      const now = saved().find(({ id }) => id === accountId)?.email
+      if (accountId !== undefined && now) {
+        if (now === who) was.delete(accountId)
+        else was.set(accountId, who!)
+        lastRead.delete(accountId)
+      }
+      // Orca goes over to a new account of Codex's at once, and never to one of Claude's. Here it waits its turn, and is found when
+      // that comes, as any other. Choosing the one before again makes Orca forget that it may be used up.
+      if (accountId === undefined && name === 'codex' && before !== null && selected(name) !== before) {
+        const { accountCooldowns = {}, accountFallbackCooldowns = {} } = settings()
+        await own.selectAccount(before)
+        store.updateSettings({ accountCooldowns, accountFallbackCooldowns })
+      } else await choose(name)
+      await store.flushPendingOrThrowAsync()
+      void readNew(name)
+    }))
   }
 
   return {
@@ -236,32 +310,11 @@ export async function openAccounts({ data, state, commands, computer }: Options)
     emailOf: (agent: string, accountId: string) => (keepsAccounts(agent) ? maker(agent).saved().find(({ id }) => id === accountId)?.email : undefined),
 
     list,
-    /** Opens the maker's own sign-in and waits for the person to finish it there. */
-    add: saving(async ({ agent }: { agent: string }) => {
-      const { agent: name, own, saved } = maker(agent)
-      await programs
-      const before = selected(name)
-      const had = new Set(saved().map(({ id }) => id))
-      await goingOn(async () => {
-        await own.addAccount({ runtime: 'host' })
-        // Orca goes over to a new account of Codex's at once, and never to one of Claude's. Here it waits its turn, and is
-        // found when that comes, as any other. Choosing the one before again makes Orca forget that it may be used up.
-        if (before === null || selected(name) === before) return choose(name)
-        const { accountCooldowns = {}, accountFallbackCooldowns = {} } = settings()
-        await own.selectAccount(before)
-        store.updateSettings({ accountCooldowns, accountFallbackCooldowns })
-      })
-      return { accountId: saved().find(({ id }) => !had.has(id))!.id }
-    }),
-    signIn: saving(async ({ agent, accountId }: { agent: string; accountId: string }) => {
-      const { agent: name, own } = maker(agent)
-      await programs
-      await goingOn(async () => {
-        await own.reauthenticateAccount(accountId)
-        await choose(name)
-      })
-    }),
-    cancelSignIn: ({ agent }: { agent: string }) => ({ cancelled: maker(agent).own.cancelPendingLogin() }),
+    add: ({ agent }: { agent: string }) => enter(agent),
+    signIn: ({ agent, accountId }: { agent: string; accountId: string }) => enter(agent, accountId),
+    signInBy: ({ agent, way }: { agent: string; way: SignIn['way'] }) => signIns.by(maker(agent).agent, way),
+    pasteCode: ({ agent, code }: { agent: string; code: string }) => ({ taken: signIns.paste(maker(agent).agent, code) }),
+    cancelSignIn: ({ agent }: { agent: string }) => signIns.cancel(maker(agent).agent),
     rename: saving(async ({ agent, accountId, name }: { agent: string; accountId: string; name: string | null }) => {
       await controller.renameAccount(maker(agent).agent, accountId, name)
     }),
@@ -271,10 +324,27 @@ export async function openAccounts({ data, state, commands, computer }: Options)
       store.updateSettings({ providerAccountOrder: { ...settings().providerAccountOrder, [name]: accountIds } }, { notifyListeners: true })
     }),
     select: saving(async ({ agent, accountId }: { agent: string; accountId: string }) => {
-      const { own, saved } = maker(agent)
+      const { agent: name, own, saved } = maker(agent)
       // Given none, Orca would go over to the folder that nobody signs in to.
       if (!saved().some(({ id }) => id === accountId)) throw new Error(`no account of ${agent} has the id ${accountId}`)
       await goingOn(() => own.selectAccount(accountId))
+      keepOut(name, accountId, false)
+    }),
+    /** Whether an account takes its turn. One that is kept out while it is in use makes way for the next that can take over. */
+    enable: saving(async ({ agent, accountId, on }: { agent: string; accountId: string; on: boolean }) => {
+      const { agent: name, saved } = maker(agent)
+      if (!saved().some(({ id }) => id === accountId)) throw new Error(`no account of ${agent} has the id ${accountId}`)
+      keepOut(name, accountId, !on)
+      if (on) return choose(name)
+      if (selected(name) !== accountId) return
+      for (const { id } of normalizeProviderAccountOrder(saved(), settings().providerAccountOrder?.[name])) {
+        if (off(name).includes(id)) continue
+        let isTaken = false
+        await goingOn(async () => { isTaken = await over(name, id) })
+        if (isTaken) return
+      }
+      keepOut(name, accountId, false)
+      throw new Error(`no other account of ${agent} can take over`)
     }),
     remove: saving(async ({ agent, accountId }: { agent: string; accountId: string }) => {
       const { agent: name, own } = maker(agent)
@@ -283,6 +353,8 @@ export async function openAccounts({ data, state, commands, computer }: Options)
         await choose(name)
       })
     }),
+    /** Tells those who show them again. That one was used up Orca notes without a word. */
+    tell: () => viewers.forEach((changed) => changed()),
     /** Limits are read while someone looks, as often as Orca does. */
     subscribe(tell: (makers: Awaited<ReturnType<typeof list>>) => void) {
       // One after the other, so that what is told last is the newest.
@@ -290,7 +362,8 @@ export async function openAccounts({ data, state, commands, computer }: Options)
       const changed = () => {
         telling = telling.then(list).then(tell).catch((error) => console.error('the accounts could not be read', error))
       }
-      const stops = [limits.onUsageRevision(changed), store.onSettingsChanged(changed)]
+      viewers.add(changed)
+      const stops = [() => viewers.delete(changed), limits.onUsageRevision(changed), store.onSettingsChanged(changed)]
       let isOver = false
       void programs.then(() => {
         if (isOver) return
@@ -304,10 +377,11 @@ export async function openAccounts({ data, state, commands, computer }: Options)
     },
     async refresh() {
       await programs
-      await Promise.allSettled([limits.refresh(MAKERS), limits.fetchInactiveClaudeAccountsOnOpen(false, true), limits.fetchInactiveCodexAccountsOnOpen(true)])
+      await Promise.allSettled([limits.refresh(MAKERS), ...MAKERS.map(readOthers)])
       return list()
     },
     async close() {
+      await signIns.close()
       for (const cleanup of cleanups) cleanup()
       await store.flushFinalOrThrowAsync()
       await store.freezeWritesAsync()

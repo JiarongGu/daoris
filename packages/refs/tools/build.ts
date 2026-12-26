@@ -30,6 +30,8 @@ const CODEX_HOME = join(import.meta.dirname, '..', 'src', 'codex-home.ts')
 /** The one place that has the next maker's agent told what came before, and what stands in for that there. */
 const HANDING_OVER = /[\\/]agent-session-wire[\\/]delivery[\\/]structured-agent-session-handover\.ts$/
 const HANDOFF = join(import.meta.dirname, '..', 'src', 'handoff.ts')
+/** What signs in to Codex in place of Orca's, which does it in a console window. */
+const CODEX_LOGIN = join(import.meta.dirname, '..', 'src', 'codex-login.ts')
 
 /** A package may resolve its own name, so its members resolve from their own folder, by their own exports. */
 const RESOLVED = Symbol('resolved')
@@ -43,6 +45,7 @@ function refs(missing: Set<string>, replaced: Set<string>): Plugin {
       const instead = (path: string) => (replaced.add(path), { path })
       bundle.onResolve({ filter: /^(node:)?os$/ }, ({ importer }) => (CODEX_CODE.test(importer) ? instead(CODEX_HOME) : undefined))
       bundle.onResolve({ filter: /[\\/]structured-agent-session-provider-handoff$/ }, ({ importer }) => (HANDING_OVER.test(importer) ? instead(HANDOFF) : undefined))
+      bundle.onResolve({ filter: /[\\/]codex-login-session$/ }, () => instead(CODEX_LOGIN))
       // Aliases a repository declares for itself (Orca's `#shared/*`, their tsconfig paths) esbuild already reads.
       bundle.onResolve({ filter: /^[@a-z]/i }, async (args) => {
         const { path, kind, importer } = args
@@ -108,7 +111,7 @@ export async function buildWithRefs({ entry, outdir }: { entry: string; outdir: 
   })
   if (missing.size) throw new Error(`packages/refs/deps does not follow refs/:\n${[...missing].join('\n')}`)
   // Left out in silence, Orca's own would run, and nobody would see it.
-  for (const one of [CODEX_HOME, HANDOFF]) if (!replaced.has(one)) throw new Error(`${one} stands in for nothing any more: Orca has moved what it was there for`)
+  for (const one of [CODEX_HOME, HANDOFF, CODEX_LOGIN]) if (!replaced.has(one)) throw new Error(`${one} stands in for nothing any more: Orca has moved what it was there for`)
   // The bundle is CommonJS, as Orca builds its own server; the packages around it are not.
   writeFileSync(join(outdir, 'package.json'), `${JSON.stringify({ private: true, type: 'commonjs' })}\n`)
   for (const { name, dir } of REPOS) copyFileSync(join(dir, 'LICENSE'), join(outdir, 'licenses', `${name}.txt`))

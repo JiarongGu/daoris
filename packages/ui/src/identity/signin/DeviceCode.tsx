@@ -40,23 +40,25 @@ export interface DeviceCodeProps extends RootProps {
   expired?: boolean;
   busy?: boolean;
   message?: string;
+  /** 只给这台电脑用：不写网址，也不画二维码。 */
+  compact?: boolean;
   onOpen?: (url: string) => void;
   onRenew?: () => void;
 }
 
 /** 设备码：在任何一台设备上打开网页，填上代码。过期后不会自己换，免得正照着输时变了。 */
-export function DeviceCode({ code, url, fullUrl, expiresAt, expired, busy, message, onOpen, onRenew, className, style, ref }: DeviceCodeProps) {
+export function DeviceCode({ code, url, fullUrl, expiresAt, expired, busy, message, compact, onOpen, onRenew, className, style, ref }: DeviceCodeProps) {
   const words = useAccessWords().signIn, now = useAccessClock("second"), end = toTime(expiresAt);
   const stale = expired ?? (end !== undefined && end <= now);
   return (
     <div style={style} ref={ref} className={cx("du-identity-device-code", className)}>
       <ol>
         <li>
-          <span>{words.openPage}</span>
+          {!compact && <span>{words.openPage}</span>}
           <div className="du-identity-acts">
-            <code className="du-identity-url">{url.replace(/^https?:\/\//u, "")}</code>
+            {!compact && <code className="du-identity-url">{url.replace(/^https?:\/\//u, "")}</code>}
+            {onOpen && <Button size="sm" variant={compact ? "solid" : "outline"} icon="external" data-start="" disabled={stale} onClick={() => onOpen(fullUrl ?? url)}>{words.openBrowser}</Button>}
             <CopyButton value={url} label={words.copyLink} />
-            {onOpen && <Button size="sm" icon="external" disabled={stale} onClick={() => onOpen(fullUrl ?? url)}>{words.openHere}</Button>}
           </div>
         </li>
         <li>
@@ -64,7 +66,7 @@ export function DeviceCode({ code, url, fullUrl, expiresAt, expired, busy, messa
           <div className="du-identity-acts"><CodeDisplay code={code} stale={stale} />{!stale && <CopyButton value={code} label={words.copyCode} />}</div>
         </li>
       </ol>
-      {!stale && <div className="du-identity-device-code-scan"><QrCode value={fullUrl ?? url} label={words.scanLabel} size={124} /><small>{words.scan}</small></div>}
+      {!stale && !compact && <div className="du-identity-device-code-scan"><QrCode value={fullUrl ?? url} label={words.scanLabel} size={124} /><small>{words.scan}</small></div>}
       <div className="du-identity-waiting" role="status">
         {stale ? <><Icon name="clock" size="md" /><span>{words.codeExpired}</span></> : <><Spinner size="sm" /><span>{message ?? words.waitingConfirm}</span>{end !== undefined && <TimeLeft to={end} say={words.codeLeft} />}</>}
         {onRenew && stale && <Button size="sm" variant="solid" icon="refresh" busy={busy} data-start="" onClick={onRenew}>{words.newCode}</Button>}
@@ -83,16 +85,14 @@ export interface BrowserWaitProps extends RootProps {
   onOpen?: (url: string) => void;
 }
 
-/** 在浏览器里登录，等它回来。没弹出来、想换个浏览器、要贴回代码，都有路走。 */
+/** 在浏览器里登录，等它回来。人自己按了才打开；想换个浏览器就复制链接，网页给了代码就贴回来。 */
 export function BrowserWait({ url, expiresAt, message, onCode, busy, onOpen, className, style, ref }: BrowserWaitProps) {
   const words = useAccessWords().signIn, [code, setCode] = useState("");
   const send = () => { if (code.trim() && !busy) onCode?.(code.trim()); };
   return (
     <div style={style} ref={ref} className={cx("du-identity-browser", className)}>
-      <div className="du-identity-waiting" role="status"><Spinner size="sm" /><span>{message ?? words.waitingBrowser}</span>{expiresAt !== undefined && <TimeLeft to={expiresAt} say={words.linkLeft} />}</div>
       <div className="du-identity-acts">
-        <span className="du-identity-note">{words.notOpened}</span>
-        {onOpen && <Button size="sm" variant="ghost" icon="external" onClick={() => onOpen(url)}>{words.openAgain}</Button>}
+        {onOpen && <Button size="sm" variant="solid" icon="external" data-start="" onClick={() => onOpen(url)}>{words.openBrowser}</Button>}
         <CopyButton value={url} variant="ghost">{words.copyLink}</CopyButton>
       </div>
       {onCode && (
@@ -102,6 +102,7 @@ export function BrowserWait({ url, expiresAt, message, onCode, busy, onOpen, cla
           <Button busy={busy} disabled={!code.trim()} onClick={send}>{words.submitCode}</Button>
         </div>
       )}
+      <div className="du-identity-waiting" role="status"><Spinner size="sm" /><span>{message ?? (onCode ? words.waitingCode : words.waitingBrowser)}</span>{expiresAt !== undefined && <TimeLeft to={expiresAt} say={words.linkLeft} />}</div>
     </div>
   );
 }
