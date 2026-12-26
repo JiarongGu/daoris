@@ -714,15 +714,20 @@ describe('an account used up in the middle of a turn', { concurrency: true, time
     await host.close()
   })
 
-  test('nobody waits for room on it once the seat is another maker\'s, who goes on at the next words', async (t) => {
-    const { host, room, seat, wrens, log } = await begin(t, 'former', 'codex', () => ({ [ONE]: Date.now() + HOUR }))
+  for (const next of ['grok', 'pi']) test(`nobody waits for room on it once the seat is ${next}'s, who goes on at the next words`, async (t) => {
+    const { host, room, seat, wrens, log } = await begin(t, `former-${next}`, 'codex', () => ({ [ONE]: Date.now() + HOUR }))
     await until('it to wait', () => waits(host))
-    await host.call('role.change', { id: wrens, maker: 'grok' })
+    await host.call('role.change', { id: wrens, maker: next })
+    if (next === 'pi') {
+      // One that never asks is not given what still has to be asked about. So that waits on, until the person lets go of asking.
+      assert.ok(waits(host) && (await host.call('room.read', { room })).seats[0].stays)
+      await host.call('room.choose', { seat, permissions: 'full-access' })
+    }
     await until('it to have stopped', () => host.notices.find(({ params }) => params.message?.stopped), 5_000)
     await assert.rejects(host.call('room.tryAgain', { seat }), /nobody waits/)
     await host.call('room.say', { room, text: 'Go on.' })
     await said(host, room, /Dinner on Saturday/)
-    assert.deepEqual([log().at(-1).agent, waits(host), host.statuses.at(-1).usageLimitContinue], ['grok', null, undefined])
+    assert.deepEqual([log().at(-1).agent, waits(host), host.statuses.at(-1).usageLimitContinue], [next, null, undefined])
     assert.match(log().at(-1).heard, /Write a notice for the dinner\.[^]*stopped by the person[^]*the person: Go on\.$/)
     await host.close()
   })
@@ -792,6 +797,7 @@ describe('an account used up in the middle of a turn', { concurrency: true, time
     for (const answer of [/Dinner on Saturday/, /Checked/]) await said(host, room, answer)
     await until('it to be done', () => host.statuses.at(-1).status === 'idle')
     assert.equal(log().length, before + 2, 'pressed more than once, it is told once')
+    await until('the account to be told with room, before the time that its maker gave', () => !host.accounts.at(-1)?.find((maker: any) => maker.agent === agent).accounts.find(({ selected }: any) => selected).usedUp)
     assert.equal(log().filter(({ heard }) => /Write a notice/.test(heard)).length, 1, 'the agent is not told again')
     assert.deepEqual(failures(host), [])
     await assert.rejects(host.call('room.tryAgain', { seat }), /nobody waits/)

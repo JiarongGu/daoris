@@ -449,6 +449,11 @@ export async function openConversations({ data, state, commands, computer }: Ope
       const cut = await readSavedUsageLimitCut(host.deps.journalDatabase, sessionId)
       return cut?.turnItemId === turnItemId && cut.resetsAt === undefined && usageLimitCutContinuable(host.deps, sessionId, cut) ? 'later' : 'never'
     },
+    /** The account it was last started under can be used after all. */
+    hasRoom(sessionId: string): void {
+      const { provider, launchedAccount } = host.deps.store.getConversation(sessionId) ?? {}
+      if (provider && launchedAccount?.accountId) accounts.hasRoom(provider, launchedAccount.accountId)
+    },
     /** Whose account the agent of a conversation was last started under, where its maker has several. */
     accountOf(sessionId: string): string | undefined {
       const { provider, launchedAccount } = host.deps.store.getConversation(sessionId) ?? {}

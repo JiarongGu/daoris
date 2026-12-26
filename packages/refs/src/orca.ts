@@ -119,6 +119,8 @@ export { parseCodexUsageRecord } from '../../../refs/orca/src/main/codex-usage/c
 /** Who takes over from an account that has nothing left, and all the others in the order in which they come after it. */
 export { resolveNextHostAccount } from '../../../refs/orca/src/main/providers/accounts/next-account-resolution'
 export { accountsAfterInOrder } from '../../../refs/orca/src/shared/agent-accounts/next-account-in-order'
+/** Lets go of what was noted of an account that had nothing left. */
+export { hostCooldownPayer, prunePayerCooldowns } from '../../../refs/orca/src/shared/agent-accounts/account-cooldown-codec'
 /** The person's order of accounts. */
 export { isCompleteProviderAccountOrder, normalizeProviderAccountOrder } from '../../../refs/orca/src/shared/agent-accounts/provider-account-order'
 /** The variables that sign Claude in or have it pay another way, and whether one does that to Codex. */

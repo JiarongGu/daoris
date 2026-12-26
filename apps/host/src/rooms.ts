@@ -52,6 +52,8 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
   const opened = new Map<number, string>()
   /** Who has been told to try again and is not done waiting yet. */
   const trying = new Map<number, PromiseWithResolvers<void>>()
+  /** Who went on for having been told to, and has not run out again. */
+  const tried = new Set<number>()
   const own = followOwnTurns({
     conversations,
     seatOf: (sessionId) => kernel.find({ is: 'seat' }).find(({ id }) => seat(id).session?.id === sessionId)?.id,
@@ -67,12 +69,16 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
     waiting(what, now) {
       if (what.waits) {
         waits.set(what.seat, what.waits)
+        tried.delete(what.seat)
         if (now) goOn.set(what.seat, now)
       } else {
         waits.delete(what.seat)
         trying.get(what.seat)?.resolve()
         // Whoever has it try again may know of room that nobody has read of yet.
-        if (trying.delete(what.seat)) conversations.accounts.refresh().catch((error) => console.error('the limits could not be read again', error))
+        if (trying.delete(what.seat)) {
+          tried.add(what.seat)
+          conversations.accounts.refresh().catch((error) => console.error('the limits could not be read again', error))
+        }
       }
       notify('room.waits', what)
       changed(what.room)
@@ -88,9 +94,12 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
       void entitle(turn.room, id)
     }
     try {
-      return await turns(turn, { ...hands, session })
+      const answer = await turns(turn, { ...hands, session })
+      if (tried.has(turn.seat) && !turn.signal.aborted) conversations.hasRoom(seat(turn.seat).session!.id)
+      return answer
     } finally {
       since.delete(turn.seat)
+      tried.delete(turn.seat)
       opened.delete(turn.seat)
       changed(turn.room)
     }
@@ -207,8 +216,11 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
     if (!session) return
     // One that waits for its account to have room has nothing going, and another maker's agent need not wait with it. Nobody else is
     // stopped for what they may do from now on, one that never asks no more than the others: that is for the person to say.
-    if (waits.has(id) && characters.runsOn(id).maker !== conversations.makerOf(session)) characters.stop(id)
+    const makeWay = () => void (waits.has(id) && characters.runsOn(id).maker !== conversations.makerOf(session) && characters.stop(id))
+    makeWay()
     await conversations.follow(session)
+    // One that never asks could not have it for as long as it had to ask.
+    makeWay()
   }
   /** Whatever comes of it with one, it holds for all the others. */
   const holdAll = async (which: object) => {

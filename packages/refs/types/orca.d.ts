@@ -688,6 +688,10 @@ export declare function isCompleteProviderAccountOrder(accounts: readonly { id: 
 export declare function normalizeProviderAccountOrder<T extends { id: string }>(accounts: readonly T[], ids: readonly string[] | undefined): readonly T[]
 /** Null while none is chosen. */
 export declare function hostSelectionId(maker: AccountMaker, settings: Settings): string | null
+type CooldownPayer = { kind: string }
+export declare function hostCooldownPayer(maker: AccountMaker, accountId: string): CooldownPayer | undefined
+/** Undefined where there was nothing of theirs. */
+export declare function prunePayerCooldowns(maker: AccountMaker, cooldowns: Cooldowns | undefined, of: readonly (CooldownPayer | undefined)[]): Cooldowns | undefined
 export declare function privateClaudeEnv(env: NodeJS.ProcessEnv): Record<string, unknown>
 export declare function codexEnvironmentOverridesLogin(env: NodeJS.ProcessEnv): boolean
 /** It starts none for `cmd.exe`, which has no profile. */

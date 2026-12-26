@@ -10,10 +10,12 @@ import {
   createOrcadAccountServices,
   createProfileStateStoreForStartup,
   getObservedAccountUsage,
+  hostCooldownPayer,
   hostSelectionId,
   isCompleteProviderAccountOrder,
   normalizeProviderAccountOrder,
   privateClaudeEnv,
+  prunePayerCooldowns,
   resolveNextHostAccount,
   RuntimeAccountController,
   runKeyedSerializedOperation,
@@ -384,6 +386,13 @@ export async function openAccounts({ data, state, commands, computer }: Options)
       // Its last step waits for its turn as well, so it is over before this takes one.
       if (signIns.of(name)?.accountId === accountId) await signIns.cancel(name)
       await takeOut({ agent, accountId })
+    },
+    /** An agent got through a turn on that one, so it has room, whenever its maker said that it would. Orca goes by that time until it reads of
+     *  a later one, and there is none where the person got themselves more in the meantime. */
+    hasRoom(agent: string, accountId: string): void {
+      if (!keepsAccounts(agent)) return
+      const { accountCooldowns } = settings(), rest = prunePayerCooldowns(agent, accountCooldowns?.[agent], [hostCooldownPayer(agent, accountId)])
+      if (rest) store.updateSettings({ accountCooldowns: { ...accountCooldowns, [agent]: rest } }, { notifyListeners: true })
     },
     /** Tells those who show them again. That one was used up Orca notes without a word. */
     tell: () => viewers.forEach((changed) => changed()),
