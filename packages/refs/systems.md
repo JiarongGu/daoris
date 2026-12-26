@@ -1,6 +1,6 @@
 # 每个系统用哪一家的
 
-核对的版本：Orca `d86394e`，DeepSeek harness `e018ed8`。
+核对的版本：Orca `5da85da`，DeepSeek harness `e018ed8`。
 
 “把握”一栏说的是核实到哪一步：
 
@@ -40,7 +40,7 @@ Orca 的入口都在 `refs/orca/src/main/` 下，DeepSeek harness 的都在 `ref
 | 后台的命令、派出去的下手 | 随会话主机；记在 `agent-hooks/server/agent-hook-server.ts` | 记的这一处是它收各家钩子的服务，这里只用来记，不启动，也不监听端口 | 在用 |
 | 读懂工具调用 | `../shared/native-chat/tools/`、`../shared/native-chat/input/task-lists/` | 各家给工具起的名字归成几类，从参数和结果里认出改了哪几行，和它自己列的步骤。都是不碰 Node 的函数，窗口的页面直接用。DeepSeek harness 的只认它自己的工具 | 在用 |
 | 读一个文件 | `filesystem/local-file-io/local-regular-file-read.ts` | 只打开真的文件，读到上限就停。认 Word、Excel、PDF 用道衍自己的 `packages/documents` | 在用 |
-| 看着文件变、搜文件 | `ipc/filesystem/watcher-process/parcel-watcher-process.ts`、`ripgrep/bundled-ripgrep-text-search.ts` | 看文件会另起一个进程；搜文件要带上 `rg` 程序 | 能打包 |
+| 看着文件变、搜文件 | `filesystem/watcher-process/parcel-watcher-process.ts`、`ripgrep/bundled-ripgrep-text-search.ts` | 看文件会另起一个进程；搜文件要带上 `rg` 程序 | 能打包 |
 | 附件 | 随会话主机；存在 `native-chat/agent-session-attachments/` | 每份一个目录，agent 可以读。它按会话清理没人用的，道衍的房间一直要显示，所以都留着 | 在用 |
 | 飞书、Telegram | `lark/lark-host-service.ts`、`telegram/telegram-host-service.ts` | 直接连对方。Orca 的 Slack、Linear、GitHub 要经过它自己的云，不用 | 能打包 |
 | SSH、WSL | `ssh/connection/ssh-connection-manager.ts` | 远端要装它的服务端，等真要用时再定 | 能打包 |

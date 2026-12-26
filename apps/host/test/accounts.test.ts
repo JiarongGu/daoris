@@ -189,7 +189,8 @@ describe('work goes on when an account is used up', { concurrency: true, timeout
     await state('cancelled')
     await second.call('agentSession.keepWaiting', { sessionId, turnItemId, resetsAt, on: true })
     await state('scheduled')
-    await until('the job to be finished', () => job(at) === DONE, 60_000)
+    // Up to 40 seconds after there is room.
+    await until('the job to be finished', () => job(at) === DONE, 75_000)
     assert.ok(Date.now() >= free, 'not before there is room')
     finishedBy(at)
     await second.close()

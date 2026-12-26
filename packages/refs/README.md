@@ -9,7 +9,7 @@
 | `src/orca.ts`、`src/deepseek-harness.ts` | 引用文件，一家一个：开头是它的许可声明，接着一样一行，写明是什么、来自它的哪个文件 |
 | `src/orca-tools.ts` | Orca 里窗口的页面要用的几样，不碰 Node。页面从 `@daoris/refs/orca-tools` 拿 |
 | `types/` | 道衍依赖的那一小部分类型，手写。类型检查只看这里，不读 `refs/` |
-| `deps/orca`、`deps/deepseek-harness` | 它们的代码要用的第三方包，版本范围照它们的 `package.json` 写。两家要的版本不同，所以各一份 |
+| `deps/orca`、`deps/deepseek-harness` | 它们的代码要用的第三方包，版本范围照它们的 `package.json` 写。两家要的版本不同，所以各一份。Orca 自带的 xterm 要先编才能用，这里从 npm 取同一个版本，名单在 `tools/repos.ts` |
 | `tools/refs.ts`、`tools/restore.ts` | 下面的几条命令，和按锁定的提交取回子模块 |
 | `tools/build.ts` | 打包：照引用文件去它们的源码里取，用它们自己的别名和 Orca 自己的打包配方 |
 | `tools/native.ts` | 编 Orca 要用的两个 Windows 原生模块：一个用它的补丁和步骤，证明进程的启动时间；一个用它自己的源码，说出盘符指到哪，退回文件前要问 |

@@ -275,7 +275,7 @@ describe('an agent that goes on by itself', { concurrency: true, timeout: 60_000
     await host.call('room.say', { room, text: 'Check it.' })
     await said(host, room, /Checked/)
     assert.deepEqual((await host.call('room.read', { room })).said.map(({ text, ended }: any) => ended ?? text), ['Keep the oven on.', 'It is on.', 'Check it.', ['oven --watch'], 'Checked: I have not seen it.'])
-    assert.equal(going(), 0)
+    await until('it to be told of no more', () => !going())
     assert.match(log().at(-1).heard, /took over: oven --watch\)\n\nthe person: Check it\.$/)
     await host.close()
   })

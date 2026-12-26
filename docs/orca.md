@@ -2,7 +2,7 @@
 
 Orca（`stablyai/orca`，Electron 加 TypeScript，MIT）是一个管编程 agent 的桌面，道衍要碰的机制它多数都碰过。动手修东西或加东西之前，先在这里找到那件事，读它的文件，能直接引用就引用。
 
-路径从 Orca 仓库的根算起，在道衍里就是 `refs/orca`。哪些系统定了用它的、哪些已经接上，见[对照表](../packages/refs/systems.md)。索引是 2026 年 12 月上旬读 `94436098b37` 写的，“活儿在哪里跑”和“换一个 agent 接手”两节读的是 `3e8ba6e3bf3`。每条路径都在 `d86394e7f5`（12 月 25 日）里核对过还在。文件里做了什么没有逐行重读，对照表里没标“在用”的也没有运行过，用之前自己看一眼。
+路径从 Orca 仓库的根算起，在道衍里就是 `refs/orca`。哪些系统定了用它的、哪些已经接上，见[对照表](../packages/refs/systems.md)。索引是 2026 年 12 月上旬读 `94436098b37` 写的，“活儿在哪里跑”和“换一个 agent 接手”两节读的是 `3e8ba6e3bf3`。每条路径都在 `5da85da145`（12 月 26 日）里核对过还在。文件里做了什么没有逐行重读，对照表里没标“在用”的也没有运行过，用之前自己看一眼。
 
 ## 各家的程序怎么接
 
@@ -69,7 +69,7 @@ Orca（`stablyai/orca`，Electron 加 TypeScript，MIT）是一个管编程 agen
 - **定时的活，先查一下，错过了宽限多久**：`src/shared/automations/automation-definition.ts`、`src/main/automations/automation-due-runs.ts`、`src/main/automations/dispatch/precheck-runner.ts`、`src/shared/automations/scheduling/`。
 - **由事件开始的活**：`src/shared/automation-event-triggers.ts`、`src/main/automations/automation-event-prompt.ts`，云端中转在 `src/main/connector-cloud/`。
 - **没什么可说就不发**：`src/shared/bot-quiet-result.ts`。
-- **bot 的模板和打包**：`src/shared/bots/create/bot-templates.ts`、`src/main/bots/bot-template-create.ts`、`src/shared/bots/sharing/bot-package.ts`、`src/renderer/src/components/bots/templates/BotTemplateDetail.tsx`。
+- **bot 的模板和打包**：`src/shared/bots/create/bot-templates.ts`、`src/main/bots/create/bot-template-create.ts`、`src/shared/bots/sharing/bot-package.ts`、`src/renderer/src/components/bots/templates/BotTemplateDetail.tsx`。
 - **bot 的做事方式写在开头**：`src/main/bots/turns/bot-preamble.ts`。
 - **谁能找 bot、混着来的要求按谁算**：`src/shared/bots/access/bot-access-request.ts`、`src/main/bots/access/bot-access-host.ts`、`src/main/bots/access/bot-request-askers-of.ts`。
 - **编排：一轮活、任务、派发、来信、嵌套几层**：`src/main/runtime/orchestration/`、`src/cli/orchestration/`、`src/shared/orchestration/workers/nested-worker-depth.ts`。

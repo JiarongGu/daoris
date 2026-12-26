@@ -14,28 +14,32 @@ export type Repo = {
   deps: string
   /** Its workspace packages, whose names its sources import. */
   members: readonly string[]
+  /** Those that are not whole before a build of their own. npm has each at the same version. */
+  published: readonly string[]
 }
 
-const repo = (name: RepoName, members: readonly string[]): Repo => ({
+const repo = (name: RepoName, members: readonly string[], published: readonly string[] = []): Repo => ({
   name,
   dir: join(ROOT, 'refs', name),
   deps: join(ROOT, 'packages', 'refs', 'deps', name),
-  members
+  members,
+  published
 })
 
 export const REPOS: readonly Repo[] = [
-  repo('orca', ['src/packages/*']),
+  repo('orca', ['src/packages/!(xterm)'], ['src/packages/xterm', 'src/packages/xterm/headless', 'src/packages/xterm/addons/*']),
   repo('deepseek-harness', ['vendor/*', 'vendor/im/*', 'packages/*/*', 'native/system'])
 ]
 
 type Manifest = Record<'dependencies' | 'devDependencies' | 'optionalDependencies', Record<string, string> | undefined> & {
   name: string
+  version: string
 }
 
 export const readManifest = (dir: string): Manifest => JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
 
 /** Its workspace packages by name. */
-export function workspaceMembers({ dir, members }: Repo): Map<string, string> {
+export function workspaceMembers({ dir, members }: Pick<Repo, 'dir' | 'members'>): Map<string, string> {
   const files = globSync(members.map((glob) => `${glob}/package.json`), { cwd: dir })
   return new Map(files.map((file) => join(dir, file, '..')).map((member) => [readManifest(member).name, member]))
 }
@@ -49,6 +53,7 @@ export function wantedVersions(repo: Repo): Map<string, Set<string>> {
       wanted.set(name, (wanted.get(name) ?? new Set()).add(range))
     }
   }
+  for (const [name, dir] of workspaceMembers({ dir: repo.dir, members: repo.published })) wanted.set(name, new Set([readManifest(dir).version]))
   return wanted
 }
 
