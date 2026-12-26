@@ -478,7 +478,11 @@ export declare const CODEX_SIGN_IN_MS: Record<CodexWay, number>
 /** The page asks for `code`, where it was asked for with one. Rejects where nobody has signed in, and once it is aborted. */
 export declare function signInToCodex(home: string, asked: { way: CodexWay; signal: AbortSignal; onPage(page: { url: string; code?: string | undefined }): void }): Promise<void>
 /** For as long as `take` runs, Orca finds that folder signed in to wherever it would have the person sign in to Codex. */
-export declare function handOver<T>(home: string, take: () => Promise<T>): Promise<T>
+export declare function handOver<T>(home: string, into: (folder: string) => void, take: () => Promise<T>): Promise<T>
+export declare function undoHandOver(folder: string, accountId: string, isKept: boolean): Promise<void>
+export declare function removeClaudeReauthStagingFolder(folder: { configDir: string; readPath: string }, target: { runtime: 'host' }): Promise<void>
+/** The queues are the caller's, and one that is empty is taken out. */
+export declare function runKeyedSerializedOperation<Key, Done>(queues: Map<Key, Promise<void>>, key: Key, operation: () => Promise<Done>): Promise<Done>
 
 export type UsageRange = '7d' | '30d' | '90d' | 'all'
 type UsageHost = {
@@ -571,7 +575,7 @@ interface MakerAccounts {
   selectAccount(accountId: string): Promise<unknown>
 }
 /** One begun in a folder of its own, which only becomes the account's once it is finished. */
-type ClaudeSignIn = { accountId: string; configDir: string }
+type ClaudeSignIn = { accountId: string; configDir: string; runtime?: 'host' }
 type AccountServices = { claudeAccounts: MakerAccounts; codexAccounts: MakerAccounts; rateLimits: LimitsReader }
 type CodexLaunch = { readonly codex: unique symbol }
 export declare function createOrcadAccountServices(options: {
@@ -595,6 +599,7 @@ export declare class RuntimeAccountController {
   beginClaudeSignIn(to: { accountId: string } | { runtime: 'host' }): Promise<ClaudeSignIn>
   /** Rejects where it is an account that is there already, or somebody else than the one that was to sign in again. */
   finishClaudeSignIn(begun: ClaudeSignIn): Promise<unknown>
+  /** Leaves an account alone that is there. */
   cancelClaudeSignIn(begun: ClaudeSignIn): Promise<void>
   usageRateLimits(): LimitsReader
   getSnapshot(): Promise<Record<AccountMaker, AccountsOf>>

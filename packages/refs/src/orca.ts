@@ -101,7 +101,11 @@ export { isClaudeLocalSignInLink } from '../../../refs/orca/src/main/claude-acco
 /** Claude's program as it is installed here, or only its name where it is not. */
 export { resolveClaudeCommandAsync } from '../../../refs/orca/src/main/codex-cli/command'
 /** Signing in to Codex, how long that may take, and handing it to Orca. This is ours: see ./codex-login.ts. */
-export { CODEX_SIGN_IN_MS, handOver, signInToCodex } from './codex-login'
+export { CODEX_SIGN_IN_MS, handOver, signInToCodex, undoHandOver } from './codex-login'
+/** The folder in which one of Claude's accounts is signed in to again is taken away. It leaves any other alone. */
+export { removeClaudeReauthStagingFolder } from '../../../refs/orca/src/main/claude-accounts/sign-in/claude-reauth-staging'
+/** Does one thing after another for each key. */
+export { runKeyedSerializedOperation } from '../../../refs/orca/src/shared/concurrency/keyed-serialized-operations'
 /** How many tokens every conversation took, by day and by model, and what that would cost at the makers' prices. Another thread counts. */
 export { ClaudeUsageStore } from '../../../refs/orca/src/main/claude-usage/store'
 export { CodexUsageStore } from '../../../refs/orca/src/main/codex-usage/store'

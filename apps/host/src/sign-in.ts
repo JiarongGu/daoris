@@ -2,9 +2,11 @@
 // says which sign-in it takes. On Windows it has the maker's program do it in a console window, where the page and the code are only for
 // whoever looks there. Here the window of Daoris shows them, so the program is started without one and what it says is passed on.
 import {
-  CODEX_SIGN_IN_MS, handOver, isClaudeLocalSignInLink, resolveClaudeCommandAsync, runClaudeCommandProcess, runClaudePastedCodeLogin, signInToCodex, type AccountMaker, type RuntimeAccountController
+  CODEX_SIGN_IN_MS, handOver, isClaudeLocalSignInLink, removeClaudeReauthStagingFolder, resolveClaudeCommandAsync, runClaudeCommandProcess, runClaudePastedCodeLogin, signInToCodex, undoHandOver,
+  type AccountMaker, type RuntimeAccountController
 } from '@daoris/refs/orca'
 import { randomUUID } from 'node:crypto'
+import { writeFileSync } from 'node:fs'
 import { mkdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
@@ -72,17 +74,46 @@ function problemOf(error: unknown): Problem {
   return { kind: who ? 'other' : (KINDS.find(([says]) => says.test(detail))?.[1] ?? 'failed'), who, detail }
 }
 
+/** What a sign-in needs meanwhile. It is there until Orca has the account and that is saved, and `into` in it names the folder that Orca made
+ *  for that. So a host that ends in the middle leaves word of what nobody has for an account, and nothing else is ever taken away. */
+const placeOf = (agent: AccountMaker) => join(tmpdir(), `${agent}-sign-in`)
+const goesInto = (agent: AccountMaker) => (folder: string) => writeFileSync(join(placeOf(agent), 'into'), folder)
+/** Such a folder: of a new account, or for signing in again to one of Claude's or of Codex's. A name that was cut off as it was written is
+ *  that of a folder further up, with everything in it, so nothing else is taken for one. */
+const INTO = /[\\/]([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})[\\/](?:home|\.reauth-[0-9a-f-]{36}|home[\\/]\.orca-reauth-login)$/
+
 /** `programs` settles once the makers' programs can be looked for. */
-export function openSignIns(controller: RuntimeAccountController, programs: Promise<void>, changed: () => void) {
+export async function openSignIns(controller: RuntimeAccountController, programs: Promise<void>, changed: () => void) {
   /** One for each maker: Orca has another take the place of the one before. */
   const going = new Map<AccountMaker, Flow>()
   const codex = controller.hostAccountSelection('codex')
+
+  const undo: Record<AccountMaker, (folder: string, accountId: string) => Promise<void>> = {
+    async claude(folder, accountId) {
+      await controller.cancelClaudeSignIn({ accountId, configDir: folder, runtime: 'host' })
+      // Of one that was signed in to again before this host was there, Orca does not know any more.
+      await removeClaudeReauthStagingFolder({ configDir: folder, readPath: folder }, { runtime: 'host' })
+    },
+    async codex(folder, accountId) {
+      const { accounts } = (await controller.getSnapshot()).codex
+      await undoHandOver(folder, accountId, accounts.some(({ id }) => id === accountId))
+    }
+  }
+  /** Of what could not be taken away word is left for the next time. */
+  async function clear(agent: AccountMaker): Promise<void> {
+    const folder = await readFile(join(placeOf(agent), 'into'), 'utf8').catch(() => ''), accountId = INTO.exec(folder)?.[1]
+    if (accountId) await undo[agent](folder, accountId)
+    await rm(placeOf(agent), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  }
+  const clearAll = (...agents: AccountMaker[]) => Promise.all(agents.map((agent) => clear(agent).catch((error) => console.error(`a sign-in to ${agent} left something behind`, error))))
+  await clearAll('claude', 'codex')
 
   async function toClaude({ shown, stop: { signal }, pasted, say, give, enter }: Flow): Promise<void> {
     // The shell that would start it says so in the language of the system.
     if (!isAbsolute(await resolveClaudeCommandAsync())) throw new Error('Claude Code is not installed')
     const begun = await controller.beginClaudeSignIn(shown.accountId ? { accountId: shown.accountId } : { runtime: 'host' })
-    const file = join(tmpdir(), `page-${randomUUID()}`), over = new AbortController()
+    goesInto('claude')(begun.configDir)
+    const file = join(placeOf('claude'), 'page'), over = new AbortController()
     try {
       // Named as neither Windows's nor another system's, the folder has Orca start the program as it does everywhere but on Windows:
       // with no window, and with what it prints and reads passed on.
@@ -93,28 +124,19 @@ export function openSignIns(controller: RuntimeAccountController, programs: Prom
       }, { signal, onPrompt: ({ url }) => void setTimeout(give, HANDED, { code: url }), nextCode: () => pasted.promise }, () => {})
       say({ phase: 'checking' })
       await enter(() => controller.finishClaudeSignIn(begun))
-    } catch (error) {
-      await controller.cancelClaudeSignIn(begun).catch((left) => console.error('a sign-in that came to nothing left its folder behind', left))
-      throw error
     } finally {
       over.abort()
-      await rm(file, { force: true })
     }
   }
 
   async function toCodex({ shown: { accountId, way }, stop: { signal }, say, give, enter }: Flow): Promise<void> {
-    const home = join(tmpdir(), 'codex-sign-in'), clear = () => rm(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
-    await clear()
+    const home = join(placeOf('codex'), 'home')
     await mkdir(home)
-    try {
-      say({ until: Date.now() + CODEX_SIGN_IN_MS[way] })
-      await signInToCodex(home, { way, signal, onPage: ({ url, code }) => give(code ? { code: url, asks: code } : { page: url }) })
-      signal.throwIfAborted()
-      say({ phase: 'checking' })
-      await enter(() => handOver(home, () => (accountId ? codex.reauthenticateAccount(accountId) : codex.addAccount({ runtime: 'host' }))))
-    } finally {
-      await clear().catch((left) => console.error('a sign-in to Codex left its folder behind', left))
-    }
+    say({ until: Date.now() + CODEX_SIGN_IN_MS[way] })
+    await signInToCodex(home, { way, signal, onPage: ({ url, code }) => give(code ? { code: url, asks: code } : { page: url }) })
+    signal.throwIfAborted()
+    say({ phase: 'checking' })
+    await enter(() => handOver(home, goesInto('codex'), () => (accountId ? codex.reauthenticateAccount(accountId) : codex.addAccount({ runtime: 'host' }))))
   }
 
   function begin(agent: AccountMaker, shown: SignIn, enter: Enter): void {
@@ -144,7 +166,9 @@ export function openSignIns(controller: RuntimeAccountController, programs: Prom
     try {
       await Promise.all([end(before), programs])
       signal.throwIfAborted()
-      await { claude: toClaude, codex: toCodex }[agent](flow)
+      await clear(agent)
+      await mkdir(placeOf(agent))
+      await { claude: toClaude, codex: toCodex }[agent](flow).finally(() => clearAll(agent))
       if (going.get(agent) === flow) going.delete(agent)
     } catch (error) {
       const isLeft = signal.aborted && signal.reason instanceof DOMException

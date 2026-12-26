@@ -16,6 +16,7 @@ import {
   privateClaudeEnv,
   resolveNextHostAccount,
   RuntimeAccountController,
+  runKeyedSerializedOperation,
   structuredAgentRuntimeMetadata,
   StructuredAgentAccountHomes,
   usageLimitAccountSources,
@@ -221,16 +222,18 @@ export async function openAccounts({ data, state, commands, computer }: Options)
     const others = off(agent).filter((id) => id !== accountId)
     store.updateSettings({ pausedAccounts: { ...settings().pausedAccounts, [agent]: isOut ? [...others, accountId] : others } }, { notifyListeners: true })
   }
-  /** A person's change is saved before it is answered. */
-  const saving = <Given, Done>(change: (given: Given) => Promise<Done>) => async (given: Given) => {
-    const done = await change(given)
-    await store.flushPendingOrThrowAsync()
-    return done
-  }
+  const changes = new Map<string, Promise<void>>()
+  /** A person's change is saved before it is answered, and before the next of that maker's begins: whose turn it is goes by all before it. */
+  const saving = <Given extends { agent: string }, Done>(change: (given: Given) => Promise<Done>) => (given: Given) =>
+    runKeyedSerializedOperation(changes, given.agent, async () => {
+      const done = await change(given)
+      await store.flushPendingOrThrowAsync()
+      return done
+    })
 
   /** Who shows a change of what Orca keeps no word of. */
   const viewers = new Set<() => void>()
-  const signIns = openSignIns(controller, programs, () => viewers.forEach((changed) => changed()))
+  const signIns = await openSignIns(controller, programs, () => viewers.forEach((changed) => changed()))
   /** Whom an account was for, where somebody else has signed in to it since. Said until the host is closed. */
   const was = new Map<string, string>()
 
@@ -298,7 +301,7 @@ export async function openAccounts({ data, state, commands, computer }: Options)
     const { agent: name, saved } = maker(agent)
     const who = saved().find(({ id }) => id === accountId)?.email
     if (accountId !== undefined && !who) throw new Error(`no account of ${agent} has the id ${accountId}`)
-    return signIns.begin(name, accountId, (step) => goingOn(async () => {
+    const finish = saving(({ step }: { agent: string; step: () => Promise<unknown> }) => goingOn(async () => {
       const before = selected(name)
       await step()
       const now = saved().find(({ id }) => id === accountId)?.email
@@ -311,10 +314,19 @@ export async function openAccounts({ data, state, commands, computer }: Options)
       // that comes, as any other.
       if (accountId === undefined && before !== null && selected(name) !== before) await over(name, before)
       else await choose(name)
-      await store.flushPendingOrThrowAsync()
-      void readNew(name)
     }))
+    return signIns.begin(name, accountId, async (step) => {
+      await finish({ agent, step })
+      void readNew(name)
+    })
   }
+  const takeOut = saving(({ agent, accountId }: { agent: string; accountId: string }) => {
+    const { agent: name, own } = maker(agent)
+    return goingOn(async () => {
+      if (selected(name) === accountId) await makeWay(name)
+      await own.removeAccount(accountId)
+    })
+  })
 
   return {
     environmentOf,
@@ -367,14 +379,12 @@ export async function openAccounts({ data, state, commands, computer }: Options)
       keepOut(name, accountId, false)
       throw new Error(`no other account of ${agent} can take over`)
     }),
-    remove: saving(async ({ agent, accountId }: { agent: string; accountId: string }) => {
-      const { agent: name, own } = maker(agent)
+    async remove({ agent, accountId }: { agent: string; accountId: string }) {
+      const { agent: name } = maker(agent)
+      // Its last step waits for its turn as well, so it is over before this takes one.
       if (signIns.of(name)?.accountId === accountId) await signIns.cancel(name)
-      await goingOn(async () => {
-        if (selected(name) === accountId) await makeWay(name)
-        await own.removeAccount(accountId)
-      })
-    }),
+      await takeOut({ agent, accountId })
+    },
     /** Tells those who show them again. That one was used up Orca notes without a word. */
     tell: () => viewers.forEach((changed) => changed()),
     /** Limits are read while someone looks, as often as Orca does. */

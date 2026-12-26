@@ -6,12 +6,15 @@
 // Orca holds on to Codex's accounts for as long as this takes. Work whose account is used up would wait for somebody to come back from
 // a page, and choosing another account would end the sign-in. So the person signs in to a folder of its own first, with nothing held,
 // and Orca is called on once that is done, to take over what is in there.
-import { copyFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { copyFileSync, existsSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 import { CODEX_DISABLE_PLUGINS_ARGS } from '../../../refs/orca/src/main/codex-cli/codex-read-only-app-server-args'
 import { resolveCodexCommandAsync } from '../../../refs/orca/src/main/codex-cli/command'
 import { runCodexAppServerSession } from '../../../refs/orca/src/main/codex/app-server/codex-app-server-session'
 import { readRecord, readString } from '../../../refs/orca/src/main/codex/app-server/codex-item-field-readers'
+import { CodexManagedHomeLifecycle } from '../../../refs/orca/src/main/codex-accounts/managed-homes/codex-managed-home-lifecycle'
+import { CodexManagedHomePath } from '../../../refs/orca/src/main/codex-accounts/managed-homes/codex-managed-home-path'
 
 export type { CodexLoginChild } from '../../../refs/orca/src/main/codex-accounts/login/codex-login-types'
 
@@ -38,18 +41,25 @@ export async function signInToCodex(home: string, { way, signal, onPage }: Asked
   })
 }
 
-let signedInTo: string | undefined
-/** Has Orca take over what the person signed in to there, by whatever `take` asks of it. */
-export async function handOver<T>(home: string, take: () => Promise<T>): Promise<T> {
-  signedInTo = home
+let signedIn: { home: string; into(folder: string): void } | undefined
+/** Has Orca take over what the person signed in to there, by whatever `take` asks of it. `into` is told which folder it goes to, before it does. */
+export async function handOver<T>(home: string, into: (folder: string) => void, take: () => Promise<T>): Promise<T> {
+  signedIn = { home, into }
   try {
     return await take()
   } finally {
-    signedInTo = undefined
+    signedIn = undefined
   }
 }
 /** Orca calls this to have a folder of its own signed in to. */
 export async function runCodexLoginSession(home: string): Promise<void> {
-  if (!signedInTo) throw new Error('nobody has signed in to Codex')
-  copyFileSync(join(signedInTo, 'auth.json'), join(home, 'auth.json'))
+  if (!signedIn) throw new Error('nobody has signed in to Codex')
+  signedIn.into(home)
+  copyFileSync(join(signedIn.home, 'auth.json'), join(home, 'auth.json'))
+}
+/** Takes away such a folder, where Orca did not get to the end of it. `isKept` says that there is an account of that id. */
+export async function undoHandOver(folder: string, accountId: string, isKept: boolean): Promise<void> {
+  // An account that is signed in to again has a folder for that inside its own.
+  if (basename(folder) !== 'home') await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  else if (!isKept && existsSync(folder)) await new CodexManagedHomeLifecycle(new CodexManagedHomePath()).safeRemove(folder, accountId)
 }

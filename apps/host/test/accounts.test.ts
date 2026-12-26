@@ -71,6 +71,8 @@ describe('a sign-in is gone through in the window', { concurrency: true, timeout
     await (await fetch(`${page.get('redirect_uri')}?${new URLSearchParams({ ...how, state: page.get('state')! })}`)).text()
   }
   const folders = (at: At) => ['claude-profiles', 'codex-accounts'].flatMap((name) => (existsSync(at('data', 'state', name)) ? readdirSync(at('data', 'state', name)) : []))
+  /** What a sign-in under way keeps for itself. */
+  const kept = (at: At) => readdirSync(at('data', 'temp')).filter((name) => /sign-in|^page-/.test(name))
   const running = (at: At) => lines(at('watch.jsonl')).filter(({ started, args }) => started && /login|app-server/.test(String(args))).map(({ pid }) => pid)
 
   for (const agent of MAKERS) test(`${agent}: on the page, which comes back by itself, and nothing else waits for it meanwhile`, async (t) => {
@@ -147,7 +149,7 @@ describe('a sign-in is gone through in the window', { concurrency: true, timeout
     await host.close()
   })
 
-  for (const agent of MAKERS) test(`${agent}: given up, or left with the window, it leaves nothing behind`, async (t) => {
+  for (const agent of MAKERS) test(`${agent}: given up, left with the window or cut off with the host, it leaves nothing behind`, async (t) => {
     const at = waitingAt(`left-${agent}`)
     const host = await open(t, at)
     await host.call('accounts.add', { agent })
@@ -163,10 +165,27 @@ describe('a sign-in is gone through in the window', { concurrency: true, timeout
     const second = await open(t, at)
     assert.deepEqual(await accountsOf(second, agent), [])
 
-    rmSync(at('programs', `${agent}.cmd`))
+    // To a new one, and again to one that is there: Orca has a folder for that in another place.
     await second.call('accounts.add', { agent })
-    assert.equal((await signIn(second, agent, 'failed')).problem.kind, 'program')
-    await second.close()
+    await signIn(second, agent, 'waiting')
+    await second.kill()
+    const third = await open(t, at)
+    assert.deepEqual([await accountsOf(third, agent), folders(at), kept(at)], [[], [], []])
+    await third.call('accounts.add', { agent })
+    await letIn((await signIn(third, agent, 'waiting')).url)
+    await gone(third, agent)
+    const [{ accountId }] = (await makerOf(third, agent)).accounts, home = at('data', 'state', agent === 'claude' ? 'claude-profiles' : 'codex-accounts', accountId)
+    const there = () => [folders(at), readdirSync(home)], before = there()
+    await third.call('accounts.signIn', { agent, accountId })
+    await signIn(third, agent, 'waiting')
+    await third.kill()
+
+    rmSync(at('programs', `${agent}.cmd`))
+    const fourth = await open(t, at)
+    assert.deepEqual([await accountsOf(fourth, agent), there(), kept(at)], [[[ONE, true]], before, []])
+    await fourth.call('accounts.add', { agent })
+    assert.equal((await signIn(fourth, agent, 'failed')).problem.kind, 'program')
+    await fourth.close()
   })
 })
 
@@ -213,6 +232,9 @@ for (const agent of MAKERS) test(`${agent}: one that is kept out or taken out ma
   await host.call('accounts.enable', { agent, accountId: three, on: true })
   await host.call('accounts.remove', { agent, accountId: one })
   assert.deepEqual(await stand(), ['off', 'in use', 'off'])
+  for (const accountId of [two, four]) await host.call('accounts.enable', { agent, accountId, on: true })
+  await Promise.all([three, four].map((accountId) => host.call('accounts.enable', { agent, accountId, on: false })))
+  assert.deepEqual(await stand(), ['in use', 'off', 'off'], 'nor to one that is kept out at the same moment')
   await host.close()
 })
 
