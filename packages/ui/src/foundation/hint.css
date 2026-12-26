@@ -20,7 +20,13 @@
     text-align: start;
     white-space: normal;
     animation: var(--du-motion-rise);
+    /* Drawn beside a button of a title bar, it is not a part of what the window is moved by. */
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
   }
+
+  /* The browser lays a clear sheet over the whole window behind it. In a title bar the sheet too would be held to move the window, and no press would arrive anywhere. */
+  .du-foundation-hint::backdrop { display: none; }
 
   .du-foundation-hint:popover-open {
     display: inline-flex;
