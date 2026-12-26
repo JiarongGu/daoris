@@ -14,6 +14,7 @@ import {
   firstStartFellBackToAsk,
   getAgentSessionAttachmentStore,
   getDefaultNativeChatSettings,
+  modelName,
   optionCatalogAgent,
   queuedPickApprovalRefusal,
   readSavedUsageLimitCut,
@@ -218,7 +219,7 @@ export async function openConversations({ data, state, commands, computer }: Ope
   async function models({ agent, workspace }: { agent: string; workspace?: string }) {
     agentNamed(agent)
     const list = await host.readModelCatalog({ agent: optionCatalogAgent(agent), waitForListing: true, progress: false, ...(workspace ? { workspacePath: workspace } : {}) })
-    return list.origin === 'unknown' || !finishedListingIds(list) ? [] : list.models.map(offer)
+    return list.origin === 'unknown' || !finishedListingIds(list) ? [] : list.models.map((model) => offer(agent, model))
   }
   const naming = structuredChatNamingDeps(() => accounts.store, {
     resolveWorkspace: async (path) => ({ path, executionHostId: LOCAL }),
@@ -480,10 +481,15 @@ export async function openConversations({ data, state, commands, computer }: Ope
   }
 }
 
-/** A model as a window lists it. `efforts` is missing where its maker does not say. */
-const offer = ({ id, label, description, isDefault, efforts, effortsKnown, defaultEffort }: Model) => ({
-  id, label, description, isDefault, defaultEffort, efforts: effortsKnown === false ? undefined : efforts?.map(({ value: id, label, description }) => ({ id, label, description }))
-})
+/** A model as a window lists it. `efforts` is missing where its maker does not say. A name that a maker only spells otherwise, such as with a
+ *  hyphen, is spelt as where nothing but its id is known. */
+function offer(agent: string, { id, label, description, isDefault, efforts, effortsKnown, defaultEffort }: Model) {
+  const name = modelName(agent, id), letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+  return {
+    id, label: letters(name) === letters(label) ? name : label, description, isDefault, defaultEffort,
+    efforts: effortsKnown === false ? undefined : efforts?.map(({ value: id, label, description }) => ({ id, label, description }))
+  }
+}
 
 export type Conversations = Awaited<ReturnType<typeof openConversations>>
 

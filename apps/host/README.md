@@ -30,7 +30,7 @@ node apps/host/dist/main.js --data <放数据的目录，写绝对路径>
 | 方法 | 参数 | 做什么 |
 | --- | --- | --- |
 | `agentSession.create` | `agent`、`workspace`，可省的 `permission`、`model`、`effort`、`account` | 开一个会话，答 `sessionId` |
-| `agentSession.modelCatalog` | `agent`，可省的 `workspace` | 那一家有哪些模型：`models` 里每个有 `id`、`label`、`isDefault`，有的还有 `description`、能调的力度 `efforts` 和默认的 `defaultEffort`。`efforts` 没有是那一家不说，空的是不能调。没有现成的单子就启动它的程序去问，最多等 30 秒，问不出来是空的 |
+| `agentSession.modelCatalog` | `agent`，可省的 `workspace` | 那一家有哪些模型：`models` 里每个有 `id`、`label`、`isDefault`，`label` 和对话里写的是同一种写法，有的还有 `description`、能调的力度 `efforts` 和默认的 `defaultEffort`。`efforts` 没有是那一家不说，空的是不能调。没有现成的单子就启动它的程序去问，最多等 30 秒，问不出来是空的 |
 | `agentSession.send` | `sessionId`、`text`，可省的 `pictures`（图的路径） | 发一句话 |
 | `agentSession.subscribe`、`unsubscribe` | `sessionId` | 开始或停止收 `agentSession.event`：回答、问话、一轮的开始和结束。`mayChange` 和 `commands` 说的是眼下所有没答的许可询问，见下面 |
 | `agentSession.respondToApproval`、`respondToQuestion` | `sessionId`、`itemId`、`expectedRevision` 和答复 | 答复它的许可询问，或者它提的选择题 |

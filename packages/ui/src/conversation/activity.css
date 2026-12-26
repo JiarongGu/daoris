@@ -27,6 +27,8 @@ button.du-conversation-step:hover { background: var(--du-hover); }
 .du-conversation-activity-line { flex: 1; display: flex; align-items: center; gap: var(--du-space-2); min-width: 0; min-height: var(--du-conversation-row); padding: var(--du-space-half) var(--du-space-1h) var(--du-space-half) var(--du-space-2h); border-radius: inherit; }
 .du-conversation-activity-line > b { flex: none; font-weight: var(--du-weight-strong); }
 .du-conversation-activity-now { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--du-subtle); animation: var(--du-motion-rise); }
+/* What is waited for stands there to be read, and none of it is cut off. What goes on now changes too quickly for a second line. */
+.du-conversation-activity[data-state="waiting"] .du-conversation-activity-now { white-space: normal; overflow-wrap: anywhere; }
 .du-conversation-activity-plan { flex: none; display: inline-flex; align-items: center; gap: var(--du-space-1); font-size: var(--du-conversation-small); color: var(--du-subtle); font-variant-numeric: tabular-nums; }
 .du-conversation-activity-line > .du-conversation-time { font-size: var(--du-conversation-small); }
 .du-conversation-activity > .du-conversation-problem { padding: 0 var(--du-space-2h) var(--du-space-2) var(--du-space-8); }

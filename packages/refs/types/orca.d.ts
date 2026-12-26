@@ -415,6 +415,7 @@ export declare class SessionMcpTools {
 }
 
 export declare function optionCatalogAgent(agent: string): string
+export declare function modelName(agent: string, model: string): string
 /** Undefined for a list still being made, or that could not be. */
 export declare function finishedListingIds(list: ModelList): string[] | undefined
 

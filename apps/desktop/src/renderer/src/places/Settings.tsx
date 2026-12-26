@@ -5,6 +5,7 @@ import { Badge, Button, Empty, InlineMessage, Row, Stack, Text, useTheme } from 
 import { ParticipantMark } from "@daoris/ui/conversation";
 import { ConfirmDialog } from "@daoris/ui/navigation";
 import { SettingsDraft, SettingsEntry, SettingsPart, SettingsRow, SettingsRows, SettingsShell } from "@daoris/ui/preferences";
+import { modelName } from "@daoris/refs/orca-tools";
 import { lapsedIn } from "../core/accounts.ts";
 import { useDesk } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
@@ -80,7 +81,7 @@ function RoleForm({ was, done }: Kind<Role>) {
     <Field label={say.name}><TextField value={draft.name} onChange={name => set({ name })} /></Field>
     <Field label={say.work} description={say.workHelp}><TextArea minRows={5} maxRows={20} value={draft.work} onChange={work => set({ work })} /></Field>
     <Field label={say.maker}><Select value={draft.maker} onChange={maker => { if (maker) set({ maker, model: undefined }); }} options={makers.map(({ agent, name }) => ({ value: agent, label: name }))} /></Field>
-    <Field label={say.model} busy={!models}><Select clearable placeholder={say.modelDefault} value={draft.model ?? null} onChange={model => set({ model: model ?? undefined })} options={(models ?? []).map(({ id, label, description }) => ({ value: id, label, description }))} selected={draft.model ? { value: draft.model, label: draft.model } : undefined} /></Field>
+    <Field label={say.model} busy={!models}><Select clearable placeholder={say.modelDefault} value={draft.model ?? null} onChange={model => set({ model: model ?? undefined })} options={(models ?? []).map(({ id, label, description }) => ({ value: id, label, description }))} selected={draft.model ? { value: draft.model, label: modelName(draft.maker, draft.model) } : undefined} /></Field>
     <Field label={say.permission} help={isNever ? say.never : undefined}><Select clearable={!isNever} disabled={isNever} placeholder={say.asEverybody(say.permissions[everybody]?.[0] ?? everybody)} value={isNever || draft.permissions !== undefined ? mayOf(maker, draft.permissions as string | undefined) : null} onChange={permissions => set({ permissions: permissions ?? undefined })} options={modesOf(maker).map(id => ({ value: id, label: say.permissions[id]?.[0] ?? id, description: say.permissions[id]?.[1] }))} /></Field>
     <Field label={say.askFirst} description={say.askFirstHelp}><Select clearable placeholder={say.nobody} value={draft.askFirst === undefined ? null : String(draft.askFirst)} onChange={id => set({ askFirst: id ? Number(id) : undefined })} options={others.map(({ id, name }) => ({ value: String(id), label: name }))} /></Field>
   </Editor>;

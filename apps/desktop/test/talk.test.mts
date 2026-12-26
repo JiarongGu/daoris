@@ -168,7 +168,9 @@ test("an answer in the middle of a turn ends nothing, and is still there where t
   const said = [line(10, 100, PERSON, "When is it?"), line(11, 200, PERSON, "And where?"), line(12, 210, WRITER, "At six.\n\nBring plates.", { goesOn: true })], where = row("a", 220, words("In the hall."));
   const all = { w: [turn("a", 110, "running"), row("a", 120, words("At six.")), row("a", 130, words("Bring plates.")), where] }, whole = ["You: When is it?", "Writer: At six.", "Writer: Bring plates.", "You: And where?"];
   assert.deepEqual(told(read({ said }, all)), [...whole, "Writer: In the hall.…"]);
-  assert.deepEqual(told(read({ said: [...said, line(20, 300, WRITER, "In the hall.")] }, all)), [...whole, "Writer: In the hall.…", "Writer done"]);
+  const took = [125, 215, 290].map(at => ({ at, agent: "claude", model: "claude-opus-5-6", effort: undefined, input: 10, cached: 0, output: 1 })), done = read({ said: [...said, line(20, 300, WRITER, "In the hall.")] }, all, {}, { w: took });
+  assert.deepEqual(told(done), [...whole, "Writer: In the hall.…", "Writer done"]);
+  assert.deepEqual(done.flatMap(entry => entry.kind === "turn" ? entry.turn.facts?.[0]?.value : []), ["30"], "what the turn took is told once, where it ends");
   assert.deepEqual(told(read({ said: [...said, line(20, 300, WRITER, "In the hall.")] }, { w: [where] })), ["You: When is it?", "You: And where?", "Writer: At six.\n\nBring plates.", "Writer: In the hall.", "Writer done"]);
 });
 

@@ -23,7 +23,7 @@ export interface People {
 }
 
 export function usePeople(): People {
-  const cast = useStore(state => state.everybody), makers = useStore(state => state.makers), say = useSay();
+  const cast = useStore(state => state.everybody), makers = useStore(state => state.makers), models = useStore(state => state.models), say = useSay();
   return useMemo(() => {
     const known = new Map<string, Participant>(), once = (key: string, make: () => Participant) => { if (!known.has(key)) known.set(key, make()); return known.get(key)!; };
     const roles = new Map(cast?.roles.map(role => [role.id, role])), faces = new Map(cast?.companions.map(({ id, face }) => [id, face]));
@@ -31,7 +31,7 @@ export function usePeople(): People {
       const role = roles.get(id), wanted = choice?.maker ?? role?.maker, maker = at ?? wanted, model = was !== undefined ? was ?? undefined : maker !== wanted ? undefined : choice?.model ?? (maker === role?.maker ? role?.model : undefined);
       const face = companion === undefined ? undefined : faces.get(companion);
       return once([companion ?? "", id, name, maker, model].join("/"), () => ({
-        id: companion === undefined ? `role/${id}` : `companion/${companion}`, name, role: companion === undefined ? undefined : role?.name, maker: maker && makerName(makers, maker), model: maker && model && modelName(maker, model), ...face && { face },
+        id: companion === undefined ? `role/${id}` : `companion/${companion}`, name, role: companion === undefined ? undefined : role?.name, maker: maker && makerName(makers, maker), model: maker && model && (models[maker]?.find(({ id }) => id === model)?.label ?? modelName(maker, model)), ...face && { face },
       }));
     };
     return {
@@ -39,5 +39,5 @@ export function usePeople(): People {
       role: role => seat({ name: role.name, role: role.id }),
       companion: ({ id, name }, role = -1) => seat({ name, role, companion: id }),
     };
-  }, [cast, makers, say]);
+  }, [cast, makers, models, say]);
 }

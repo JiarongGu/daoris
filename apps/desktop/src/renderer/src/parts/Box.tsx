@@ -5,6 +5,7 @@ import { ContextGauge, type ContextUsage } from "@daoris/ui/context";
 import { Text } from "@daoris/ui/foundation";
 import { ModelCatalogue, PromptComposer, RunSwitch, type PermissionMode, type PromptComposerProps, type SendHow } from "@daoris/ui/prompt";
 import { useLimitLines } from "@daoris/ui/operations";
+import { modelName } from "@daoris/refs/orca-tools";
 import { nameOf as accountName, unread, windowsOf } from "../core/accounts.ts";
 import { setDraft } from "../core/desk.ts";
 import { LARGEST, useFiles } from "../core/files.ts";
@@ -40,7 +41,7 @@ export function Box({ draftId, run, team, still, now = run?.maker, choice, who =
   useEffect(() => { for (const agent of wanted.split(",").filter(Boolean)) readModels(agent); }, [wanted]);
 
   const at = run && (run.model ?? usual(run.maker)), option = at === undefined ? undefined : models.find(({ id }) => id === modelKey(run!.maker, at)), change = (next: Choice) => onRun({ ...choice, maker: run!.maker, ...next });
-  const nameOf = ({ maker, model = usual(maker) }: Runs) => models.find(({ id }) => id === modelKey(maker, model ?? ""))?.name ?? model ?? say.usual;
+  const nameOf = ({ maker, model = usual(maker) }: Runs) => models.find(({ id }) => id === modelKey(maker, model ?? ""))?.name ?? (model ? modelName(maker, model) : say.usual);
   const each = (team ?? (run ? [run] : [])).map(one => ({ ...one, maker: known.find(({ agent }) => agent === one.maker) })), isNever = !!maker && !maker.permissions.length && !team, may = new Set(each.map(one => mayOf(one.maker, one.permissions)));
   const nameOfMode = (id: string) => all.cast.permissions[id]?.[0] ?? id, modes = Object.keys(all.cast.permissions).filter(id => each.some(one => modesOf(one.maker).includes(id))).map((id): PermissionMode => ({ id, name: nameOfMode(id), description: isNever ? all.cast.never : all.cast.permissions[id]?.[1] ?? "", ...id === "full-access" && { tone: "warning" } }));
   // How full the model is and what is left of the account are asked about in one breath.

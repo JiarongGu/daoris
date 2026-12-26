@@ -19,6 +19,8 @@ export { queuedPickApprovalRefusal } from '../../../refs/orca/src/main/native-ch
 export { firstStartFellBackToAsk, recordHandshakeAutoFallback } from '../../../refs/orca/src/main/native-chat/agent-session-wire/startup/structured-agent-session-refused-auto-fallback'
 /** Under which name a maker's models are listed. */
 export { optionCatalogAgent } from '../../../refs/orca/src/shared/agent-session/options/option-catalog-agent'
+/** A model by the name people know it by, out of what its maker's program calls it. */
+export { unlistedModelLabel as modelName } from '../../../refs/orca/src/shared/agent-session/options/model-catalog/model-id-label'
 /** The models a list names, once it is whole. */
 export { finishedListingIds } from '../../../refs/orca/src/shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
 /** What each agent is called. */
