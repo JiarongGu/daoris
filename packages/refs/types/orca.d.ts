@@ -95,7 +95,7 @@ export type ItemBody =
   | Question
   | ({ kind: 'turn' } & TurnState)
   | { kind: 'diff'; path: string; patch: Payload }
-  | { kind: 'status'; text: string; failure?: object; providerFrame?: object }
+  | { kind: 'status'; text: string; failure?: object; providerFrame?: { payload?: Payload }; /** The words are Orca's own of a change to another maker or model. */ harnessSwitch?: object }
 /** Rows of one turn share its id. They stand in the order of `sequence`, and those of one write in that of `sequenceIndex`. A row
  *  with an `agentId` is that helper's own. */
 export type Item = { itemId: string; revision: number; body: ItemBody; sequence: number; sequenceIndex?: number; observedAt: number; turnScope?: { kind?: string; turnItemId?: string }; agentId?: string; providerParentRef?: string }
@@ -129,6 +129,7 @@ export type ConversationEvent =
 
 export type ConversationRecord = {
   sessionId: string
+  /** The maker whose agent does the work now. */
   provider: string
   location: Location
   currentFence: number
@@ -165,6 +166,11 @@ export type ModelList = { origin: 'unknown' } | { origin: 'live-session' | 'prob
 /** What is said in the middle of a turn joins it, or the agent takes it only once Orca has cancelled the turn. */
 type Steering = 'inject' | 'queue'
 type Caller = { callerKey: string }
+/** What a conversation is to run on from the words that name it. What it may do is never more than it may already. */
+export type Target = { agent: string; options?: Readonly<Record<string, string>>; permissionMode?: PermissionMode }
+/** A change of maker as Orca writes it down. The agent's own conversation begins anew, and with `handoff` it is told what came before. */
+type Switched = { provider: string; accountHome: AccountHome; options?: Readonly<Record<string, string>> | undefined; permissionMode?: PermissionMode | undefined; switchBoundaryOperationId: string; now: number
+  handoff: { fromProvider: string; toProvider: string; switchedAt: number; switchBoundaryOperationId: string; contextRequired: true } }
 /** Where Orca keeps conversations and the points before their turns. */
 export type JournalDatabase = { readonly journal: unique symbol }
 export interface ConversationHost {
@@ -181,6 +187,7 @@ export interface ConversationHost {
       getConversation(sessionId: string): ConversationRecord | null
       getRecord(sessionId: string): SessionRecord | null
       listConversations(): ConversationRecord[]
+      updateRecord(sessionId: string, command: { kind: 'commit-provider-switch'; commit: Switched }): Promise<unknown>
     }
   }
   subscribeStatus(input: { id: string; emit(event: StatusEvent): void }): () => void
@@ -212,8 +219,8 @@ export interface ConversationHost {
     }
   ): Promise<Answer<{ sessionId: string }>>
   /** In the middle of a turn it goes into that turn, however the agent takes it. After a stop nothing that waits goes out
-   *  until something is sent as a person's. */
-  send(caller: Caller, params: { envelope: Envelope; body: SendBody; userSend?: true }): Promise<Answer<{ clientMessageId: string }>>
+   *  until something is sent as a person's. With another maker it waits until the agent there is at nothing and owes no answer. */
+  send(caller: Caller, params: { envelope: Envelope; body: SendBody; targetSelection?: Target; userSend?: true }): Promise<Answer<{ clientMessageId: string }>>
   /** Ends the turn, and what a limit keeps from going on does not go on by itself any more. With a scope it ends only what goes on
    *  beside the turn, one thing or all of it. */
   /** The turn, one thing beside it, or all of these where no `taskId` is given. Or a `prompt`, which is refused with that. */
@@ -233,6 +240,7 @@ export interface ConversationHost {
     sessionId: string
     emit(event: ConversationEvent): void
   }): Promise<() => void>
+  journalReads(sessionId: string): Promise<ConversationJournal['reads']>
   /** Not `ok` when the caller's place in the conversation is gone; the page is the newest either way. */
   history(request: { sessionId: string; direction: 'tail'; limit?: number }): Promise<{ ok: boolean; page: HistoryPage }>
 }
@@ -279,6 +287,11 @@ export declare function ensureStructuredAgentSessionHost(deps: {
   prepareLaunchAccountHome: StructuredAgentAccountHomes['prepareForRecord']
   /** The account a maker's models are listed under. Without it nothing is listed. */
   resolveAgentAccountHome(agent: string): Promise<AccountHome>
+  /** The account a conversation goes on under once its words name another maker. Without it none can be named. */
+  resolveSwitchAccountHome(agent: string, record: ConversationRecord & { launchDirectory?: string }): Promise<AccountHome>
+  /** What goes ahead of the words that open a turn. `held` is the key of what the agent was last told, kept with the conversation, and
+   *  null where it knows none of it: it is new, or another maker's, or has made room for more by dropping what it was told. */
+  turnContext: Record<'plan' | 'launchUpdate', (sessionId: string, message: SendBody, held?: string | null) => Promise<{ text: string; instructionsKey: string; given(): void } | null>>
   usageLimitAutoContinue: LimitWaiting
   /** Which files that came with messages are still wanted, beside those of its own conversations. Null keeps them all. */
   owedItemAttachmentUploads(): Promise<null>
@@ -313,7 +326,14 @@ export declare function structuredAgentSessionSendBody(text: string, pictures: r
 /** Keeps the bytes under this name and says where. */
 export declare function getAgentSessionAttachmentStore(): { storeFile(name: string, bytes: Buffer): Promise<string> } | null
 /** What a conversation was told to run on. Orca fills in what nobody chose with what it ran on. */
-type SessionRecord = { readonly record: unique symbol; options?: Readonly<Record<string, string>>; permissionMode?: PermissionMode }
+type SessionRecord = { readonly record: unique symbol; provider: string; accountHome: AccountHome; options?: Readonly<Record<string, string>>; permissionMode?: PermissionMode }
+/** All of a conversation as Orca keeps it, and where. */
+export type ConversationJournal = { readonly identity: { sessionId: string }; readonly stateDirectory: string; readonly reads: { continuationContext(): Promise<Kept> } }
+type Kept = Journal & { truncated: boolean }
+export declare function setHandoffText(tell: (journal: ConversationJournal) => Promise<string | undefined>): void
+/** One file for each conversation, written over the next time. None where nothing was said. */
+export declare function writeContinuationContext(input: { context: Kept; journal: ConversationJournal; sessionId: string; wslDistro: null }): Promise<{ transcriptPath?: string }>
+export declare function queuedPickApprovalRefusal(agent: string, current: { provider: string; permissionMode?: PermissionMode }): string | undefined
 export declare function structuredChatNamingDeps(
   store: () => SettingsStore,
   runtime: {
@@ -345,6 +365,7 @@ export declare const NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE: string
 export declare function agentJournalSubmissionKey(clientMessageId: string): string
 export declare function structuredAgentSessionTurnFailure(items: readonly Item[], turnItemId: string): { kind: string } | undefined
 export declare function structuredAgentSessionTurnFailureLine(items: readonly Item[], turnItemId: string): string | undefined
+export declare function providerContextFullFailure(error: { code?: unknown; message?: unknown; status?: unknown }): object | null
 export declare function readAgentSessionFailureFact(rejection: unknown): { kind: string } | undefined
 export declare function structuredAgentSessionRefusalLine(rejection: unknown, agent: string | undefined): string | undefined
 

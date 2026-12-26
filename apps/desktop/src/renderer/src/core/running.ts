@@ -4,7 +4,7 @@ import type { Filling, Item } from "@daoris/refs/orca";
 import type { ContextUsage } from "@daoris/ui/context";
 import type { EffortOption, ModelMaker, ModelOption } from "@daoris/ui/prompt";
 import { makerName, type Role } from "./people.ts";
-import { useStore, type Choice, type Run } from "./store.ts";
+import { useStore, type Choice, type Run, type Seat, type State } from "./store.ts";
 import type { Say } from "./words.ts";
 
 /** What is known of it. What is missing nobody has said yet. */
@@ -14,6 +14,12 @@ export interface Runs { maker: string; model?: string | undefined; effort?: stri
 export function runsOf(role: Pick<Role, "maker" | "model" | "permissions"> | undefined, choice: Choice | undefined, run?: Run): Runs {
   const maker = choice?.maker ?? role?.maker ?? "claude", as = role?.maker === maker ? role : undefined;
   return { maker, model: choice?.model ?? as?.model ?? run?.model, effort: choice?.effort ?? run?.effort, permissions: (choice?.permissions ?? as?.permissions ?? run?.permission) as string | undefined };
+}
+
+/** Whose agent is to take over from the one that works there now, and what that one still has going. It takes over once nothing is. */
+export function nextAt({ maker, role: id, choice, session = "" }: Seat, roles: readonly Role[] | undefined, besides: State["besides"]) {
+  const next = choice?.maker ?? roles?.find(role => role.id === id)?.maker;
+  return maker && next && next !== maker ? { maker: next, going: besides[session]?.children?.filter(({ settledAt }) => settledAt === undefined) ?? [] } : undefined;
 }
 
 /** Models are told apart across makers. */

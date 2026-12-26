@@ -27,17 +27,22 @@ const LEFT_OUT = new Set(['posthog-node'])
 const CODEX_CODE = /[\\/]orca[\\/]src[\\/]main[\\/](codex|codex-accounts|rate-limits[\\/]providers[\\/]codex)[\\/]/
 /** What stands in for `node:os` there, so that the host can name another folder. */
 const CODEX_HOME = join(import.meta.dirname, '..', 'src', 'codex-home.ts')
+/** The one place that has the next maker's agent told what came before, and what stands in for that there. */
+const HANDING_OVER = /[\\/]agent-session-wire[\\/]delivery[\\/]structured-agent-session-handover\.ts$/
+const HANDOFF = join(import.meta.dirname, '..', 'src', 'handoff.ts')
 
 /** A package may resolve its own name, so its members resolve from their own folder, by their own exports. */
 const RESOLVED = Symbol('resolved')
 
-/** `missing` collects the third-party packages their code asks for and our lists do not have. */
-function refs(missing: Set<string>): Plugin {
+/** `missing` collects the third-party packages their code asks for and our lists do not have, and `replaced` what stood in for a file. */
+function refs(missing: Set<string>, replaced: Set<string>): Plugin {
   const members = new Map(REPOS.map((repo) => [repo, workspaceMembers(repo)]))
   return {
     name: 'refs',
     setup(bundle) {
-      bundle.onResolve({ filter: /^(node:)?os$/ }, ({ importer }) => (CODEX_CODE.test(importer) ? { path: CODEX_HOME } : undefined))
+      const instead = (path: string) => (replaced.add(path), { path })
+      bundle.onResolve({ filter: /^(node:)?os$/ }, ({ importer }) => (CODEX_CODE.test(importer) ? instead(CODEX_HOME) : undefined))
+      bundle.onResolve({ filter: /[\\/]structured-agent-session-provider-handoff$/ }, ({ importer }) => (HANDING_OVER.test(importer) ? instead(HANDOFF) : undefined))
       // Aliases a repository declares for itself (Orca's `#shared/*`, their tsconfig paths) esbuild already reads.
       bundle.onResolve({ filter: /^[@a-z]/i }, async (args) => {
         const { path, kind, importer } = args
@@ -85,7 +90,7 @@ export async function buildWithRefs({ entry, outdir }: { entry: string; outdir: 
     in: join(orca.dir, file),
     out: recipe.orcadChildOutputFilename(file).replace(/\.js$/, '')
   }))
-  const missing = new Set<string>()
+  const missing = new Set<string>(), replaced = new Set<string>()
   const { metafile } = await build({
     ...recipe.ORCAD_COMMONJS_MODULE_OPTIONS,
     entryPoints: [{ in: entry, out: 'main' }, ...workers],
@@ -96,12 +101,14 @@ export async function buildWithRefs({ entry, outdir }: { entry: string; outdir: 
     format: 'cjs',
     conditions: ['orca-source'],
     define: { ...recipe.ORCAD_COMMONJS_MODULE_OPTIONS.define, 'process.env.NODE_ENV': '"production"' },
-    plugins: [refs(missing), jsoncParser, ...recipe.ORCAD_BUNDLE_PLUGINS],
+    plugins: [refs(missing, replaced), jsoncParser, ...recipe.ORCAD_BUNDLE_PLUGINS],
     legalComments: 'eof',
     metafile: true,
     logLevel: 'error'
   })
   if (missing.size) throw new Error(`packages/refs/deps does not follow refs/:\n${[...missing].join('\n')}`)
+  // Left out in silence, Orca's own would run, and nobody would see it.
+  for (const one of [CODEX_HOME, HANDOFF]) if (!replaced.has(one)) throw new Error(`${one} stands in for nothing any more: Orca has moved what it was there for`)
   // The bundle is CommonJS, as Orca builds its own server; the packages around it are not.
   writeFileSync(join(outdir, 'package.json'), `${JSON.stringify({ private: true, type: 'commonjs' })}\n`)
   for (const { name, dir } of REPOS) copyFileSync(join(dir, 'LICENSE'), join(outdir, 'licenses', `${name}.txt`))

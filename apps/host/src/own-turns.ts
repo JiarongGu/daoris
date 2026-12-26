@@ -12,7 +12,7 @@ type Watched = {
   conversations: Pick<Conversations, 'subscribe' | 'onStatus'>
   /** Who in a room works in this conversation. */
   seatOf(sessionId: string): number | undefined
-  begins(seat: number, sessionId: string, turnItemId: string): void
+  begins(seat: number, turnItemId: string): void
 }
 /** What an agent did outside every turn, without a pause. `seen` is all of it as it last was, and `at` when that changed. Orca has the
  *  words an agent is in the middle of as it has whole ones, so they can go on after a pause: `told` is what the room has of each row,
@@ -116,10 +116,10 @@ export function followOwnTurns({ conversations, seatOf, begins }: Watched) {
     rows.flatMap(({ itemId, body, agentId, observedAt }) => (body.kind === 'turn' && !agentId && body.userItemId === itemId && observedAt >= since && !taken.has(itemId) ? itemId : []))
 
   /** Has the seat take a turn for it, once it is done with what it is at. */
-  function call(seat: number, sessionId: string, turnItemId: string): void {
+  function call(seat: number, turnItemId: string): void {
     if (calledFor.has(turnItemId)) return
     calledFor.add(turnItemId)
-    begins(seat, sessionId, turnItemId)
+    begins(seat, turnItemId)
   }
 
   function watch(sessionId: string): void {
@@ -141,7 +141,7 @@ export function followOwnTurns({ conversations, seatOf, begins }: Watched) {
         const begun = untaken(rowsOf(items)).find((itemId) => !calledFor.has(itemId))
         if (begun !== undefined) {
           stop()
-          call(seat, sessionId, begun)
+          call(seat, begun)
         } else if (!isFollowed(sessionId)) stop()
       })
       .then((end) => (isOn() ? (unsubscribe = end) : end()))
@@ -162,7 +162,6 @@ export function followOwnTurns({ conversations, seatOf, begins }: Watched) {
         else if (watched.has(sessionId)) setTimeout(() => isFollowed(sessionId) || watched.get(sessionId)?.(), 1000).unref()
       })
     },
-    isAtWork,
     rowsOf,
     untaken,
     call,

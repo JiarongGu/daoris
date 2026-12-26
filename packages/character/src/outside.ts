@@ -17,13 +17,15 @@ export interface Turn {
   readonly maker: string
   readonly model?: string | undefined
   readonly effort?: string | undefined
-  /** As the role has them, or the person chose for this room. Only the maker's side reads them. */
+  /** As the person chose for this room, or the role has them, or the person said for everybody. Only the maker's side reads them. */
   readonly permissions?: unknown
-  /** The maker's own session to go on with, as `hands.session` named it. None before one has taken any words in, or once the
-   *  role changed. */
+  /** The session to go on with, as `hands.session` named it, also where another maker's agent did the work in it until now. None
+   *  before one has taken any words in. */
   readonly session?: string | undefined
-  /** What holds for a whole session: tell it where one begins. */
+  /** Who it is and what holds for all it does here, as that is now. For an agent that has not been told, or was told otherwise. */
   readonly instructions: string
+  /** For an agent of another maker that takes over, and has none of this. */
+  readonly before: () => Before
   readonly remembered: readonly Remembered[]
   readonly colleagues: readonly Colleague[]
   /** What was said and has not reached the agent yet, or all of it where there is no session to go on with. */
@@ -32,7 +34,7 @@ export interface Turn {
   readonly question?: Asked & { readonly from: string } | undefined
   /** What the maker's side calls work that the agent went into by itself. It is at it already, so it is told nothing: the turn is
    *  there to see to it, and what comes of it is the reply. Resumed, it has to be told to go on. It runs on what its session runs
-   *  on, also where the seat's role is another by now: the maker, the model and what it may do are for the words that come next. */
+   *  on: the maker, the model and what it may do are for the words that come next. */
   readonly begun?: string | undefined
   /** This turn began before a restart. The answers it had been waiting for are among the lines. */
   readonly resumed: boolean
@@ -41,16 +43,12 @@ export interface Turn {
   readonly signal: AbortSignal
 }
 
-/** Ends a session that the room goes on without, with all its agent still has going there, so that whoever comes next is alone at
- *  the work. Rejects where that cannot be made sure of. */
-export type EndSession = (session: string) => Promise<Leftover>
-
-export interface Leftover {
-  /** What its agent had come to say by itself and the room has not heard. */
-  readonly text?: string | undefined
-  /** What was cut short, by its commands where it has any. None are named where the agent was only thinking or writing, and this is
-   *  left out where it was at nothing. */
-  readonly ended?: readonly string[] | undefined
+/** What the one before had, and nothing it was never told. */
+export interface Before {
+  /** All that was said in the room, and what the two asked one another, in order. */
+  readonly lines: readonly (Line & { readonly at: number })[]
+  /** What was asked and is not answered yet. The answer comes by itself. */
+  readonly out: readonly Line[]
 }
 
 export interface Reply {
@@ -66,15 +64,20 @@ export interface Hands {
   /** The agent did or wrote something. `busy` while a command of its own still runs, or it waits for its account to have room. */
   sign(busy: boolean): void
   /** How the person's words reach the agent in the middle of its turn. `take` resolves once the agent has them, and in any
-   *  case settles before the turn is over. What it refuses waits for the next turn. */
+   *  case settles before the turn is over. What it refuses waits for the next turn, and so do words for another maker's agent. */
   listen(take: (lines: readonly Line[]) => Promise<void>): void
   /** The agent has dealt with all it had so far, and goes on with words it is only now getting. The text is its answer, or
    *  says why there is none, or is left out as in a `Reply`. To be said before `take` resolves for those words. */
   answered(text: string | undefined, failed?: true): void
-  /** A colleague's view or help. The same words to the same one in the same turn are one question. */
-  ask(colleague: Id, text: string): Promise<Answer>
+  /** What it had gone into by itself came to this, before it has the words it was called on with. */
+  says(text: string): void
+  /** A colleague's view or help. The same words to the same one are one question for as long as its answer has not been given back.
+   *  None is given back once `patience` aborts. What is still out as the turn ends stays asked, and the answer calls on the seat. */
+  ask(colleague: Id, text: string, patience?: AbortSignal): Promise<Answer | undefined>
   /** What the maker's side wants decided. It goes to whomever the role says, then to the person. */
   raise(question: Asked, signal?: AbortSignal): Promise<Answer>
+  /** Another maker's agent has taken over in the session. The room keeps what the maker's side has to say of that. */
+  tookOver(what: unknown): void
   remember(note: Pick<Note, 'text' | 'replaces'> & { whose: 'mine' | 'project'; always?: boolean | undefined }): Promise<Kept>
 }
 

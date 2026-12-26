@@ -21,8 +21,8 @@ const send = { text: 'Send the notice?', options: [{ id: 'yes', label: 'Send' },
 test('one works, asks another maker\'s agent halfway, and goes on with the answer', async () => {
   const { characters, turns } = stage(newFile(), {
     async anthropic({ colleagues }, hands) {
-      const { text } = await hands.ask(colleagues.find(({ name }) => name === 'Kai')!.id, 'Is 12 right?')
-      return { text: `Announced. Kai says: ${text}` }
+      const answer = await hands.ask(colleagues.find(({ name }) => name === 'Kai')!.id, 'Is 12 right?')
+      return { text: `Announced. Kai says: ${answer!.text}` }
     },
     openai: ({ question }) => ({ text: `${question!.from} asked "${question!.text}". It adds up.` }),
   })
@@ -126,6 +126,7 @@ test('killed while a question waits, it goes on at the next start with nothing l
 
   const { characters, turns } = stage(file, {
     async anthropic({ lines }, hands) {
+      hands.session('native-1')
       const { choice } = await hands.raise({ text: send.text, options: send.options })
       return { text: `${choice}, after: ${lines.map(({ from, text }) => `${from}: ${text}`).join(' / ')}` }
     },
@@ -162,11 +163,12 @@ test('several talk with the person without a project: each answers alone and hea
   await characters.close()
 })
 
-test('given to another maker in the same room, somebody knows what was said there', async () => {
+test('given to another maker in the same room, somebody goes on in the same session, and whoever takes over can have what was said there', async () => {
   const { characters, turns } = stage(newFile(), {
     anthropic(_, hands) { hands.session('native-1'); return { text: 'It is 12.' } },
-    openai: () => ({ text: 'Still 12.' }),
+    openai: ({ before }) => (had.push(...before().lines.map(({ from, text }) => `${from}: ${text}`)), { text: 'Still 12.' }),
   })
+  const had: string[] = []
   const { wren, shop, checker } = theShop(characters)
   const room = characters.openRoom({ project: shop, seats: [{ companion: wren }] })
   characters.say(room, 'What is the price?')
@@ -174,8 +176,8 @@ test('given to another maker in the same room, somebody knows what was said ther
   const seat = characters.bring(room, { companion: wren, role: checker })
   characters.say(room, 'Sure?')
   await until(() => said(characters, room).length === 4)
-  assert.deepEqual([turns[1]!.seat, turns[1]!.session, turns[1]!.permissions], [seat, undefined, { edit: false }])
-  assert.deepEqual(turns[1]!.lines.map(({ from, text }) => `${from}: ${text}`), ['the person: What is the price?', 'Wren: It is 12.', 'the person: Sure?'])
+  assert.deepEqual([turns[1]!.seat, turns[1]!.session, turns[1]!.permissions], [seat, 'native-1', { edit: false }])
+  assert.deepEqual([had, texts(turns[1]!)], [['the person: What is the price?', 'Wren: It is 12.'], ['Sure?']])
   await characters.close()
 })
 
@@ -184,7 +186,7 @@ test('nobody waits in silence: a failed turn is told, a failed answer goes to th
   const { characters } = stage(newFile(), {
     async anthropic({ colleagues: [kai], lines }, hands) {
       if (lines.at(-1)!.text === 'Break.') throw new Error('out of credit')
-      return { text: `heard: ${(await hands.ask(kai!.id, 'Your view?')).text}` }
+      return { text: `heard: ${(await hands.ask(kai!.id, 'Your view?'))!.text}` }
     },
     async openai({ colleagues: [wren] }, hands) {
       await hands.ask(wren!.id, 'What do you mean?').catch((error: Error) => refusals.push(error.message))
@@ -266,7 +268,7 @@ test('the person\'s words reach somebody at work once and in order, however quic
 test('what the person says to somebody who is answering a colleague gets its own answer, and the colleague theirs', async () => {
   let go = false
   const { characters, turns } = stage(newFile(), {
-    anthropic: async ({ colleagues: [kai] }, hands) => ({ text: `Kai says: ${(await hands.ask(kai!.id, 'Is 12 right?')).text}` }),
+    anthropic: async ({ colleagues: [kai] }, hands) => ({ text: `Kai says: ${(await hands.ask(kai!.id, 'Is 12 right?'))!.text}` }),
     async openai({ question, lines }, hands) {
       hands.session('native-1')
       let heard = question?.text ?? lines.at(-1)!.text
@@ -377,20 +379,20 @@ test('an agent that goes to work by itself is at work as any other: it is spoken
   characters.say(room, 'Begin.')
   await until(() => said(characters, room).length === 2)
 
-  characters.begins(seat, 'one', 'first')
+  characters.begins(seat, 'first')
   await until(() => turns.length === 2)
   assert.deepEqual([turns[1]!.begun, turns[1]!.session, turns[1]!.lines, turns[1]!.resumed], ['first', 'one', [], false])
   finish({})
-  characters.begins(seat, 'one', 'second')
+  characters.begins(seat, 'second')
   await until(() => turns.length === 3)
   characters.say(room, 'And the price?')
   await until(() => said(characters, room).length === 5)
   assert.deepEqual(said(characters, room).slice(2), ['And the price?', 'Woken.', 'heard: And the price?'])
-  characters.begins(seat, 'one', 'third')
+  characters.begins(seat, 'third')
   await until(() => turns.length === 4)
   characters.stop(seat)
   await until(() => said(characters, room).at(-1) === 'as far as it got')
-  characters.begins(seat, 'one', 'fourth')
+  characters.begins(seat, 'fourth')
   await until(() => turns.length === 5)
   await characters.close()
 
@@ -403,37 +405,77 @@ test('an agent that goes to work by itself is at work as any other: it is spoken
   assert.equal(again.turns.length, 1)
 })
 
-test('what an agent goes into by itself it does as who it was, and whoever the seat is by now begins with the next words, hears of it, and is alone from then on', async () => {
-  let finish = (_: Reply): void => {}
+test('what the person says once the seat is another maker\'s waits for that one, also where the one before is stopped to make way', async () => {
   const { characters, turns } = stage(newFile(), {
-    anthropic(turn, hands) {
+    anthropic: ({ signal }, hands) => new Promise(resolve => {
       hands.session('one')
-      if (turn.begun === undefined) return { text: 'done' }
       hands.listen(async () => assert.fail('these are not for it'))
-      return new Promise<Reply>(resolve => { finish = resolve })
-    },
-    openai(_, hands) { hands.session('two'); return { text: 'done too' } },
-  }, { endSession: async session => (ended.push(session), { text: 'Nearly.', ended: ['npm run watch'] }) })
-  const ended: string[] = []
+      signal.addEventListener('abort', () => resolve({ text: 'As far as' }))
+    }),
+    openai: ({ before }, hands) => (had.push(texts(before())), hands.tookOver({ steps: 2 }), hands.session('one'), { text: 'done too' }),
+  })
+  const had: string[][] = []
   const { shop, wren, seatOf } = theShop(characters)
   const room = characters.openRoom({ project: shop, seats: [{ companion: wren }] }), seat = seatOf(room, wren)
   characters.say(room, 'Begin.')
-  await until(() => said(characters, room).length === 2)
-  characters.change('seat', seat, { choice: { maker: 'openai', permissions: { edit: 'all' } } })
-  characters.begins(seat, 'one', 'first')
-  await until(() => turns.length === 2)
-  assert.deepEqual([turns[1]!.maker, turns[1]!.session, turns[1]!.permissions], ['anthropic', 'one', { edit: true }])
+  await until(() => turns.length === 1)
+  characters.change('seat', seat, { choice: { maker: 'openai' } })
   characters.say(room, 'And the price?')
-  assert.deepEqual(ended, [], 'not before it is done')
-  finish({ text: 'Woken.' })
-  await until(() => said(characters, room).length === 6)
-  assert.deepEqual([turns[2]!.maker, turns[2]!.session, ended], ['openai', undefined, ['one']])
-  assert.deepEqual(texts(turns[2]!), ['Begin.', 'done', 'Woken.', 'Nearly. (cut short when somebody else took over: npm run watch)', 'And the price?'])
-  characters.begins(seat, 'one', 'late')
+  await new Promise(resolve => setTimeout(resolve, 20))
+  assert.equal(turns.length, 1)
+  characters.stop(seat)
+  await until(() => said(characters, room).includes('done too'))
+  assert.deepEqual(said(characters, room), ['Begin.', 'And the price?', 'As far as', '', 'done too'])
   characters.say(room, 'Thanks.')
-  await until(() => said(characters, room).length === 8)
-  assert.deepEqual([texts(turns[3]!), turns.length], [['Thanks.'], 4])
+  await until(() => had.length === 2)
+  assert.deepEqual([had[0], turns.slice(1).map(texts)], [['Begin.', 'As far as (stopped by the person)'], [['And the price?'], ['Thanks.']]])
   await characters.close()
+})
+
+test('what somebody asked stays asked when their turn is over: the answer calls on them once, whichever maker\'s agent has the seat by then, and nobody is asked twice', async () => {
+  const file = newFile()
+  let answer = (_: Reply): void => {}
+  const kai: Script = turn => Promise.race([new Promise<Reply>(resolve => { answer = resolve }), never(turn)])
+  const { characters, turns } = stage(file, {
+    async anthropic({ colleagues: [kai] }, hands) {
+      hands.session('one')
+      assert.equal(await hands.ask(kai!.id, 'Is 12 right?', AbortSignal.timeout(20)), undefined)
+      return { text: 'Half of it is there.' }
+    },
+    openai: kai,
+  })
+  const { shop, wren, seatOf } = theShop(characters)
+  const room = characters.openRoom({ project: shop }), to = [seatOf(room, wren)]
+  characters.say(room, 'Announce it.', to)
+  await until(() => said(characters, room).length === 2 && turns.length === 2)
+  characters.change('seat', to[0]!, { choice: { maker: 'google' } })
+  await characters.close()
+
+  const outs: unknown[] = []
+  const again = stage(file, {
+    openai: kai,
+    async google({ colleagues: [kai], lines, before }, hands) {
+      outs.push(before().out)
+      hands.session('one')
+      const { text } = await hands.ask(kai!.id, 'Is 12 right?', AbortSignal.timeout(20)) ?? {}
+      return { text: `${text ?? 'not yet'}, told: ${texts({ lines }).join(' / ')}` }
+    },
+  })
+  await until(() => again.turns.length === 1)
+  again.characters.say(room, 'Go on.', to)
+  await until(() => said(again.characters, room).length === 4)
+  answer({ text: '12 is right.' })
+  await until(() => said(again.characters, room).length === 5)
+  await new Promise(resolve => setTimeout(resolve, 20))
+  assert.deepEqual(said(again.characters, room).slice(3), ['not yet, told: Go on.', '12 is right., told: Is 12 right? / 12 is right.'])
+  assert.deepEqual(outs, [[{ from: 'Wren', text: 'Is 12 right?', to: ['Kai'] }], []])
+  assert.equal(again.characters.kernel.questions().length, 1)
+
+  again.characters.change('seat', to[0]!, { choice: { maker: 'google', effort: 'low' } })
+  again.characters.say(room, 'Thanks.', to)
+  await until(() => said(again.characters, room).length === 7)
+  assert.equal(said(again.characters, room)[6], 'not yet, told: Thanks.', 'what was given back is asked anew')
+  await again.characters.close()
 })
 
 test('words that are to wait are said one after another once somebody is done, not after a stop, and can be taken back', async () => {
@@ -465,7 +507,7 @@ test('words that are to wait are said one after another once somebody is done, n
   await until(() => said(characters, room).includes('As far as'))
   await new Promise(resolve => setTimeout(resolve, 20))
   assert.deepEqual([turns.length, waiting()], [2, ['Call Ada.', 'Go home.']], 'a stop is a stop')
-  characters.begins(seatOf(room, wren), 'native-1', 'woken')
+  characters.begins(seatOf(room, wren), 'woken')
   await until(() => turns.length === 3)
   finish({ text: 'Woken.' })
   await until(() => said(characters, room).includes('Woken.'))
@@ -501,25 +543,25 @@ test('words that wait for somebody who was stopped are not said because the coll
   await characters.close()
 })
 
-test('what the person chose for somebody in one room wins over the role there, and with another maker everything is told again', async () => {
+test('what the person chose for somebody in one room wins over the role there, and that over what they said for everybody; what one may do goes along to another maker, and its model does not', async () => {
   const { characters, turns } = stage(newFile(), {
     anthropic(_, hands) { hands.session('native-1'); return { text: 'done' } },
     openai: () => ({ text: 'done too' }),
   })
   const { shop, wren, writer, seatOf } = theShop(characters)
-  characters.change('role', writer, { model: 'small' })
+  characters.change('role', writer, { model: 'small', permissions: undefined })
+  characters.allow({ edit: 'ask' })
   const room = characters.openRoom({ project: shop, seats: [{ companion: wren, choice: { effort: 'low' } }] })
   const seat = seatOf(room, wren)
-  for (const choice of [undefined, { model: 'large', effort: 'high' }, { maker: 'openai' }]) {
+  for (const choice of [undefined, { model: 'large', effort: 'high', permissions: { edit: 'all' } }, { maker: 'openai' }]) {
     if (choice) characters.change('seat', seat, { choice })
     const { length } = said(characters, room)
     characters.say(room, 'Go on.')
     await until(() => said(characters, room).length === length + 2)
   }
   assert.deepEqual(turns.map(({ maker, model, effort, permissions, session }) => [maker, model, effort, permissions, session]), [
-    ['anthropic', 'small', 'low', { edit: true }, undefined], ['anthropic', 'large', 'high', { edit: true }, 'native-1'], ['openai', undefined, undefined, undefined, undefined],
+    ['anthropic', 'small', 'low', { edit: 'ask' }, undefined], ['anthropic', 'large', 'high', { edit: 'all' }, 'native-1'], ['openai', undefined, undefined, { edit: 'ask' }, 'native-1'],
   ])
-  assert.equal(turns[2]!.lines.length, 5)
   await characters.close()
 })
 
@@ -534,7 +576,7 @@ test('a colleague that gives no sign of life loses the question to the person, a
   }
   let sign = (_: boolean): void => {}
   const { characters, turns } = stage(newFile(), {
-    anthropic: async ({ colleagues: [kai] }, hands) => ({ text: `heard: ${(await hands.ask(kai!.id, 'Is 12 right?')).text}` }),
+    anthropic: async ({ colleagues: [kai] }, hands) => ({ text: `heard: ${(await hands.ask(kai!.id, 'Is 12 right?'))!.text}` }),
     openai(turn, hands) { sign = hands.sign; return never(turn) },
   }, { clock })
   const { shop, wren, seatOf } = theShop(characters)

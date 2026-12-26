@@ -23,7 +23,7 @@ function itemOf(child: ChildWork, room: string, rows: readonly Item[], { turns, 
   if (before && before.of.length === of.length && before.of.every((one, at) => one === of[at])) return before.item;
   const called = begun?.body.kind === "tool-call" ? begun.body : undefined, isCommand = child.kind === "command" || child.kind === "monitor";
   // What an agent says of its command is for whoever opens it. The line itself says what is running.
-  const command = commandOf(child, begun), name = command === undefined ? nameOf(child, begun) : briefly(command, folder), who = { id: child.id, name: child.agentType ?? child.name ?? name, model: child.model };
+  const command = commandOf(child, begun), name = calledOf(child, rows, folder), who = { id: child.id, name: child.agentType ?? child.name ?? name, model: child.model };
   const place = isCommand ? written.exec(called?.output?.head ?? "")?.[1] : undefined;
   const item: OutputItem = {
     id: `beside/${child.id}`, session: room, turn, entry: begun?.itemId, call: begun?.itemId, kind: isCommand ? "command" : "task", title: name, note: command === undefined || child.description === command ? undefined : child.description, background: true,
@@ -34,6 +34,12 @@ function itemOf(child: ChildWork, room: string, rows: readonly Item[], { turns, 
   };
   made.set(child, { of, item });
   return item;
+}
+
+/** What the person knows one of them as. */
+export function calledOf(child: ChildWork, rows: readonly Item[], folder: string): string {
+  const begun = callOf(child, rows), command = commandOf(child, begun);
+  return command === undefined ? nameOf(child, begun) : briefly(command, folder);
 }
 
 export function tasksIn(room: string, seats: readonly Seat[], { besides, sessions }: Pick<State, "besides" | "sessions">, around: Around): OutputItem[] {

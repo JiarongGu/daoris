@@ -8,7 +8,7 @@ export interface Introduction {
   colleagues: readonly Colleague[]
 }
 
-const IN_DOCUMENTS = 'What has been learned here is in this folder\'s own AGENTS.md and docs, and travels with its repository. '
+const IN_DOCUMENTS = 'What has been learned here is in this folder\'s own AGENTS.md and docs. '
   + 'Read them before you begin. Write down there what others who work here will need, and correct there what no longer holds.'
 
 const section = (title: string, ...parts: readonly (string | undefined)[]): string =>

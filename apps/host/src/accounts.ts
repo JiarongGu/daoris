@@ -217,6 +217,8 @@ export async function openAccounts({ data, state, commands, computer }: Options)
       automaticSwitchAdapters: adapters
     },
     bindLimits: (home: string, accountId: string | null) => limits.bindClaudeRateLimits(home, accountId),
+    /** The one its agents are started under now, where a maker has several. */
+    selected: (agent: string) => (keepsAccounts(agent) ? (selected(agent) ?? undefined) : undefined),
     /** Whose account it is. */
     emailOf: (agent: string, accountId: string) => (keepsAccounts(agent) ? maker(agent).saved().find(({ id }) => id === accountId)?.email : undefined),
 

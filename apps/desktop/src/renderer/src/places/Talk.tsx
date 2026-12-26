@@ -8,20 +8,27 @@ import { PromptChip, RecipientPicker, type PromptEditorHandle, type QueuedPrompt
 import { heldUntil, isUnread, roomDraft, setDraft, setPlace, titleOf, useDesk, waitsIn } from "../core/desk.ts";
 import { giveFiles } from "../core/files.ts";
 import { kept, useKept } from "../core/kept.ts";
-import { usePeople } from "../core/people.ts";
-import { fillingOf, runsOf, type Runs } from "../core/running.ts";
+import { makerName, usePeople } from "../core/people.ts";
+import { fillingOf, nextAt, runsOf, type Runs } from "../core/running.ts";
 import { stepsIn } from "../core/steps.ts";
-import { bridge, call, useStore, type Room, type Seat } from "../core/store.ts";
+import { bridge, call, useStore, type Choice, type Room, type Seat } from "../core/store.ts";
 import { doing, lineId } from "../core/talk.ts";
+import { calledOf } from "../core/tasks.tsx";
 import { useSay } from "../core/words.ts";
 import { Box } from "../parts/Box.tsx";
+import { Moving, type Move } from "../parts/Moving.tsx";
 import { WaitingCard } from "../parts/Waiting.tsx";
 
 /** The one line that says what goes on now, over the box. */
 function AtWork({ seat, folder }: { seat: Seat; folder: string }) {
   const say = useSay(), { words } = useConversationSettings(), people = usePeople(), rows = useStore(state => state.sessions[seat.session ?? ""]), { waits } = seat;
-  const now = useMemo(() => waits ? heldUntil(waits, say) : doing(rows, folder, say, words), [waits, rows, folder, say, words]), plan = useMemo(() => stepsIn(rows), [rows]);
-  return <ActivityBar activity={{ id: String(seat.id), who: people.seat(seat), state: waits ? "waiting" : "running", now, startedAt: seat.since, plan }} />;
+  const roles = useStore(state => state.cast?.roles), besides = useStore(state => state.besides), makers = useStore(state => state.makers);
+  // Whoever is to take over waits for what the one before has going. Once that is answering, what it does is what goes on.
+  const next = useMemo(() => rows?.some(({ body }) => body.kind === "turn" && body.state === "running") ? undefined : nextAt(seat, roles, besides), [rows, seat, roles, besides]), going = next?.going ?? [];
+  const now = useMemo(() => waits ? heldUntil(waits, say) : next ? going.length ? say.talk.movesAfter(going.map(one => calledOf(one, rows ?? [], folder)), makerName(makers, next.maker)) : say.talk.moves(makerName(makers, next.maker)) : doing(rows, folder, say, words), [waits, next, makers, rows, folder, say, words]), plan = useMemo(() => stepsIn(rows), [rows]);
+  const stops = going.flatMap(({ stoppable, providerId }) => stoppable && providerId ? providerId : []);
+  return <ActivityBar activity={{ id: String(seat.id), who: people.seat(seat), state: waits || going.length ? "waiting" : "running", now, startedAt: seat.since, plan }}
+    onStop={stops.length ? () => Promise.all(stops.map(taskId => call("agentSession.stopTask", { sessionId: seat.session!, taskId }))) : undefined} />;
 }
 
 export function Talk({ room, entries, flow, entry }: { room: Room; entries: ConversationEntry[]; flow: RefObject<ConversationFlowHandle | null>; entry?: string }) {
@@ -31,9 +38,9 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
   const [places] = useState(() => new Map<string, ReadingPlace>(Object.entries(kept("places")))), folds = useReadingPlace(flow, id, { ready: !!talk, skip: !!entry, places, onRest: (at, id) => setPlace(id, at) });
   const working = room.seats.filter(({ since }) => since !== undefined), [first, ...later] = waitsIn(room, waiting), project = projects?.find(one => one.id === room.project);
   // One that waits for a colleague's answer does nothing itself. What the colleague does is what goes on.
-  const busy = working.filter(seat => !talk?.asked.some(({ from, to, until }) => from === seat.id && until === undefined && working.some(({ id }) => id === to)));
+  const besides = useStore(state => state.besides), busy = room.seats.filter(seat => seat.since === undefined ? nextAt(seat, roles, besides)?.going.length : !talk?.asked.some(({ from, to, until }) => from === seat.id && until === undefined && working.some(({ id }) => id === to)));
 
-  const toast = useToast();
+  const toast = useToast(), [move, setMove] = useState<Move>();
 
   // What was new when the person came is marked, and with that they have seen it.
   const [unread] = useState(() => isUnread(room, person) ? talkFrom(room) : undefined);
@@ -58,6 +65,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
   const run = useStore(state => state.runs[aim?.session ?? ""]), rows = useStore(state => state.sessions[aim?.session ?? ""]), runs = aim && runsOf(roles?.find(({ id }) => id === aim.role), aim.choice, run), filling = useMemo(() => fillingOf(rows, run, say), [rows, run, say]);
   /** What one runs on until its turn is over, where something else was chosen in the middle of it. */
   const [was, note] = useState<{ seat: number; since: number; runs: Runs }>(), still = aim && was?.seat === aim.id && was.since === aim.since ? was.runs : undefined;
+  const runOn = (seat: Seat, choice: Choice) => { if (seat.since !== undefined && !still) note({ seat: seat.id, since: seat.since, runs: runs! }); return call("room.choose", { ...choice, seat: seat.id }); };
   const send = async (text: string, files: readonly string[], how: string) => { await call("room.say", { room: room.id, text, later: how === "queue", ...files.length && { files: [...files] }, ...to.length && { to } }); flow.current?.toLatest(); };
   const queue = room.queue?.map(({ id, text, at, to, files }): QueuedPrompt => ({ id, text, at, attachments: files?.length, state: working.length ? "waiting" : "held", to: to?.length === 1 && room.seats.length > 1 ? recipients.find(({ seat }) => seat === to[0])?.who : undefined }));
   const takeBack = async (id: string) => {
@@ -69,7 +77,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
     choose([...was.to ?? []]);
     editor.current?.focus("end");
   };
-  const show = (call: string | undefined, target: string) => { const item = call && outputOfCall(items, call); if (item) open(item.id, target); };
+  const show = (call: string | undefined, target: string) => { const item = call && outputOfCall(items, call); if (item) open(item.id, target); else if (call?.startsWith("moved-")) void bridge.open(target); };
 
   return <div className="talk" onKeyDown={finding.onKeyDown}>
     <Conversation header={
@@ -88,7 +96,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
         <OutputTasks />
         {!first && busy.map(seat => <AtWork key={seat.id} seat={seat} folder={room.folder} />)}
         <Box key={room.id} draftId={draftId} editorRef={editor} placeholder={say.talk.placeholder} run={runs} still={still} choice={aim?.choice} who={aim?.name} filling={filling}
-          onRun={choice => { if (aim?.since !== undefined && !still) note({ seat: aim.id, since: aim.since, runs: runs! }); void call("room.choose", { ...choice, seat: aim!.id }).catch((error: Error) => toast.show({ title: error.message, tone: "danger" })); }}
+          onRun={choice => { if (aim?.session && choice.maker && choice.maker !== (aim.maker ?? runs!.maker)) setMove({ seat: aim, choice: { ...choice, maker: choice.maker }, now: runs! }); else void runOn(aim!, choice).catch((error: Error) => toast.show({ title: error.message, tone: "danger" })); }}
           activity={working.length ? "running" : "idle"} send={{ ways: ["queue", "steer"] }} onStop={() => Promise.all(working.map(({ id }) => call("room.stop", { seat: id })))}
           queue={queue && { items: queue, onEdit: takeBack, onRemove: id => call("room.takeBack", { room: room.id, id }), onSendNow: id => call("room.sayNow", { room: room.id, id }) }}
           request={first && <WaitingCard key={first.seq} wait={first} more={later.length} drafted={!!draft} overComposer />} requestKey={first && String(first.seq)}
@@ -103,5 +111,6 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
         {!sidebar.over && <ConversationOutline flow={flow} entries={entries} />}
       </ConversationFlow>
     </Conversation>
+    <Moving move={move} folder={room.folder} onClose={() => setMove(undefined)} onMove={({ seat, choice }) => runOn(seat, choice)} />
   </div>;
 }

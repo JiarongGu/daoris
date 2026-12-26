@@ -14,10 +14,12 @@ import {
   getAgentSessionAttachmentStore,
   matchListedModel,
   optionCatalogAgent,
+  queuedPickApprovalRefusal,
   readSavedUsageLimitCut,
   resolveStructuredAgentCommandAsync,
   SessionMcpTools,
   setAppEnvironment,
+  setHandoffText,
   stopStructuredAgentSessionRuntime,
   STRUCTURED_AGENT_RUNTIME_METADATA,
   structuredAgentRuntimeMetadata,
@@ -27,24 +29,37 @@ import {
   usageLimitCutContinuable,
   type Answer,
   type ConversationEvent,
+  type ConversationJournal,
   type ConversationStatus,
   type Envelope,
   type Model,
   type PermissionMode
 } from '@daoris/refs/orca'
-import { randomUUID } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { keepsAccounts, openAccounts } from './accounts.ts'
 import { followQuestions, type Asking } from './questions.ts'
 import { previewRewind } from './rewind.ts'
 
+/** By then a maker has said how full its model is. */
+const MEASURED = 1_500
 const LOCAL = 'local'
 const CALLER = { callerKey: 'daoris' }
 
 /** What an agent has beside its own tools. Asked every time the conversation's agent is started. */
 export type Tools = (conversation: { sessionId: string; provider: string }) => Promise<SessionMcpTools>
+/** What a conversation of a room has, whichever maker's agent works in it. */
+export type Equipment = {
+  tools: Tools
+  /** Who its agent is and what holds for its work, as that is now. */
+  instructions?: string
+  /** What an agent is told that takes over from another maker's. */
+  handOver?(journal: ConversationJournal): Promise<string>
+}
+/** What a conversation is to run on. */
+export type RunsOn = { agent: string; model?: string | undefined; effort?: string | undefined; permission?: PermissionMode | undefined }
 
 export type OpenOptions = {
   data: string
@@ -80,7 +95,16 @@ export async function openConversations({ data, state, commands, computer }: Ope
   setAppEnvironment(environment)
   const accounts = await openAccounts({ data, state, commands, computer })
   const programs = { agentCmdOverrides: commands }
-  const equipped = new Map<string, Tools>()
+  const equipped = new Map<string, Equipment>()
+  const stoppedIn = new Set<string>()
+  setHandoffText(async (journal) => equipped.get(journal.identity.sessionId)?.handOver?.(journal))
+  /** What an agent has not been told yet, or not as it is now, goes ahead of the next words to it. Orca keeps what it has been told. */
+  async function toTell(sessionId: string, _: unknown, held?: string | null) {
+    const { instructions } = equipped.get(sessionId) ?? {}
+    if (instructions === undefined) return null
+    const instructionsKey = createHash('sha256').update(instructions).digest('hex').slice(0, 16)
+    return held === instructionsKey ? null : { text: held ? `This is new since you were last told. All of it holds from here on, in place of what you were told before:\n\n${instructions}` : instructions, instructionsKey, given() {} }
+  }
   const host = await ensureStructuredAgentSessionHost({
     stateDirectory: state,
     hostId: LOCAL,
@@ -100,11 +124,13 @@ export async function openConversations({ data, state, commands, computer }: Ope
     launchAccountHome: (record, purpose) => accounts.homes.resolveForRecord(record, purpose),
     prepareLaunchAccountHome: (...about) => accounts.homes.prepareForRecord(...about),
     resolveAgentAccountHome: (agent) => accounts.homes.resolve(agent, 'read'),
+    resolveSwitchAccountHome: (agent, record) => accounts.homes.resolve(agent, agent === 'codex' ? 'read' : 'launch', { launchDirectory: record.launchDirectory ?? record.location.workspaceId }),
+    turnContext: { plan: toTell, launchUpdate: toTell },
     usageLimitAutoContinue: accounts.waiting,
     // The rooms go on showing what came with somebody's words, long after no agent needs it.
     owedItemAttachmentUploads: async () => null,
     statusSink: agentHookRuntimeDeps(agentHookServer, { read: () => null }, accounts.store.getSettings).structuredAgentStatusSink,
-    resolveSessionToolServers: async (record) => (await equipped.get(record.sessionId)?.(record)) ?? SessionMcpTools.none
+    resolveSessionToolServers: async (record) => (await equipped.get(record.sessionId)?.tools(record)) ?? SessionMcpTools.none
   })
 
   const envelope = (sessionId: string, method: string, fields: Record<string, unknown>): Envelope => ({
@@ -127,6 +153,19 @@ export async function openConversations({ data, state, commands, computer }: Ope
     workerTaskTitle: () => null,
     retitleOpenTab() {}
   }, console)
+  /** How much a model held when it last said so, by maker, model and account: the same one can hold more on one plan than on another. */
+  const measured = join(data, 'windows.json')
+  const windows: Record<string, number> = existsSync(measured) ? JSON.parse(readFileSync(measured, 'utf8')) : {}
+  const windowKey = (sessionId: string, model = '', agent?: string) => {
+    const { provider, launchedAccount } = host.deps.store.getConversation(sessionId)!, isOther = agent !== undefined && agent !== provider
+    return [isOther ? agent : provider, model, (isOther ? accounts.selected(agent) : launchedAccount?.accountId) ?? ''].join('/')
+  }
+  const makerOf = (sessionId: string): string | undefined => host.deps.store.getConversation(sessionId)?.provider
+  /** The mode there is of it with a maker: one that has it not asks. None with one that never asks. */
+  const modeWith = (agent: string, permission: PermissionMode = 'ask'): PermissionMode | undefined => {
+    const { modes } = agentChatPermissionModes(agent) ?? {}
+    return modes && (modes.includes(permission) ? permission : 'ask')
+  }
   const takesPictures = (agent: string) => host.deps.agents.capabilities(agent)?.imagePrompts ?? false
   /** What a maker does not say is left for its agent to refuse. */
   async function mustHaveModel(agent: string, model: string, workspace?: string): Promise<void> {
@@ -147,9 +186,10 @@ export async function openConversations({ data, state, commands, computer }: Ope
       })),
     models,
     mustHaveModel,
-    /** For a conversation that was opened before the host was. */
-    equip: (sessionId: string, tools: Tools) => void equipped.set(sessionId, tools),
-    async create(input: { agent: string; workspace: string; permission?: PermissionMode; model?: string; effort?: string; account?: string }, tools?: Tools) {
+    makerOf,
+    modeWith,
+    equip: (sessionId: string, what: Equipment) => void equipped.set(sessionId, { ...equipped.get(sessionId), ...what }),
+    async create(input: { agent: string; workspace: string; permission?: PermissionMode; model?: string; effort?: string; account?: string }, equipment?: Equipment) {
       const { agent, workspace, permission = 'ask', model, effort, account } = input
       const variable = agentNamed(agent).definition.accountHomeVariable
       // Orca would open it all the same, and ask, or never ask, without a word about what was given.
@@ -165,7 +205,7 @@ export async function openConversations({ data, state, commands, computer }: Ope
       if (model) await mustHaveModel(agent, model, workspace)
       const accountHome = variable && account ? { variable, path: account } : await accounts.homes.resolve(agent, 'launch', { launchDirectory: workspace })
       const sessionId = randomUUID()
-      if (tools) equipped.set(sessionId, tools)
+      if (equipment) equipped.set(sessionId, equipment)
       const options = { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permission, ...(model ? { model } : {}), ...(effort ? { effort } : {}) }
       return value(
         await host.create(CALLER, {
@@ -179,9 +219,15 @@ export async function openConversations({ data, state, commands, computer }: Ope
         })
       )
     },
-    async send({ sessionId, text, pictures = [] }: { sessionId: string; text: string; pictures?: readonly string[] }) {
-      const body = structuredAgentSessionSendBody(text, pictures.map((path) => ({ path })))
-      return value(await host.send(CALLER, { envelope: envelope(sessionId, 'agentSession.send', { body }), body, userSend: true }))
+    /** Where `to` names another maker than the one at work, Orca has that one take over with these words, once the one before is at
+     *  nothing and owes nothing. It may do there what it may do here and no more. */
+    async send({ sessionId, text, pictures = [], to }: { sessionId: string; text: string; pictures?: readonly string[]; to?: RunsOn }) {
+      const { agent = '', model, effort, permission } = to ?? {}, mode = modeWith(agent, permission)
+      const fields = {
+        body: structuredAgentSessionSendBody(text, pictures.map((path) => ({ path }))),
+        ...(to && agent !== makerOf(sessionId) ? { targetSelection: { agent, options: { ...(model ? { model } : {}), ...(effort ? { effort } : {}) }, ...(mode ? { permissionMode: mode } : {}) } } : {})
+      }
+      return value(await host.send(CALLER, { envelope: envelope(sessionId, 'agentSession.send', fields), ...fields, userSend: true }))
     },
     async cancel({ sessionId }: { sessionId: string }) {
       return value(await host.cancel(CALLER, { envelope: envelope(sessionId, 'agentSession.cancel', {}) }))
@@ -196,36 +242,56 @@ export async function openConversations({ data, state, commands, computer }: Ope
         value(await host.cancel(CALLER, { envelope: envelope(sessionId, 'agentSession.cancel', fields), ...fields }))
       }
     },
-    has: (sessionId: string) => host.deps.store.getConversation(sessionId) !== null,
-    /** Ends the agent of a conversation with all it left running, and has nothing there go on by itself any more. */
-    async end(sessionId: string) {
-      // It may wait for an account to have room, which goes on after a close.
-      await this.cancel({ sessionId }).catch((error) => console.error('an agent may go on by itself', error))
-      await host.close(sessionId, 'evict', { evictedBy: 'agent-switch' })
+    /** Ends the agent of a conversation with all it left running. The next words to it start one again. */
+    end: (sessionId: string) => host.close(sessionId, 'evict', { evictedBy: 'agent-switch' }),
+    /** Has the maker's agent begin anew in the conversation, told what came before as one that takes over is. What it was given had
+     *  not fitted into its model, and everything after that would fail for the same reason. */
+    async startOver(sessionId: string) {
+      await this.end(sessionId)
+      const { provider, accountHome, options, permissionMode } = host.deps.store.getRecord(sessionId)!, now = Date.now(), switchBoundaryOperationId = `switch:${now}:${provider}`
+      const handoff = { fromProvider: provider, toProvider: provider, switchedAt: now, switchBoundaryOperationId, contextRequired: true as const }
+      await host.deps.store.updateRecord(sessionId, { kind: 'commit-provider-switch', commit: { provider, accountHome, options, permissionMode, handoff, switchBoundaryOperationId, now } })
     },
+    /** Keeps what the model that was asked for is said to hold. Its maker says so a moment after a turn is over. */
+    measure(sessionId: string, model: string | undefined) {
+      const key = windowKey(sessionId, model)
+      setTimeout(async () => {
+        const { contextUsage } = await host.readOptions(sessionId).catch(() => ({ contextUsage: undefined }))
+        const { used, window } = contextUsage?.current ?? {}, holds = used?.kind === 'report' ? used.windowTokens : window?.tokens
+        if (!holds || windows[key] === holds || windowKey(sessionId, model) !== key) return
+        windows[key] = holds
+        writeFileSync(measured, JSON.stringify(windows))
+      }, MEASURED).unref()
+    },
+    holds: (sessionId: string, model: string | undefined, agent?: string): number | undefined => windows[windowKey(sessionId, model, agent)],
+    /** Every row of a conversation. */
+    itemsOf: async (sessionId: string) => (await (await host.journalReads(sessionId)).continuationContext()).items,
     /** Ends one thing an agent has going beside its turn, and not the turn. */
     async stopTask({ sessionId, taskId }: { sessionId: string; taskId: string }) {
+      stoppedIn.add(sessionId)
       const fields = { turnId: 'background-tasks', scope: 'background-tasks' as const, taskId }
       const { cancelled } = value(await host.cancel(CALLER, { envelope: envelope(sessionId, 'agentSession.cancel', fields), ...fields }))
       if (!cancelled) throw new Error('it could not be stopped, or was over already')
     },
+    /** Whether the person has stopped something there since this was last asked. */
+    wasStoppedIn: (sessionId: string): boolean => stoppedIn.delete(sessionId),
     /** What a conversation runs on, and how full its model is. */
     async options({ sessionId }: { sessionId: string }) {
       const { current, contextUsage } = await host.readOptions(sessionId)
       return { model: current.fallbackModel ?? current.model, effort: current.effort, permission: current.permissionMode, filling: contextUsage?.current }
     },
-    /** Lets it do no more than this, and never more than it may already. */
-    async holdTo(sessionId: string, permission: PermissionMode = 'ask') {
-      const { permissionMode = 'ask' } = host.deps.store.getRecord(sessionId) ?? {}
-      const most = agentChatPermissionModes(host.deps.store.getConversation(sessionId)?.provider ?? '')?.modes.findLast((mode) => accessRank(mode) <= accessRank(permission))
-      if (most && accessRank(most) < accessRank(permissionMode)) await this.setOptions(sessionId, { permission: most })
-    },
     /** What it runs on from its next turn. A model or an effort that is left out stays as it is. What it may do holds at once, and is
-     *  never left over from before: where nobody says, it asks, as a new conversation does. */
-    async setOptions(sessionId: string, { model, effort, permission = 'ask' }: { model?: string | undefined; effort?: string | undefined; permission?: PermissionMode | undefined }) {
-      const { options = {}, permissionMode } = host.deps.store.getRecord(sessionId) ?? {}
-      const { provider = '' } = host.deps.store.getConversation(sessionId) ?? {}
-      const may = agentChatPermissionModes(provider) ? permission : undefined
+     *  never left over from before: where nobody says, it asks, as a new conversation does. With another maker the rest is for the
+     *  words that come next, and the one still at work there is only kept from what it is not to do any more. */
+    async setOptions(sessionId: string, { agent, model, effort, permission }: RunsOn) {
+      const { provider, options = {}, permissionMode } = host.deps.store.getRecord(sessionId)!
+      const may = modeWith(provider, permission)
+      if (agent !== provider) {
+        const refusal = queuedPickApprovalRefusal(agent, { provider, ...(permissionMode ? { permissionMode } : {}) })
+        if (refusal) throw new Error(refusal)
+        if (!may || accessRank(may) >= accessRank(permissionMode ?? 'ask')) return
+        model = effort = undefined
+      }
       for (const [key, before, wanted] of [['model', options.model, model], ['effort', options.effort, effort], [AGENT_CHAT_PERMISSION_MODE_OPTION_ID, permissionMode, may]] as const) {
         if (wanted === undefined || wanted === before) continue
         const fields = { key, value: wanted }

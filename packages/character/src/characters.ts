@@ -1,15 +1,14 @@
 import { openKernel, systemClock, type Clock, type Consumer, type Id, type Kernel, type Message } from '@daoris/kernel'
 import { randomUUID } from 'node:crypto'
-import { get, nameOf, seatsIn, type Choice, type Kinds, type Later, type Room, type Usual } from './cast.ts'
-import type { Answer, Asked, Colleague, EndSession, Memory, RunTurn } from './outside.ts'
+import { get, nameOf, personIn, seatsIn, type Choice, type Kinds, type Later, type Room, type Usual } from './cast.ts'
+import type { Answer, Asked, Before, Colleague, Memory, RunTurn } from './outside.ts'
 import { roomRules } from './rules.ts'
 import { tend } from './seat.ts'
-import { BEGINS, type Begins, type Said } from './turn.ts'
+import { beforeOf, BEGINS, type Begins, type Said } from './turn.ts'
 
 export interface CharactersOptions {
   file: string
   run: RunTurn
-  endSession: EndSession
   memory: Memory
   clock?: Clock
 }
@@ -32,12 +31,20 @@ export interface Characters {
   add<K extends keyof Defined>(is: K, what: Defined[K]): Id
   change<K extends keyof Kinds>(is: K, id: Id, changes: Partial<Kinds[K]>): void
   list<K extends keyof Defined | 'room'>(is: K): (Kinds[K] & { readonly id: Id })[]
+  /** It is not to be had for anything new, and no project names it any more. */
+  remove(is: keyof Defined, id: Id): void
   seats(room: Id): Colleague[]
+  /** What everybody may do where neither the room nor the role says. */
+  allow(permissions: unknown): void
 
   /** With whoever is named, or whoever the project usually has. */
   openRoom(room?: Room & { seats?: readonly (Partial<Usual> & { choice?: Choice | undefined })[] }): Id
   /** In the role named, their usual one there, or the project's first. Somebody there already changes to it. */
   bring(room: Id, who: Partial<Usual>): Id
+  /** What another maker's agent would be told as it takes over here. */
+  before(seat: Id): Before
+  /** Whoever works in a role alone is this companion from now on. */
+  become(seat: Id, companion: Id): void
 
   say(room: Id, text: string, to?: readonly Id[], files?: readonly string[]): Message
   /** To be said once those it is for are done with what they are at, one thing after another. Where one of them was stopped or failed
@@ -48,9 +55,8 @@ export interface Characters {
   /** Says what waits right away, to those at work too. */
   sayNow(room: Id, id: string): void
   /** The agent of a seat went to work without having been called on. From here on that is a turn as any other: it can be seen,
-   *  spoken into and stopped, asks for leave, and is taken up again after a restart. `begun` comes back as `Turn.begun`. Nothing
-   *  comes of it once that session has been ended. */
-  begins(seat: Id, session: string, begun: string): void
+   *  spoken into and stopped, asks for leave, and is taken up again after a restart. `begun` comes back as `Turn.begun`. */
+  begins(seat: Id, begun: string): void
   /** Ends the turn the seat is in, if it is in one, and nobody else's. */
   stop(seat: Id): void
   waiting(): Waiting[]
@@ -59,7 +65,7 @@ export interface Characters {
   close(): Promise<void>
 }
 
-export function openCharacters({ file, run, endSession, memory, clock = systemClock }: CharactersOptions): Characters {
+export function openCharacters({ file, run, memory, clock = systemClock }: CharactersOptions): Characters {
   const kernel: Kernel = openKernel({ file, clock, gate: roomRules(() => kernel) })
   const known = kernel.find({ is: 'person' })[0]
   const person = known ? kernel.consumer(known.id) : kernel.register({ is: 'person' })
@@ -71,7 +77,7 @@ export function openCharacters({ file, run, endSession, memory, clock = systemCl
   for (const { id } of kernel.find({ is: 'seat' })) start(id)
 
   function start(seat: Id): Id {
-    if (!tended.has(seat)) tended.set(seat, tend(seat, { kernel, clock, run, endSession, memory, leftOpen, atWork, rested, started, closing: closing.signal }))
+    if (!tended.has(seat)) tended.set(seat, tend(seat, { kernel, clock, run, memory, leftOpen, atWork, rested, started, closing: closing.signal }))
     return seat
   }
 
@@ -100,10 +106,10 @@ export function openCharacters({ file, run, endSession, memory, clock = systemCl
     const { room } = get(kernel, 'seat', seat)
     const { queue = [] } = get(kernel, 'room', room)
     if (!queue.length) return
-    const said = kernel.messages(room).filter(({ kind }) => kind === 'said')
-    /** Whether it was stopped or failed since then, and has answered nobody after that. What it does by itself is no answer. */
+    const said = kernel.messages(room).filter(({ kind, body }) => kind === 'said' && !(body as Said).handed)
+    /** Whether it was stopped or failed since then, and has answered nobody after that. What it goes on with by itself is no answer. */
     const cutOff = (id: Id, since: number) => {
-      const own = new Set(kernel.messages(id).flatMap(({ seq, kind }) => kind === BEGINS ? seq : []))
+      const own = new Set(kernel.messages(id).map(({ seq }) => seq))
       const isCut = ({ body }: Message) => !!((body as Said).stopped || (body as Said).failed)
       const last = said.findLast(message => message.from === id && (isCut(message) || !own.has(message.re!)))
       return !!last && last.at >= since && isCut(last)
@@ -118,8 +124,8 @@ export function openCharacters({ file, run, endSession, memory, clock = systemCl
     const usual = project?.companions?.find(one => one.companion === companion)?.role ?? project?.roles?.[0]
     const as = role ?? usual
     if (as === undefined) throw new Error('say in which role')
-    get(kernel, 'role', as)
-    if (companion !== undefined) get(kernel, 'companion', companion)
+    mustBeThere('role', as)
+    if (companion !== undefined) mustBeThere('companion', companion)
     const there = companion === undefined ? undefined : kernel.find({ is: 'seat', room, companion })[0]
     if (there) {
       // What was chosen here was chosen for the role before.
@@ -129,6 +135,11 @@ export function openCharacters({ file, run, endSession, memory, clock = systemCl
     const consumer = kernel.register({ is: 'seat', room, role: as, companion, choice })
     consumer.subscribe(room)
     return consumer.id
+  }
+
+  function mustBeThere(is: 'role' | 'companion', id: Id): void {
+    const { name, removed } = get(kernel, is, id)
+    if (removed) throw new Error(`${name} was removed`)
   }
 
   function mustKeepSomewhere({ memory: where, folder }: Kinds['project']): void {
@@ -148,6 +159,18 @@ export function openCharacters({ file, run, endSession, memory, clock = systemCl
       kernel.describe(id, { ...changes })
     },
     list: is => kernel.find({ is }).map(({ id }) => ({ ...get(kernel, is, id), id })),
+    remove(is, id) {
+      get(kernel, is, id)
+      kernel.atomically(() => {
+        kernel.describe(id, { removed: true })
+        for (const { id: project } of kernel.find({ is: 'project' })) {
+          const { roles, companions } = get(kernel, 'project', project)
+          if (is === 'role' && roles?.includes(id)) kernel.describe(project, { roles: roles.filter(one => one !== id) })
+          if (companions?.some(one => one[is as 'role'] === id)) kernel.describe(project, { companions: companions.filter(one => one[is as 'role'] !== id) })
+        }
+      })
+    },
+    allow: permissions => kernel.describe(personIn(kernel).id, { permissions }),
     seats: room => seatsIn(kernel, room),
     openRoom({ seats, ...room } = {}) {
       const present = seats ?? (room.project === undefined ? [] : get(kernel, 'project', room.project).companions ?? [])
@@ -160,6 +183,14 @@ export function openCharacters({ file, run, endSession, memory, clock = systemCl
       return opened.id
     },
     bring: (room, who) => start(kernel.atomically(() => seat(room, who))),
+    before: seat => beforeOf(kernel, seat),
+    become(id, companion) {
+      const { room, companion: before } = get(kernel, 'seat', id)
+      if (before !== undefined) throw new Error(`${nameOf(kernel, id)} is somebody already`)
+      mustBeThere('companion', companion)
+      if (kernel.find({ is: 'seat', room, companion }).length) throw new Error('they are in the room already')
+      kernel.describe(id, { companion })
+    },
     say,
     sayLater(room, words) {
       if (those(room, words.to).every(id => !atWork.has(id))) return void say(room, words.text, words.to, words.files)
@@ -167,9 +198,9 @@ export function openCharacters({ file, run, endSession, memory, clock = systemCl
     },
     takeBack,
     sayNow,
-    begins(seat, session, begun) {
+    begins(seat, begun) {
       atWork.add(seat)
-      kernel.consumer(seat).publish({ kind: BEGINS, about: seat, body: { session, begun } satisfies Begins })
+      kernel.consumer(seat).publish({ kind: BEGINS, about: seat, body: { begun } satisfies Begins })
     },
     stop(seat) {
       const { turn } = get(kernel, 'seat', seat)

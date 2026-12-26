@@ -80,8 +80,8 @@ export function readModels(agent: string) {
 
 /** How each conversation stood when it was last asked what it runs on. */
 const stood = new Map<string, string>();
-function readRun({ session: sessionId, since, choice }: Seat) {
-  const stands = JSON.stringify([since, choice]);
+function readRun({ session: sessionId, since, choice, maker }: Seat) {
+  const stands = JSON.stringify([since, choice, maker]);
   if (!sessionId || stood.get(sessionId) === stands) return;
   stood.set(sessionId, stands);
   void call("agentSession.options", { sessionId }).then(run => set({ runs: { ...state.runs, [sessionId]: run } }), () => stood.delete(sessionId));

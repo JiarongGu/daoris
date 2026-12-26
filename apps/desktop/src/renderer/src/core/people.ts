@@ -12,7 +12,8 @@ export const makerName = (makers: readonly Maker[], agent: string) => makers.fin
 
 export interface People {
   me: Participant;
-  seat: (seat: Pick<Seat, "name" | "role" | "companion">) => Participant;
+  /** As whoever's agent does the work there: `maker`, or else the one that was chosen, or the role's. */
+  seat: (seat: Pick<Seat, "name" | "role" | "companion"> & Partial<Pick<Seat, "maker" | "choice">>) => Participant;
   role: (role: Role) => Participant;
   companion: (companion: Companion, role?: number) => Participant;
 }
@@ -22,10 +23,12 @@ export function usePeople(): People {
   return useMemo(() => {
     const known = new Map<string, Participant>(), once = (key: string, make: () => Participant) => { if (!known.has(key)) known.set(key, make()); return known.get(key)!; };
     const roles = new Map(cast?.roles.map(role => [role.id, role]));
-    const seat: People["seat"] = ({ name, role: id, companion }) => once(`${companion ?? ""}/${id}/${name}`, () => {
-      const role = roles.get(id);
-      return { id: companion === undefined ? `role/${id}` : `companion/${companion}`, name, role: companion === undefined ? undefined : role?.name, maker: role && makerName(makers, role.maker), model: role?.model };
-    });
+    const seat: People["seat"] = ({ name, role: id, companion, choice, maker: at }) => {
+      const role = roles.get(id), wanted = choice?.maker ?? role?.maker, maker = at ?? wanted, model = maker !== wanted ? undefined : choice?.model ?? (maker === role?.maker ? role?.model : undefined);
+      return once([companion ?? "", id, name, maker, model].join("/"), () => ({
+        id: companion === undefined ? `role/${id}` : `companion/${companion}`, name, role: companion === undefined ? undefined : role?.name, maker: maker && makerName(makers, maker), model,
+      }));
+    };
     return {
       me: { id: "me", name: say.me, kind: "person" }, seat,
       role: role => seat({ name: role.name, role: role.id }),

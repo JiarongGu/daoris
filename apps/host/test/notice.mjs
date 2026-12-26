@@ -7,14 +7,15 @@ import { setTimeout as delay } from 'node:timers/promises'
 const did = (what) => appendFileSync(process.env.STAND_IN_LOG, `${JSON.stringify(what)}\n`)
 
 const WHEN = { colleague: 'Kai', question: 'When do we eat?' }
+const FOR_TWELVE = { colleague: 'Kai', question: 'Is it enough for twelve?' }
 /** How often it was told something. It goes on with what it heard last. */
 let heardTimes = 0
 
 export default async function atWork(words) {
-  const { agent, heard, model, effort, pictures, tools, usedUp, write, mayRun, tool } = words
-  did({ agent, heard, model, effort, pictures, tools })
+  const { agent, heard, model, effort, folders, pictures, tools, usedUp, write, mayRun, tool } = words
+  did({ agent, heard, model, effort, folders, pictures, tools })
   const time = ++heardTimes
-  const cut = () => (write('Let me see.'), { usedUp: true })
+  const cut = () => (did({ cut: heard }), write('Let me see.'), { usedUp: true })
   if (usedUp()) return cut()
   const last = heard.split('\n\n').at(-1)
   if (/asks you: Is Saturday/.test(heard)) return write('Yes, the 3rd.')
@@ -61,6 +62,30 @@ export default async function atWork(words) {
   }
   // It woke because that is over, or was cut off after it had.
   if (/^<task-notification>|by yourself/.test(heard)) return write((await mayRun('ring the-bell')) ? 'It is hot.' : 'It is hot. I did not ring.')
+  // Work that another maker's agent goes on with halfway. What Kai is asked he answers only once he is let.
+  if (/Bake from the notes/.test(last)) {
+    for (const [n, what] of ['Flour, two pounds.', 'Eggs, a dozen.', 'Sugar, one cup.'].entries()) words.look(`note-${n + 1}.txt`, what)
+    words.leave('oven --watch')
+    did({ both: [await tool('ask_colleague', FOR_TWELVE)] })
+    if (time === heardTimes) return delay(60_000, undefined, { ref: false })
+    return
+  }
+  if (/Where are you/.test(last)) return write('Half of it is there.')
+  if (/Finish it/.test(last)) return write(/Is it enough for twelve\?/.test(heard) ? 'I go on as soon as Kai has answered.' : 'I have not asked anybody.')
+  if (/^Kai: Plenty/.test(last)) return write('Baked for twelve.')
+  if (/asks you: Is it enough/.test(heard)) {
+    while (!existsSync(process.env.STAND_IN_GO)) await delay(10)
+    return write('Plenty.')
+  }
+  if (/Read the old book/.test(last)) {
+    words.look('book.txt', `The first line. ${'Then it goes on. '.repeat(1500)}`)
+    return write('It is long.')
+  }
+  if (/Say it first/.test(last)) {
+    await tool('remember', { text: 'Says how it came out before anything else.', whose: 'mine', always: true, replaces: [] })
+    return write('I will.')
+  }
+  if (/How is it going/.test(last)) return write(/Says how it came out/.test(heard) ? 'Done, and here is the rest.' : 'Let me tell you from the beginning.')
   if (/Take your time/.test(last)) {
     write('Thinking')
     return delay(60_000, undefined, { ref: false })

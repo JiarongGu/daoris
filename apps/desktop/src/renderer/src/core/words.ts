@@ -16,7 +16,18 @@ const zh = {
   people: { title: "伙伴与角色", search: "搜索名字、职责、厂家或模型", all: "全部", companions: "伙伴", roles: "角色", team: "交给团队", done: "完成", manage: "管理", none: "没有找到。", companion: "伙伴", addCompanion: "添加伙伴", addRole: "新建角色" },
   talk: {
     search: "在对话里查找", results: "产出", overview: "概览", files: "产物与文件", beside: "概览", closeBeside: "关上", placeholder: "输入消息", bring: "请一位进来", everyone: "所有人", writing: "正在写", thinking: "正在想", remembered: (what: string) => `记下了：${what}`, waits: (until: string) => `额度用完了，${until}接着做`, waitsAny: "额度用完了，有别的账号可用时接着做",
-    unheard: (n: number) => `停下之前说的 ${n} 句它还没听到，下次说话时一起告诉它。`, ended: (what: string[]) => what.length ? `换了以后，原来留着的也停了：${what.join("、")}` : "换了以后，原来正做着的也停了。", leftToYou: "留给你决定。", empty: "从这里开始", archive: "归档", unarchive: "取消归档", unread: "标为未读", folder: "打开文件夹", open: "用它自己的程序打开",
+    unheard: (n: number) => `停下之前说的 ${n} 句它还没听到，下次说话时一起告诉它。`, leftToYou: "留给你决定。", empty: "从这里开始", archive: "归档", unarchive: "取消归档", unread: "标为未读", folder: "打开文件夹", open: "用它自己的程序打开",
+    movesAfter: (what: string[], maker: string) => `等 ${what.join("、")} 结束，就换成 ${maker}`, moves: (maker: string) => `正在换成 ${maker}`,
+    /** What the host says of a turn that came to nothing. What is not here is shown as it came. */
+    why: { "The agent before could not be ended, so the next one has not begun. Say something again to try once more.": "原来那家的程序收不掉，所以还没有换过去。再说一句就会重试。" } as Record<string, string>,
+  },
+  /** What another maker's agent was given as it took over, and what it would be given. */
+  moved: {
+    said: (n: number) => `说过的 ${n} 句话`, steps: (n: number) => `做过的 ${n} 步，连同结果`, out: (n: number) => `问出去的 ${n} 件还没有答复，答了直接交给接手的`, unknown: (n: number) => `${n} 步说不准做没做成，要先看了再说`,
+    shortened: (cut: number, left: number) => [cut && `${cut} 处只带了开头`, left && `最早的 ${left} 条没有带`].filter(Boolean).join("，"), file: "全部内容，就是换的时候那一份",
+    along: (tokens: number, holds?: number) => `带过去约 ${tokens.toLocaleString()} 个词元${holds ? `，它装得下 ${holds.toLocaleString()}` : ""}`,
+    ask: (maker: string, who: string) => `换成 ${maker}？${who}还是${who}`, same: "名字、性子、记得的事都跟着走，做出来的文件在原处。下面这些一起交过去，不用再说一遍。", go: "换", stay: "先不换",
+    unsure: "它能装多少还没有说过，放不下会自己截短再来", may: "换过去以后能做什么", tighter: "它没有原来那一档，所以每次都问", after: (what: string[]) => `${what.join("、")} 还没结束，结束了或者你停下它，才会换。`,
   },
   leave: {
     may: { command: "可以运行这条命令吗？", edit: "可以改这个文件吗？", read: "可以读这个文件吗？", tool: "可以用这个工具吗？" },
@@ -73,7 +84,15 @@ const en: typeof zh = {
   people: { title: "Companions and roles", search: "Search names, duties, makers or models", all: "All", companions: "Companions", roles: "Roles", team: "Give it to the team", done: "Done", manage: "Manage", none: "Nobody found.", companion: "Companion", addCompanion: "Add a companion", addRole: "New role" },
   talk: {
     search: "Find in this conversation", results: "Results", overview: "Overview", files: "Results & files", beside: "Overview", closeBeside: "Close", placeholder: "Write a message", bring: "Ask someone in", everyone: "Everyone", writing: "Writing", thinking: "Thinking", remembered: what => `Noted: ${what}`, waits: until => `Used up. Goes on at ${until}`, waitsAny: "Used up. Goes on when another account has room",
-    unheard: n => `It had not heard ${n === 1 ? "the last thing" : `the last ${n} things`} you said before it was stopped. It will with your next words.`, ended: what => what.length ? `Stopped with the one before: ${what.join(", ")}` : "What the one before was at has been stopped.", leftToYou: "Left to you.", empty: "Begin here", archive: "Archive", unarchive: "Take out of the archive", unread: "Mark as unread", folder: "Open the folder", open: "Open in its own program",
+    unheard: n => `It had not heard ${n === 1 ? "the last thing" : `the last ${n} things`} you said before it was stopped. It will with your next words.`, leftToYou: "Left to you.", empty: "Begin here", archive: "Archive", unarchive: "Take out of the archive", unread: "Mark as unread", folder: "Open the folder", open: "Open in its own program",
+    movesAfter: (what, maker) => `${maker} takes over once this is over: ${what.join(", ")}`, moves: maker => `${maker} is taking over`, why: {},
+  },
+  moved: {
+    said: n => `${n} things that were said`, steps: n => `${n} steps, with what came of them`, out: n => `${n} asked and not answered yet. The answer goes to whoever took over`, unknown: n => `${n} steps nobody knows the end of. They are looked at first`,
+    shortened: (cut, left) => [cut && `${cut} cut to their beginning`, left && `the oldest ${left} left out`].filter(Boolean).join(", "), file: "All of it, as it was at that moment",
+    along: (tokens, holds) => `About ${tokens.toLocaleString()} tokens went along${holds ? `, and it holds ${holds.toLocaleString()}` : ""}`,
+    ask: (maker, who) => `Go on with ${maker}? ${who} stays ${who}`, same: "Name, nature and memories go along, and the files stay where they are. This is handed over too, so nothing has to be said twice.", go: "Go on with it", stay: "Not now",
+    unsure: "Nobody has said yet how much it holds. Where this is too much it is cut and tried again", may: "What it may do then", tighter: "It has no such mode, so it asks every time", after: what => `It takes over once this is over, or you stop it: ${what.join(", ")}.`,
   },
   leave: {
     may: { command: "May this command be run?", edit: "May this file be changed?", read: "May this file be read?", tool: "May this tool be used?" },

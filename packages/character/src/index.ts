@@ -1,6 +1,6 @@
 export { openCharacters, type Characters, type CharactersOptions, type Defined, type Waiting } from './characters.ts'
-export { keepsSession, roleOf } from './cast.ts'
+export { roleOf } from './cast.ts'
 export type { Choice, Companion, Kinds, Later, Project, Role, Room, Seat, Usual } from './cast.ts'
 export { Stopped } from './outside.ts'
-export type { Answer, Asked, Colleague, EndSession, Hands, Kept, Leftover, Line, Memory, Note, Option, Owner, Remembered, Reply, RunTurn, Turn } from './outside.ts'
+export type { Answer, Asked, Before, Colleague, Hands, Kept, Line, Memory, Note, Option, Owner, Remembered, Reply, RunTurn, Turn } from './outside.ts'
 export { SILENCE, type Said } from './turn.ts'

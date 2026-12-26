@@ -9,6 +9,12 @@
 export { ensureStructuredAgentSessionHost, stopStructuredAgentSessionRuntime } from '../../../refs/orca/src/main/runtime/agent-session/installation/structured-agent-session-runtime'
 /** The MCP servers an agent is started with, given the way its maker takes them and with the token out of sight. */
 export { SessionMcpTools } from '../../../refs/orca/src/main/mcp-servers/session-mcp-tools'
+/** What the next maker's agent is told of what came before. Ours stands in for Orca's: see ./handoff.ts. */
+export { setHandoffText } from './handoff'
+/** Writes all of a conversation into a file, however long the output of a tool is. */
+export { writeContinuationContext } from '../../../refs/orca/src/main/native-chat/agent-session-wire/recovery/structured-agent-session-continuation-context'
+/** Why a conversation that asks cannot go to an agent that never does. */
+export { queuedPickApprovalRefusal } from '../../../refs/orca/src/main/native-chat/agent-session-wire/operations/structured-agent-session-provider-handoff'
 /** Under which name a maker's models are listed. */
 export { optionCatalogAgent } from '../../../refs/orca/src/shared/agent-session/options/option-catalog-agent'
 /** The models a list names, once it is whole. */
@@ -49,6 +55,8 @@ export { readSavedUsageLimitCut } from '../../../refs/orca/src/main/native-chat/
 export { usageLimitCutContinuable } from '../../../refs/orca/src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
 /** Why a turn failed, or why a message was refused before any. */
 export { structuredAgentSessionRefusalLine, structuredAgentSessionTurnFailure, structuredAgentSessionTurnFailureLine } from '../../../refs/orca/src/shared/agent-session/requests/structured-agent-session-turn-failure'
+/** Whether a maker's error says that its model does not hold as much. Orca has this and does not ask it itself. */
+export { providerContextFullFailure } from '../../../refs/orca/src/shared/agent-session/failures/provider-context-full'
 /** What such a refusal is about. */
 export { readAgentSessionFailureFact } from '../../../refs/orca/src/shared/agent-session/failures/agent-session-failure'
 /** Whether a tool call may change something, read from its shell command where it has one. */

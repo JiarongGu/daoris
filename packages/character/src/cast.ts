@@ -1,10 +1,14 @@
-import type { Id, Kernel } from '@daoris/kernel'
+import type { Id, Identity, Kernel } from '@daoris/kernel'
 import type { Colleague } from './outside.ts'
 
 /** Who does the work, the same one in every role, project and model. */
 export interface Companion {
   name: string
   nature: string
+  /** A picture of them, by its path. */
+  face?: string | undefined
+  /** No more to be had for anything new. Where they are they stay, and what they said stays theirs. So with a role and a project. */
+  removed?: true | undefined
 }
 
 /** What the work is, whose agent does it and what it may do. */
@@ -16,6 +20,7 @@ export interface Role {
   permissions?: unknown
   /** The companion, or whoever is there in the role, who decides before the person is asked. */
   askFirst?: Id | undefined
+  removed?: true | undefined
 }
 
 export interface Project {
@@ -27,6 +32,7 @@ export interface Project {
   /** Where what is learned here is kept: by Daoris on this machine, nowhere, or by the agents in the folder's own
    *  AGENTS.md and docs. Left out, by Daoris. */
   memory?: 'daoris' | 'none' | 'documents' | undefined
+  removed?: true | undefined
 }
 
 export interface Usual {
@@ -70,10 +76,12 @@ export interface Seat {
   role: Id
   companion?: Id | undefined
   choice?: Choice | undefined
-  /** The maker's session, the role it was opened for, and the last of the room's messages its agent has. */
-  session?: { id: string; role: Role; told: number }
+  /** The one session all its work is in, whichever maker's agent does it, and the last of the room's messages that agent has. */
+  session?: { id: string; told: number }
   /** The message its latest turn answers. */
   turn?: number
+  /** What it asked colleagues in turns that are over, by the numbers of the questions, for as long as its agent has no answer. */
+  out?: readonly number[]
 }
 
 export interface Kinds {
@@ -90,14 +98,15 @@ export function get<K extends keyof Kinds>(kernel: Kernel, is: K, id: Id): Kinds
   return attributes as unknown as Kinds[K]
 }
 
-/** The role somebody works as. With another maker, the role's model and permissions say nothing. */
+/** The role somebody works as here: whose agent, on which model, and what it may do. The person's word for this room goes before the
+ *  role's, and that before what the person said for everybody. What somebody may do is theirs and not a maker's, so it goes along to
+ *  another. A model is a maker's own. */
 export function roleOf(kernel: Kernel, { role: id, choice }: Seat): Role {
-  const role = get(kernel, 'role', id)
-  return choice?.maker === undefined || choice.maker === role.maker ? role : { ...role, maker: choice.maker, model: undefined, permissions: undefined }
+  const role = get(kernel, 'role', id), maker = choice?.maker ?? role.maker
+  return { ...role, maker, model: choice?.model ?? (maker === role.maker ? role.model : undefined), permissions: choice?.permissions ?? role.permissions ?? personIn(kernel).attributes.permissions }
 }
 
-/** Whether somebody goes on in the session they have. Once their role is another, the next words begin a new one. */
-export const keepsSession = (kernel: Kernel, seat: Seat): boolean => JSON.stringify(seat.session?.role) === JSON.stringify(roleOf(kernel, seat))
+export const personIn = (kernel: Kernel): Identity => kernel.find({ is: 'person' })[0]!
 
 export const isPerson = (kernel: Kernel, id: Id): boolean => kernel.identity(id).attributes.is === 'person'
 

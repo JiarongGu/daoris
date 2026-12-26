@@ -1,6 +1,6 @@
 // What an agent's open questions are about. A question holds what its maker shows a person, which may be no more than a
 // title in the agent's own words. The command itself is in the row of the call, which Orca does not tie to the question.
-import { normalizeToolInput, toolCallHasSideEffects, type ConversationEvent, type Item, type ItemBody } from '@daoris/refs/orca'
+import { normalizeToolInput, toolCallHasSideEffects, type Approval, type ConversationEvent, type Item, type ItemBody } from '@daoris/refs/orca'
 import { isCommand } from './commands.ts'
 
 export type Asking = {
@@ -56,6 +56,10 @@ export function askedAbout(question: Row<'approval'>, items: Iterable<Item>): As
   const proven = known.length > 0 && (detail !== null || beside.length === 1)
   return judged(proven && known.length === 1, proven ? known : beside, shown)
 }
+
+/** Whether a question that was asked in the turn of this call is about it. */
+export const isShownBy = ({ toolName, detail, title }: Approval, name: string, input: unknown): boolean =>
+  (toolName === name && JSON.stringify(normalizeToolInput(detail)) === JSON.stringify(input)) || fits(input, detail ?? title)
 
 /** Whether what a question shows is this input: its command or its file, the beginning of its text, or the files it changes. */
 function fits(input: unknown, shown: string): boolean {

@@ -13,7 +13,8 @@
 // nothing at all. Asked to sign in, it does so at once, as whoever the file STAND_IN_PERSON names.
 //
 // With STAND_IN_SCRIPT, a module, it works through that instead and ends its turn: see ./notice.mjs. While the file
-// STAND_IN_BROKEN names is there, it does not start. Asked for a title it says how the words began.
+// STAND_IN_BROKEN names is there, it does not start. Asked for a title it says how the words began. The model `mini` holds little, and
+// refuses more than that as its maker does.
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -99,6 +100,11 @@ function told(what) {
   if (process.env.STAND_IN_REPORT && process.env.ORCA_AGENT_SESSION_ID) appendFileSync(process.env.STAND_IN_REPORT, `${JSON.stringify(report)}\n`)
 }
 
+/** How many tokens a model holds, and about how many a text is. */
+const HOLDS = { mini: 4_000 }
+const holds = () => HOLDS[String(report.model).split('/').at(-1)] ?? 200_000
+const tokensIn = (text) => Math.ceil(text.length / 4)
+
 const send = (frame) => process.stdout.write(`${JSON.stringify(frame)}\n`)
 const waiting = new Map()
 /** Sends a request of the agent's own and waits for the reply. */
@@ -129,11 +135,12 @@ async function turn(heard, say) {
   if (script) {
     const stopped = new Promise((resolve) => (stop = () => resolve(false)))
     const text = heard.map((part) => part.text ?? '').join('')
+    if (tokensIn(text) > holds()) return say.full()
     // It asks leave for each, as its maker does where nothing says that it need not.
     const tool = (name, input, server = 'daoris') => say.use({ server, name, input }, () => (server === 'daoris' ? callTool(name, input) : 'looked up'))
     // A picture is a part of its own, which each maker names in its own way.
     const pictures = heard.filter((part) => /image/i.test(part.type)).length
-    const words = { agent, heard: text, pictures, model: report.model, effort: report.effort, leave: say.leave, plan: say.plan, piece: say.piece, whole: say.whole, tools: Object.keys(servers), usedUp: () => usedUpUntil() > Date.now(), write: say.write, mayRun: async (what) => (await say.ask({ command: what })) === 'allow', tool }
+    const words = { agent, heard: text, pictures, model: report.model, effort: report.effort, folders: report.folders, leave: say.leave, plan: say.plan, look: say.look, piece: say.piece, whole: say.whole, tools: Object.keys(servers), usedUp: () => usedUpUntil() > Date.now(), write: say.write, mayRun: async (what) => (await say.ask({ command: what })) === 'allow', tool }
     words.mayWrite = async (...what) => (await say.askToWrite(...what)) === 'allow'
     const how = await Promise.race([stopped, script(words).then((said) => (said?.failed || said?.usedUp ? said : true))])
     if (how.usedUp) return say.usedUp(usedUpUntil())
@@ -229,7 +236,13 @@ const acp = {
           const request = { jsonrpc: '2.0', id: toolCallId, method: '_x.ai/ask_user_question', params: { sessionId, toolCallId, questions: asked } }
           return (await ask(toolCallId, request)).answers
         },
+        look(file, text) {
+          const toolCallId = `call_${randomUUID()}`
+          update({ sessionUpdate: 'tool_call', toolCallId, title: 'read', kind: 'read', status: 'in_progress', rawInput: { filePath: file } })
+          update({ sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', content: [{ type: 'content', content: { type: 'text', text } }] })
+        },
         fail: (message) => send({ jsonrpc: '2.0', id, error: { code: -32000, message } }),
+        full: () => send({ jsonrpc: '2.0', id, error: { code: -32603, message: 'Prompt is too long' } }),
         end: (how) => reply({ stopReason: how ? 'end_turn' : 'cancelled' })
       })
     }
@@ -333,6 +346,11 @@ const codex = {
           const { decision } = await ask(id, { id, method: 'item/fileChange/requestApproval', params: { threadId, turnId, itemId: id, reason: null, grantRoot: null } })
           return { accept: 'allow', decline: 'deny' }[decision]
         },
+        look(file, text) {
+          const item = { type: 'commandExecution', id: `look-${randomUUID()}`, command: `cat ${file}`, cwd: process.cwd(), commandActions: [{ type: 'read', command: `cat ${file}`, name: file, path: file }] }
+          notify('item/started', { turnId, item: { ...item, status: 'inProgress' } })
+          notify('item/completed', { turnId, item: { ...item, status: 'completed', aggregatedOutput: text, exitCode: 0 } })
+        },
         async use({ server, name, input }, call) {
           const id = `tool-${randomUUID()}`
           const item = { type: 'mcpToolCall', id, server, tool: name, arguments: input }
@@ -369,6 +387,11 @@ const codex = {
           notify('thread/status/changed', { status: { type: 'idle' } })
           notify('turn/completed', { turn: { id: turnId, status: 'failed', error } })
         },
+        full() {
+          const error = { message: "Codex ran out of room in the model's context window. Start a new thread or clear earlier history before retrying.", codexErrorInfo: 'contextWindowExceeded', additionalDetails: null }
+          notify('error', { turnId, willRetry: false, error })
+          this.end('failed', error)
+        },
         usedUp(until) {
           const error = { message: "You've hit your usage limit.", codexErrorInfo: 'usageLimitExceeded' }
           notify('account/rateLimits/updated', { rateLimits: { limitId: 'codex', primary: window(until), secondary: null } })
@@ -376,6 +399,8 @@ const codex = {
           this.end('failed', error)
         },
         end(status = 'interrupted', error) {
+          const used = { totalTokens: 1000, inputTokens: 900, cachedInputTokens: 0, outputTokens: 100, reasoningOutputTokens: 0 }
+          notify('thread/tokenUsage/updated', { turnId, tokenUsage: { total: used, last: used, modelContextWindow: holds() } })
           notify('thread/status/changed', { status: { type: 'idle' } })
           notify('turn/completed', { turn: { id: turnId, status, error } })
         }
@@ -430,11 +455,12 @@ function claudeStandIn() {
   const event = (value) => say({ type: 'stream_event', event: value })
   const result = (how, more) =>
     say({ type: 'result', subtype: how ? 'success' : 'error_during_execution', is_error: false, duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage, modelUsage: {}, permission_denials: [], ...more })
+  const left = new Map()
   /** There while a command goes on that it left running. */
   const leftover = join(folder, `${session}.left`)
   const over_ = (task, status, summary) => {
     rmSync(leftover, { force: true })
-    say({ type: 'system', subtype: 'task_notification', task_id: task.task_id, tool_use_id: task.tool_use_id, status, summary })
+    say({ type: 'system', subtype: 'task_notification', task_id: task.task_id, run_id: task.run_id, tool_use_id: task.tool_use_id, status, summary })
   }
   // Started again, Claude first takes note, in a turn nobody called for, that such a command ended with the program before. It has
   // the words it was started for by then, and answers them in a turn of their own once that is over.
@@ -481,16 +507,16 @@ function claudeStandIn() {
       if (frame.type === 'control_request') {
         const { subtype, settings, task_id } = frame.request
         if (subtype === 'set_model') model = report.model = frame.request.model
-        if (subtype === 'apply_flag_settings') report.effort = settings.effortLevel ?? report.effort
+        if (subtype === 'apply_flag_settings') Object.assign(report, { effort: settings.effortLevel ?? report.effort, folders: settings.permissions?.additionalDirectories ?? report.folders })
         const efforts = { supportsEffort: true, supportedEffortLevels: ['low', 'high'] }
         const response = {
           get_settings: { model, permissionMode },
-          get_context_usage: { model, totalTokens: 50_000, maxTokens: 200_000, percentage: 25, categories: [{ name: 'Messages', tokens: 50_000 }] }
+          get_context_usage: { model, totalTokens: holds() / 4, maxTokens: holds(), percentage: 25, categories: [{ name: 'Messages', tokens: holds() / 4 }] }
         }[subtype] ?? { commands: [], models: [['stand-in', 'Stand-in'], ['mini', 'Mini']].map(([value, displayName]) => ({ value, displayName, description: displayName, ...efforts })), capabilities: ['msg_lifecycle_v1'] }
         send({ type: 'control_response', response: { subtype: 'success', request_id: frame.request_id, response } })
         if (subtype === 'initialize') say({ type: 'system', subtype: 'init', model, cwd: process.cwd(), tools: ['Bash'], permissionMode }), takeNote()
         if (subtype === 'interrupt') stop()
-        if (subtype === 'stop_task') over_({ task_id }, 'stopped', 'stopped'), roster([])
+        if (subtype === 'stop_task') over_(left.get(task_id), 'stopped', 'stopped'), roster([])
         return
       }
       if (frame.type !== 'user') return
@@ -504,7 +530,8 @@ function claudeStandIn() {
     send({ ...frame, session_id: session })
     answer(frame.message.content)
   }
-  function answer(content) {
+  /** `origin` is there for what nobody told it. */
+  function answer(content, origin) {
       const reply = message([])
       event({ type: 'message_start', message: reply })
       event({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })
@@ -527,13 +554,15 @@ function claudeStandIn() {
         leave(command, after) {
           const input = { command, run_in_background: true }
           const id = begin('Bash', input)
-          const task = { task_id: `b-${id}`, tool_use_id: id, description: command, task_type: 'local_bash' }
+          const task = { task_id: `b-${id}`, run_id: `run-${id}`, tool_use_id: id, description: command, task_type: 'local_bash' }
+          left.set(task.task_id, task)
           say({ type: 'system', subtype: 'task_started', is_backgrounded: true, ...task })
           roster([task])
           over(id, 'It is running in the background.')
           writeFileSync(leftover, JSON.stringify(task))
-          if (after) setTimeout(() => (over_(task, 'completed', `${command} completed`), roster([]), answer([{ type: 'text', text: `<task-notification>${command} is over.` }])), after)
+          if (after) setTimeout(() => (over_(task, 'completed', `${command} completed`), roster([]), answer([{ type: 'text', text: `<task-notification>${command} is over.` }], { kind: 'task-notification', runId: task.run_id })), after)
         },
+        look: (file, text) => over(begin('Read', { file_path: file }), text),
         /** The steps it means to take, each with how far it has got. */
         plan: (steps) => over(begin('TodoWrite', { todos: steps.map(([content, status]) => ({ content, status, activeForm: content })) })),
         askToWrite: async (file, text) => (await mayUse('Write', { file_path: file, content: text }, 'notice.txt')).behavior,
@@ -551,13 +580,18 @@ function claudeStandIn() {
           say({ type: 'assistant', error: 'server_error', message: { ...message([{ type: 'text', text }]), model: '<synthetic>' } })
           this.end('success', { is_error: true, api_error_status: 529, result: text })
         },
+        full() {
+          const text = 'Prompt is too long'
+          say({ type: 'assistant', error: 'invalid_request', message: { ...message([{ type: 'text', text }]), model: '<synthetic>' } })
+          this.end('success', { is_error: true, api_error_status: 400, result: text })
+        },
         usedUp(until) {
           const text = "You've hit your session limit"
           say({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: Math.ceil(until / 1000) } })
           say({ type: 'assistant', error: 'rate_limit', message: message([{ type: 'text', text }]) })
           this.end('success', { is_error: true, api_error_status: 429, result: text })
         },
-        end: result
+        end: (how, more) => result(how, { ...(origin && { origin }), ...more })
       })
   }
 }

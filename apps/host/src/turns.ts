@@ -1,10 +1,11 @@
 // A turn in a room, run in a conversation with an agent of the role's maker.
-import { Stopped, type Answer as Settled, type EndSession, type Line, type Option, type Reply, type RunTurn, type Turn } from '@daoris/character'
+import { Stopped, type Answer as Settled, type Line, type Option, type Reply, type RunTurn, type Turn } from '@daoris/character'
 import {
   agentJournalSubmissionKey,
   agentSessionSendBodyFingerprint,
   getStructuredAgentSessionHost,
   NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE,
+  providerContextFullFailure,
   readAgentSessionFailureFact,
   structuredAgentSessionRefusalLine,
   structuredAgentSessionSendBody,
@@ -14,10 +15,11 @@ import {
   structuredAgentSessionTurnReply,
   toolFilePath,
   withdrawUnsettledQueuedMessages,
+  writeContinuationContext,
   type Approval,
   type ConversationEvent,
+  type ConversationJournal,
   type Item,
-  type ChildWork,
   type PermissionMode,
   type PromptOption,
   type Question,
@@ -25,10 +27,11 @@ import {
   type TurnState
 } from '@daoris/refs/orca'
 import { mkdirSync } from 'node:fs'
+import { copyFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { callOf, nameOf } from './commands.ts'
-import type { Conversations } from './conversations.ts'
-import { cameToNothing, didWork, isAsked, takeRows, type OwnTurns } from './own-turns.ts'
+import type { Conversations, Equipment, RunsOn } from './conversations.ts'
+import { handOver, type HandedOver } from './handover.ts'
+import { didWork, isAsked, takeRows, type OwnTurns } from './own-turns.ts'
 import { askedAbout, type Asked } from './questions.ts'
 import { isOwnCall } from './own-tools.ts'
 import { isAboutOwnTool, type openTools } from './tools.ts'
@@ -39,6 +42,10 @@ const STOPPING = 10_000
 const YIELDING = 5_000
 /** Orca notes that it passes words on just before it does. By then they are there. */
 const ARRIVING = 250
+/** An agent that has something to say to it wakes this soon after something it left running was stopped. */
+const WAKING = 1_500
+/** What the room is told where the agent before does not end. A window says it in the person's language. */
+export const STUCK = 'The agent before could not be ended, so the next one has not begun. Say something again to try once more.'
 /** A colleague who decides is given texts of up to this many characters whole. */
 const READABLE = 20_000
 
@@ -65,10 +72,12 @@ type At = { room: number; seat: number; session: string }
 export type Writing = At & { text: string }
 /** The maker's accounts are used up. `until` says when one has room again, where that is known. */
 export type Waiting = At & { waits: { maker: string; until: number | null } | null }
+/** Another maker's agent took over from the one before, and what it was given. */
+export type TookOver = HandedOver & { from: string; to: string }
 
 type Rooms = {
   data: string
-  conversations: Pick<Conversations, 'create' | 'send' | 'respond' | 'cancel' | 'cancelOutside' | 'subscribe' | 'goesOn' | 'onStatus' | 'accountOf' | 'setOptions' | 'takesPictures'>
+  conversations: Pick<Conversations, 'create' | 'equip' | 'send' | 'respond' | 'cancel' | 'cancelOutside' | 'subscribe' | 'goesOn' | 'onStatus' | 'accountOf' | 'setOptions' | 'takesPictures' | 'makerOf' | 'modeWith' | 'keepFile' | 'startOver' | 'end' | 'wasStoppedIn' | 'measure' | 'holds'>
   tools: ReturnType<typeof openTools>
   own: Pick<OwnTurns, 'rowsOf' | 'untaken' | 'call' | 'take' | 'told' | 'attend'>
   writing(what: Writing): void
@@ -80,9 +89,24 @@ export function runTurns({ data, conversations, tools, own, writing, waiting }: 
     const itself = turn.resumed ? undefined : turn.begun
     // Whoever was at work there before has told of it with their own answer.
     if (itself !== undefined && (turn.session === undefined || !own.take(itself))) return {}
-    const sessionId = turn.session ?? (await open(turn))
+    const runsOn: RunsOn = { agent: turn.maker, model: turn.model, effort: turn.effort, permission: turn.permissions as PermissionMode | undefined }
+    const equipment: Equipment = { tools: tools.tools, instructions: turn.instructions, handOver: giveOver }
+    const sessionId = turn.session ?? (await open(turn, runsOn, equipment))
+    conversations.equip(sessionId, equipment)
     // What an agent goes into by itself runs on what the conversation runs on.
-    if (turn.session !== undefined && turn.begun === undefined) await conversations.setOptions(sessionId, { model: turn.model, effort: turn.effort, permission: turn.permissions as PermissionMode | undefined })
+    if (turn.session !== undefined && turn.begun === undefined) await conversations.setOptions(sessionId, runsOn)
+    /** Whose agent works there now. */
+    const maker = () => conversations.makerOf(sessionId)!
+    /** Whose it is until the words of this turn, where those are for another maker's. Orca has that one take over with them, as soon as
+     *  the one before is done with all it has going. */
+    const former = itself === undefined && maker() !== turn.maker ? maker() : undefined
+    /** All that came before, for the one that takes over to look things up in. It is named in the words, or Claude would ask leave to
+     *  read it. */
+    const past = former === undefined ? undefined : (await conversations.keepFile({ name: 'before.txt', base64: '' })).path
+    /** What it was given of that, and how many tokens that was, also where its model did not hold as many. */
+    let handed: HandedOver | undefined
+    let given: number | undefined
+    let failedAt: number | undefined
     /** Those that the agent is shown. The rest it is told where to find. */
     const picturesIn = (lines: readonly Line[]) => (conversations.takesPictures(turn.maker) ? lines.flatMap(({ files = [] }) => files.filter((file) => PICTURE.test(file))) : [])
     const spoken = (lines: readonly Line[]): string => {
@@ -110,6 +134,8 @@ export function runTurns({ data, conversations, tools, own, writing, waiting }: 
     let later: readonly Line[] = []
     /** What waits in Orca's queue and will not go out by itself, by its id. */
     let held: ReadonlySet<string> = new Set()
+    /** Whether something the agent left running still goes on. */
+    let beside = false
     /** While a message is being handed to Orca, or taken back from it, nothing can be said of where the turn stands. */
     let busy = 0
     let ended = false
@@ -134,7 +160,7 @@ export function runTurns({ data, conversations, tools, own, writing, waiting }: 
       const outside = lookAgain && told[0]?.itself
       const stopped = outside ? conversations.cancelOutside(sessionId, outside, [...asking.keys()].map((itemId) => items.get(itemId)!).filter(isAsked)) : conversations.cancel({ sessionId })
       stopped
-        .then(() => (limited || outside) && end({ text: soFar }))
+        .then(() => (limited || outside ? end({ text: soFar }) : settle()))
         .catch((error) => console.error('stopping an agent failed', error))
       setTimeout(() => end({ text: soFar }), STOPPING).unref()
     }
@@ -151,7 +177,7 @@ export function runTurns({ data, conversations, tools, own, writing, waiting }: 
         told.push(byItself(itself))
         listen()
         settle()
-      } else if (!turn.unheard || !takeUp(turn.unheard)) tell(wordsFor(turn, spoken(turn.lines)), picturesIn(turn.lines), reached, missed)
+      } else if (former !== undefined || !turn.unheard || !takeUp(turn.unheard)) begin()
       return await over
     } finally {
       ended = true
@@ -164,15 +190,73 @@ export function runTurns({ data, conversations, tools, own, writing, waiting }: 
       unsubscribe()
       release()
       leave(items)
+      if (maker() === turn.maker) conversations.measure(sessionId, turn.model)
+    }
+
+    function begin(): void {
+      tell(wordsFor(turn, spoken(turn.lines), past), picturesIn(turn.lines), reached, missed)
     }
 
     function reached(): void {
+      if (handed) hands.tookOver({ from: former!, to: turn.maker, ...handed } satisfies TookOver)
+      handed = undefined
+      // It took over with no more than the one before was let do. What the person lets this one do beyond that is set as any such word.
+      if (former !== undefined) conversations.setOptions(sessionId, runsOn).catch((error) => console.error('what the person chose does not hold yet', error))
       hands.session(sessionId)
       listen()
     }
 
     function listen(): void {
-      hands.listen((lines) => new Promise((reached, missed) => speakInto(spoken(lines), picturesIn(lines), reached, missed)))
+      hands.listen((lines) => (maker() === turn.maker ? new Promise((reached, missed) => speakInto(spoken(lines), picturesIn(lines), reached, missed)) : Promise.reject(new Error('these words are for another maker\'s agent'))))
+    }
+
+    /** Asked for once the one before is done and the next is there. */
+    async function giveOver(journal: ConversationJournal): Promise<string> {
+      const context = await journal.reads.continuationContext(), file = past ?? (await conversations.keepFile({ name: 'before.txt', base64: '' })).path
+      const { transcriptPath } = await writeContinuationContext({ context, journal, sessionId, wslDistro: null })
+      if (transcriptPath) await copyFile(transcriptPath, file)
+      const { text, about } = handOver({ before: turn.before(), items: context.items, file, holds: conversations.holds(sessionId, turn.model), failedAt })
+      handed = about
+      given = about.tokens
+      return text
+    }
+
+    /** Whether the agent that takes over was given more of what came before than its model holds. */
+    function isTooMuch(one: Told, why: string, rows: readonly Item[] = [], turnItemId?: string): boolean {
+      if (one.reached !== reached || given === undefined || failedAt !== undefined || turn.signal.aborted) return false
+      // Refused before any turn, Orca puts its own words in front of the maker's.
+      return [{ message: why }, { message: why.slice(why.indexOf(': ') + 2) }, ...rows.flatMap((row) => (row.turnScope?.turnItemId === turnItemId ? errorIn(row) : []))].some((error) => providerContextFullFailure(error))
+    }
+
+    /** It begins anew with less. */
+    function giveLess(): Promise<void> {
+      failedAt = given
+      return beginAfter(() => conversations.startOver(sessionId))
+    }
+
+    async function beginAfter(first: () => Promise<unknown>): Promise<void> {
+      told.length = 0
+      answer.clear()
+      busy++
+      await first().finally(() => busy--)
+      begin()
+    }
+
+    /** Orca waits for what the one before has to say once something it left running is over. Where the person stopped that, some makers'
+     *  agents have nothing to say, and it would wait for ever. */
+    function makeWay(): void {
+      if (ended || turn.signal.aborted || beside || maker() !== former || told[0]?.here !== false || placed(told[0]).kind !== 'unsent') return
+      const waiting = told.map(({ clientMessageId }) => clientMessageId)
+      beginAfter(async () => {
+        await takeBack(({ messageId }) => waiting.includes(messageId))
+        await conversations.end(sessionId)
+      }).catch(stuck)
+    }
+
+    /** The words were not given to anybody. They go along with the next. */
+    function stuck(error: unknown): void {
+      console.error('an agent could not be ended', error)
+      end(new Error(STUCK))
     }
 
     function missed(error: Error): void {
@@ -208,7 +292,7 @@ export function runTurns({ data, conversations, tools, own, writing, waiting }: 
       if (ended || turn.signal.aborted) return missed(new Error('the turn is over'))
       busy++
       conversations
-        .send({ sessionId, text, pictures })
+        .send({ sessionId, text, pictures, to: runsOn })
         .then(({ clientMessageId }) => {
           const fingerprint = agentSessionSendBodyFingerprint(sessionId, structuredAgentSessionSendBody(text, pictures.map((path) => ({ path }))))
           told.push({ clientMessageId, fingerprint, here: false, given, reached, missed })
@@ -248,7 +332,7 @@ export function runTurns({ data, conversations, tools, own, writing, waiting }: 
       if (limited || !(turn.question || told.length)) return
       for (const itself of own.untaken(own.rowsOf(items))) {
         if (turn.question) {
-          own.call(turn.seat, sessionId, itself)
+          own.call(turn.seat, itself)
           continue
         }
         own.take(itself)
@@ -277,7 +361,7 @@ export function runTurns({ data, conversations, tools, own, writing, waiting }: 
      *  where it sends them (`priority: 'now'` in its claude-structured-dispatch.ts). So Claude is named here. */
     function dropsItsWork(): boolean {
       const { adapter, agents } = getStructuredAgentSessionHost()!.deps
-      return turn.maker === 'claude' || (adapter.steeringMode?.(sessionId) ?? agents.capabilities(turn.maker)?.steering) === 'queue'
+      return maker() === 'claude' || (adapter.steeringMode?.(sessionId) ?? agents.capabilities(maker())?.steering) === 'queue'
     }
 
     /** The agent waits for no colleague until what this gives back is called. */
@@ -350,14 +434,18 @@ export function runTurns({ data, conversations, tools, own, writing, waiting }: 
           one.missed(error ?? new Error('the turn was over before the agent had this'))
         }
       }
-      // An agent that only took note of something by itself has nothing to tell.
-      const isNothing = answer.size > 0 && [...answer].every(([itemId, words]) => !words && itsOwn.has(itemId) && !didWork(own.rowsOf(items), itemId))
-      const text = isNothing ? undefined : wholeOf(answer)
+      const text = spokenOf()
       if (!told.length && !busy) return end(error ?? { text, choice: chosen([...answer.values()].at(-1) ?? '', turn.question?.options) })
       hands.answered(error?.message ?? text, error && true)
       answer.clear()
       soFar = ''
       settle()
+    }
+
+    /** An agent that only took note of something by itself has nothing to tell. */
+    function spokenOf(): string | undefined {
+      const isNothing = answer.size > 0 && [...answer].every(([itemId, words]) => !words && itsOwn.has(itemId) && !didWork(own.rowsOf(items), itemId))
+      return isNothing ? undefined : wholeOf(answer)
     }
 
     /** Why the agent could not go on, and where it was not signed in, as whom the person has to sign in again. */
@@ -372,7 +460,7 @@ export function runTurns({ data, conversations, tools, own, writing, waiting }: 
     function hold(root: string, itemId: string, why: string, kind?: string): void {
       let said: number | null | undefined
       const say = (until: number | null) => {
-        if (until !== said) waiting({ room: turn.room, seat: turn.seat, session: sessionId, waits: { maker: turn.maker, until: (said = until) } })
+        if (until !== said) waiting({ room: turn.room, seat: turn.seat, session: sessionId, waits: { maker: maker(), until: (said = until) } })
       }
       let unfollow = () => {}
       const here = (limited = {
@@ -424,6 +512,10 @@ export function runTurns({ data, conversations, tools, own, writing, waiting }: 
       }
       const news = 'page' in event ? event.page : event.batch
       for (const submission of news.submissions) submissions.set(submission.clientMessageId, submission)
+      if (event.backgroundTasks !== undefined) {
+        beside = event.backgroundTasks?.children?.some(({ settledAt }) => settledAt === undefined) ?? false
+        if (former !== undefined && !beside && conversations.wasStoppedIn(sessionId)) setTimeout(makeWay, WAKING).unref()
+      }
       if (event.queuedMessages !== undefined) {
         held = new Set(event.queuedMessages?.flatMap(({ messageId, state, paused, queuePaused }) => (state === 'returned' || paused || queuePaused ? messageId : [])))
       }
@@ -482,6 +574,14 @@ export function runTurns({ data, conversations, tools, own, writing, waiting }: 
       told.splice(0, together.length)
       if (its) {
         own.told(its.itemId)
+        // The words are for another maker's agent, who is to know of it.
+        if (told.length && first.itself !== undefined && maker() === former) {
+          const said = spokenOf()
+          if (said) hands.says(said)
+          answer.clear()
+          soFar = ''
+          return settle()
+        }
         // Ended only to take the words that come next, it is not over yet. Nor is it while what it was called on for is to come:
         // that is told together with what the agent did by itself before.
         if (told.length && (its.turn.steered || told.some((one) => one.reached === reached))) return settle()
@@ -489,12 +589,14 @@ export function runTurns({ data, conversations, tools, own, writing, waiting }: 
         if (cut || its.turn.outcome === 'failure') {
           why = structuredAgentSessionTurnFailureLine(rows, its.itemId) ?? `${turn.maker} ${cut ? 'was cut short' : 'could not finish'}`
           kind = failureOf(rows, its.itemId)
+          if (isTooMuch(first, why, rows, its.itemId)) return void giveLess().catch(stuck)
           if (!turn.signal.aborted && kind === LIMITED) return hold(its.itemId, its.itemId, why)
           if (!turn.signal.aborted && kind === SIGNED_OUT && first.root) return hold(first.root, its.itemId, why, kind)
         }
       } else if (at.kind !== 'shared') {
         why = (at.kind === 'refused' && structuredAgentSessionRefusalLine(at.rejection, turn.maker)) || `${turn.maker} did not take the message`
         kind = at.kind === 'refused' ? readAgentSessionFailureFact(at.rejection)?.kind : undefined
+        if (isTooMuch(first, why)) return void giveLess().catch(stuck)
         if (at.kind !== 'unsent') told.shift()!.missed(new Error(why))
         if (!turn.signal.aborted && kind === SIGNED_OUT && first.root) return hold(first.root, agentJournalSubmissionKey(first.clientMessageId), why, kind)
       }
@@ -555,51 +657,11 @@ export function runTurns({ data, conversations, tools, own, writing, waiting }: 
     }
   }
 
-  async function open({ maker, model, effort, folder, room, permissions }: Turn): Promise<string> {
+  async function open({ folder, room }: Turn, { agent, model, effort, permission }: RunsOn, equipment: Equipment): Promise<string> {
     const workspace = folder ?? roomFolder(data, room)
     mkdirSync(workspace, { recursive: true })
-    const { sessionId } = await conversations.create({ agent: maker, workspace, model, effort, ...(permissions === undefined ? {} : { permission: permissions as PermissionMode }) }, tools.tools)
+    const { sessionId } = await conversations.create({ agent, workspace, model, effort, permission: conversations.modeWith(agent, permission) ?? permission }, equipment)
     return sessionId
-  }
-}
-
-/** Whoever comes next has a conversation of their own. In the one before nobody would see what the agent went into, or could stop it. */
-export function endSessions({ conversations, own }: { conversations: Pick<Conversations, 'has' | 'end' | 'subscribe' | 'history'>; own: Pick<OwnTurns, 'isAtWork' | 'rowsOf' | 'untaken' | 'take' | 'attend'> }): EndSession {
-  return async (sessionId) => {
-    if (!conversations.has(sessionId)) return {}
-    // The seat is not called on for it from here on.
-    const giveBack = own.attend(sessionId)
-    const items = new Map<string, Item>()
-    let going: ChildWork[] = []
-    const { promise: shown, resolve } = Promise.withResolvers<void>()
-    let unsubscribe = () => {}
-    try {
-      unsubscribe = await conversations.subscribe(sessionId, (event) => {
-        if (event.type !== 'end') {
-          takeRows(items, event)
-          if (event.backgroundTasks !== undefined) going = event.backgroundTasks?.children?.filter(({ state, settledAt }) => settledAt === undefined && state !== 'done' && state !== 'idle') ?? []
-        }
-        resolve()
-      })
-      await shown
-      const cut = going.map((child) => nameOf(child, callOf(child, [...items.values()])))
-      const wasAtWork = own.isAtWork(sessionId)
-      await conversations.end(sessionId)
-      const { items: all } = await conversations.history({ sessionId })
-      const rows = own.rowsOf(new Map(all.map((item) => [item.itemId, item])))
-      const its = own.untaken(rows).filter(own.take)
-      // How the turn ended is not to be told from it: a stop can leave it as if it had been done.
-      const isCut = wasAtWork || rows.some(({ itemId, body }) => its.includes(itemId) && body.kind === 'turn' && (body.state === 'running' || cameToNothing(body)))
-      for (const { turnScope, body } of rows) {
-        if (body.kind === 'tool-call' && body.state !== 'completed' && its.includes(turnScope?.turnItemId ?? '')) cut.push(String((body.input as { command?: string } | undefined)?.command ?? body.name))
-      }
-      return { text: its.map((itemId) => structuredAgentSessionTurnReply(rows, itemId).prose).filter(Boolean).join('\n\n'), ended: isCut || cut.length ? [...new Set(cut)] : undefined }
-    } catch (error) {
-      giveBack(items)
-      throw error
-    } finally {
-      unsubscribe()
-    }
   }
 }
 
@@ -612,17 +674,27 @@ export const roomFolder = (data: string, room: number): string => join(data, 'ro
 /** The two reasons why Orca goes on with an agent on another account. */
 const LIMITED = 'usageLimitReached'
 const SIGNED_OUT = 'notSignedIn'
+/** What its maker said as it failed, in the maker's own frame. */
+function errorIn({ body }: Item): { code?: unknown; message?: unknown; status?: unknown }[] {
+  if (body.kind !== 'status' || !body.providerFrame?.payload) return []
+  try {
+    const { error, result, api_error_status: status } = JSON.parse(body.providerFrame.payload.head), info = error?.codexErrorInfo
+    return [{ status, message: error?.message ?? result, code: typeof info === 'object' && info ? Object.keys(info)[0] : info }]
+  } catch {
+    return []
+  }
+}
 const failureOf = (rows: readonly Item[], turnItemId: string): string | undefined => structuredAgentSessionTurnFailure(rows, turnItemId)?.kind
 /** Whether it is what Orca says to an agent to have it go on after that. */
 const isGoingOn = (body: Item['body']): boolean => body.kind === 'message' && body.blocks[0]?.text === NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
 
 const wholeOf = (answer: Iterable<readonly [unknown, string]>): string => [...answer].map(([, words]) => words).filter(Boolean).join('\n\n')
 
-function wordsFor({ session, instructions, remembered, resumed, begun, question }: Turn, spoken: string): string {
+function wordsFor({ remembered, resumed, begun, question }: Turn, spoken: string, past?: string): string {
   return [
-    session === undefined && instructions,
+    past && `[All that came before, to look things up in: ${past}]`,
     resumed && `Daoris was closed in the middle of ${begun === undefined ? 'what follows' : 'what you were doing by yourself'}. Go on where you stopped, and do nothing again that is done.`,
-    remembered.length > 0 && `What you remember, each with its number:\n${remembered.map(({ id, text }) => `[${id}] ${text}`).join('\n')}`,
+    remembered.length > 0 && `What you remember now, each with its number. All you have kept as your own is among it, so what is not here any more does not hold any more:\n${remembered.map(({ id, text }) => `[${id}] ${text}`).join('\n')}`,
     spoken,
     question && asked(question)
   ].filter(Boolean).join('\n\n')

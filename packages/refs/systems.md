@@ -36,6 +36,9 @@ Orca 的入口都在 `refs/orca/src/main/` 下，DeepSeek harness 的都在 `ref
 | 搜索对话 | `ai-vault-search/session-search-in-process-service.ts` | 能搜各家 agent 留下的对话。DeepSeek harness 的搜索还在实验，是给 agent 用的工具 | 能打包 |
 | 给对话起名字 | `runtime/agent-session/naming/structured-chat-naming-runtime.ts` | 照会话的账号另外启动一次那一家的程序，只为起名。只有不会在自己的历史里留下记录的几家这么做，别家用第一句话。何时起、记在哪，Orca 按它的标签页来，道衍按房间来，所以只用“起”这一步 | 在用 |
 | 换模型、力度、许可 | 随会话主机 | 会话开着就能换，不用重开。DeepSeek harness 的只管它自己的 agent | 在用 |
+| 换厂家 | 随会话主机；在 `native-chat/agent-session-wire/operations/` | 同一段会话里换，等原来那家没有活了才换，许可只会变紧。写给接手的那段摘录换成道衍的：Orca 的最多 36,000 字，不看下一个模型装得下多少，也不知道房间里谁对谁说了什么、哪件问出去还没回。只顶替写摘录的那一个函数，见 [`src/handoff.ts`](src/handoff.ts)。DeepSeek harness 没有 | 在用 |
+| 说明改了告诉开着的会话 | 随会话主机的 `turnContext` | 它记着 agent 听过哪一份，变了才在下一句话前面补上 | 在用 |
+| 认出“装不下了” | `../shared/agent-session/failures/provider-context-full.ts` | Orca 写好了还没有用上，道衍直接拿来看那一家的错误。只认 OpenAI、Anthropic 和常见的几句，别的写法会当成普通的失败 | 在用 |
 | 上下文用了多少 | 随会话主机 | 各家报多少就有多少，Claude 有分项 | 在用 |
 | 后台的命令、派出去的下手 | 随会话主机；记在 `agent-hooks/server/agent-hook-server.ts` | 记的这一处是它收各家钩子的服务，这里只用来记，不启动，也不监听端口 | 在用 |
 | 读懂工具调用 | `../shared/native-chat/tools/`、`../shared/native-chat/input/task-lists/` | 各家给工具起的名字归成几类，从参数和结果里认出改了哪几行，和它自己列的步骤。都是不碰 Node 的函数，窗口的页面直接用。DeepSeek harness 的只认它自己的工具 | 在用 |

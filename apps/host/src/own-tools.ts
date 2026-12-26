@@ -5,7 +5,7 @@ export const TOOLS = [
   {
     name: 'ask_colleague',
     description:
-      'Ask somebody in the room for their view, or for help with something you cannot do. They work with another model and other experience than yours. Comes back with their answer. Asked again in the same words before your turn is over, it goes on waiting for it, also when it was cut off, and does not ask them twice.',
+      'Ask somebody in the room for their view, or for help with something you cannot do. They work with another model and other experience than yours. Comes back with their answer. Asked again in the same words, it goes on waiting for it, also when it was cut off, and does not ask them twice. What is not answered as your turn ends comes to you by itself later.',
     inputSchema: {
       type: 'object' as const,
       properties: {

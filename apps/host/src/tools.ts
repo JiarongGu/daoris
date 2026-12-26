@@ -9,7 +9,6 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { setTimeout as delay } from 'node:timers/promises'
 import { isDeepStrictEqual } from 'node:util'
 import type { Tools } from './conversations.ts'
 import { isOwnCall, NAME, TOOLS } from './own-tools.ts'
@@ -94,14 +93,11 @@ async function use(tool: string, input: Record<string, unknown>, { turn, hands, 
     if (named.length !== 1) {
       throw new Error(`${named.length ? 'Say which by number' : `Nobody here is called ${wanted}`}. There is: ${turn.colleagues.map(({ id, name, role }) => `${name} (${id}), ${role}`).join('; ')}`)
     }
-    const { text, choice } = await Promise.race([
-      hands.ask(named[0]!.id, String(input.question)),
-      Promise.race([delay(PATIENCE, undefined, { ref: false }), spokenTo()]).then(() => ({
-        text: `${named[0]!.name} is still working on it. Ask again in the same words to go on waiting.`,
-        choice: undefined
-      }))
-    ])
-    return text ?? choice ?? ''
+    const spoken = new AbortController()
+    void spokenTo().then(() => spoken.abort())
+    const answer = await hands.ask(named[0]!.id, String(input.question), AbortSignal.any([AbortSignal.timeout(PATIENCE), spoken.signal]))
+    if (!answer) return `${named[0]!.name} is still working on it. Ask again in the same words to go on waiting. Or do what does not depend on it and end your turn: the answer comes to you then as soon as it is there.`
+    return answer.text ?? answer.choice ?? ''
   }
   if (tool === 'remember') {
     const { text, whose, always, replaces } = input as Parameters<Hands['remember']>[0]

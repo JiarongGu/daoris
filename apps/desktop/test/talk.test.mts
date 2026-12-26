@@ -14,8 +14,9 @@ const { entriesOf } = await load("talk"), { madeIn } = await load("results"), { 
 
 const PERSON = 1, WRITER = 2, CHECKER = 3;
 const seats = [{ id: WRITER, name: "Writer", role: 8, session: "w" }, { id: CHECKER, name: "Checker", role: 9, session: "c" }];
-const people = { me: { id: "me", name: "You", kind: "person" }, seat: ({ id, name }: { id: number; name: string }) => (known[id] ??= { id: `${id}`, name }) }, known: Record<number, object> = {};
-const say = { talk: { leftToYou: "Left to you.", unheard: (n: number) => `${n} unheard`, ended: (what: string[]) => `ended: ${what}` }, leave: { line: { command: (what: string) => `Run ${what}`, edit: (what: string) => `Change ${what}`, read: (what: string) => `Read ${what}` }, answers: { Allow: "Yes" } } };
+const people = { me: { id: "me", name: "You", kind: "person" }, seat: ({ id, name, maker }: { id: number; name: string; maker?: string }) => (known[`${id}/${maker}`] ??= { id: `${id}`, name, maker }) }, known: Record<string, object> = {};
+const moved = { said: (n: number) => `${n} said`, steps: (n: number) => `${n} steps`, out: (n: number) => `${n} out`, unknown: (n: number) => `${n} unknown`, shortened: (cut: number, left: number) => `${cut} cut ${left} left`, file: "all of it", along: (n: number) => `about ${n}` };
+const say = { moved, talk: { leftToYou: "Left to you.", unheard: (n: number) => `${n} unheard`, why: { "Not ended.": "It is still there." } }, leave: { line: { command: (what: string) => `Run ${what}`, edit: (what: string) => `Change ${what}`, read: (what: string) => `Read ${what}` }, answers: { Allow: "Yes" } } };
 
 let sequence = 0;
 /** A row in a turn of the agent's. The turn's own row comes with its first. */
@@ -31,7 +32,7 @@ const line = (seq: number, at: number, from: number, text: string, more = {}) =>
 const told = (entries: ConversationEntry[]) => entries.map(entry =>
   entry.kind === "message" ? `${entry.message.from.name}: ${entry.message.text}${entry.message.state === "streaming" ? "…" : ""}`
     : entry.kind === "work" ? `${entry.work.from!.name} ${entry.work.calls.map(({ kind, target }) => `${kind} ${target}`).join(", ")}`
-    : entry.kind === "handoff" ? `${entry.handoff.from.name} asks ${entry.handoff.to.name}: ${entry.handoff.title} -> ${entry.handoff.outcome}`
+    : entry.kind === "handoff" && entry.handoff.relay ? `${entry.handoff.from.maker} to ${entry.handoff.to.maker}, ${entry.handoff.title}: ${entry.handoff.items!.map(({ label }) => label).join(", ")}` : entry.kind === "handoff" ? `${entry.handoff.from.name} asks ${entry.handoff.to.name}: ${entry.handoff.title} -> ${entry.handoff.outcome}`
     : entry.kind === "question" ? `answered ${entry.question.answer?.options}` : entry.kind === "turn" ? `${entry.turn.from!.name} ${entry.turn.state}${entry.turn.error ? `: ${entry.turn.error}` : ""}` : entry.kind === "step" ? entry.title : entry.kind);
 const read = (talk: object, sessions: object, writing = {}): ConversationEntry[] => entriesOf({ talk: { seats, said: [], asked: [], ...talk }, folder: "D:/work", sessions, writing, person: PERSON, people, say });
 
@@ -125,11 +126,17 @@ test("what one did by itself after a turn that failed stands with what the room 
   assert.deepEqual(told(read({ said }, { w: [failed, outside(310, write("completed")), outside(320, words("Written.")), outside(420, words("Again."))] })),
     ["You: Go on.", "Writer failed: Out of reach.", "Writer edit notice.md", "Writer: Written.", "Writer done", "Writer: Again.", "Writer done"]);
   // It stopped for a while in the middle of its words, so the room was told them in two.
-  assert.deepEqual(told(read({ said: [...said.slice(0, 2), line(30, 330, WRITER, "Half of it"), line(40, 430, WRITER, "is swept.")] }, { w: [failed, outside(310, words("Half of it is swept."))] })),
-    ["You: Go on.", "Writer failed: Out of reach.", "Writer: Half of it is swept.", "Writer done"]);
+  const halves = { w: [failed, outside(310, words("Half of it is swept."))] }, first = [...said.slice(0, 2), line(30, 330, WRITER, "Half of it")], whole = ["You: Go on.", "Writer failed: Out of reach.", "Writer: Half of it is swept.", "Writer done"];
+  assert.deepEqual(told(read({ said: [...first, line(40, 430, WRITER, "is swept.")] }, halves)), whole);
+  assert.deepEqual(told(read({ seats: [{ ...seats[0], since: 400 }], said: first }, halves, { [WRITER]: "is swept." })), whole, "nor is it told twice while it is being written");
+  assert.deepEqual(told(read({ said: [...first, line(40, 430, WRITER, "is swept.", { stopped: true })] }, halves)), [...whole, "Writer stopped"]);
 });
 
-test("what ended with the one before is told where the next was first spoken to, by the commands themselves", () => {
-  const said = [line(10, 100, PERSON, "Go on."), line(20, 200, WRITER, "It is on."), line(30, 300, PERSON, "Check it."), line(31, 310, WRITER, "", { ended: ["cd \"/d/work\" && npm run watch"] }), line(40, 400, WRITER, "Checked.")];
-  assert.deepEqual(told(read({ said }, { w: [turn("b", 320), row("b", 330, words("Checked."))] })), ["You: Go on.", "Writer: It is on.", "Writer done", "You: Check it.", "ended: npm run watch", "Writer: Checked.", "Writer done"]);
+test("where another maker's agent took over, what the one before did stays there as its own, and what went along is told once", () => {
+  const handed = { from: "one", to: "two", said: 2, steps: 1, shortened: ["long.txt"], left: 0, unknown: [], out: 1, tokens: 300, file: "D:\\kept\\before.txt" }, orcas = { ...row("", 311, { kind: "status", text: "Switched from One to Two", harnessSwitch: {} }), turnScope: { kind: "thread" } } as unknown as Item;
+  const said = [line(10, 100, PERSON, "Go on."), line(20, 200, WRITER, "Written."), line(30, 300, PERSON, "Check it."), line(31, 325, WRITER, "", { handed }), line(40, 400, WRITER, "Checked.")];
+  const entries = read({ seats: [{ ...seats[0], maker: "two" }], said }, { w: [turn("a", 110), row("a", 120, write("completed")), row("a", 130, words("Written.")), orcas, turn("b", 320), row("b", 330, words("Checked."))] });
+  assert.deepEqual(told(entries), ["You: Go on.", "Writer edit notice.md", "Writer: Written.", "Writer done", "You: Check it.", "one to two, about 300: 2 said, 1 steps, 1 out, 1 cut 0 left, all of it", "Writer: Checked.", "Writer done"]);
+  assert.deepEqual(entries.flatMap(entry => entry.kind === "message" ? entry.message.from.maker ?? "" : []), ["", "one", "", "two"]);
+  assert.deepEqual(told(read({ said: [...said.slice(0, 1), line(20, 200, WRITER, "Not ended.", { failed: true })] }, {})), ["You: Go on.", "Writer failed: It is still there."]);
 });

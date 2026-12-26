@@ -99,5 +99,7 @@ Orca（`stablyai/orca`，Electron 加 TypeScript，MIT）是一个管编程 agen
 ## 换一个 agent 接手
 
 - **哪些已经做过**：`src/main/external-conversations/external-conversation-delivery-receipts.ts` 认得出重复的送达，也说得出中断的那次结果不明。`src/main/runtime/orchestration/db/attempt-outcome-projection.ts` 把“没有证据”单列出来。
+- **同一段会话里换厂家**：`src/main/native-chat/agent-session-wire/operations/` 里 `structured-agent-session-queued-target-*.ts` 让选好的跟着一句话排队，`structured-agent-session-provider-switch-owed-work.ts` 判断原来那家还欠不欠活，`structured-agent-session-provider-switch-commit.ts` 真的换，`structured-agent-session-provider-handoff.ts` 写给接手的那段摘录。许可怎么带在 `src/shared/agent-launch/permissions/agent-chat-switch-permission.ts`。人停掉的后台命令，它仍等 agent 为此醒来说一句，有的 agent 不会。
+- **开着的会话怎么知道说明改了**：会话主机的 `turnContext`（`src/main/native-chat/agent-session-wire/structured-agent-session-turn-context.ts`）在人的话前面补上，记着这一家的这段前情里已经有哪一份。
 - **下一个打不打得开材料**：`src/main/native-chat/agent-session-wire/recovery/structured-agent-session-continuation-context.ts` 把对话文件的路径换成接手那边能用的。
 - **还有谁在跑**：`src/main/ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-process-client.ts` 说明为什么过早结束启动器会留下没人管的程序，`src/main/provider-process/provider-group-orphan-guard.ts` 分得清“没有了”“结束了”和“查不出”。

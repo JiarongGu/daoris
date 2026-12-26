@@ -1,7 +1,7 @@
 // Companions at work in a room, on agents of different makers, as a window would have them: over the host's own input and output.
 import assert from 'node:assert/strict'
-import { rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { describe, test, type TestContext } from 'node:test'
 import { addAccount, limit, lines, openHost, place, saved, until, type Limits } from './host.ts'
 
@@ -126,7 +126,7 @@ test('one of a room that the person speaks to first after a restart has the room
   await second.close()
 })
 
-test('a role names its model, and with another one everything is told to a new conversation', { timeout: 60_000 }, async (t) => {
+test('a role names its model and says what the work is, and what is changed of either holds from the next words in the same conversation, told once', { timeout: 60_000 }, async (t) => {
   const { host, wren, role, log } = await house(t, 'model')
   const { id: room } = await host.call('room.open', { seats: [{ companion: wren, role: await role('codex', { model: 'mini' }) }] })
   const session = async () => (await host.call('room.read', { room })).seats[0].session
@@ -136,12 +136,18 @@ test('a role names its model, and with another one everything is told to a new c
 
   const [{ id }] = (await host.call('cast.list')).roles
   await assert.rejects(host.call('role.change', { id, model: 'minni' }), /codex has no model "minni", only stand-in, mini/)
-  await host.call('role.change', { id, model: 'stand-in' })
-  await host.call('room.say', { room, text: 'Check it.' })
-  await said(host, room, /Checked/)
-  assert.notEqual(await session(), before)
-  assert.deepEqual(log().map(({ model }) => model), ['mini', 'stand-in'])
-  assert.match(log()[1].heard, /Who you are: Wren[^]*Write a notice for the dinner\.[^]*Dinner on Saturday the 3rd\.[^]*Check it\.$/)
+  await host.call('role.change', { id, model: 'stand-in', work: 'Check what others write.' })
+  await host.call('companion.change', { id: wren, nature: 'Many words.' })
+  for (const [text, answer] of [['Check it.', /Checked/], ['What day is the dinner?', /Dinner on Saturday the 3rd\.$/]] as const) {
+    await host.call('room.say', { room, text })
+    while (log().length < (text === 'Check it.' ? 2 : 3)) await new Promise((next) => setTimeout(next, 20))
+    await said(host, room, answer)
+  }
+  assert.equal(await session(), before)
+  assert.deepEqual(log().map(({ model }) => model), ['mini', 'stand-in', 'stand-in'])
+  assert.match(log()[0].heard, /^# Your work here[^]*Write what the house is told\.[^]*Few words\./)
+  assert.match(log()[1].heard, /^This is new since you were last told[^]*Check what others write\.[^]*Many words\.[^]*the person: Check it\.$/)
+  assert.equal(log()[2].heard, 'the person: What day is the dinner?')
   await host.close()
 })
 
@@ -168,12 +174,11 @@ for (const maker of ['claude', 'codex']) test(`what the person chooses for one r
   const { model, effort, permission } = await host.call('agentSession.options', { sessionId: session })
   assert.deepEqual([model, effort, permission], ['mini', 'high', 'full-access'])
 
-  // Given to another maker, and back to this one with no word on it: neither is left with what was allowed before.
   const may = async () => (await host.call('agentSession.options', { sessionId: session })).permission
-  await host.call('room.choose', { seat, maker: maker === 'claude' ? 'codex' : 'claude' })
-  assert.equal(await may(), 'ask')
-  for (const choice of [{ permissions: 'full-access' }, { model: 'mini' }]) await host.call('room.choose', { seat, ...choice })
-  assert.equal(await may(), 'ask')
+  await host.call('room.choose', { seat, model: 'mini' })
+  assert.equal(await may(), 'ask', 'where nobody says')
+  await host.call('person.allow', { permissions: 'full-access' })
+  assert.equal(await may(), 'full-access', 'what the person says for everybody')
   await host.close()
 })
 
@@ -243,40 +248,24 @@ describe('an agent that goes on by itself', { concurrency: true, timeout: 60_000
   const allow = async (host: Host, { seq, options }: any) => host.call('person.answer', { question: seq, choice: options.find(({ label }: any) => label === 'Allow').id })
   const texts = async (host: Host, room: number) => (await host.call('room.read', { room })).said.map(({ text }: any) => text)
 
-  test('does so as who it was, though the seat is given to another maker, who takes over with the next words', async (t) => {
-    const { host, wren, role, log } = await house(t, 'wakes-former')
+  for (const isEarly of [false, true]) test(`does so as who it was, though the seat is given to another maker, who takes over with the next words${isEarly ? ', also where those were said before it woke' : ''}`, async (t) => {
+    const { host, wren, role, log } = await house(t, `wakes-former-${isEarly}`)
     const { id: room, seats: [{ id: seat }] } = await host.call('room.open', { seats: [{ companion: wren, role: await role('claude') }] })
     await host.call('room.say', { room, text: 'Heat the oven.' })
     await said(host, room, /It is on/)
     const { session } = (await host.call('room.read', { room })).seats[0]
+    await assert.rejects(host.call('room.choose', { seat, maker: 'pi' }), /can't ask before it acts/)
     await host.call('room.choose', { seat, maker: 'codex', permissions: 'full-access' })
+    if (isEarly) await host.call('room.say', { room, text: 'Check it.' })
     const leave = await waiting(host)
     assert.equal((await host.call('agentSession.options', { sessionId: session })).permission, 'ask', 'what the next is let do is not for it')
-    await host.call('room.say', { room, text: 'Check it.' })
+    if (!isEarly) await host.call('room.say', { room, text: 'Check it.' })
     await allow(host, leave)
     await said(host, room, /Checked/)
-    assert.deepEqual(await texts(host, room), ['Heat the oven.', 'It is on.', 'Check it.', 'It is hot.', 'Checked: I have not seen it.'])
+    assert.deepEqual(await texts(host, room), ['Heat the oven.', 'It is on.', 'Check it.', 'It is hot.', '', 'Checked: I have not seen it.'])
     assert.equal(log().at(-1).agent, 'codex')
-    assert.match(log().at(-1).heard, /Wren: It is hot\.\n\nthe person: Check it\.$/)
-    await host.close()
-  })
-
-  test('is ended, with what it left running, as the person speaks to whoever has its seat by then, and the room is told', async (t) => {
-    const { host, wren, role, log } = await house(t, 'wakes-ended')
-    const { id: room, seats: [{ id: seat }] } = await host.call('room.open', { seats: [{ companion: wren, role: await role('claude') }] })
-    await host.call('room.say', { room, text: 'Keep the oven on.' })
-    await said(host, room, /It is on/)
-    const { session } = (await host.call('room.read', { room })).seats[0]
-    await host.call('agentSession.subscribe', { sessionId: session })
-    const going = () => (host.beside.get(session)?.children ?? []).filter(({ settledAt }: any) => settledAt === undefined).length
-    await until('it to be seen running', going)
-    await host.call('room.choose', { seat, maker: 'codex' })
-    assert.equal(going(), 1, 'not before the person speaks')
-    await host.call('room.say', { room, text: 'Check it.' })
-    await said(host, room, /Checked/)
-    assert.deepEqual((await host.call('room.read', { room })).said.map(({ text, ended }: any) => ended ?? text), ['Keep the oven on.', 'It is on.', 'Check it.', ['oven --watch'], 'Checked: I have not seen it.'])
-    await until('it to be told of no more', () => !going())
-    assert.match(log().at(-1).heard, /took over: oven --watch\)\n\nthe person: Check it\.$/)
+    assert.match(log().at(-1).heard, /Wren: It is hot\.[^]*That was what came before[^]*\n\nthe person: Check it\.$/)
+    while ((await host.call('agentSession.options', { sessionId: session })).permission !== 'full-access') await new Promise((next) => setTimeout(next, 20))
     await host.close()
   })
 
@@ -315,6 +304,113 @@ describe('an agent that goes on by itself', { concurrency: true, timeout: 60_000
     assert.deepEqual(await texts(host, room), ['Warm the oven.', 'It is on.', 'Who brings a dish?', 'It is warm.', 'At six. Everybody brings a dish.'])
     await host.close()
   })
+})
+
+/** What another maker's agent was given of what came before it, as the room tells it. */
+const handings = async (host: Host, room: number) => (await host.call('room.read', { room })).said.flatMap(({ handed }: any) => handed ?? [])
+
+for (const [from, to] of [['claude', 'codex'], ['claude', 'grok']] as const) test(`${from} is given on to ${to} halfway: it waits for what is still going, goes on with what was found and asked, and may do no more; and back`, { timeout: 60_000 }, async (t) => {
+  const { at, open, host: first, wren, kai, role, log } = await house(t, `given-on-${to}`)
+  const { id: room, seats } = await first.call('room.open', { seats: [{ companion: wren, role: await role(from, { permissions: 'accept-edits' }) }, { companion: kai, role: await role('codex') }] })
+  const seat = seatOf(seats, 'Wren'), heard = (what: RegExp) => log().filter((one) => what.test(one.heard ?? ''))
+  const say = (host: Host, text: string) => host.call('room.say', { room, text, to: [seat] })
+  await say(first, 'Bake from the notes.')
+  await until('Kai to be asked', () => heard(/Is it enough/).length)
+  await say(first, 'Where are you?')
+  await said(first, room, /^Half of it is there\.$/)
+  const now = async (host: Host) => (await host.call('room.read', { room })).seats.find(({ id }: any) => id === seat)
+  const { session } = await now(first), may = async (host: Host) => (await host.call('agentSession.options', { sessionId: session })).permission
+  await first.call('agentSession.subscribe', { sessionId: session })
+  const going = () => first.beside.get(session)?.children?.find(({ settledAt }: any) => settledAt === undefined)
+  await until('the command to be seen', going)
+
+  await first.call('room.choose', { seat, maker: to })
+  assert.deepEqual([(await first.call('room.handing', { seat, maker: to })).permission, await may(first)], ['ask', 'accept-edits'])
+  await say(first, 'Finish it.')
+  await new Promise((next) => setTimeout(next, 1_000))
+  assert.deepEqual([heard(/Finish it/).length, (await now(first)).maker], [0, from], 'not while the command is still going')
+  await first.call('agentSession.stopTask', { sessionId: session, taskId: going().providerId })
+  await said(first, room, /as soon as Kai has answered/)
+  assert.deepEqual([(await now(first)).session, (await now(first)).maker, await may(first)], [session, to, 'ask'])
+
+  const [{ heard: whole, agent, tools }] = heard(/Finish it/) as [any]
+  assert.deepEqual([agent, tools], [to, ['daoris']])
+  for (const once of ['the person (to Wren): Bake from the notes.', 'Eggs, a dozen.', 'Wren: Half of it is there.', '- Kai: Is it enough for twelve?', 'Who you are: Wren']) assert.equal(whole.split(once).length, 2, once)
+  const [given] = await handings(first, room)
+  assert.deepEqual([given.from, given.to, given.steps, given.shortened, given.out], [from, to, 4, [], 1])
+  const kept = readFileSync(given.file, 'utf8')
+  assert.ok(whole.includes(given.file) && kept.includes('Sugar, one cup.'))
+  await first.close()
+
+  const second = await open()
+  writeFileSync(at('go'), '')
+  await said(second, room, /^Baked for twelve\.$/)
+  assert.equal((await second.call('room.read', { room })).asked.length, 1, 'Kai is asked once')
+  await second.call('room.choose', { seat })
+  await say(second, 'How is it going?')
+  await said(second, room, /from the beginning/)
+  const back = log().at(-1)
+  assert.equal(back.agent, from)
+  assert.match(back.heard, /Eggs, a dozen\.[^]*Kai: Plenty\.[^]*Wren: Baked for twelve\.[^]*How is it going\?$/)
+  while ((await may(second)) !== 'accept-edits') await new Promise((next) => setTimeout(next, 20))
+  assert.equal(readFileSync(given.file, 'utf8'), kept, 'what one was given stays as it was then')
+  await second.close()
+})
+
+for (const to of ['codex', 'claude', 'grok']) test(`a long room goes over to a model of ${to}'s that holds little: once that is known it is measured first, and what is cut stands whole in the file`, { timeout: 60_000 }, async (t) => {
+  const { at, host, wren, role, log } = await house(t, `given-less-${to}`)
+  const from = to === 'claude' ? 'codex' : 'claude'
+  const { id: room, seats: [{ id: seat }] } = await host.call('room.open', { seats: [{ companion: wren, role: await role(from) }] })
+  await host.call('room.say', { room, text: 'Read the old book.' })
+  await said(host, room, /^It is long\.$/)
+  await host.call('room.choose', { seat, maker: to, model: to === 'grok' ? 'stand/mini' : 'mini' })
+  await host.call('room.say', { room, text: 'What day is the dinner?' })
+  await said(host, room, /Dinner on Saturday/)
+  const given = await handings(host, room), { heard } = log().at(-1)
+  const [last] = given.slice(-1)
+  assert.deepEqual([given.length, last.shortened.length], [to === 'grok' ? 1 : 2, 1], 'nobody had said how much it holds')
+  assert.ok(heard.includes('the person: Read the old book.') && heard.includes('The first line.') && heard.length < 6_000)
+  assert.ok(readFileSync(last.file, 'utf8').split('Then it goes on.').length > 1_500)
+  // Claude asks leave to read a file anywhere else.
+  if (to === 'claude') assert.ok(log().at(-1).folders.includes(dirname(last.file)))
+  assert.deepEqual((await host.call('room.read', { room })).said.filter(({ failed }: any) => failed), [])
+
+  if (to !== 'grok') {
+    await until('it to be said how much it holds', () => existsSync(at('data', 'windows.json')) && readFileSync(at('data', 'windows.json'), 'utf8').includes('4000'))
+    for (const choice of [{ maker: from }, { maker: to, model: 'mini' }]) {
+      await host.call('room.choose', { seat, ...choice })
+      const { length } = log()
+      await host.call('room.say', { room, text: 'Check it.' })
+      await until('it to be answered', () => log().length > length && host.notices.filter(({ params }) => /Checked/.test(params.message?.text)).length === (choice.model ? 2 : 1))
+    }
+    assert.deepEqual((await handings(host, room)).slice(given.length).map(({ to, holds }: any) => [to, holds]), [[from, undefined], [to, 4_000]])
+  }
+  await host.close()
+})
+
+test('what one is taught goes along to another project and another maker, and is gone once the person takes it back', { timeout: 60_000 }, async (t) => {
+  const { host, wren, role, dinner } = await house(t, 'taught')
+  const matter = async (maker: string, project?: number) => (await host.call('room.open', { project, seats: [{ companion: wren, role: await role(maker) }] })).id
+  const first = await matter('claude', dinner)
+  const { seq } = await host.call('room.say', { room: first, text: 'Say it first.' })
+  await said(host, first, /^I will\.$/)
+
+  const other = await matter('codex')
+  const ask = async (answer: RegExp) => {
+    await host.call('room.say', { room: other, text: 'How is it going?' })
+    await said(host, other, answer)
+  }
+  await ask(/^Done, and here is the rest/)
+  const [kept] = (await host.call('memory.history', { companion: wren })).memories
+  assert.deepEqual([kept.heardFrom, kept.from], ['the person', { room: first, text: 'Say it first.' }])
+  assert.equal(Number(kept.message), seq)
+  // Put another way by the person, it is still what they said there. Taken back, it holds no more, and why stays on record.
+  const { kept: id } = await host.call('memory.keep', { companion: wren, text: 'Says how it came out first.', message: seq, replaces: [kept.id] })
+  await host.call('memory.end', { companion: wren, id, why: 'Not any more.' })
+  await ask(/from the beginning/)
+  const [before, now] = (await host.call('memory.history', { companion: wren })).memories
+  assert.deepEqual([before.replacedBy, now.by, now.from.text, now.whyEnded, !!now.until], [id, 'the person', 'Say it first.', 'Not any more.', true])
+  await host.close()
 })
 
 for (const [begin, note] of [['Keep the oven on.', ''], ['Light the oven.', 'It went out.\n\n']] as const) test(`words said just as an agent takes note by itself of what a restart cut off are answered in the room, once, ${note ? 'with what it says of it' : 'and the note is not heard of'}`, { timeout: 60_000 }, async (t) => {
@@ -373,18 +469,16 @@ describe('an account used up in the middle of a turn', { concurrency: true, time
     await host.close()
   })
 
-  test('with another maker after a restart, the one before does not go on once there is room', async (t) => {
-    const { open, host: first, room, wrens } = await begin(t, 'former', 'codex', () => ({ [ONE]: Date.now() + HOUR }))
-    await until('it to wait', () => waits(first))
-    const [{ session: former }] = (await first.call('room.read', { room })).seats
-    await first.call('role.change', { id: wrens, maker: 'grok' })
-    await first.close()
-
-    const second = await open()
-    await said(second, room, /Dinner on Saturday/)
-    const state = () => second.statuses.findLast(({ sessionId }) => sessionId === former)?.usageLimitContinue?.state
-    await until('Orca to let it be', () => state() === 'cancelled')
-    await second.close()
+  test('nobody waits for room on it once the seat is another maker\'s, who goes on at the next words', async (t) => {
+    const { host, room, wrens, log } = await begin(t, 'former', 'codex', () => ({ [ONE]: Date.now() + HOUR }))
+    await until('it to wait', () => waits(host))
+    await host.call('role.change', { id: wrens, maker: 'grok' })
+    await until('it to have stopped', () => host.notices.find(({ params }) => params.message?.stopped), 5_000)
+    await host.call('room.say', { room, text: 'Go on.' })
+    await said(host, room, /Dinner on Saturday/)
+    assert.deepEqual([log().at(-1).agent, waits(host), host.statuses.at(-1).usageLimitContinue], ['grok', null, undefined])
+    assert.match(log().at(-1).heard, /Write a notice for the dinner\.[^]*stopped by the person[^]*the person: Go on\.$/)
+    await host.close()
   })
 
   // Orca does not go on with a turn once something was said after it. The words are on their way as the limit ends it. They reach the
@@ -404,6 +498,8 @@ describe('an account used up in the middle of a turn', { concurrency: true, time
     writeFileSync(at('go'), '')
     await until('it to hear them', () => heard(/brings a dish\.$/))
     await said(host, room, /Dinner on Saturday|At six\. Everybody brings a dish/)
+    // Where they were not what it was cut off at, they have an answer of their own, whichever comes first.
+    if (!log().some(({ cut }) => /brings a dish\.$/.test(cut))) await said(host, room, /At six\. Everybody brings a dish/)
     assert.deepEqual(failures(host), [])
     assert.deepEqual([heard(/brings a dish\.$/), heard(/Wren asks you/)], [1, 1])
     await host.close()
