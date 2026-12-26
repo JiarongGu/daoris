@@ -23,10 +23,10 @@ async function house(t: TestContext, name: string, isAsked = true) {
   const open = () => openHost(t, at, env(at), '--allow-net')
   const host = await open()
   if (isAsked) await host.call('person.allow', { permissions: 'ask' })
-  const add = async (is: string, what: object): Promise<number> => (await host.call(`${is}.add`, what)).id
+  const add = async (is: string, what: object, at = host): Promise<number> => (await at.call(`${is}.add`, what)).id
   const wren = await add('companion', { name: 'Wren', nature: 'Few words.' })
   const kai = await add('companion', { name: 'Kai', nature: 'Counts twice.' })
-  const role = (maker: string, more: object = {}) => add('role', { name: `writes with ${maker}`, work: 'Write what the house is told.', maker, ...more })
+  const role = (maker: string, more: object = {}, at = host) => add('role', { name: `writes with ${maker}`, work: 'Write what the house is told.', maker, ...more }, at)
   const dinner = await add('project', { name: 'dinner', rules: 'It is for the whole house.' })
   return { at, open, host, wren, kai, role, dinner, log: () => lines(at('log.jsonl')) }
 }
@@ -99,6 +99,16 @@ test('where nobody has said what they may do they do it without a word, and one 
   await said(host, room, /^Checked/)
   assert.deepEqual([await stays(), by()], [undefined, 'pi'])
 
+  // Whoever comes later may do no more than the person said for all who are there, and for others it is as it was.
+  const comes = async (room: number, more: object = {}) => {
+    const { seat: id } = await host.call('room.bring', { room, role: await role('claude', more) })
+    return (await host.call('room.read', { room })).seats.find((one: any) => one.id === id).choice
+  }
+  const { id: strict } = await host.call('room.open', { seats: [{ companion: wren, role: await role('claude'), choice: { permissions: 'accept-edits' } }] })
+  await host.call('person.allow', { permissions: 'full-access' })
+  assert.deepEqual([await comes(strict), await comes(strict, { permissions: 'ask' }), await comes(room)], [{ permissions: 'accept-edits' }, undefined, undefined])
+  await host.call('person.allow', { permissions: 'ask' })
+
   // A role can be its own, whatever the person says for everybody.
   const { id: other } = await host.call('room.open', { seats: [{ companion: wren, role: await role('pi') }] })
   await host.call('room.say', { room: other, text: 'What day is the dinner?' })
@@ -141,11 +151,11 @@ test('a convention told to one maker\'s agent is used by the next one\'s, and af
 test('one whose account does not let it judge for itself asks every time and works, in a new conversation and in one that is there', { timeout: 60_000 }, async (t) => {
   const { open, host: first, wren, role, log } = await house(t, 'no-auto')
   const { id: room, seats: [{ id: seat }] } = await first.call('room.open', { seats: [{ companion: wren, role: await role('copilot', { permissions: 'auto' }) }] })
-  const says = async (host: Host, text: string) => {
+  const says = async (host: Host, text: string, where = room) => {
     const before = log().length
-    await host.call('room.say', { room, text })
+    await host.call('room.say', { room: where, text })
     await until('it to hear that', () => log().length > before || host.notices.find(({ params }) => params.message?.failed))
-    while ((await host.call('room.read', { room })).seats[0].since) await new Promise((next) => setTimeout(next, 20))
+    while ((await host.call('room.read', { room: where })).seats[0].since) await new Promise((next) => setTimeout(next, 20))
   }
   await says(first, 'Write a notice for the dinner.')
   await says(first, 'Check it.')
@@ -165,9 +175,22 @@ test('one whose account does not let it judge for itself asks every time and wor
     assert.deepEqual((await host.call('room.read', { room })).said.filter(({ failed }: any) => failed), [])
     assert.deepEqual(host.notices.findLast(({ method }) => method === 'makers.changed')?.params.makers, await host.call('makers.list'))
     assert.ok(!(await offers()).includes('auto'), 'nobody is offered what there is not')
+    // It is told once, and again only where the person chose anew.
+    const { items } = await host.call('agentSession.history', { sessionId: (await host.call('room.read', { room })).seats[0].session })
+    assert.equal(items.filter(({ itemId }: any) => itemId.includes('auto-permission-fallback')).length, isThere ? 2 : 1)
     await host.close()
   }
   assert.deepEqual(log().map(({ mode }) => mode), Array(5).fill('off'))
+
+  // One who goes there and comes back has it again, and so has everybody else with that maker.
+  const host = await open(), { id: other, seats: [{ id: theirs }] } = await host.call('room.open', { seats: [{ companion: wren, role: await role('claude', { permissions: 'auto' }, host) }] })
+  for (const maker of ['claude', 'copilot', 'claude']) {
+    await host.call('room.choose', { seat: theirs, maker })
+    await says(host, 'What day is the dinner?', other)
+  }
+  assert.deepEqual(log().slice(-3).map(({ agent, mode }) => [agent, mode]), [['claude', 'auto'], ['copilot', 'off'], ['claude', 'auto']])
+  assert.ok((await host.call('makers.list')).find(({ agent }: any) => agent === 'claude').permissions.includes('auto'))
+  await host.close()
 })
 
 test('an agent that did not start knows who it is once it does, and all that was said', { timeout: 60_000 }, async (t) => {

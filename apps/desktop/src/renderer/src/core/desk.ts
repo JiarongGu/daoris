@@ -5,6 +5,7 @@ import { draftText, isBlank, type PromptDraft } from "@daoris/ui/prompt";
 import { wantOf } from "./calls.ts";
 import { keep, kept } from "./kept.ts";
 import type { People } from "./people.ts";
+import { choiceFor } from "./running.ts";
 import { call, now, readCast, type Choice, type Room, type Seat, type State, type Waiting } from "./store.ts";
 import type { Say } from "./words.ts";
 
@@ -16,7 +17,13 @@ export type Stop =
 /** Whom a new conversation is with. A companion comes in a role, unless there is none yet; a role can come by itself. */
 export interface Chosen { companion?: number | undefined; role?: number | undefined }
 /** What new work begins with, beside its words. */
-export interface Start { people: readonly Chosen[]; project?: number; folder?: string; name?: string; /** What the first of them is to run on, where that is not as its role says. */ choice?: Choice }
+export interface Start {
+  people: readonly Chosen[];
+  /** A project there is, or a folder or a name for a new one. */
+  place?: { project?: number; folder?: string; name?: string };
+  /** What the first of them is to run on, where that is not as its role says, and what all of them may do. */
+  choice?: Choice;
+}
 
 export interface Desk {
   at: Stop;
@@ -24,7 +31,6 @@ export interface Desk {
   back?: () => void;
   forward?: () => void;
   start: Start;
-  setStart: (start: Start) => void;
   /** Lets the person choose a folder, and begins there. */
   openFolder: () => void;
   search: () => void;
@@ -38,6 +44,8 @@ export const setDraft = (id: string, draft: PromptDraft) => {
   const { [id]: _, ...rest } = kept("drafts");
   keep("drafts", isBlank(draft) ? rest : { ...rest, [id]: draft });
 };
+/** Changes that much of what new work is to begin with. The rest stays, as its words do, until it has begun. */
+export const startWith = (change: Partial<Start>) => keep("start", { ...kept("start"), ...change });
 export const setPlace = (id: string, place: ReadingPlace) => keep("places", { ...kept("places"), [id]: place });
 
 /** What a room is called: as the person named it, or what it is about, or how it began. */
@@ -88,15 +96,14 @@ async function teamOf(say: Say): Promise<Partial<Chosen>[]> {
 }
 
 /** Opens a room and says the first words there. Where nobody was chosen the first of those present does it, and has the others to ask. */
-export async function begin(text: string, files: readonly string[], { people, project, folder, name, choice }: Start, say: Say): Promise<number> {
+export async function begin(text: string, files: readonly string[], { people, place: { project, folder, name } = {}, choice }: Start, say: Say): Promise<number> {
   const { cast } = now();
   if (folder) project = cast!.projects.find(one => one.folder === folder)?.id ?? (await call("project.add", { name: baseName(folder), folder })).id;
   else if (name) project = (await call("project.add", { name })).id;
-  const usual = cast!.projects.find(({ id }) => id === project)?.companions?.length, whole = people.every(({ role }) => role !== undefined);
+  const usual = cast!.projects.find(({ id }) => id === project)?.companions ?? [], whole = people.every(({ role }) => role !== undefined);
   // A companion for whom there is no role yet comes in the first one.
-  const team = people.length ? whole ? [] : await teamOf(say) : usual ? [] : await teamOf(say), asked = people.map(one => ({ ...one, role: one.role ?? team[0]!.role })), wanted = [...asked, ...asked.length ? team.slice(1) : team].map((one, at) => at ? one : { ...one, choice });
-  const { id: room, seats } = await call("room.open", { project, ...wanted.length ? { seats: wanted } : {} });
-  if (choice && !wanted.length) await call("room.choose", { seat: seats[0]!.id, ...choice });
+  const team = people.length ? whole ? [] : await teamOf(say) : usual.length ? usual : await teamOf(say), asked = people.map(one => ({ ...one, role: one.role ?? team[0]!.role }));
+  const { id: room, seats } = await call("room.open", { project, seats: [...asked, ...asked.length ? team.slice(1) : team].map((one, at) => ({ ...one, choice: choiceFor(at, choice) })) });
   await call("room.say", { room, text, ...files.length && { files: [...files] }, ...asked.length && whole ? {} : { to: seats.slice(0, asked.length || 1).map(({ id }) => id) } });
   await readCast();
   return room;

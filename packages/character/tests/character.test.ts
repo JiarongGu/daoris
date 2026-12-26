@@ -182,13 +182,14 @@ test('given to another maker in the same room, somebody goes on in the same sess
   })
   const had: string[] = []
   const { wren, shop, checker } = theShop(characters)
-  const room = characters.openRoom({ project: shop, seats: [{ companion: wren }] })
+  const room = characters.openRoom({ project: shop, seats: [{ companion: wren, choice: { model: 'large', permissions: { edit: 'ask' } } }] })
   characters.say(room, 'What is the price?')
   await until(() => said(characters, room).length === 2)
+  // The model was chosen for the role before. What the person lets somebody do here is theirs.
   const seat = characters.bring(room, { companion: wren, role: checker })
   characters.say(room, 'Sure?')
   await until(() => said(characters, room).length === 4)
-  assert.deepEqual([turns[1]!.seat, turns[1]!.session, turns[1]!.permissions], [seat, 'native-1', { edit: false }])
+  assert.deepEqual([turns[1]!.seat, turns[1]!.session, turns[1]!.model, turns[1]!.permissions], [seat, 'native-1', undefined, { edit: 'ask' }])
   assert.deepEqual([had, texts(turns[1]!)], [['the person: What is the price?', 'Wren: It is 12.'], ['Sure?']])
   await characters.close()
 })

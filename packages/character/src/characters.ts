@@ -133,8 +133,9 @@ export function openCharacters({ file, run, memory, reaches = (wanted) => wanted
     if (companion !== undefined) mustBeThere('companion', companion)
     const there = companion === undefined ? undefined : kernel.find({ is: 'seat', room, companion })[0]
     if (there) {
-      // What was chosen here was chosen for the role before.
-      kernel.describe(there.id, { role: as, ...get(kernel, 'seat', there.id).role !== as && { choice: undefined } })
+      // Whose agent, on what, was chosen here for the role before. What somebody may do is theirs.
+      const { role: before, choice: { permissions } = {} } = get(kernel, 'seat', there.id)
+      kernel.describe(there.id, { role: as, ...before !== as && { choice: permissions === undefined ? undefined : { permissions } } })
       return there.id
     }
     const consumer = kernel.register({ is: 'seat', room, role: as, companion, choice })

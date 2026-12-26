@@ -126,7 +126,7 @@ export async function openConversations({ data, state, commands, computer }: Ope
   }
   let hearMakers = () => {}
   /** Whoever works there turned out to have no `auto`, so nobody of that maker's is held to it any more. It is told in the conversation in
-   *  Orca's words, by Orca itself where it found that as the conversation began. */
+   *  Orca's words, unless it `isTold` there: by Orca itself, where it found that as the conversation began, or before Daoris was closed. */
   async function goesWithoutAuto(sessionId: string, isTold = false): Promise<void> {
     withoutAuto.add(makerOf(sessionId)!)
     hearMakers()
@@ -143,10 +143,10 @@ export async function openConversations({ data, state, commands, computer }: Ope
       host.deps.store.replaceSessionOptions({ sessionId, fence: host.deps.store.getConversation(sessionId)!.currentFence, permissionMode, now: Date.now() })
   ): Promise<void> {
     for (let wanted; (wanted = equipped.get(sessionId)?.runsOn?.()); ) {
-      const { provider, permissionMode: may = 'ask' } = host.deps.store.getRecord(sessionId)!, to = modeWith(provider, wanted.permissions)
+      const { provider, permissionMode: may = 'ask', providerSwitchedAtFence: switched } = host.deps.store.getRecord(sessionId)!, to = modeWith(provider, wanted.permissions)
       if (!to || to === may || (wanted.maker !== provider && accessRank(to) > accessRank(may))) return
-      // Orca has the agent ask then.
-      if (to === 'auto' && may === 'ask' && firstStartFellBackToAsk(await host.conversation(sessionId))) await goesWithoutAuto(sessionId, true)
+      // Orca has the agent ask then. It keeps that of the conversation, whose first agent it was, and not one that took over since.
+      if (to === 'auto' && may === 'ask' && switched === undefined && firstStartFellBackToAsk(await host.conversation(sessionId))) await goesWithoutAuto(sessionId, true)
       else if ((await change(to)) === false) return
     }
   }
@@ -245,7 +245,8 @@ export async function openConversations({ data, state, commands, computer }: Ope
      *  conversation begins, and would refuse all that is said in this one. */
     async withoutAuto(sessionId: string): Promise<void> {
       await host.reads.startAttemptsEnded(sessionId)
-      await goesWithoutAuto(sessionId)
+      const { items } = await (await host.journalReads(sessionId)).continuationContext()
+      await goesWithoutAuto(sessionId, items.some(({ itemId }) => itemId.includes('auto-permission-fallback')))
       await holdTo(sessionId)
     },
     models,

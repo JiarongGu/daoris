@@ -2,19 +2,22 @@
 // they are for runs on. All of that is changed here and holds for this conversation alone.
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ContextGauge, type ContextUsage } from "@daoris/ui/context";
+import { Text } from "@daoris/ui/foundation";
 import { ModelCatalogue, PromptComposer, RunSwitch, type PermissionMode, type PromptComposerProps, type SendHow } from "@daoris/ui/prompt";
 import { setDraft } from "../core/desk.ts";
 import { LARGEST, useFiles } from "../core/files.ts";
 import { useKept } from "../core/kept.ts";
-import { fromKey, modelKey, modesOf, useModels, type Runs } from "../core/running.ts";
+import { fromKey, mayOf, modelKey, modesOf, useModels, type Runs } from "../core/running.ts";
 import { bridge, readModels, useStore, type Choice } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
 
 export interface BoxProps extends Omit<PromptComposerProps, "draft" | "onDraftChange" | "attachments" | "onFiles" | "attach" | "run" | "permission" | "footEnd" | "onSubmit" | "ref"> {
   /** The words and files that were not sent yet are kept under this. */
   draftId: string;
-  /** What the one the words are for runs on. Left out where they are for several, or for nobody yet. */
+  /** What the one the words are for runs on. Left out where they are for several in a conversation, or for nobody yet. */
   run?: Runs | undefined;
+  /** What each of several runs on that begin together. `run` is the first one's and says whose it is, and what is let them do goes for all. */
+  team?: readonly Runs[] | undefined;
   /** What it runs on until its turn is over, where something else was chosen meanwhile. */
   still?: Runs | undefined;
   /** What was chosen for it here so far. */
@@ -25,8 +28,8 @@ export interface BoxProps extends Omit<PromptComposerProps, "draft" | "onDraftCh
   onSend: (text: string, files: readonly string[], how: SendHow) => Promise<unknown>;
 }
 
-export function Box({ draftId, run, still, choice, who = "", filling, onRun, onSend, ...composer }: BoxProps) {
-  const all = useSay(), say = all.run, [drafts] = useKept("drafts"), maker = useStore(state => state.makers.find(({ agent }) => agent === run?.maker)), [looking, look] = useState(false), root = useRef<HTMLDivElement>(null);
+export function Box({ draftId, run, team, still, choice, who = "", filling, onRun, onSend, ...composer }: BoxProps) {
+  const all = useSay(), say = all.run, [drafts] = useKept("drafts"), known = useStore(state => state.makers), maker = known.find(({ agent }) => agent === run?.maker), [looking, look] = useState(false), root = useRef<HTMLDivElement>(null);
   /** Once the model is chosen the next thing is to write. */
   const words = useMemo((): RefObject<HTMLElement | null> => ({ get current() { return root.current?.querySelector<HTMLElement>("[contenteditable='true']") ?? null; } }), []);
   const files = useFiles(draftId, { tooLarge: say.tooLarge(LARGEST / 1024 / 1024), blind: maker && !maker.pictures ? say.blind : undefined }), { models, makers, efforts, offered, usual } = useModels(run ? [run.maker] : [], all), wanted = looking ? offered.join() : run?.maker ?? "";
@@ -34,16 +37,18 @@ export function Box({ draftId, run, still, choice, who = "", filling, onRun, onS
 
   const at = run && (run.model ?? usual(run.maker)), option = at === undefined ? undefined : models.find(({ id }) => id === modelKey(run!.maker, at)), change = (next: Choice) => onRun({ ...choice, maker: run!.maker, ...next });
   const nameOf = ({ maker, model = usual(maker) }: Runs) => models.find(({ id }) => id === modelKey(maker, model ?? ""))?.name ?? model ?? say.usual;
-  const isNever = !!maker && !maker.permissions.length, modes = maker && modesOf(maker).map((id): PermissionMode => ({ id, name: all.cast.permissions[id]?.[0] ?? id, description: isNever ? all.cast.never : all.cast.permissions[id]?.[1] ?? "", ...id === "full-access" && { tone: "warning" } }));
+  const each = (team ?? (run ? [run] : [])).map(one => ({ ...one, maker: known.find(({ agent }) => agent === one.maker) })), isNever = !!maker && !maker.permissions.length && !team, may = new Set(each.map(one => mayOf(one.maker, one.permissions)));
+  const nameOfMode = (id: string) => all.cast.permissions[id]?.[0] ?? id, modes = Object.keys(all.cast.permissions).filter(id => each.some(one => modesOf(one.maker).includes(id))).map((id): PermissionMode => ({ id, name: nameOfMode(id), description: isNever ? all.cast.never : all.cast.permissions[id]?.[1] ?? "", ...id === "full-access" && { tone: "warning" } }));
   const foot = run && <>
     {filling && <ContextGauge usage={filling} />}
-    <RunSwitch label={say.label(who)} name={nameOf(still ?? run)} next={still && { name: nameOf(run) }} open={looking} onOpen={() => look(true)}
+    <RunSwitch start={team && <Text className="run-who" size="sm" tone="subtle">{who}</Text>} label={say.label(who)} name={nameOf(still ?? run)} next={still && { name: nameOf(run) }} open={looking} onOpen={() => look(true)}
       effort={option?.efforts?.length ? { efforts, model: option, value: run.effort, now: still?.effort, resettable: option.defaultEffort !== undefined, description: composer.activity === "running" ? say.next : undefined, onChange: effort => change({ effort: effort ?? option.defaultEffort }) } : undefined} />
     <ModelCatalogue open={looking} onOpenChange={look} title={say.title(who)} models={models} makers={makers} efforts={efforts} value={{ model: option?.id ?? "", effort: run.effort }} note={composer.activity === "running" ? say.next : undefined} returnFocus={words}
       onChange={({ model, effort }) => { const { maker, model: name } = fromKey(model); onRun({ ...choice, maker, model: name, effort }); }} />
   </>;
   return <PromptComposer {...composer} ref={root} draft={drafts[draftId] ?? []} onDraftChange={draft => setDraft(draftId, draft)}
     attachments={files.items} onFiles={files.add} attach={{ onRemove: files.remove, onRetry: files.retry, onOpen: id => { const path = files.pathOf(id); if (path) void bridge.open(path); } }}
-    permission={run && modes ? { modes, value: isNever ? "full-access" : modes.find(({ id }) => id === run.permissions)?.id ?? "ask", onChange: permissions => change({ permissions }) } : undefined} footEnd={foot}
+    // Whoever's agent it is, and not only this one's. Where it comes to something else with each of several, all of that is named.
+    permission={maker ? { modes, value: may.size > 1 ? [...may].map(nameOfMode).join(" · ") : [...may][0]!, onChange: permissions => onRun({ ...choice, permissions }) } : undefined} footEnd={foot}
     onSubmit={async ({ text, how }) => { await onSend(text, files.paths, how); setDraft(draftId, []); files.clear(); }} />;
 }

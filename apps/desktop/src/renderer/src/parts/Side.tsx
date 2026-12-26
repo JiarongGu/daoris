@@ -3,7 +3,7 @@ import { useMemo, type RefObject } from "react";
 import { ConversationList, type ConversationListHandle } from "@daoris/ui/conversation";
 import { Button, Icon, IconButton, Text } from "@daoris/ui/foundation";
 import { Menu, MenuItem, MenuSeparator, Sidebar, SidebarItem, useWorkspace } from "@daoris/ui/navigation";
-import { itemOf, useDesk, type Stop } from "../core/desk.ts";
+import { itemOf, startWith, useDesk, type Stop } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
 import { makerName, usePeople } from "../core/people.ts";
 import { call, useStore } from "../core/store.ts";
@@ -23,12 +23,12 @@ function AccountMenu() {
 }
 
 export function Side({ list }: { list: RefObject<ConversationListHandle | null> }) {
-  const say = useSay(), people = usePeople(), { at, go, search, openFolder, setStart } = useDesk(), { leave } = useWorkspace()!;
+  const say = useSay(), people = usePeople(), { at, go, search, openFolder } = useDesk(), { leave } = useWorkspace()!;
   const cast = useStore(state => state.cast), rooms = useStore(state => state.rooms), waiting = useStore(state => state.waiting), [drafts] = useKept("drafts"), [view, setView] = useKept("list"), [folded, fold] = useKept("folded");
   const items = useMemo(() => rooms.filter(({ last }) => last).map(room => itemOf(room, { waiting, cast }, people, drafts, say)), [rooms, waiting, cast, people, drafts, say]);
   const to = (stop: Stop) => { go(stop); leave(); }, here = (name: Stop["to"]) => at.to === name;
   const each = (ids: readonly string[], change: { read?: number; archived?: boolean; pinned?: boolean }) => Promise.all(ids.map(id => call("room.change", { id: Number(id), ...change })));
-  const place = ({ project }: { project?: string }) => { setStart({ people: [], project: project ? Number(project) : undefined }); to({ to: "start" }); };
+  const place = ({ project }: { project?: string }) => { startWith({ people: [], place: project ? { project: Number(project) } : undefined }); to({ to: "start" }); };
   return <div className="side">
     <div className="side-brand"><button type="button" title={say.nav.home} onClick={() => to({ to: "home" })}><Mark />{say.name}</button><IconButton icon="search" label={say.nav.search} shortcut="Mod+K" onClick={search} /></div>
     <Sidebar label={say.name} className="side-places">

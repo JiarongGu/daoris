@@ -3,6 +3,7 @@ import { useCallback, useSyncExternalStore } from "react";
 import type { ConversationListView, ReadingPlace } from "@daoris/ui/conversation";
 import type { SplitLayout } from "@daoris/ui/navigation";
 import type { PromptDraft, QuestionAnswer } from "@daoris/ui/prompt";
+import type { Start } from "./desk.ts";
 import type { KeptFile } from "./files.ts";
 
 export interface Kept {
@@ -12,6 +13,8 @@ export interface Kept {
   /** They have been told that agents act without asking for as long as nothing else is said. */
   toldOpen: boolean;
   drafts: Readonly<Record<string, PromptDraft>>;
+  /** What the new work is to begin with whose words are among them. */
+  start: Start;
   /** Answers that were begun, by the number of what they answer. */
   replies: Readonly<Record<string, QuestionAnswer>>;
   /** What is to go with them. */
@@ -28,7 +31,7 @@ export interface Kept {
 }
 
 const first: Kept = {
-  language: "system", reminds: true, toldOpen: false, drafts: {}, replies: {}, files: {}, places: {}, list: { groupBy: "time", sort: "recent", show: "all", projects: [] }, folded: {}, sidebar: true, beside: false, rail: {}, layout: null,
+  language: "system", reminds: true, toldOpen: false, drafts: {}, start: { people: [] }, replies: {}, files: {}, places: {}, list: { groupBy: "time", sort: "recent", show: "all", projects: [] }, folded: {}, sidebar: true, beside: false, rail: {}, layout: null,
 };
 const held = new Map<keyof Kept, unknown>(), readers = new Set<() => void>();
 

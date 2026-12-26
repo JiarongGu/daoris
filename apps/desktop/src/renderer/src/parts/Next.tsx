@@ -4,12 +4,15 @@ import { useEffect, useState } from "react";
 import { ActivityBar } from "@daoris/ui/conversation";
 import { makerName, usePeople } from "../core/people.ts";
 import { runsOf } from "../core/running.ts";
-import { call, useStore, type Seat } from "../core/store.ts";
+import { call, now, useStore, type Seat } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
 import type { Result } from "../../../bridge.ts";
 
-/** Whoever works there now goes on after all, with what was chosen of what it may do. */
-export const stay = ({ id: seat, maker, choice: { permissions } = {} }: Seat) => call("room.choose", { seat, maker, ...permissions !== undefined && { permissions } });
+/** Whoever works there now goes on after all, with what was chosen of what it may do, and on the model it has, whatever the role names. */
+export const stay = ({ id: seat, role, session = "", maker, choice: { permissions } = {} }: Seat) => {
+  const { runs, everybody } = now(), model = everybody?.roles.find(({ id }) => id === role)?.model && runs[session]?.model;
+  return call("room.choose", { seat, maker, ...model && { model }, ...permissions !== undefined && { permissions } });
+};
 
 export function Next({ seat }: { seat: Seat }) {
   const { id, maker, session, choice, stays } = seat, all = useSay(), say = all.talk, people = usePeople(), makers = useStore(state => state.makers), everybody = useStore(state => state.cast?.permissions), role = useStore(state => state.everybody?.roles.find(({ id }) => id === seat.role));

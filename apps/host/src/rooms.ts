@@ -1,7 +1,7 @@
 // The kernel and the character system in this process, and what a window can say to them.
 import { openCharacters, runsOn, type Answer, type Asked, type Choice, type Companion, type Defined, type Kinds, type Later, type Owner, type Room, type RunTurn, type Said, type Seat, type Usual } from '@daoris/character'
 import type { Message } from '@daoris/kernel'
-import type { PermissionMode } from '@daoris/refs/orca'
+import { accessRank, type PermissionMode } from '@daoris/refs/orca'
 import { join } from 'node:path'
 import type { Notify } from './actions.ts'
 import { modeWith, UNSAID, type Conversations } from './conversations.ts'
@@ -254,8 +254,16 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
         characters.change('room', id, given(changes))
         changed(id)
       },
+      /** What the person chose here for everybody who is there holds for whoever comes later too, where that one might do more. */
       async 'room.bring'({ room, ...who }: Partial<Usual> & { room: number }) {
+        const there = characters.seats(room).map(({ id }) => id)
+        const chosen = there.map((id) => seat(id).choice?.permissions as PermissionMode | undefined)
         const brought = characters.bring(room, who)
+        if (!there.includes(brought) && chosen.every((mode) => mode !== undefined)) {
+          const usual = (characters.runsOn(brought).permissions as PermissionMode | undefined) ?? UNSAID
+          const [least = usual] = chosen.toSorted((one, other) => accessRank(one) - accessRank(other))
+          if (accessRank(least) < accessRank(usual)) characters.change('seat', brought, { choice: { permissions: least } })
+        }
         changed(room)
         await hold(brought)
         return { seat: brought }

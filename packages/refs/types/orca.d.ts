@@ -350,7 +350,9 @@ export declare function getAgentSessionAttachmentStore(): { storeFile(name: stri
 /** What a conversation was told to run on. Orca fills in what nobody chose with what it ran on. */
 type SessionRecord = { readonly record: unique symbol; provider: string; accountHome: AccountHome; options?: Readonly<Record<string, string>>; permissionMode?: PermissionMode
   /** There from the moment another maker took over until its agent has taken the first words, with what came before. */
-  providerHandoff?: { fromProvider: string } }
+  providerHandoff?: { fromProvider: string }
+  /** There from the first time another maker took over. */
+  providerSwitchedAtFence?: number }
 /** All of a conversation as Orca keeps it, and where. */
 export type ConversationJournal = { readonly identity: { sessionId: string }; readonly stateDirectory: string; readonly reads: { continuationContext(): Promise<Kept> } }
 /** Of a `continued` row there is only a part of the text here. All that is kept of it goes into the file. */

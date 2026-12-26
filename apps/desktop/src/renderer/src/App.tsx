@@ -6,12 +6,12 @@ import { Button, Center, Empty, ErrorState, Heading, IconButton, Loading, Row, S
 import { CommandPalette, Dialog, floating, HistoryButtons, Menu, Menubar, MenubarMenu, TitleBar, useCommands, useWorkspace, Workspace, type Command, type MenuEntryList, type PaletteSource, type WorkspaceView } from "@daoris/ui/navigation";
 import { joinOutputs, OutputsProvider, withReplyOutputs, type OutputItem, type OutputsView } from "@daoris/ui/outputs";
 import { whole } from "./core/calls.ts";
-import { DeskContext, isUnread, titleOf, useDesk, type Desk, type Start, type Stop } from "./core/desk.ts";
+import { DeskContext, isUnread, startWith, titleOf, useDesk, type Desk, type Start, type Stop } from "./core/desk.ts";
 import { keep, kept, useKept } from "./core/kept.ts";
 import { makerName, usePeople } from "./core/people.ts";
 import { madeIn, readResult } from "./core/results.ts";
 import { stopTask, tasksIn } from "./core/tasks.tsx";
-import { bridge, onNotice, now, showRoom, useStore, type Room } from "./core/store.ts";
+import { bridge, onNotice, now, showRoom, useStore, type Cast, type Room } from "./core/store.ts";
 import { entriesOf } from "./core/talk.ts";
 import { useSay } from "./core/words.ts";
 import { Beside } from "./parts/Beside.tsx";
@@ -62,17 +62,17 @@ function Bar({ trail, step, help }: { trail: { stops: Stop[]; at: number }; step
 }
 
 function Finder({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const say = useSay(), { go, setStart } = useDesk(), rooms = useStore(state => state.rooms), cast = useStore(state => state.cast), makers = useStore(state => state.makers);
+  const say = useSay(), { go } = useDesk(), rooms = useStore(state => state.rooms), cast = useStore(state => state.cast), makers = useStore(state => state.makers);
   const sources = useMemo((): PaletteSource[] => {
     const holds = (query: string, ...texts: (string | undefined)[]) => { const all = texts.join("\n").toLowerCase(); return query.toLowerCase().split(/\s+/).every(word => all.includes(word)); };
     return [
       { id: "talks", label: say.find.talks, always: true, search: query => rooms.filter(room => room.last && holds(query, titleOf(room), room.first?.text, room.last.text)).sort((a, b) => Number(!!a.archived) - Number(!!b.archived) || b.last!.at - a.last!.at).slice(0, 20)
         .map((room): Command => ({ id: `room/${room.id}`, title: titleOf(room), icon: "chat", description: cast?.projects.find(({ id }) => id === room.project)?.name, run: () => go({ to: "room", room: room.id }) })) },
-      { id: "projects", label: say.find.projects, search: query => (cast?.projects ?? []).filter(({ name, folder }) => holds(query, name, folder)).map((one): Command => ({ id: `project/${one.id}`, title: one.name, icon: "folder", description: one.folder, run: () => { setStart({ people: [], project: one.id }); go({ to: "start" }); } })) },
+      { id: "projects", label: say.find.projects, search: query => (cast?.projects ?? []).filter(({ name, folder }) => holds(query, name, folder)).map((one): Command => ({ id: `project/${one.id}`, title: one.name, icon: "folder", description: one.folder, run: () => { startWith({ people: [], place: { project: one.id } }); go({ to: "start" }); } })) },
       { id: "members", label: say.find.members, search: query => [...cast?.companions.filter(({ name, nature }) => holds(query, name, nature)).map((one): Command => ({ id: `companion/${one.id}`, title: one.name, icon: "heart", description: one.nature, run: () => go({ to: "settings", section: "companions", id: one.id }) })) ?? [],
         ...cast?.roles.filter(({ name, work }) => holds(query, name, work)).map((one): Command => ({ id: `role/${one.id}`, title: one.name, icon: "person", description: makerName(makers, one.maker), run: () => go({ to: "settings", section: "roles", id: one.id }) })) ?? []] },
     ];
-  }, [say, rooms, cast, makers, go, setStart]);
+  }, [say, rooms, cast, makers, go]);
   return <CommandPalette open={open} onOpenChange={onOpenChange} shortcut="" placeholder={say.find.placeholder} sources={sources} />;
 }
 
@@ -125,11 +125,18 @@ function Help({ what, close }: { what?: "keys" | "intro"; close: () => void }) {
   </>;
 }
 
+/** Without whoever is not to be had any more since it was put together, and the project that is not. */
+const still = (start: Start, cast: Cast | undefined): Start => {
+  if (!cast) return start;
+  const there = (all: readonly { id: number }[], id: number | undefined) => id === undefined || all.some(one => one.id === id);
+  return { ...start, people: start.people.filter(({ companion, role }) => there(cast.companions, companion) && there(cast.roles, role)), place: there(cast.projects, start.place?.project) ? start.place : undefined };
+};
+
 const faces = (who: ComponentProps<typeof Face>["who"], size: ComponentProps<typeof Face>["size"]) => <Face who={who} size={size} />;
 
 export function App() {
   const say = useSay(), { theme } = useTheme(), host = useStore(state => state.host), cast = useStore(state => state.cast), rooms = useStore(state => state.rooms);
-  const [trail, walk] = useState<{ stops: Stop[]; at: number }>({ stops: [{ to: "home" }], at: 0 }), at = trail.stops[trail.at]!, [start, setStart] = useState<Start>({ people: [] }), [seeking, seek] = useState(false), [helping, help] = useState<"keys" | "intro">();
+  const [trail, walk] = useState<{ stops: Stop[]; at: number }>({ stops: [{ to: "home" }], at: 0 }), at = trail.stops[trail.at]!, [begins] = useKept("start"), start = useMemo(() => still(begins, cast), [begins, cast]), [seeking, seek] = useState(false), [helping, help] = useState<"keys" | "intro">();
   const [sidebar, setSidebar] = useKept("sidebar"), [beside, setBeside] = useKept("beside"), sheet = useRef<HTMLDivElement>(null), flow = useRef<ConversationFlowHandle>(null), list = useRef<ConversationListHandle>(null);
   const go = useCallback((stop: Stop) => walk(({ stops, at }) => {
     if (same(stops[at]!, stop)) return { stops, at };
@@ -138,7 +145,7 @@ export function App() {
     return { stops: next, at: next.length - 1 };
   }), []);
   const step = useCallback((to: number) => walk(({ stops, at }) => ({ stops, at: stops[to] ? to : at })), []);
-  const openFolder = useCallback(() => void bridge.chooseFolder().then(folder => { if (folder) { setStart(({ people }) => ({ people, folder })); go({ to: "start" }); } }), [go]);
+  const openFolder = useCallback(() => void bridge.chooseFolder().then(folder => { if (folder) { startWith({ place: { folder } }); go({ to: "start" }); } }), [go]);
   /** The conversations with something open to be read. The side opens with it, and closes with it unless the person keeps it open. */
   const [reads, read] = useState<Readonly<Record<string, boolean>>>({}), layout = useRef<WorkspaceView>(null);
   const setReads = useCallback((session: string, open: boolean) => read(was => !!was[session] === open ? was : { ...was, [session]: open }), []);
@@ -147,7 +154,7 @@ export function App() {
     setReads(session, open);
     if (open && side?.over) side.setOpen(true);
   }, [setReads]);
-  const desk = useMemo((): Desk => ({ at, go, start, setStart, openFolder, search: () => seek(true), back: trail.at ? () => step(trail.at - 1) : undefined, forward: trail.at < trail.stops.length - 1 ? () => step(trail.at + 1) : undefined }), [at, go, start, openFolder, step, trail]);
+  const desk = useMemo((): Desk => ({ at, go, start, openFolder, search: () => seek(true), back: trail.at ? () => step(trail.at - 1) : undefined, forward: trail.at < trail.stops.length - 1 ? () => step(trail.at + 1) : undefined }), [at, go, start, openFolder, step, trail]);
   const room = at.to === "room" ? rooms.find(({ id }) => id === at.room) : undefined, { entries, outputs } = useTalk(room), folder = room?.folder ?? "";
   const waiting = useStore(state => state.waiting), isTold = useStore(state => state.makers.length > 0);
   // What was begun as an answer goes with what it was to answer, once it is known what waits.

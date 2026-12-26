@@ -8,7 +8,8 @@ import type { Item, ItemBody } from "@daoris/refs/orca";
 const vite = await createServer({ root: `${import.meta.dirname}/..`, configFile: false, logLevel: "error", server: { middlewareMode: true, watch: null, hmr: false }, appType: "custom", optimizeDeps: { noDiscovery: true }, esbuild: { tsconfigRaw: "{}" } });
 after(() => vite.close());
 // The page's store listens to the host as soon as it is loaded.
-Object.assign(globalThis, { window: { daoris: { host: { onNotice() {}, onState() {}, state: () => new Promise(() => {}) } } } });
+const host = { onNotice() {}, onState() {}, state: () => new Promise(() => {}), call: async (_name: string, _params?: any): Promise<any> => ({}) }, stored: Record<string, string> = {};
+Object.assign(globalThis, { window: { daoris: { host } }, localStorage: { getItem: (name: string) => stored[name] ?? null, setItem: (name: string, value: string) => { stored[name] = value; } } });
 const load = (name: string) => vite.ssrLoadModule(`/src/renderer/src/core/${name}.ts`);
 const { entriesOf } = await load("talk"), { madeIn } = await load("results"), { stepsIn } = await load("steps"), { givenTo } = await load("calls"), { runsOf } = await load("running");
 
@@ -107,6 +108,24 @@ test("a file written and then changed counts by what is different in the end", (
 test("what somebody may do is what the person said last: for this conversation, or else the role, or else everybody, and with every maker", () => {
   const role = { maker: "one", model: "large", permissions: "auto" }, may = (...how: unknown[]) => runsOf(...how).permissions;
   assert.deepEqual([may(role, { maker: "two", permissions: "ask" }, "full-access"), may(role, { maker: "two" }, "full-access"), may({ maker: "one" }, undefined, "full-access")], ["ask", "auto", "full-access"]);
+});
+
+test("what was chosen for new work stays until it has begun, whatever else is changed about it, and everybody it begins with may do that", async () => {
+  const { begin, startWith } = await load("desk"), { kept } = await load("kept"), { readCast } = await load("store"), choice = { maker: "two", model: "mini", permissions: "ask" };
+  startWith({ choice });
+  startWith({ place: { folder: "D:/work" } });
+  startWith({ people: [{ role: 8 }] });
+  assert.deepEqual([kept("start"), JSON.parse(stored["daoris.start"]!)], Array(2).fill({ people: [{ role: 8 }], place: { folder: "D:/work" }, choice }));
+
+  const cast = { person: PERSON, companions: [{ id: 5 }, { id: 6 }], roles: [{ id: 8, askFirst: 9 }, { id: 9 }], projects: [{ id: 7, companions: [{ companion: 6, role: 9 }, { companion: 5, role: 8 }] }], rooms: [] };
+  let opened: { companion?: number; role?: number; choice?: object }[] = [];
+  host.call = async (name, params) => { if (name === "cast.list") return cast; if (name === "room.open") { opened = params.seats; return { id: 1, seats: opened.map((_, id) => ({ id })) }; } return {}; };
+  await readCast();
+  const may = { permissions: "ask" }, two = [{ companion: 5, role: 8 }, { companion: 6, role: 9 }];
+  for (const [start, comes] of [[{ people: [] }, [{ role: 8, choice }, { role: 9, choice: may }]], [{ people: two }, [{ ...two[0], choice }, { ...two[1], choice: may }]], [{ people: [], place: { project: 7 } }, [{ ...two[1], choice }, { ...two[0], choice: may }]]]) {
+    await begin("Go on.", [], { ...start as object, choice }, say);
+    assert.deepEqual(opened, comes);
+  }
 });
 
 test("steps are read whole, or one by one as Claude's newer programs tell them, and go when something else is asked", () => {

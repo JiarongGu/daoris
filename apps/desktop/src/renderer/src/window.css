@@ -41,6 +41,7 @@ html, body, #root { height: 100%; overflow: hidden; }
 .tries { display: flex; justify-content: center; align-items: center; gap: var(--du-space-1); }
 
 /* At the first opening: how they go about it, under a hairline. */
+.run-who { align-self: center; overflow: hidden; padding-inline-start: var(--du-space-2); text-overflow: ellipsis; white-space: nowrap; }
 .unasked { align-self: center; width: 100%; max-width: 560px; padding-block-start: var(--du-space-5); border-block-start: 1px solid var(--du-line); }
 
 .talk { height: 100%; }

@@ -17,8 +17,13 @@ export function runsOf(role: Pick<Role, "maker" | "model" | "permissions"> | und
   return { maker, model: choice?.model ?? as?.model ?? run?.model, effort: choice?.effort ?? run?.effort, permissions: (choice?.permissions ?? role?.permissions ?? everybody) as string | undefined };
 }
 
+/** What is chosen for several goes for the first of them. The others may do the same, and run on what is theirs. */
+export const choiceFor = (at: number, choice: Choice | undefined): Choice | undefined => !at ? choice : choice?.permissions === undefined ? undefined : { permissions: choice.permissions };
+
 /** What there is to let a maker's agent do. One that never asks does everything. */
 export const modesOf = (maker: Maker | undefined): readonly string[] => maker?.permissions.length ? maker.permissions : ["full-access"];
+/** What it does then: one that has no such mode asks. */
+export const mayOf = (maker: Maker | undefined, permissions: string | undefined) => { const modes = maker ? modesOf(maker) : [permissions ?? "ask"]; return modes.find(id => id === permissions) ?? modes[0]!; };
 
 /** Whose agent is to take over from the one that works there now, and what that one still has going. It takes over once nothing is. Where it
  *  cannot, whoever is there `stays`. */
