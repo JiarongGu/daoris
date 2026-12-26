@@ -83,7 +83,7 @@ export type TookOver = HandedOver & { from: string; to: string; model?: string |
 
 type Rooms = {
   data: string
-  conversations: Pick<Conversations, 'create' | 'equip' | 'send' | 'respond' | 'cancel' | 'cancelOutside' | 'subscribe' | 'goesOn' | 'onStatus' | 'accountOf' | 'follow' | 'takesPictures' | 'makerOf' | 'handedFrom' | 'mustAsk' | 'keepFile' | 'startOver' | 'end' | 'measure' | 'holds'>
+  conversations: Pick<Conversations, 'create' | 'equip' | 'ready' | 'send' | 'respond' | 'cancel' | 'cancelOutside' | 'subscribe' | 'goesOn' | 'onStatus' | 'accountOf' | 'follow' | 'takesPictures' | 'makerOf' | 'handedFrom' | 'mustAsk' | 'keepFile' | 'startOver' | 'end' | 'measure' | 'holds'>
   tools: ReturnType<typeof openTools>
   own: Pick<OwnTurns, 'rowsOf' | 'untaken' | 'call' | 'take' | 'told' | 'attend'>
   /** A conversation is there for somebody's work, and its agent has no words yet. */
@@ -155,6 +155,7 @@ export function runTurns({ data, conversations, tools, own, opened, writing, wai
     let letIn: ((late?: boolean) => void) | undefined
     const { promise: shown, resolve: show } = Promise.withResolvers<void>()
     const { promise: over, resolve, reject } = Promise.withResolvers<Reply>()
+    const { promise: aborted, resolve: abort } = Promise.withResolvers<void>()
     // It may be over before anything waits for it.
     over.catch(() => {})
     const end = (how: Reply | Error) => {
@@ -166,6 +167,7 @@ export function runTurns({ data, conversations, tools, own, opened, writing, wai
     const unsubscribe = await conversations.subscribe(sessionId, take)
     const release = tools.lend(sessionId, { turn, hands, spokenTo: () => spokenTo.promise })
     const onAbort = () => {
+      abort()
       if (!(turn.signal.reason instanceof Stopped)) return end(turn.signal.reason)
       const outside = lookAgain && told[0]?.itself
       const stopped = outside ? conversations.cancelOutside(sessionId, outside, [...asking.keys()].map((itemId) => items.get(itemId)!).filter(isAsked)) : conversations.cancel({ sessionId })
@@ -267,7 +269,6 @@ export function runTurns({ data, conversations, tools, own, opened, writing, wai
           answer.clear()
         } else for (const one of anew) told.splice(told.indexOf(one), 1)
         for (const { words } of anew) if (words) await tell(words)
-        if (turn.signal.aborted && !told.length) end({ text: soFar })
       } finally {
         busy--
         settle()
@@ -325,10 +326,13 @@ export function runTurns({ data, conversations, tools, own, opened, writing, wai
     }
 
     async function tell(words: Words): Promise<void> {
-      if (ended || turn.signal.aborted) return words.missed(new Error('the turn is over'))
       busy++
       try {
-        const text = await words.text(), pictures = picturesIn(words.lines), to = target()
+        // This can take seconds, and the person can stop it meanwhile or think better of whom the words are for. So nothing that they can
+        // change is looked at before, and whether it is wanted at all only when nothing is waited for any more.
+        await Promise.race([conversations.ready(sessionId), aborted])
+        const to = target(), text = await words.text(), pictures = picturesIn(words.lines)
+        if (ended || turn.signal.aborted) throw new Error('the turn is over')
         const { clientMessageId } = await conversations.send({ sessionId, text, pictures, to: runsOn() })
         const fingerprint = agentSessionSendBodyFingerprint(sessionId, structuredAgentSessionSendBody(text, pictures.map((path) => ({ path }))))
         told.push({ clientMessageId, fingerprint, here: false, words, ...(to && { to }) })
@@ -585,7 +589,9 @@ export function runTurns({ data, conversations, tools, own, opened, writing, wai
         limited.leave()
       }
       const first = told[0]
-      if (busy || !first) return
+      if (busy) return
+      // Stopped before anybody had any of it.
+      if (!first) return turn.signal.aborted ? end({ text: soFar }) : undefined
       // The person has thought better of whom they are for, or of what that one may do.
       const stale = told.filter((one) => !one.here && one.to !== target() && placed(one).kind === 'unsent')
       if (stale.length) return void again(stale).catch(end)

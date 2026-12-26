@@ -254,13 +254,15 @@ export async function openConversations({ data, state, commands, computer }: Ope
         })
       )
     },
-    /** Where `to` names another maker than the one at work, Orca has that one take over with these words, once the one before is at
-     *  nothing and owes nothing. It may do there what it may do here and no more. */
+    /** Settles once the conversation can take words. A start that a stop gave up holds it until its program is gone. What Orca is given
+     *  before that it calls impossible, or leaves lying, and nothing wakes it again. */
+    async ready(sessionId: string): Promise<void> {
+      if (!host.reads.agentStarting(sessionId)) await host.reads.startAttemptsEnded(sessionId)
+    },
+    /** To be called once it is `ready`, with what holds then. Where `to` names another maker than the one at work, Orca has that one take
+     *  over with these words, once the one before is at nothing and owes nothing. It may do there what it may do here and no more. */
     async send({ sessionId, text, pictures = [], to }: { sessionId: string; text: string; pictures?: readonly string[]; to?: RunsOn }) {
       const { maker: agent = '', model, effort, permissions } = to ?? {}, mode = modeWith(agent, permissions)
-      // A start that a stop gave up holds the conversation until its program is gone. What Orca is given before that it calls impossible,
-      // or leaves lying, and nothing wakes it again.
-      if (!host.reads.agentStarting(sessionId)) await host.reads.startAttemptsEnded(sessionId)
       const fields = {
         body: structuredAgentSessionSendBody(text, pictures.map((path) => ({ path }))),
         ...(to && agent !== makerOf(sessionId) ? { targetSelection: { agent, options: { ...(model ? { model } : {}), ...(effort ? { effort } : {}) }, ...(mode ? { permissionMode: mode } : {}) } } : {})

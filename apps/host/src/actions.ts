@@ -68,7 +68,10 @@ export function actionsOf({ conversations, rooms, notify, file, commands, comput
     'file.keep': conversations.keepFile,
     'agentSession.create': (input: Parameters<Conversations['create']>[0]) => conversations.create(input),
     'agentSession.modelCatalog': async (params: { agent: string; workspace?: string }) => ({ models: await conversations.models(params) }),
-    'agentSession.send': conversations.send,
+    async 'agentSession.send'(words: Parameters<Conversations['send']>[0]) {
+      await conversations.ready(words.sessionId)
+      return conversations.send(words)
+    },
     'agentSession.cancel': conversations.cancel,
     'agentSession.stopTask': conversations.stopTask,
     'agentSession.options': conversations.options,
