@@ -19,6 +19,7 @@ import { Box } from "../parts/Box.tsx";
 import { Held } from "../parts/Held.tsx";
 import { Teach, type Lesson } from "../parts/Learned.tsx";
 import { Next, stay } from "../parts/Next.tsx";
+import { Told } from "../parts/Told.tsx";
 import { WaitingCard } from "../parts/Waiting.tsx";
 
 /** The one line that says what goes on now, over the box. */
@@ -94,15 +95,18 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
   return <div className="talk" onKeyDown={finding.onKeyDown}>
     <Conversation header={
       <ConversationHeader title={titleOf(room)} people={room.seats.map(people.seat)} onRename={name => call("room.change", { id: room.id, name })}
-        description={project?.name}
         menu={[
+          { id: "find", label: say.talk.search, icon: "search", shortcut: "Mod+F", onSelect: () => finding.show() }, made.length > 0 && { id: "made", label: say.talk.results, icon: "layers", onSelect: () => place("side") }, { type: "separator" },
           { id: "folder", label: say.talk.folder, icon: "folderOpen", onSelect: () => void bridge.open(room.folder) },
           { id: "unread", label: say.talk.unread, icon: "circleDot", disabled: !room.last, onSelect: () => { void call("room.change", { id: room.id, read: 0 }); go({ to: "home" }); } }, { type: "separator" },
           { id: "archive", label: room.archived ? say.talk.unarchive : say.talk.archive, icon: "archive", onSelect: () => { void call("room.change", { id: room.id, archived: !room.archived }); if (!room.archived) go({ to: "home" }); } },
         ]}>
-        <IconButton size="sm" icon="search" label={say.talk.search} shortcut="Mod+F" pressed={finding.open} onClick={() => finding.show()} />
-        {made.length > 0 && <Button size="sm" variant="ghost" icon="layers" onClick={() => place("side")}>{say.talk.results} {made.length}</Button>}
-        <IconButton size="sm" icon="panelRight" label={say.talk.beside} shortcut="Mod+Shift+B" pressed={inspector.open} onClick={inspector.toggle} />
+        <Told />
+        <span className="talk-ways">
+          {made.length > 0 && <Button size="sm" variant="ghost" icon="layers" onClick={() => place("side")}>{say.talk.results} {made.length}</Button>}
+          <IconButton size="sm" icon="search" label={say.talk.search} shortcut="Mod+F" hintSide="bottom" pressed={finding.open} onClick={() => finding.show()} />
+        </span>
+        <IconButton size="sm" icon="panelRight" label={say.talk.beside} shortcut="Mod+Shift+B" hintSide="bottom" pressed={inspector.open} onClick={inspector.toggle} />
       </ConversationHeader>}
       dock={<>
         <OutputTasks except={first ? undefined : held} />

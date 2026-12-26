@@ -1,0 +1,22 @@
+// What waits for the person in some other place, in the window's top line. It says the most pressing of it. Of several it lists all.
+import { Button, StatusDot, Text } from "@daoris/ui/foundation";
+import { Menu } from "@daoris/ui/navigation";
+import { lapsedIn } from "../core/accounts.ts";
+import { isUnread, titleOf, useDesk } from "../core/desk.ts";
+import { makerName } from "../core/people.ts";
+import { useStore } from "../core/store.ts";
+import { useSay } from "../core/words.ts";
+
+export function Told() {
+  const say = useSay().nav, { at, go } = useDesk(), makers = useStore(state => state.makers), person = useStore(state => state.cast?.person), waiting = useStore(state => state.waiting), lapsed = lapsedIn(useStore(state => state.accounts));
+  const fresh = useStore(state => state.rooms).filter(room => !room.archived && isUnread(room, person) && !(at.to === "room" && at.room === room.id));
+  const told = [
+    ...waiting.length && at.to !== "inbox" ? [{ id: "waiting", tone: "warning" as const, label: say.needs(waiting.length), description: undefined, onSelect: () => go({ to: "inbox" }) }] : [],
+    ...lapsed[0] && !(at.to === "settings" && at.section === "accounts") ? [{ id: "lapsed", tone: "warning" as const, label: lapsed[1] ? say.lapsed(lapsed.length) : say.lapsedOne(makerName(makers, lapsed[0].agent)), description: undefined, onSelect: () => go({ to: "settings", section: "accounts", account: lapsed[0]!.accountId }) }] : [],
+    ...fresh[0] ? [{ id: "fresh", tone: "accent" as const, label: say.unread(fresh.length), description: titleOf(fresh[0]), onSelect: () => go({ to: "room", room: fresh[0]!.id }) }] : [],
+  ], [first, ...more] = told;
+  if (!first) return null;
+  const all = told.map(({ label }) => label).join(" · "), button = { size: "sm", variant: "ghost", className: at.to === "room" ? "told talk-told" : "told", title: more.length ? all : first.description, "aria-label": all, icon: <span className="told-dots">{told.map(({ id, tone }) => <StatusDot key={id} tone={tone} />)}</span> } as const, words = <Text tone={first.tone}>{first.label}</Text>;
+  if (!more.length) return <Button {...button} onClick={first.onSelect}>{words}</Button>;
+  return <Menu align="end" label={all} trigger={<Button {...button} end="chevronDown">{words}</Button>} entries={told.map(({ tone, ...one }) => ({ ...one, icon: <StatusDot tone={tone} /> }))} />;
+}

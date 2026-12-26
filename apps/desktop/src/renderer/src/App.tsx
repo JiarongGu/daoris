@@ -1,13 +1,12 @@
 // The window: its title bar and menus, the list on the left, the place in the middle and what stands beside it on the right.
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { canOpen, type Edit } from "../../bridge.ts";
 import { ConversationProvider, useConversationSettings, type ConversationEntry, type ConversationFlowHandle, type ConversationListHandle } from "@daoris/ui/conversation";
-import { Button, Center, Empty, ErrorState, Heading, IconButton, Loading, Row, Shortcut, Stack, StatusDot, Text, useTheme } from "@daoris/ui/foundation";
-import { CommandPalette, Dialog, floating, HistoryButtons, Menu, Menubar, MenubarMenu, TitleBar, useCommands, useWorkspace, Workspace, type Command, type MenuEntryList, type PaletteSource, type WorkspaceView } from "@daoris/ui/navigation";
+import { Button, Center, Empty, ErrorState, IconButton, Loading, Row, Shortcut, Stack, Text, useTheme } from "@daoris/ui/foundation";
+import { CommandPalette, Dialog, floating, HistoryButtons, Menu, TitleBar, useCommands, useWorkspace, Workspace, type Command, type MenuEntryList, type PaletteSource, type WorkspaceView } from "@daoris/ui/navigation";
 import { joinOutputs, OutputsProvider, withReplyOutputs, type OutputItem, type OutputsView } from "@daoris/ui/outputs";
-import { lapsedIn } from "./core/accounts.ts";
 import { whole } from "./core/calls.ts";
-import { DeskContext, isUnread, startWith, titleOf, useDesk, type Desk, type Start, type Stop } from "./core/desk.ts";
+import { DeskContext, startWith, titleOf, useDesk, type Desk, type Start, type Stop } from "./core/desk.ts";
 import { keep, kept, useKept } from "./core/kept.ts";
 import { makerName, usePeople } from "./core/people.ts";
 import { madeIn, readResult } from "./core/results.ts";
@@ -18,6 +17,7 @@ import { useSay } from "./core/words.ts";
 import { Beside } from "./parts/Beside.tsx";
 import { Side } from "./parts/Side.tsx";
 import { Face } from "./parts/Somebody.tsx";
+import { Told } from "./parts/Told.tsx";
 import { NowUnasked } from "./parts/Unasked.tsx";
 import { Home } from "./places/Home.tsx";
 import { Inbox } from "./places/Inbox.tsx";
@@ -37,30 +37,27 @@ function useEdits() {
   return (what: Edit) => () => requestAnimationFrame(() => { wrote.current?.focus(); bridge.window.edit(what); });
 }
 
-function Bar({ trail, step, help }: { trail: { stops: Stop[]; at: number }; step: (to: number) => void; help: (what: "keys" | "intro") => void }) {
-  const say = useSay(), desk = useDesk(), { sidebar, inspector } = useWorkspace()!, rooms = useStore(state => state.rooms), waiting = useStore(state => state.waiting), person = useStore(state => state.cast?.person), makers = useStore(state => state.makers), lapsed = lapsedIn(useStore(state => state.accounts)), edits = useEdits();
-  const fresh = rooms.filter(room => !room.archived && isUnread(room, person) && !(desk.at.to === "room" && desk.at.room === room.id)), { go } = desk;
+/** The window's one line at the top. A conversation puts its own head into it: see `places/Talk.tsx`. */
+function Bar({ trail, step, help, column }: { trail: { stops: Stop[]; at: number }; step: (to: number) => void; help: (what: "keys" | "intro") => void; /** How wide the settings' own list is, which stands where the sidebar does elsewhere. */ column: string }) {
+  const say = useSay(), desk = useDesk(), { sidebar, inspector } = useWorkspace()!, rooms = useStore(state => state.rooms), edits = useEdits(), [listed, list] = useState(false), { at, go } = desk;
+  useCommands(useMemo((): Command[] => [{ id: "menu", title: say.menu.all, hidden: true, shortcut: "F10", run: () => list(true) }], [say]));
   const names = (stop: Stop) => stop.to === "room" ? titleOf(rooms.find(({ id }) => id === stop.room)) : say.nav[stop.to];
-  const menus: { letter: string; label: string; entries: MenuEntryList }[] = [
-    { letter: "f", label: say.menu.file, entries: [{ id: "new", label: say.nav.start, shortcut: "Mod+N", onSelect: () => go({ to: "start" }) }, { id: "folder", label: say.menu.folder, shortcut: "Mod+O", onSelect: desk.openFolder }, { type: "separator" }, { id: "settings", label: say.nav.settings, shortcut: "Mod+,", onSelect: () => go({ to: "settings" }) }] },
-    { letter: "e", label: say.menu.edit, entries: [...(["undo", "redo", "cut", "copy", "paste", "selectAll"] as const).map((id, at) => ({ id, label: say.menu[id], shortcut: ["Mod+Z", "Mod+Shift+Z", "Mod+X", "Mod+C", "Mod+V", "Mod+A"][at], onSelect: edits(id) })), { type: "separator" }, { id: "search", label: say.nav.search, shortcut: "Mod+K", onSelect: desk.search }] },
-    { letter: "v", label: say.menu.view, entries: [{ id: "back", label: say.menu.back, shortcut: "Alt+Left", disabled: !desk.back, onSelect: desk.back }, { id: "forward", label: say.menu.forward, shortcut: "Alt+Right", disabled: !desk.forward, onSelect: desk.forward }, { type: "separator" },
-      { id: "list", label: say.menu.list, shortcut: "Mod+B", checked: sidebar.open, onSelect: sidebar.toggle }, { id: "beside", label: say.menu.beside, shortcut: "Mod+Shift+B", checked: inspector.open, disabled: desk.at.to !== "room", onSelect: inspector.toggle }, { type: "separator" },
-      { id: "inbox", label: say.nav.inbox, onSelect: () => go({ to: "inbox" }) }, { id: "members", label: say.nav.members, onSelect: () => go({ to: "members" }) }] },
-    { letter: "h", label: say.menu.help, entries: [{ id: "intro", label: say.menu.intro, onSelect: () => help("intro") }, { id: "keys", label: say.menu.keys, shortcut: "F1", onSelect: () => help("keys") }] },
+  const menus: { id: string; label: string; entries: MenuEntryList }[] = [
+    { id: "file", label: say.menu.file, entries: [{ id: "new", label: say.nav.start, shortcut: "Mod+N", onSelect: () => go({ to: "start" }) }, { id: "folder", label: say.menu.folder, shortcut: "Mod+O", onSelect: desk.openFolder }, { type: "separator" }, { id: "settings", label: say.nav.settings, shortcut: "Mod+,", onSelect: () => go({ to: "settings" }) }] },
+    { id: "edit", label: say.menu.edit, entries: [...(["undo", "redo", "cut", "copy", "paste", "selectAll"] as const).map((id, at) => ({ id, label: say.menu[id], shortcut: ["Mod+Z", "Mod+Shift+Z", "Mod+X", "Mod+C", "Mod+V", "Mod+A"][at], onSelect: edits(id) })), { type: "separator" }, { id: "search", label: say.nav.search, shortcut: "Mod+K", onSelect: desk.search }] },
+    { id: "view", label: say.menu.view, entries: [{ id: "back", label: say.menu.back, shortcut: "Alt+Left", disabled: !desk.back, onSelect: desk.back }, { id: "forward", label: say.menu.forward, shortcut: "Alt+Right", disabled: !desk.forward, onSelect: desk.forward }, { type: "separator" },
+      { id: "list", label: say.menu.list, shortcut: "Mod+B", checked: sidebar.open, onSelect: sidebar.toggle }, { id: "beside", label: say.menu.beside, shortcut: "Mod+Shift+B", checked: inspector.open, disabled: at.to !== "room", onSelect: inspector.toggle }, { type: "separator" },
+      { id: "home", label: say.nav.home, onSelect: () => go({ to: "home" }) }, { id: "inbox", label: say.nav.inbox, onSelect: () => go({ to: "inbox" }) }, { id: "members", label: say.nav.members, onSelect: () => go({ to: "members" }) }] },
+    { id: "help", label: say.menu.help, entries: [{ id: "intro", label: say.menu.intro, onSelect: () => help("intro") }, { id: "keys", label: say.menu.keys, shortcut: "F1", onSelect: () => help("keys") }] },
   ];
-  return <TitleBar className="caption" platform={bridge.platform === "darwin" ? "mac" : "web"} start={<>
-    <IconButton size="sm" icon="panelLeft" label={sidebar.open ? say.nav.hideList : say.nav.showList} shortcut="Mod+B" hintSide="bottom" disabled={desk.at.to === "settings"} onClick={sidebar.toggle} />
-    <HistoryButtons places={trail.stops.map((stop, at) => ({ id: `${at}`, label: names(stop), icon: stop.to === "room" ? "chat" : undefined }))} index={trail.at} onNavigate={step} />
-    <span className="caption-menus"><Menubar label={say.menu.all}>{menus.map(menu => <MenubarMenu key={menu.letter} {...menu} showLetter={false} />)}</Menubar></span>
-    <span className="caption-menu"><Menu label={say.menu.all} trigger={<IconButton size="sm" icon="menu" label={say.menu.all} />} entries={menus.map(({ letter, label, entries }) => ({ id: letter, label, entries }))} /></span>
-    {!sidebar.open && <IconButton size="sm" icon="edit" label={say.nav.start} hintSide="bottom" onClick={() => go({ to: "start" })} />}
-  </>} end={<>
-    {lapsed[0] && !(desk.at.to === "settings" && desk.at.section === "accounts") && <Button size="sm" variant="ghost" className="caption-told" icon={<StatusDot tone="warning" />} onClick={() => go({ to: "settings", section: "accounts", account: lapsed[0]!.accountId })}><Text tone="warning">{lapsed[1] ? say.nav.lapsed(lapsed.length) : say.nav.lapsedOne(makerName(makers, lapsed[0].agent))}</Text></Button>}
-    {waiting.length > 0 && desk.at.to !== "inbox" && <Button size="sm" variant="ghost" className="caption-told" icon={<StatusDot tone="warning" />} onClick={() => go({ to: "inbox" })}><Text tone="warning">{say.nav.needs(waiting.length)}</Text></Button>}
-    {fresh[0] && <Button size="sm" variant="ghost" className="caption-told" icon={<StatusDot tone="accent" />} title={titleOf(fresh[0])} onClick={() => go({ to: "room", room: fresh[0]!.id })}><Text tone="accent">{say.nav.unread(fresh.length)}</Text></Button>}
-    {!sidebar.open && <IconButton size="sm" icon="search" label={say.nav.search} hintSide="bottom" onClick={desk.search} />}
-  </>} />;
+  return <TitleBar className="caption" platform={bridge.platform === "darwin" ? "mac" : "web"} side={at.to === "settings" && !sidebar.over ? column : undefined} title={at.to === "inbox" || at.to === "members" ? say.nav[at.to] : undefined} start={<>
+    <Menu open={listed} onOpenChange={list} label={say.menu.all} trigger={<IconButton size="sm" icon="menu" label={say.menu.all} shortcut="F10" hintSide="bottom" />} entries={menus} />
+    <IconButton size="sm" icon="panelLeft" label={sidebar.open ? say.nav.hideList : say.nav.showList} shortcut="Mod+B" hintSide="bottom" disabled={at.to === "settings"} onClick={sidebar.toggle} />
+    <span className="caption-ways"><HistoryButtons places={trail.stops.map((stop, at) => ({ id: `${at}`, label: names(stop), icon: stop.to === "room" ? "chat" : undefined }))} index={trail.at} onNavigate={step} /></span>
+    {!sidebar.open && at.to !== "settings" && <span className="caption-ways">
+      <IconButton size="sm" icon="edit" label={say.nav.start} shortcut="Mod+N" hintSide="bottom" onClick={() => go({ to: "start" })} /><IconButton size="sm" icon="search" label={say.nav.search} shortcut="Mod+K" hintSide="bottom" onClick={desk.search} />
+    </span>}
+  </>} end={at.to !== "room" && <Told />} />;
 }
 
 function Finder({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -98,9 +95,9 @@ function useTalk(room: Room | undefined) {
 
 function Place({ at, room, entries, flow }: { at: Stop; room: Room | undefined; entries: ConversationEntry[]; flow: RefObject<ConversationFlowHandle | null> }) {
   const say = useSay();
-  const page = (title: string, children: ReactNode) => <div className="page"><Stack className="column" gap={6}><Heading level={1} size="2xl">{title}</Heading>{children}</Stack></div>;
+  const page = (children: ReactNode) => <div className="page"><Stack className="column" gap={6}>{children}</Stack></div>;
   if (at.to === "room") return room ? <Talk key={room.id} room={room} entries={entries} flow={flow} entry={at.entry} /> : <Center><Empty title={say.people.none} /></Center>;
-  return at.to === "inbox" ? page(say.nav.inbox, <Inbox />) : at.to === "members" ? page(say.nav.members, <Members />) : at.to === "settings" ? <Settings section={at.section} id={at.id} account={at.account} /> : <Home key={at.to} fresh={at.to === "start"} />;
+  return at.to === "inbox" ? page(<Inbox />) : at.to === "members" ? page(<Members />) : at.to === "settings" ? <Settings section={at.section} id={at.id} account={at.account} /> : <Home key={at.to} fresh={at.to === "start"} />;
 }
 
 /** The keys that work everywhere. They are the window's commands, so the search and the help name them too. */
@@ -120,7 +117,7 @@ function Keys({ help, layout }: { help: (what: "keys") => void; /** Gives the la
 
 function Help({ what, close }: { what?: "keys" | "intro"; close: () => void }) {
   const say = useSay(), { go } = useDesk();
-  const keys = [[say.nav.start, "Mod+N"], [say.nav.search, "Mod+K"], [say.talk.search, "Mod+F"], [say.menu.folder, "Mod+O"], [say.nav.settings, "Mod+,"], [say.menu.back, "Alt+Left"], [say.menu.forward, "Alt+Right"], [say.menu.list, "Mod+B"], [say.menu.beside, "Mod+Shift+B"], [say.menu.view, "F6"]] as const;
+  const keys = [[say.nav.start, "Mod+N"], [say.nav.search, "Mod+K"], [say.talk.search, "Mod+F"], [say.menu.folder, "Mod+O"], [say.nav.settings, "Mod+,"], [say.menu.all, "F10"], [say.menu.back, "Alt+Left"], [say.menu.forward, "Alt+Right"], [say.menu.list, "Mod+B"], [say.menu.beside, "Mod+Shift+B"], [say.menu.view, "F6"]] as const;
   return <>
     <Dialog open={what === "keys"} width="sm" title={say.menu.keys} onOpenChange={close}><Stack gap={2}>{keys.map(([label, keys]) => <Row key={keys} justify="between"><Text>{label}</Text><Shortcut keys={keys} /></Row>)}</Stack></Dialog>
     <Dialog open={what === "intro"} title={say.menu.intro} onOpenChange={close} footer={<Button variant="solid" onClick={() => { close(); go({ to: "settings", section: "accounts" }); }}>{say.start.manage}</Button>}><Stack gap={4}>{say.intro.map(text => <Text key={text} as="p">{text}</Text>)}</Stack></Dialog>
@@ -165,7 +162,7 @@ export function App() {
   useEffect(() => { showRoom(at.to === "room" ? at.room : undefined); }, [at]);
   // What the keys were on can be gone with the place that was left. They go on from the new one.
   useEffect(() => { const late = setTimeout(() => { if (document.activeElement === document.body) sheet.current?.focus({ preventScroll: true }); }, 100); return () => clearTimeout(late); }, [at, seeking]);
-  // The caption buttons are the system's. They stand on the page's own ground.
+  // The system draws the window's buttons over the page, on the ground of the window.
   useEffect(() => { const { backgroundColor: ground, color: ink } = getComputedStyle(document.querySelector(".window")!); bridge.window.paint({ ground, ink }); }, [theme]);
   useEffect(() => { document.title = room ? `${titleOf(room)} · ${say.name}` : say.name; }, [room, say]);
   useEffect(() => onNotice((name, params) => {
@@ -182,12 +179,14 @@ export function App() {
     return () => window.removeEventListener("keydown", leave);
   }, [at, desk, go]);
 
+  // The settings bring a list of their own. It is as wide as the one it takes the place of, so nothing moves.
+  const layout_ = kept("layout"), column = `min(${layout_?.sizes.sidebar ?? 260}px, 33vw)`;
   return <DeskContext value={desk}><ConversationProvider faces={faces}>
     <OutputsProvider session={String(room?.id ?? "")} items={outputs.items} turns={outputs.turns} announces={false} onViewChange={onView} onStop={stopTask} onLoad={(item, { part }) => readResult(item, folder, part)} onReveal={item => flow.current?.toEntry(item.entry ?? item.turn, { mark: true, focus: true }) ?? false}
       onOpenPlace={({ place = "" }: OutputItem) => bridge.reveal(whole(place, folder))} onOpenFile={path => void bridge.open(whole(path, folder))} onOpenLink={url => window.open(url)} menu={({ place }: OutputItem) => place && canOpen(place) ? [{ id: "open", label: say.talk.open, icon: "external", onSelect: () => void bridge.open(whole(place, folder)) }] : []}>
       <Workspace className="window" sidebarRoom={{ default: 260 }} inspectorRoom={{ default: 340, max: 900 }} inspectorFrom={1040} sidebarOpen={sidebar} onSidebarOpenChange={setSidebar} inspectorOpen={beside || !!reads[String(room?.id)]} onInspectorOpenChange={open => { setBeside(open); if (!open) setReads(String(room?.id), false); }}
-        defaultLayout={kept("layout") ?? undefined} onLayoutChange={layout => keep("layout", layout)} titleBar={<Bar trail={trail} step={step} help={help} />} sidebar={at.to === "settings" ? undefined : <Side list={list} />} inspector={room && <Beside room={room} />}>
-        <div ref={sheet} tabIndex={-1} className="sheet">
+        defaultLayout={layout_ ?? undefined} onLayoutChange={layout => keep("layout", layout)} titleBar={<Bar trail={trail} step={step} help={help} column={column} />} sidebar={at.to === "settings" ? undefined : <Side list={list} />} inspector={room && <Beside room={room} />}>
+        <div ref={sheet} tabIndex={-1} className="sheet" style={{ "--du-preferences-rail": column } as CSSProperties}>
           {host.phase === "gone" ? <Center><ErrorState title={host.kept ? say.host.closed : say.host.gone} detail={host.why} onRetry={() => void bridge.host.restart()} retryLabel={say.host.again} /></Center>
             : !cast ? <Center><Loading label={say.host.starting} /></Center> : <Place at={at} room={room} entries={entries} flow={flow} />}
         </div>

@@ -10,8 +10,8 @@ if (given) app.setPath("userData", resolve(given));
 else if (!app.isPackaged) app.setPath("userData", join(app.getPath("appData"), "Daoris Dev"));
 const kept = app.getPath("userData"), places = join(kept, "window.json");
 
-/** The height of the page's own title bar, which the system draws its buttons into. */
-const CAPTION = 39;
+/** The height of the window's top line, less the rule under it. The system draws its buttons into that. */
+const CAPTION = 43;
 
 type Place = Partial<Rectangle> & { full?: boolean };
 /** Where the window was, if there is still a screen there. */
@@ -34,7 +34,7 @@ function openWindow() {
   // The page runs apart from Node, as Electron does by default: isolated, in the sandbox. It reaches this process only by what the preload hands it.
   const own = window = new BrowserWindow({
     width: 1180, height: 780, ...place, minWidth: 460, minHeight: 420, show: false,
-    ...process.platform === "darwin" ? { titleBarStyle: "hiddenInset" } : { titleBarStyle: "hidden", titleBarOverlay: { height: CAPTION } },
+    ...process.platform === "darwin" ? { titleBarStyle: "hidden", trafficLightPosition: { x: 16, y: 15 } } : { titleBarStyle: "hidden", titleBarOverlay: { height: CAPTION } },
     webPreferences: { preload: join(__dirname, "../preload/index.js") },
   });
   own.once("ready-to-show", () => { if (full) own.maximize(); own.show(); });

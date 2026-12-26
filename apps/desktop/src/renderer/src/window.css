@@ -1,26 +1,19 @@
 /* Where things stand in the window. How a thing looks is in the component library. */
 html, body, #root { height: 100%; overflow: hidden; }
 
-/* The sides and the title bar are one ground, and the place in the middle is a sheet on it. */
-.window { background: var(--du-sunken); }
-.sheet { height: 100%; overflow: hidden; border: 1px solid var(--du-line); border-block-end: 0; border-inline-end: 0; border-start-start-radius: var(--du-radius-lg); background: var(--du-bg); }
+.sheet { height: 100%; overflow: hidden; }
 .sheet:focus { outline: none; }
-.window[data-narrow] .sheet { border-inline: 0; border-radius: 0; }
 
-/* The system draws its three buttons into the end of the title bar. */
-.caption { border-block-end: 0; padding-inline-end: calc(100vw - env(titlebar-area-width, 100vw)); }
-.caption-menus { display: contents; }
-.caption-menu { display: none; }
-.caption-told { min-width: 0; }
-@media (width < 720px) {
-  .caption-menus { display: none; }
-  .caption-menu { display: contents; }
-}
-@media (width < 560px) { .caption-told > span > :last-child { display: none; } }
+/* The window has one line at the top. The system draws its three buttons into the end of it. */
+.caption > :last-child { padding-inline-end: calc(100vw - env(titlebar-area-width, 100vw)); }
+.caption-ways, .talk-ways { display: contents; }
+.told { min-width: 0; }
+.told-dots { display: flex; gap: var(--du-space-half); }
+/* What gives way here is in the menu at the start, and in the one behind the conversation's name. The dots go on telling that something waits. */
+@media (width < 560px) { .caption-ways { display: none; } }
+@media (width < 720px) { .talk-ways { display: none; } .talk-told > :is(.du-foundation-button-label, .du-foundation-button-trailing) { display: none; } }
 
 .side { display: flex; flex-direction: column; height: 100%; }
-.side-brand { display: flex; align-items: center; justify-content: space-between; flex: none; padding: var(--du-space-3) var(--du-space-3) var(--du-space-3) var(--du-space-4); }
-.side-brand button:first-child { display: flex; align-items: center; gap: var(--du-space-2); border-radius: var(--du-radius-sm); font-size: var(--du-text-xl); font-weight: var(--du-weight-strong); }
 .side-places { flex: none; height: auto; background: none; }
 .side-talks { flex: 1; min-height: 0; padding-inline: var(--du-space-2); }
 .side-foot { flex: none; padding-block-end: var(--du-space-2); border-block-start: 1px solid var(--du-line); }
@@ -46,7 +39,7 @@ html, body, #root { height: 100%; overflow: hidden; }
 
 .talk { height: 100%; }
 
-.beside { display: flex; flex-direction: column; height: 100%; border-inline-start: 1px solid var(--du-line); border-block-start: 1px solid var(--du-line); background: var(--du-bg); }
+.beside { display: flex; flex-direction: column; height: 100%; border-inline-start: 1px solid var(--du-line); background: var(--du-bg); }
 .beside > header { display: flex; align-items: center; justify-content: space-between; flex: none; padding: var(--du-space-2) var(--du-space-3); border-block-end: 1px solid var(--du-line); }
 .beside-room { flex: 1; min-height: 0; overflow-y: auto; }
 .beside-team { padding-inline: var(--du-space-2); }

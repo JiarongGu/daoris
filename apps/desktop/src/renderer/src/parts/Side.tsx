@@ -1,7 +1,7 @@
 // The left side: the ways to every place, the conversations under their projects, and the person's accounts at the foot.
 import { useMemo, type RefObject } from "react";
 import { ConversationList, type ConversationListHandle } from "@daoris/ui/conversation";
-import { Button, IconButton, StatusDot, Text } from "@daoris/ui/foundation";
+import { Button, Shortcut, StatusDot, Text } from "@daoris/ui/foundation";
 import { Menu, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, Sidebar, SidebarItem, useWorkspace } from "@daoris/ui/navigation";
 import { nameOf, speaksFor, standOf, tightnessOf } from "../core/accounts.ts";
 import { itemOf, startWith, useDesk, type Stop } from "../core/desk.ts";
@@ -9,7 +9,6 @@ import { useKept } from "../core/kept.ts";
 import { makerName, usePeople } from "../core/people.ts";
 import { call, useStore } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
-import { Mark } from "./Mark.tsx";
 
 /** Each maker with its accounts, whoever is nearest to having none left first. One that is pressed is used from then on. */
 function AccountMenu() {
@@ -38,10 +37,11 @@ export function Side({ list }: { list: RefObject<ConversationListHandle | null> 
   const each = (ids: readonly string[], change: { read?: number; archived?: boolean; pinned?: boolean }) => Promise.all(ids.map(id => call("room.change", { id: Number(id), ...change })));
   const place = ({ project }: { project?: string }) => { startWith({ people: [], place: project ? { project: Number(project) } : undefined }); to({ to: "start" }); };
   return <div className="side">
-    <div className="side-brand"><button type="button" title={say.nav.home} onClick={() => to({ to: "home" })}><Mark />{say.name}</button><IconButton icon="search" label={say.nav.search} shortcut="Mod+K" onClick={search} /></div>
     <Sidebar label={say.name} className="side-places">
       <ul>
         <SidebarItem icon="edit" label={say.nav.start} current={here("start")} onSelect={() => go({ to: "start" })} />
+        <SidebarItem icon="search" label={say.nav.search} meta={<Shortcut keys="Mod+K" />} onSelect={search} />
+        <SidebarItem icon="home" label={say.nav.home} current={here("home")} onSelect={() => go({ to: "home" })} />
         <SidebarItem icon="bell" label={say.nav.inbox} current={here("inbox")} meta={waiting.length ? <Text tone="warning" weight="medium">{waiting.length}</Text> : undefined} onSelect={() => go({ to: "inbox" })} />
         <SidebarItem icon="person" label={say.nav.members} current={here("members")} onSelect={() => go({ to: "members" })} />
       </ul>
