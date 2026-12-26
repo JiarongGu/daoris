@@ -4,14 +4,15 @@ import { Field, Segmented, Select, Switch, TextArea, TextField } from "@daoris/u
 import { Badge, Button, Empty, IconButton, InlineMessage, Row, Stack, Text, useTheme } from "@daoris/ui/foundation";
 import { AccountList, type Account as Listed } from "@daoris/ui/identity";
 import { ParticipantMark } from "@daoris/ui/conversation";
-import { ConfirmDialog, useConfirm } from "@daoris/ui/navigation";
+import { ConfirmDialog } from "@daoris/ui/navigation";
 import { LimitMeter } from "@daoris/ui/operations";
 import { SettingsDraft, SettingsEntry, SettingsPart, SettingsRow, SettingsRows, SettingsShell } from "@daoris/ui/preferences";
 import { leaveSignIn, signIn, useSigningIn, windowsOf } from "../core/accounts.ts";
 import { useDesk } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
 import { makerName, usePeople, type Companion, type Project, type Role } from "../core/people.ts";
-import { bridge, call, readCast, useStore } from "../core/store.ts";
+import { modesOf } from "../core/running.ts";
+import { bridge, call, letAll, readCast, useStore } from "../core/store.ts";
 import type { Result } from "../../../bridge.ts";
 import { useSay } from "../core/words.ts";
 import { Learned } from "../parts/Learned.tsx";
@@ -20,7 +21,7 @@ import { FacePicker } from "../parts/Somebody.tsx";
 const modes = ["ask", "accept-edits", "auto", "full-access"] as const;
 
 function General() {
-  const all = useSay(), say = all.settings, may = useStore(state => state.cast?.permissions) ?? "ask", [ask, asking] = useConfirm(), { mode, density, textSize, set } = useTheme(), [language, speak] = useKept("language"), [reminds, remind] = useKept("reminds");
+  const all = useSay(), say = all.settings, may = useStore(state => state.cast!.permissions), { mode, density, textSize, set } = useTheme(), [language, speak] = useKept("language"), [reminds, remind] = useKept("reminds");
   return <Stack gap={8}>
     <SettingsPart title={say.look}><SettingsRows label={say.look}>
       <SettingsRow title={say.language} control={<Segmented size="sm" aria-label={say.language} value={language} onChange={speak} options={[{ value: "system", label: say.system }, { value: "en", label: "English" }, { value: "zh-CN", label: "简体中文" }]} />} />
@@ -29,7 +30,7 @@ function General() {
       <SettingsRow title={say.textSize} control={<Segmented size="sm" aria-label={say.textSize} value={textSize} onChange={textSize => set({ textSize })} options={[{ value: "sm", label: say.small }, { value: "md", label: say.medium }, { value: "lg", label: say.large }]} />} />
     </SettingsRows></SettingsPart>
     <SettingsPart title={say.work}><SettingsRows label={say.work}><SettingsRow title={say.may} description={say.mayNote} control={<Select aria-label={say.may} size="sm" listWidth={260} value={may} options={modes.map(id => ({ value: id, label: all.cast.permissions[id]![0], description: all.cast.permissions[id]![1] }))}
-      onChange={async permissions => { if (!permissions || permissions === "full-access" && !await ask({ title: say.open.title, description: say.open.description, confirmLabel: say.open.action, tone: "danger" })) return; await call("person.allow", { permissions }); await readCast(); }} />} /></SettingsRows></SettingsPart>{asking}
+      onChange={permissions => { if (permissions) void letAll(permissions); }} />} /></SettingsRows></SettingsPart>
     <SettingsPart title={say.alerts}><SettingsRows label={say.alerts}><SettingsRow title={say.remind} control={<Switch aria-label={say.remind} checked={reminds} onChange={remind} />} /></SettingsRows></SettingsPart>
   </Stack>;
 }
@@ -97,14 +98,13 @@ function RoleForm({ was, done }: Kind<Role>) {
   const maker = makers.find(({ agent }) => agent === draft.maker), [models, list] = useState<Result<"agentSession.modelCatalog">["models"]>();
   // The maker's program is asked for them, which takes a moment.
   useEffect(() => { let here = true; list(undefined); void call("agentSession.modelCatalog", { agent: draft.maker }).then(({ models }) => { if (here) list(models); }, () => { if (here) list([]); }); return () => { here = false; }; }, [draft.maker]);
-  const permissions = maker?.permissions.length ? maker.permissions : ["full-access"], everybody = cast.permissions ?? "ask", others = [...cast.roles.filter(({ id }) => id !== was?.id), ...cast.companions];
-  const isShut = !!maker && !maker.permissions.length && (draft.permissions ?? everybody) !== "full-access";
-  return <Editor of={of} blocked={!draft.name.trim() ? say.name : isShut && say.openOnly} done={done} save={draft => was ? call("role.change", whole(was, draft)) : call("role.add", draft)} remove={was && { name: was.name, note: all.remove.note, run: () => call("role.remove", { id: was.id }) }}>
+  const isNever = !!maker && !maker.permissions.length, everybody = cast.permissions, others = [...cast.roles.filter(({ id }) => id !== was?.id), ...cast.companions];
+  return <Editor of={of} blocked={!draft.name.trim() && say.name} done={done} save={draft => was ? call("role.change", whole(was, draft)) : call("role.add", draft)} remove={was && { name: was.name, note: all.remove.note, run: () => call("role.remove", { id: was.id }) }}>
     <Field label={say.name}><TextField value={draft.name} onChange={name => set({ name })} /></Field>
     <Field label={say.work} description={say.workHelp}><TextArea minRows={5} maxRows={20} value={draft.work} onChange={work => set({ work })} /></Field>
     <Field label={say.maker}><Select value={draft.maker} onChange={maker => { if (maker) set({ maker, model: undefined, permissions: undefined }); }} options={makers.map(({ agent, name }) => ({ value: agent, label: name }))} /></Field>
     <Field label={say.model} busy={!models}><Select clearable placeholder={say.modelDefault} value={draft.model ?? null} onChange={model => set({ model: model ?? undefined })} options={(models ?? []).map(({ id, label, description }) => ({ value: id, label, description }))} selected={draft.model ? { value: draft.model, label: draft.model } : undefined} /></Field>
-    <Field label={say.permission} help={maker?.permissions.length ? undefined : say.never}><Select clearable placeholder={say.asEverybody(say.permissions[everybody]?.[0] ?? everybody)} value={(draft.permissions as string | undefined) ?? null} onChange={permissions => set({ permissions: permissions ?? undefined })} options={permissions.map(id => ({ value: id, label: say.permissions[id]?.[0] ?? id, description: say.permissions[id]?.[1] }))} /></Field>
+    <Field label={say.permission} help={isNever ? say.never : undefined}><Select clearable={!isNever} disabled={isNever} placeholder={say.asEverybody(say.permissions[everybody]?.[0] ?? everybody)} value={isNever ? "full-access" : (draft.permissions as string | undefined) ?? null} onChange={permissions => set({ permissions: permissions ?? undefined })} options={modesOf(maker).map(id => ({ value: id, label: say.permissions[id]?.[0] ?? id, description: say.permissions[id]?.[1] }))} /></Field>
     <Field label={say.askFirst} description={say.askFirstHelp}><Select clearable placeholder={say.nobody} value={draft.askFirst === undefined ? null : String(draft.askFirst)} onChange={id => set({ askFirst: id ? Number(id) : undefined })} options={others.map(({ id, name }) => ({ value: String(id), label: name }))} /></Field>
   </Editor>;
 }

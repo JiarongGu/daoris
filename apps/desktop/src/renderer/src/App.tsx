@@ -17,6 +17,7 @@ import { useSay } from "./core/words.ts";
 import { Beside } from "./parts/Beside.tsx";
 import { Side } from "./parts/Side.tsx";
 import { Face } from "./parts/Somebody.tsx";
+import { NowUnasked } from "./parts/Unasked.tsx";
 import { Home } from "./places/Home.tsx";
 import { Inbox } from "./places/Inbox.tsx";
 import { Members } from "./places/Members.tsx";
@@ -184,6 +185,7 @@ export function App() {
         <Keys help={help} layout={layout} />
         <Finder open={seeking} onOpenChange={seek} />
         <Help what={helping} close={() => help(undefined)} />
+        {cast && <NowUnasked cast={cast} />}
       </Workspace>
     </OutputsProvider>
   </ConversationProvider></DeskContext>;

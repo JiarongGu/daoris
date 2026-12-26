@@ -255,6 +255,7 @@ export interface PermissionMode {
   name: string;
   description: string;
   icon?: IconName;
+  /** 醒目的两种只在选单里显示，Shift+Tab 轮换时跳过它们。 */
   tone?: "neutral" | "accent" | "warning" | "danger";
   /** 切过去之前再问一次。Shift+Tab 轮换时会跳过它。 */
   confirm?: { title: string; description: string; action: string };

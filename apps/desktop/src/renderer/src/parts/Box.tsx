@@ -6,7 +6,7 @@ import { ModelCatalogue, PromptComposer, RunSwitch, type PermissionMode, type Pr
 import { setDraft } from "../core/desk.ts";
 import { useFiles } from "../core/files.ts";
 import { useKept } from "../core/kept.ts";
-import { fromKey, modelKey, useModels, type Runs } from "../core/running.ts";
+import { fromKey, modelKey, modesOf, useModels, type Runs } from "../core/running.ts";
 import { bridge, readModels, useStore, type Choice } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
 
@@ -34,16 +34,16 @@ export function Box({ draftId, run, still, choice, who = "", filling, onRun, onS
 
   const at = run && (run.model ?? usual(run.maker)), option = at === undefined ? undefined : models.find(({ id }) => id === modelKey(run!.maker, at)), change = (next: Choice) => onRun({ ...choice, maker: run!.maker, ...next });
   const nameOf = ({ maker, model = usual(maker) }: Runs) => models.find(({ id }) => id === modelKey(maker, model ?? ""))?.name ?? model ?? say.usual;
-  const modes = maker?.permissions.map((id): PermissionMode => ({ id, name: all.cast.permissions[id]?.[0] ?? id, description: all.cast.permissions[id]?.[1] ?? "", ...id === "full-access" && { tone: "warning", confirm: say.full } }));
+  const isNever = !!maker && !maker.permissions.length, modes = maker && modesOf(maker).map((id): PermissionMode => ({ id, name: all.cast.permissions[id]?.[0] ?? id, description: isNever ? all.cast.never : all.cast.permissions[id]?.[1] ?? "", ...id === "full-access" && { tone: "warning" } }));
   const foot = run && <>
     {filling && <ContextGauge usage={filling} />}
     <RunSwitch label={say.label(who)} name={nameOf(still ?? run)} next={still && { name: nameOf(run) }} open={looking} onOpen={() => look(true)}
       effort={option?.efforts?.length ? { efforts, model: option, value: run.effort, now: still?.effort, resettable: option.defaultEffort !== undefined, description: composer.activity === "running" ? say.next : undefined, onChange: effort => change({ effort: effort ?? option.defaultEffort }) } : undefined} />
     <ModelCatalogue open={looking} onOpenChange={look} title={say.title(who)} models={models} makers={makers} efforts={efforts} value={{ model: option?.id ?? "", effort: run.effort }} note={composer.activity === "running" ? say.next : undefined} returnFocus={words}
-      onChange={({ model, effort }) => { const { maker, model: name } = fromKey(model); onRun(maker === run.maker ? { ...choice, maker, model: name, effort } : { maker, model: name, effort }); }} />
+      onChange={({ model, effort }) => { const { maker, model: name } = fromKey(model); onRun({ ...choice, maker, model: name, effort }); }} />
   </>;
   return <PromptComposer {...composer} ref={root} draft={drafts[draftId] ?? []} onDraftChange={draft => setDraft(draftId, draft)}
     attachments={files.items} onFiles={files.add} attach={{ onRemove: files.remove, onRetry: files.retry, onOpen: id => { const path = files.pathOf(id); if (path) void bridge.open(path); } }}
-    permission={run && modes?.length ? { modes, value: modes.find(({ id }) => id === run.permissions)?.id ?? "ask", onChange: permissions => change({ permissions }) } : undefined} footEnd={foot}
+    permission={run && modes ? { modes, value: isNever ? "full-access" : modes.find(({ id }) => id === run.permissions)?.id ?? "ask", onChange: permissions => change({ permissions }) } : undefined} footEnd={foot}
     onSubmit={async ({ text, how }) => { await onSend(text, files.paths, how); setDraft(draftId, []); files.clear(); }} />;
 }

@@ -20,11 +20,9 @@ export function Moving({ move, folder, onClose, onMove }: { move: Move | undefin
     if (move) void call("room.handing", { seat: move.seat.id, maker: move.choice.maker, ...move.choice.model && { model: move.choice.model } }).then(what => { if (here) tell(what); }, () => {});
     return () => { here = false; };
   }, [move]);
-  const modes = all.cast.permissions, may = what && (what.permission ? modes[what.permission]?.[0] ?? what.permission : all.cast.never), isTighter = what?.permission === "ask" && (move?.now.permissions ?? "ask") !== "ask";
-  // It would have to ask, and cannot.
-  const isShut = !!what && !what.permission && move?.now.permissions !== "full-access";
+  const modes = all.cast.permissions, may = what && modes[what.permission ?? "full-access"]![0], isTighter = what?.permission === "ask" && move?.now.permissions !== "ask";
   const going = move ? nextAt({ ...move.seat, choice: move.choice }, undefined, besides)?.going.map(one => calledOf(one, rows ?? [], folder)) ?? [] : [];
-  return <ConfirmDialog open={!!move} onOpenChange={onClose} title={move && say.ask(makerName(makers, move.choice.maker), move.seat.name)} description={say.same} confirmLabel={say.go} cancelLabel={say.stay} onConfirm={() => isShut ? Promise.reject(new Error(all.cast.openOnly)) : onMove(move!)}>
+  return <ConfirmDialog open={!!move} onOpenChange={onClose} title={move && say.ask(makerName(makers, move.choice.maker), move.seat.name)} description={say.same} confirmLabel={say.go} cancelLabel={say.stay} onConfirm={() => what?.refused ? Promise.reject(new Error(say.refused)) : onMove(move!)}>
     {what && <Stack gap={2}>
       <Text as="p">{say.said(what.said)}</Text>
       {what.steps > 0 && <Text as="p">{say.steps(what.steps)}</Text>}
@@ -32,7 +30,7 @@ export function Moving({ move, folder, onClose, onMove }: { move: Move | undefin
       <Text as="p" tone="subtle">{say.along(what.tokens, what.holds)}</Text>
       {what.shortened > 0 ? <Text as="p" tone="subtle">{say.shortened(what.shortened, 0)}</Text> : what.holds === undefined && <Text as="p" tone="subtle">{say.unsure}</Text>}
       <Row justify="between"><Text>{say.may}</Text><Text weight="medium">{may}</Text></Row>
-      {isTighter && <Text as="p" tone="subtle">{say.tighter}</Text>}
+      {what.refused ? <Text as="p" tone="warning">{say.refused}</Text> : isTighter && <Text as="p" tone="subtle">{say.tighter}</Text>}
       {going.length > 0 && <Text as="p" tone="warning">{say.after(going)}</Text>}
     </Stack>}
   </ConfirmDialog>;

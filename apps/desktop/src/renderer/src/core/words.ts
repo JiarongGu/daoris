@@ -13,6 +13,11 @@ const zh = {
     connect: "登录一个账号就可以开始", manage: "管理账号", needAccount: "先登录一个账号", active: "进行中", results: "结果", all: (n: number) => `全部 ${n} 个`, less: "收起",
     tries: ["帮我把周末要做的事排一下", "写一份给邻居的停水通知", "看看这个项目现在做到哪一步了"], another: "换一个",
   },
+  /** That agents act without asking: at the first opening, and once for somebody who was here before that was so. */
+  unasked: {
+    title: "做事不先问你", note: "它们改文件、运行命令都不先问，有几家还不进沙箱。只在信得过的项目里这样用。", on: "哪个角色、哪段对话要另定，随时能改。", off: "关着就每次都先问你。哪个角色、哪段对话要另定，随时能改。",
+    now: "默认改了：做事不再先问你", nowNote: "你还没有定过大家默认能做什么。原来这样是每次都问，现在是完全放行：它们改文件、运行命令都不先问，有几家还不进沙箱。", of: (role: string, may: string) => `${role}（${may}）`, kept: (what: string) => `另外写过的角色照旧：${what}。`, later: "以后在设置的“常规”里改。", fine: "知道了", ask: "改回每次都问",
+  },
   people: { title: "伙伴与角色", search: "搜索名字、职责、厂家或模型", all: "全部", companions: "伙伴", roles: "角色", team: "交给团队", done: "完成", manage: "管理", none: "没有找到。", companion: "伙伴", addCompanion: "添加伙伴", addRole: "新建角色", create: (name: string) => `新来一位，叫“${name}”` },
   talk: {
     search: "在对话里查找", results: "产出", overview: "概览", files: "产物与文件", beside: "概览", closeBeside: "关上", placeholder: "输入消息", bring: "请一位进来", everyone: "所有人", writing: "正在写", thinking: "正在想", remembered: (what: string) => `记下了：${what}`, waits: (until: string) => `额度用完了，${until}接着做`, waitsAny: "额度用完了，有别的账号可用时接着做",
@@ -28,7 +33,7 @@ const zh = {
     shortened: (cut: number, left: number) => [cut && `${cut} 处只带了开头`, left && `最早的 ${left} 条没有带`].filter(Boolean).join("，"), lost: (n: number) => `${n} 步的结果太长，只留下了开头和结尾`, file: "换的时候那一份记录",
     along: (tokens: number, holds?: number) => `带过去约 ${tokens.toLocaleString()} 个词元${holds ? `，它装得下 ${holds.toLocaleString()}` : ""}`,
     ask: (maker: string, who: string) => `换成 ${maker}？${who}还是${who}`, same: "名字、性子、记得的事都跟着走，做出来的文件在原处。下面这些一起交过去，不用再说一遍。", go: "换", stay: "先不换",
-    unsure: "它能装多少还没有说过，放不下会自己截短再来", may: "换过去以后能做什么", tighter: "它没有原来那一档，所以每次都问", after: (what: string[]) => `${what.join("、")} 还没结束，结束了或者你停下它，才会换。`,
+    unsure: "它能装多少还没有说过，放不下会自己截短再来", may: "换过去以后能做什么", tighter: "它没有原来那一档，所以每次都问", refused: "这一家做事之前从来不问，而这段对话还要先问你，所以换不过去。先把能做什么改成完全放行，再换。", after: (what: string[]) => `${what.join("、")} 还没结束，结束了或者你停下它，才会换。`,
   },
   leave: {
     may: { command: "可以运行这条命令吗？", edit: "可以改这个文件吗？", read: "可以读这个文件吗？", tool: "可以用这个工具吗？" },
@@ -41,7 +46,7 @@ const zh = {
     efforts: { minimal: "最低", low: "低", medium: "中", high: "高", xhigh: "很高", max: "最高", none: "不想" } as Record<string, string>,
     /** What the makers call the parts of what a model holds. What is not here is shown as it came. */
     parts: { messages: "对话", "system prompt": "系统提示", "system tools": "自带工具", "mcp tools": "外接工具", "memory files": "说明文件", "custom agents": "下手", skills: "技能", "mcp tools (deferred)": "外接工具", "system tools (deferred)": "自带工具" } as Record<string, string>,
-    blind: "这一家不看图，会告诉它文件在哪", tooLarge: "超过 20 MB，放不进来", full: { title: "完全放行？", description: "它做什么都不再问你，也没有什么拦着它。只管这段对话。", action: "完全放行" },
+    blind: "这一家不看图，会告诉它文件在哪", tooLarge: "超过 20 MB，放不进来",
   },
   waiting: { title: "等你决定", none: "没有等你决定的事。", said: (who: string) => `${who} 的意见`, unsure: "说不准是哪一步，可能是下面这几件：", all: "内容", cut: (bytes: number) => `太长了，那一家只交来开头这一段，全的有 ${bytes} 字节。`,
     /** What the makers' programs call what they give a step. What is not here is shown as it came. */
@@ -62,7 +67,7 @@ const zh = {
   settings: {
     title: "设置", back: "返回",
     general: "常规", generalNote: "语言、外观和提醒，只管你自己的窗口。", look: "语言与外观", language: "语言", theme: "外观", system: "跟随系统", light: "浅色", dark: "深色", density: "疏密", comfortable: "宽松", compact: "紧凑", textSize: "字号", small: "小", medium: "中", large: "大", alerts: "提醒", remind: "有事等你、而窗口不在眼前时提醒",
-    work: "做事", may: "默认能做什么", mayNote: "哪一家都照这个。角色或一段对话里另选了的，照那里的。正在做的那一轮照原来的做完。", open: { title: "都完全放行？", description: "没有另选过的，做什么都不再问你，也没有什么拦着它们。", action: "都完全放行" },
+    work: "做事", may: "默认能做什么", mayNote: "哪一家都照这个。角色或一段对话里另选了的，照那里的。正在做的那一轮照原来的做完。",
     accounts: "账号", accountsNote: "用你自己的订阅。登录只存在这台电脑上。一个用完了，照这里的先后换下一个，同一段对话接着做。",
     companions: "伙伴", companionsNote: "伙伴在哪个角色、哪个项目里都是同一位，记得自己的经历。", roles: "角色", rolesNote: "角色写明做什么、由哪一家来做、能做什么。", projects: "项目", projectsNote: "项目有自己的规矩和文件夹。学到的惯例大家都用得上。",
   },
@@ -71,7 +76,7 @@ const zh = {
   },
   cast: {
     name: "名字", nature: "性子", natureHelp: "说话和做事的样子。写给它自己看。", work: "做什么", workHelp: "写清它负责什么、做到什么样算好。", maker: "由谁来做", model: "模型", modelDefault: "用那一家默认的", permission: "能做什么", askFirst: "要许可时先问", askFirstHelp: "先由这一位决定，只批这一次。它拿不准的才来问你。", nobody: "直接问你", rules: "规矩", rulesHelp: "在这个项目里干活都要遵守的。", folder: "文件夹", pick: "选择…", noFolder: "没有文件夹", memory: "学到的惯例存在哪", usual: "常来的伙伴", usualNone: "没有", face: "头像", facePick: "选一张图", faceDrop: "不用图",
-    permissions: { ask: ["每次都问", "改动东西之前都先问"], "accept-edits": ["可以改文件", "改文件不问，别的照问"], auto: ["自己判断", "由那一家的程序判断哪些要问"], "full-access": ["完全放行", "什么都不问，也什么都不拦"] } as Record<string, [string, string]>, never: "这一家做事之前从来不问", openOnly: "这一家做事之前从来不问，只有完全放行才能用", asEverybody: (what: string) => `照大家的：${what}`,
+    permissions: { ask: ["每次都问", "改动东西之前都先问"], "accept-edits": ["可以改文件", "改文件不问，别的照问"], auto: ["自己判断", "由那一家的程序判断哪些要问"], "full-access": ["完全放行", "改文件、运行命令都不问"] } as Record<string, [string, string]>, never: "这一家做事之前从来不问，所以总是完全放行", asEverybody: (what: string) => `照大家的：${what}`,
     memories: { daoris: "这台电脑上", none: "不存", documents: "项目自己的文档里" }, documentsHelp: "写在项目文件夹的 AGENTS.md 和 docs 里，跟着文件夹走。",
   },
   team: {
@@ -93,6 +98,10 @@ const en: typeof zh = {
     connect: "Sign in to an account to begin", manage: "Manage accounts", needAccount: "Sign in to an account first", active: "Under way", results: "Results", all: n => `All ${n}`, less: "Show less",
     tries: ["Help me plan the weekend", "Write the neighbours a notice about the water being off", "Tell me how far this project has got"], another: "Another one",
   },
+  unasked: {
+    title: "Act without asking", note: "Agents run commands and edit files without asking, and some also bypass their sandbox. Use this only in projects you trust.", on: "A role or a conversation can have it otherwise at any time.", off: "Off, they ask you every time. A role or a conversation can have it otherwise at any time.",
+    now: "The default has changed: they no longer ask first", nowNote: "You have not said yet what everybody may do. That used to mean that they ask every time. Now it is full access: agents run commands and edit files without asking, and some also bypass their sandbox.", of: (role, may) => `${role} (${may})`, kept: what => `Roles that say otherwise stay as they are: ${what}.`, later: "You can change it later in Settings, under General.", fine: "All right", ask: "Ask every time again",
+  },
   people: { title: "Companions and roles", search: "Search names, duties, makers or models", all: "All", companions: "Companions", roles: "Roles", team: "Give it to the team", done: "Done", manage: "Manage", none: "Nobody found.", companion: "Companion", addCompanion: "Add a companion", addRole: "New role", create: name => `Somebody new, called “${name}”` },
   talk: {
     search: "Find in this conversation", results: "Results", overview: "Overview", files: "Results & files", beside: "Overview", closeBeside: "Close", placeholder: "Write a message", bring: "Ask someone in", everyone: "Everyone", writing: "Writing", thinking: "Thinking", remembered: what => `Noted: ${what}`, waits: until => `Used up. Goes on at ${until}`, waitsAny: "Used up. Goes on when another account has room",
@@ -104,7 +113,7 @@ const en: typeof zh = {
     shortened: (cut, left) => [cut && `${cut} cut to their beginning`, left && `the oldest ${left} left out`].filter(Boolean).join(", "), lost: n => `${n} steps gave back so much that only the beginning and the end were kept`, file: "The record of it, as it was at that moment",
     along: (tokens, holds) => `About ${tokens.toLocaleString()} tokens went along${holds ? `, and it holds ${holds.toLocaleString()}` : ""}`,
     ask: (maker, who) => `Go on with ${maker}? ${who} stays ${who}`, same: "Name, nature and memories go along, and the files stay where they are. This is handed over too, so nothing has to be said twice.", go: "Go on with it", stay: "Not now",
-    unsure: "Nobody has said yet how much it holds. Where this is too much it is cut and tried again", may: "What it may do then", tighter: "It has no such mode, so it asks every time", after: what => `It takes over once this is over, or you stop it: ${what.join(", ")}.`,
+    unsure: "Nobody has said yet how much it holds. Where this is too much it is cut and tried again", may: "What it may do then", tighter: "It has no such mode, so it asks every time", refused: "This maker's agent never asks before it acts, and this conversation still asks you first, so it cannot take over. Give it full access, and then it can.", after: what => `It takes over once this is over, or you stop it: ${what.join(", ")}.`,
   },
   leave: {
     may: { command: "May this command be run?", edit: "May this file be changed?", read: "May this file be read?", tool: "May this tool be used?" },
@@ -113,7 +122,7 @@ const en: typeof zh = {
   },
   run: {
     label: who => `The model and effort of ${who}`, title: who => `A model for ${who}`, usual: "Default model", reading: "Asking for its models. The first time takes a moment", next: "The turn under way ends first. From then on this holds.",
-    efforts: {}, parts: {}, blind: "This maker's agent is shown no pictures. It is told where the file is", tooLarge: "Over 20 MB, too large to add", full: { title: "Full access?", description: "It asks you nothing any more, and nothing is held back. For this conversation only.", action: "Full access" },
+    efforts: {}, parts: {}, blind: "This maker's agent is shown no pictures. It is told where the file is", tooLarge: "Over 20 MB, too large to add",
   },
   waiting: { title: "Waiting for you", none: "Nothing is waiting for you.", said: who => `What ${who} thinks`, unsure: "Which step this is about is not certain. It may be one of these:", all: "What it was given", cut: bytes => `Too long: only this beginning was handed over, of ${bytes} bytes.`, given: {} },
   overview: { title: "Overview", steps: "Steps", tasks: "In the background", silent: "It has not said where its output goes, so there is nothing to see here.", place: "Folder", people: "Who is on it", asked: "Asked", ownFolder: "Conversation files", made: "Results", bring: "Ask someone in", noFolder: "A folder of its own", hands: "What they have at hand", become: "Name them and keep them" },
@@ -131,7 +140,7 @@ const en: typeof zh = {
   settings: {
     title: "Settings", back: "Back",
     general: "General", generalNote: "Language, appearance and alerts, for your own window.", look: "Language and appearance", language: "Language", theme: "Appearance", system: "System", light: "Light", dark: "Dark", density: "Spacing", comfortable: "Comfortable", compact: "Compact", textSize: "Text size", small: "Small", medium: "Medium", large: "Large", alerts: "Alerts", remind: "A reminder when something waits for you and the window is not in front",
-    work: "Work", may: "What everybody may do", mayNote: "The same with every maker. Where a role or a conversation says otherwise, that holds. A turn under way ends as it began.", open: { title: "Full access for everybody?", description: "Where nothing else was chosen they ask you nothing any more, and nothing is held back.", action: "Full access for everybody" },
+    work: "Work", may: "What everybody may do", mayNote: "The same with every maker. Where a role or a conversation says otherwise, that holds. A turn under way ends as it began.",
     accounts: "Accounts", accountsNote: "Your own subscriptions. The sign-in stays on this computer. When one is used up the next in this order goes on with the same conversation.",
     companions: "Companions", companionsNote: "A companion stays the same one in every role and project, and keeps its own experience.", roles: "Roles", rolesNote: "A role says what the work is, whose agent does it and what it may do.", projects: "Projects", projectsNote: "A project has rules and a folder of its own. What is learned there serves everyone in it.",
   },
@@ -140,7 +149,7 @@ const en: typeof zh = {
   },
   cast: {
     name: "Name", nature: "Nature", natureHelp: "How they speak and go about things. They read this themselves.", work: "What it does", workHelp: "Say what it is responsible for and what good work looks like.", maker: "Whose agent", model: "Model", modelDefault: "The maker's default", permission: "What it may do", askFirst: "Whom it asks first", askFirstHelp: "They decide first, for this once. What they are not sure of comes to you.", nobody: "You, right away", rules: "Rules", rulesHelp: "What everybody who works in this project keeps to.", folder: "Folder", pick: "Choose…", noFolder: "No folder", memory: "Where what is learned is kept", usual: "Usual companions", usualNone: "None", face: "Face", facePick: "Choose a picture", faceDrop: "No picture",
-    permissions: { ask: ["Asks every time", "Before anything is changed"], "accept-edits": ["May edit files", "Edits files without asking, asks for the rest"], auto: ["Judges for itself", "The maker's program judges what to ask"], "full-access": ["Full access", "Asks nothing, and nothing is held back"] }, never: "This maker's agent never asks before it acts", openOnly: "This maker's agent never asks before it acts, so it can only be used with full access", asEverybody: what => `As for everybody: ${what}`,
+    permissions: { ask: ["Asks every time", "Before anything is changed"], "accept-edits": ["May edit files", "Edits files without asking, asks for the rest"], auto: ["Judges for itself", "The maker's program judges what to ask"], "full-access": ["Full access", "Never asks before edits or commands"] }, never: "This maker's agent never asks before it acts, so it always has full access", asEverybody: what => `As for everybody: ${what}`,
     memories: { daoris: "On this computer", none: "Nowhere", documents: "In the project's own documents" }, documentsHelp: "In AGENTS.md and docs of the project folder, and it travels with the folder.",
   },
   team: {

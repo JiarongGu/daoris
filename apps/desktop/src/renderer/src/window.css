@@ -40,6 +40,9 @@ html, body, #root { height: 100%; overflow: hidden; }
 .greeting[data-alone] { flex-direction: column; }
 .tries { display: flex; justify-content: center; align-items: center; gap: var(--du-space-1); }
 
+/* At the first opening: how they go about it, under a hairline. */
+.unasked { align-self: center; width: 100%; max-width: 560px; padding-block-start: var(--du-space-5); border-block-start: 1px solid var(--du-line); }
+
 .talk { height: 100%; }
 
 .beside { display: flex; flex-direction: column; height: 100%; border-inline-start: 1px solid var(--du-line); border-block-start: 1px solid var(--du-line); background: var(--du-bg); }

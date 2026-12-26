@@ -9,6 +9,8 @@ export interface Kept {
   language: "system" | "zh-CN" | "en";
   /** Tells the person when something waits for them and the window is not in front. */
   reminds: boolean;
+  /** They have been told that agents act without asking for as long as nothing else is said. */
+  toldOpen: boolean;
   drafts: Readonly<Record<string, PromptDraft>>;
   /** Answers that were begun, by the number of what they answer. */
   replies: Readonly<Record<string, QuestionAnswer>>;
@@ -26,7 +28,7 @@ export interface Kept {
 }
 
 const first: Kept = {
-  language: "system", reminds: true, drafts: {}, replies: {}, files: {}, places: {}, list: { groupBy: "time", sort: "recent", show: "all", projects: [] }, folded: {}, sidebar: true, beside: false, rail: {}, layout: null,
+  language: "system", reminds: true, toldOpen: false, drafts: {}, replies: {}, files: {}, places: {}, list: { groupBy: "time", sort: "recent", show: "all", projects: [] }, folded: {}, sidebar: true, beside: false, rail: {}, layout: null,
 };
 const held = new Map<keyof Kept, unknown>(), readers = new Set<() => void>();
 

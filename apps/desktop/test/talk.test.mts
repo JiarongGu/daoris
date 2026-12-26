@@ -106,7 +106,7 @@ test("a file written and then changed counts by what is different in the end", (
 
 test("what somebody may do is what the person said last: for this conversation, or else the role, or else everybody, and with every maker", () => {
   const role = { maker: "one", model: "large", permissions: "auto" }, may = (...how: unknown[]) => runsOf(...how).permissions;
-  assert.deepEqual([may(role, { maker: "two", permissions: "ask" }, "full-access"), may(role, { maker: "two" }, "full-access"), may({ maker: "one" }, undefined, "full-access"), may({ maker: "one" }, undefined, undefined)], ["ask", "auto", "full-access", "ask"]);
+  assert.deepEqual([may(role, { maker: "two", permissions: "ask" }, "full-access"), may(role, { maker: "two" }, "full-access"), may({ maker: "one" }, undefined, "full-access")], ["ask", "auto", "full-access"]);
 });
 
 test("steps are read whole, or one by one as Claude's newer programs tell them, and go when something else is asked", () => {

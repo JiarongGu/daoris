@@ -123,7 +123,7 @@ import { PromptComposer } from "./prompt/index.ts";
 | `ModelPicker` `EffortPicker` `AccountPicker` `BudgetPicker` | 分开放。强度那一枚选定一档就收起 |
 | `EffortControl` `AccountOptions` `BudgetControl` `UsageWindows` | 不带弹层，放进设置页 |
 | `RunReadout` | 想要的与实际的，不同时说明原因 |
-| `PermissionPicker` | 权限模式与另外的开关。带 `confirm` 的模式先再问一次 |
+| `PermissionPicker` | 权限模式与另外的开关。带 `confirm` 的模式先再问一次。醒目的颜色只用在选单里 |
 | `PlacePicker` `OptionPicker` | 项目、分支、副本等单选。选项给了 `group` 就分组，`path` 写在名字右边，`ask` 是没选时按钮上请人来选的话，`entry` 让搜索框也接受新名字或路径。放在 `footer`，后果写在 `footNote` |
 | `RecipientPicker` | 交给谁：不指定、一位或几位。放在 `end`。点名字是只和这一位；行尾的加号，或 Ctrl+回车，是几位一起。`alone` 的那些只能单独选，例如角色 |
 | `RecipientParts` | 各位以什么角色来。一位时直接列角色，几位时先选是谁的。列表里没有的可以照着写 |
@@ -211,7 +211,7 @@ meter.onlevel = level => levels.push(level);   // 0 到 1，不经过 React
 | Esc | 先关面板，再停下对方 |
 | 上、下 | 光标在首尾行时翻旧话 |
 | Tab | 收下浅字建议，或选中面板里的一项 |
-| Shift + Tab | 轮换权限，跳过要确认的 |
+| Shift + Tab | 轮换权限，跳过要确认的和标了醒目颜色的 |
 | Ctrl + R、Ctrl + / | 说过的话、快捷键 |
 | Ctrl + Z、Ctrl + Shift + Z | 撤销、重做 |
 

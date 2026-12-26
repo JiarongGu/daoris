@@ -72,6 +72,12 @@ export async function readCast() {
   set({ everybody, cast: { ...everybody, companions: here(everybody.companions), roles: here(everybody.roles), projects: here(everybody.projects) }, rooms });
 }
 
+/** What everybody may do from now on, where neither a role nor a conversation says otherwise. */
+export async function letAll(permissions: Cast["permissions"]) {
+  await call("person.allow", { permissions });
+  await readCast();
+}
+
 const asking = new Set<string>();
 /** Asks a maker for its models, which can start its program and take a while. What is known already is there meanwhile. */
 export function readModels(agent: string) {

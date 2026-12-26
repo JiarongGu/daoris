@@ -82,9 +82,7 @@ async function teamOf(say: Say): Promise<Partial<Chosen>[]> {
   const signedIn = accounts.filter(({ accounts }) => accounts.some(({ needsSignIn }) => !needsSignIn)).map(({ agent }) => agent), does = signedIn[0] ?? "claude";
   // In this order: the first role is the one who leads the next time too.
   const { id: write } = await call("role.add", { name: say.team.lead, work: say.team.leadWork, maker: does });
-  // Whoever checks looks at files all the time. Where the maker's program can judge for itself what is only looking, nobody is asked.
-  const checks = signedIn[1] ?? does, judges = now().makers.find(({ agent }) => agent === checks)?.permissions.includes("auto");
-  const { id: check } = await call("role.add", { name: say.team.check, work: say.team.checkWork, maker: checks, ...judges && { permissions: "auto" } });
+  const { id: check } = await call("role.add", { name: say.team.check, work: say.team.checkWork, maker: signedIn[1] ?? does });
   await call("role.change", { id: write, askFirst: check });
   return [{ role: write }, { role: check }];
 }

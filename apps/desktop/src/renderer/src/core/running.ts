@@ -4,7 +4,7 @@ import type { Filling, Item } from "@daoris/refs/orca";
 import type { ContextUsage } from "@daoris/ui/context";
 import type { EffortOption, ModelMaker, ModelOption } from "@daoris/ui/prompt";
 import { makerName, type Role } from "./people.ts";
-import { useStore, type Choice, type Run, type Seat, type State } from "./store.ts";
+import { useStore, type Choice, type Maker, type Run, type Seat, type State } from "./store.ts";
 import type { Say } from "./words.ts";
 
 /** What is known of it. What is missing nobody has said yet. */
@@ -14,8 +14,11 @@ export interface Runs { maker: string; model?: string | undefined; effort?: stri
  *  this conversation, or for the role, or for everybody, whoever's agent it is. */
 export function runsOf(role: Pick<Role, "maker" | "model" | "permissions"> | undefined, choice: Choice | undefined, everybody?: string, run?: Run): Runs {
   const maker = choice?.maker ?? role?.maker ?? "claude", as = role?.maker === maker ? role : undefined;
-  return { maker, model: choice?.model ?? as?.model ?? run?.model, effort: choice?.effort ?? run?.effort, permissions: (choice?.permissions ?? role?.permissions ?? everybody ?? "ask") as string };
+  return { maker, model: choice?.model ?? as?.model ?? run?.model, effort: choice?.effort ?? run?.effort, permissions: (choice?.permissions ?? role?.permissions ?? everybody) as string | undefined };
 }
+
+/** What there is to let a maker's agent do. One that never asks does everything. */
+export const modesOf = (maker: Maker | undefined): readonly string[] => maker?.permissions.length ? maker.permissions : ["full-access"];
 
 /** Whose agent is to take over from the one that works there now, and what that one still has going. It takes over once nothing is. */
 export function nextAt({ maker, role: id, choice, session = "" }: Seat, roles: readonly Role[] | undefined, besides: State["besides"]) {

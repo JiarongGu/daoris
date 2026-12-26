@@ -15,6 +15,7 @@ import { Box } from "../parts/Box.tsx";
 import { Directory, useSignIn } from "../parts/Directory.tsx";
 import { Inbox } from "./Inbox.tsx";
 import { Mark } from "../parts/Mark.tsx";
+import { Unasked } from "../parts/Unasked.tsx";
 
 const few = 5, blank: readonly [] = [];
 
@@ -67,6 +68,7 @@ export function Home({ fresh }: { fresh: boolean }) {
         <Button variant="ghost" icon="arrowRight" onClick={() => { setDraft("start", [say.start.tries[example]!]); focus(); }}>{say.start.tries[example]}</Button>
         <IconButton icon="refresh" label={say.start.another} onClick={() => another((example + 1) % say.start.tries.length)} />
       </div>)}
+      {!rooms.some(({ last }) => last) && <Unasked />}
       {!alone && <>
         <Inbox inline />
         <Rooms title={say.start.active} rooms={active} />
