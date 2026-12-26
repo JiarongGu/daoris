@@ -750,6 +750,23 @@ describe('an account used up in the middle of a turn', { concurrency: true, time
     await second.close()
   })
 
+  for (const agent of ['claude', 'codex']) test(`${agent}: tried again while it waits, it waits on, or goes on once there is room`, async (t) => {
+    const { at, host, room, seat, log } = await begin(t, 'again', agent, () => ({ [ONE]: Date.now() + HOUR, [TWO]: Date.now() + HOUR }))
+    await host.call('accounts.subscribe')
+    const times = () => host.notices.filter(({ method, params }) => method === 'room.waits' && params.waits).length
+    await until('it to wait', () => waits(host), 25_000)
+    await until('the accounts to be told as used up', () => host.accounts.at(-1)?.find((maker: any) => maker.agent === agent).accounts.every(({ usedUp }: any) => usedUp))
+    await host.call('room.tryAgain', { seat })
+    await until('it to wait again', () => times() > 1 && waits(host), 25_000)
+    limit(at, {})
+    await host.call('room.tryAgain', { seat })
+    await said(host, room, /Dinner on Saturday/)
+    assert.equal(log().filter(({ heard }) => /Write a notice/.test(heard)).length, 1, 'the agent is not told again')
+    assert.deepEqual(failures(host), [])
+    await assert.rejects(host.call('room.tryAgain', { seat }), /nobody waits/)
+    await host.close()
+  })
+
   for (const agent of ['claude', 'codex']) test(`${agent}: stopped while it waits, it does not go on by itself`, async (t) => {
     const { at, host, room, seat } = await begin(t, 'stopped', agent, () => ({ [ONE]: Date.now() + HOUR, [TWO]: Date.now() + HOUR }))
     await until('it to wait', () => waits(host))

@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ContextGauge, type ContextUsage } from "@daoris/ui/context";
 import { Text } from "@daoris/ui/foundation";
 import { ModelCatalogue, PromptComposer, RunSwitch, type PermissionMode, type PromptComposerProps, type SendHow } from "@daoris/ui/prompt";
+import { useLimitLines } from "@daoris/ui/operations";
+import { nameOf as accountName, unread, windowsOf } from "../core/accounts.ts";
 import { setDraft } from "../core/desk.ts";
 import { LARGEST, useFiles } from "../core/files.ts";
 import { useKept } from "../core/kept.ts";
@@ -39,8 +41,11 @@ export function Box({ draftId, run, team, still, choice, who = "", filling, onRu
   const nameOf = ({ maker, model = usual(maker) }: Runs) => models.find(({ id }) => id === modelKey(maker, model ?? ""))?.name ?? model ?? say.usual;
   const each = (team ?? (run ? [run] : [])).map(one => ({ ...one, maker: known.find(({ agent }) => agent === one.maker) })), isNever = !!maker && !maker.permissions.length && !team, may = new Set(each.map(one => mayOf(one.maker, one.permissions)));
   const nameOfMode = (id: string) => all.cast.permissions[id]?.[0] ?? id, modes = Object.keys(all.cast.permissions).filter(id => each.some(one => modesOf(one.maker).includes(id))).map((id): PermissionMode => ({ id, name: nameOfMode(id), description: isNever ? all.cast.never : all.cast.permissions[id]?.[1] ?? "", ...id === "full-access" && { tone: "warning" } }));
+  // How full the model is and what is left of the account are asked about in one breath.
+  const account = useStore(state => state.accounts.find(({ agent }) => agent === run?.maker)?.accounts.find(({ selected }) => selected)), lines = useLimitLines(useMemo(() => account ? windowsOf(account, all.accounts) : [], [account, all]));
+  const asides = account && [{ id: "account", title: `${all.accounts.left} · ${accountName(account)}`, lines: lines.length ? lines : [{ id: "unread", label: unread(account, all.accounts) }] }];
   const foot = run && <>
-    {filling && <ContextGauge usage={filling} />}
+    {filling && <ContextGauge usage={filling} asides={asides} />}
     <RunSwitch start={team && <Text className="run-who" size="sm" tone="subtle">{who}</Text>} label={say.label(who)} name={nameOf(still ?? run)} next={still && { name: nameOf(run) }} open={looking} onOpen={() => look(true)}
       effort={option?.efforts?.length ? { efforts, model: option, value: run.effort, now: still?.effort, resettable: option.defaultEffort !== undefined, description: composer.activity === "running" ? say.next : undefined, onChange: effort => change({ effort: effort ?? option.defaultEffort }) } : undefined} />
     <ModelCatalogue open={looking} onOpenChange={look} title={say.title(who)} models={models} makers={makers} efforts={efforts} value={{ model: option?.id ?? "", effort: run.effort }} note={composer.activity === "running" ? say.next : undefined} returnFocus={words}

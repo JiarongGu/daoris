@@ -170,6 +170,7 @@ Storybook 按这四层排。原子和分子各有一张总页，把所有种类�
 |空、出错、提醒、撤销|`foundation` 的 `Empty` `ErrorState` `Callout` `UndoNotice`|
 |一样东西一张卡来管：名字就地改、不常用的收进“更多”、拖着定先后|`foundation` 的 `Card` 和 `useReorder`（`grid`），照 `identity` 的 `AccountList` 摆|
 |额度条，竖线是时间走到哪|`operations` 的 `LimitMeter`，写成字用 `useLimitLines`|
+|贴在输入框上沿的一条：额度用完、断线|`prompt` 的 `ComposerNotice`|
 |勾选、开关、单选和选一张卡、分段、搜索、就地改名|`forms`；分段是 `foundation` 的 `Segments`|
 |树、版本历史、时间线、讨论与批注、文字前后对比|`navigation` 的 `Tree`，`files` 的 `VersionHistory`，`data` 的 `Timeline`，`documents`|
 

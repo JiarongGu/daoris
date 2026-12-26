@@ -120,6 +120,12 @@ function lastUpTo(lines: readonly Line[], at: number): number {
   return from - 1;
 }
 
+/** What the maker's side says beside an answer, in the person's language as far as it is known. */
+function noteOf(text: string, say: Say): string {
+  for (const [says, told] of say.talk.notes) { const names = says.exec(text); if (names) return told(...names.slice(1)); }
+  return text;
+}
+
 interface Asking extends Pick<State, "sessions" | "writing"> { spent?: State["spent"]; talk: Talk; /** Where the work is. */ folder: string; person: number; people: People; say: Say }
 
 export function entriesOf({ talk: { seats, said, asked }, folder, sessions, writing, spent = {}, person, people, say }: Asking): ConversationEntry[] {
@@ -188,8 +194,8 @@ export function entriesOf({ talk: { seats, said, asked }, folder, sessions, writ
       found.push({ at: seat.since, entries: [{ at: seat.since, entry: { kind: "message", id: `writing-${seat.id}`, message: { id: `writing-${seat.id}`, from, text, state: "streaming" } } }] });
     // What the maker's side says beside any turn, such as that another account goes on. That there is no such mode to begin in is told with
     // what it does then.
-    for (const item of loose) if (is(item, "status") && !item.body.providerFrame && !item.body.harnessSwitch && item.body.failure?.kind !== "autoPermissionUnavailable")
-      found.push({ at: item.observedAt, entries: [{ at: item.observedAt, entry: once(item, [from, say], () => ({ kind: "step", id: item.itemId, at: item.observedAt, title: item.itemId.includes("auto-permission-fallback") ? say.talk.noAuto(from.maker ?? from.name) : item.body.text, from })) }] });
+    for (const item of loose) if (is(item, "status") && !item.body.providerFrame && !item.body.harnessSwitch && !isStructuredAgentSessionStopNote(item.itemId) && item.body.failure?.kind !== "autoPermissionUnavailable")
+      found.push({ at: item.observedAt, entries: [{ at: item.observedAt, entry: once(item, [from, say], () => ({ kind: "step", id: item.itemId, at: item.observedAt, title: item.itemId.includes("auto-permission-fallback") ? say.talk.noAuto(from.maker ?? from.name) : noteOf(item.body.text, say), from })) }] });
     return found;
   }
 

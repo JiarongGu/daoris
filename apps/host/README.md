@@ -103,6 +103,7 @@ Claude 和 Codex 可以各有几个账号。`agent` 写 `claude` 或 `codex`，`
 | `room.say` | `room`、`text`，可省的 `to`（座位编号的列表）、`files`（附件的路径）、`later` | 人说话。图给看图的那几家直接看，别的附件告诉它在哪。`later` 为 `true` 时，要听的几位都做完手上的再说；都闲着就马上说。不写 `to`，在座的都答。对方正干着活，话就插进它这一轮，怎么插由 Orca 照各家的做法定 |
 | `room.takeBack`、`sayNow` | `room`、`id` | 排着的一句：拿回来，答 `was`；或者不排了，现在就说。有人被停下或者没做成，排着的就不自己往下送，等人再说一句或者按 `sayNow`。后台重开以后也一样 |
 | `room.stop` | `seat` | 停下这一位，别人不受影响。正在等额度的，到点也不再接着做。它正在做着的，留在后台的命令和派出去的下手也一起结束，这是 Orca 的做法；它没在做、只是话在等着换厂家的，停下的只是那句话，命令还在跑，要停用 `agentSession.stopTask`。在这之前说的、它还没拿到的话不会接着送，下次跟它说话时一起带上 |
+| `room.tryAgain` | `seat` | 正在等额度的这一位现在就再试一次，不等到点。还是用完的就接着等 |
 | `person.waiting` | 无 | 等人决定的事。`notes` 是先问过的同事怎么说，要许可时 `detail` 是它要做什么，见下面的“许可” |
 | `person.answer` | `question`（那件事的 `seq`），加 `choice` 或 `text` | 人的决定。要许可时只写 `text` 算拒绝，话会带给支持的 agent |
 | `memory.history` | `companion` 或 `project` | 记过的每一条：谁记的、听谁说的、为什么 `why`、从哪天起、被哪条换掉。来自房间里的一句话时，`from` 是哪间房、谁说的 `by`、那句原话，`message` 是它的 `seq` |

@@ -1,7 +1,7 @@
 // The kernel and the character system in this process, and what a window can say to them.
 import { openCharacters, runsOn, type Answer, type Asked, type Choice, type Companion, type Defined, type Kinds, type Later, type Owner, type Room, type RunTurn, type Said, type Seat, type Usual } from '@daoris/character'
 import type { Message } from '@daoris/kernel'
-import { accessRank, type PermissionMode } from '@daoris/refs/orca'
+import { accessRank, NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE, type PermissionMode } from '@daoris/refs/orca'
 import { join } from 'node:path'
 import type { Notify } from './actions.ts'
 import { modeWith, UNSAID, type Conversations } from './conversations.ts'
@@ -304,6 +304,13 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
         changed(room)
       },
       'room.stop': ({ seat }: { seat: number }) => characters.stop(seat),
+      /** Has one that waits for an account with room go on right away, in the words Orca has it go on with. Still used up, it waits again. */
+      async 'room.tryAgain'({ seat: id }: { seat: number }) {
+        if (!waits.has(id)) throw new Error('nobody waits there for an account to have room')
+        const sessionId = seat(id).session!.id
+        await conversations.ready(sessionId)
+        await conversations.send({ sessionId, text: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE })
+      },
       'person.waiting': () => ({ waiting: characters.waiting() }),
       'person.answer': ({ question, ...answer }: { question: number } & Answer) => characters.answer(question, answer),
       /** Each with the words it came from, where those were said in a room. */

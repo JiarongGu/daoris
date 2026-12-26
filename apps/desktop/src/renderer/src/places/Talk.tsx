@@ -5,7 +5,7 @@ import { Button, IconButton, useToast } from "@daoris/ui/foundation";
 import { useWorkspace } from "@daoris/ui/navigation";
 import { outputOfCall, OutputTasks, useOutputs } from "@daoris/ui/outputs";
 import { PromptChip, RecipientPicker, type PromptEditorHandle, type QueuedPrompt } from "@daoris/ui/prompt";
-import { heldUntil, isUnread, roomDraft, setDraft, setPlace, titleOf, useDesk, waitsIn } from "../core/desk.ts";
+import { isUnread, roomDraft, setDraft, setPlace, titleOf, useDesk, waitsIn } from "../core/desk.ts";
 import { giveFiles } from "../core/files.ts";
 import { kept, useKept } from "../core/kept.ts";
 import { makerName, usePeople } from "../core/people.ts";
@@ -16,19 +16,20 @@ import { doing, lineId } from "../core/talk.ts";
 import { calledOf } from "../core/tasks.tsx";
 import { useSay } from "../core/words.ts";
 import { Box } from "../parts/Box.tsx";
+import { Held } from "../parts/Held.tsx";
 import { Teach, type Lesson } from "../parts/Learned.tsx";
 import { Next, stay } from "../parts/Next.tsx";
 import { WaitingCard } from "../parts/Waiting.tsx";
 
 /** The one line that says what goes on now, over the box. */
 function AtWork({ seat, folder }: { seat: Seat; folder: string }) {
-  const say = useSay(), { words } = useConversationSettings(), people = usePeople(), rows = useStore(state => state.sessions[seat.session ?? ""]), { waits } = seat;
+  const say = useSay(), { words } = useConversationSettings(), people = usePeople(), rows = useStore(state => state.sessions[seat.session ?? ""]);
   const roles = useStore(state => state.everybody?.roles), besides = useStore(state => state.besides), makers = useStore(state => state.makers);
   // Whoever is to take over waits for what the one before has going. Once that is answering, what it does is what goes on.
   const next = useMemo(() => rows?.some(({ body }) => body.kind === "turn" && body.state === "running") ? undefined : nextAt(seat, roles, besides), [rows, seat, roles, besides]), going = next?.going ?? [];
-  const now = useMemo(() => waits ? heldUntil(waits, say) : next ? going.length ? say.talk.movesAfter(going.map(one => calledOf(one, rows ?? [], folder)), makerName(makers, next.maker)) : say.talk.moves(makerName(makers, next.maker)) : doing(rows, folder, say, words), [waits, next, makers, rows, folder, say, words]), plan = useMemo(() => stepsIn(rows), [rows]);
+  const now = useMemo(() => next ? going.length ? say.talk.movesAfter(going.map(one => calledOf(one, rows ?? [], folder)), makerName(makers, next.maker)) : say.talk.moves(makerName(makers, next.maker)) : doing(rows, folder, say, words), [next, makers, rows, folder, say, words]), plan = useMemo(() => stepsIn(rows), [rows]);
   const stops = going.flatMap(({ stoppable, providerId }) => stoppable && providerId ? providerId : []);
-  return <ActivityBar activity={{ id: String(seat.id), who: people.seat(seat), state: waits || going.length ? "waiting" : "running", now, startedAt: seat.since, plan }}
+  return <ActivityBar activity={{ id: String(seat.id), who: people.seat(seat), state: going.length ? "waiting" : "running", now, startedAt: seat.since, plan }}
     other={next && { label: say.talk.stays, onPress: () => stay(seat) }}
     onStop={stops.length ? () => Promise.all(stops.map(taskId => call("agentSession.stopTask", { sessionId: seat.session!, taskId }))) : undefined} />;
 }
@@ -41,7 +42,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
   const working = room.seats.filter(({ since }) => since !== undefined), [first, ...later] = waitsIn(room, waiting), project = projects?.find(one => one.id === room.project);
   // One that waits for a colleague's answer does nothing itself. What the colleague does is what goes on.
   // One whose next maker waits for what is still going is told of all the same: the person can stop that.
-  const besides = useStore(state => state.besides), held = useMemo(() => room.seats.flatMap(seat => nextAt(seat, roles, besides)?.going.map(({ id }) => `beside/${id}`) ?? []), [room.seats, roles, besides]), busy = room.seats.filter(seat => nextAt(seat, roles, besides)?.going.length || seat.since !== undefined && !talk?.asked.some(({ from, to, until }) => from === seat.id && until === undefined && working.some(({ id }) => id === to)));
+  const besides = useStore(state => state.besides), held = useMemo(() => room.seats.flatMap(seat => !seat.waits && nextAt(seat, roles, besides)?.going.map(({ id }) => `beside/${id}`) || []), [room.seats, roles, besides]), busy = room.seats.filter(seat => nextAt(seat, roles, besides)?.going.length || seat.since !== undefined && !talk?.asked.some(({ from, to, until }) => from === seat.id && until === undefined && working.some(({ id }) => id === to)));
 
   const toast = useToast(), [lesson, teach] = useState<Lesson>();
   /** Somebody can be told to remember something of any words here, whoever said them. Whoever said them comes first. */
@@ -105,11 +106,13 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
       </ConversationHeader>}
       dock={<>
         <OutputTasks except={first ? undefined : held} />
-        {!first && busy.map(seat => <AtWork key={seat.id} seat={seat} folder={room.folder} />)}
-        {!first && room.seats.filter(seat => seat.since === undefined && !busy.includes(seat)).map(seat => <Next key={seat.id} seat={seat} />)}
+        {!first && busy.map(seat => !seat.waits && <AtWork key={seat.id} seat={seat} folder={room.folder} />)}
+        {/* Chosen while its account is waited for, another takes its place at once. One that cannot is told of beside that. */}
+        {!first && room.seats.filter(seat => seat.waits ? seat.stays : seat.since === undefined && !busy.includes(seat)).map(seat => <Next key={seat.id} seat={seat} />)}
         <Box key={room.id} draftId={draftId} editorRef={editor} placeholder={say.talk.placeholder} run={runs} still={still} choice={aim?.choice} who={aim?.name} filling={filling}
           onRun={choice => { void runOn(aim!, choice).catch((error: Error) => toast.show({ title: error.message, tone: "danger" })); }}
           activity={working.length ? "running" : "idle"} send={{ ways: ["queue", "steer"] }} onStop={() => Promise.all(working.map(({ id }) => call("room.stop", { seat: id })))}
+          notice={!first && busy.map(seat => seat.waits && <Held key={seat.id} seat={seat} waits={seat.waits} />)}
           queue={queue && { items: queue, onEdit: takeBack, onRemove: id => call("room.takeBack", { room: room.id, id }), onSendNow: id => call("room.sayNow", { room: room.id, id }) }}
           request={first && <WaitingCard key={first.seq} wait={first} more={later.length} drafted={!!draft} overComposer />} requestKey={first && String(first.seq)}
           end={room.seats.length > 1 && <RecipientPicker people={recipients} everyone={say.talk.everyone} value={to.flatMap(id => recipients.find(one => one.seat === id)?.who.id ?? [])} onChange={ids => { choose(ids.flatMap(id => recipients.find(({ who }) => who.id === id)?.seat ?? [])); editor.current?.focus("end"); }} />}
