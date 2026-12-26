@@ -9,7 +9,7 @@ const vite = await createServer({ root: `${import.meta.dirname}/..`, configFile:
 after(() => vite.close());
 // The page's store listens to the host as soon as it is loaded.
 const host = { onNotice() {}, onState() {}, state: () => new Promise(() => {}), call: async (_name: string, _params?: any): Promise<any> => ({}) }, stored: Record<string, string> = {};
-Object.assign(globalThis, { window: { daoris: { host } }, localStorage: { getItem: (name: string) => stored[name] ?? null, setItem: (name: string, value: string) => { stored[name] = value; } } });
+Object.assign(globalThis, { document: { documentElement: { lang: "en" } }, window: { daoris: { host } }, localStorage: { getItem: (name: string) => stored[name] ?? null, setItem: (name: string, value: string) => { stored[name] = value; } } });
 const load = (name: string) => vite.ssrLoadModule(`/src/renderer/src/core/${name}.ts`);
 const { entriesOf } = await load("talk"), { madeIn } = await load("results"), { stepsIn } = await load("steps"), { givenTo } = await load("calls"), { runsOf } = await load("running");
 
@@ -17,7 +17,7 @@ const PERSON = 1, WRITER = 2, CHECKER = 3;
 const seats = [{ id: WRITER, name: "Writer", role: 8, session: "w" }, { id: CHECKER, name: "Checker", role: 9, session: "c" }];
 const people = { me: { id: "me", name: "You", kind: "person" }, seat: ({ id, name, maker }: { id: number; name: string; maker?: string }) => (known[`${id}/${maker}`] ??= { id: `${id}`, name, maker }) }, known: Record<string, object> = {};
 const moved = { said: (n: number) => `${n} said`, steps: (n: number) => `${n} steps`, out: (n: number) => `${n} out`, unknown: (n: number) => `${n} unknown`, shortened: (cut: number, left: number) => `${cut} cut ${left} left`, lost: (n: number) => `${n} lost`, file: "as it was", along: (n: number) => `about ${n}` };
-const say = { moved, cast: { permissions: { ask: ["Asks every time"] } }, talk: { fromNext: (mode: string) => `From your next words: ${mode}`, noAuto: (maker: string) => `${maker} asks every time`, leftToYou: "Left to you.", unheard: (n: number) => `${n} unheard`, why: { "Not ended.": "It is still there." } }, leave: { line: { command: (what: string) => `Run ${what}`, edit: (what: string) => `Change ${what}`, read: (what: string) => `Read ${what}` }, answers: { Allow: "Yes" } } };
+const say = { moved, cast: { permissions: { ask: ["Asks every time"] } }, talk: { switched: (from: string, to: string) => `${from} -> ${to}`, facts: { input: "in", cached: "cached", output: "out" }, fromNext: (mode: string) => `From your next words: ${mode}`, noAuto: (maker: string) => `${maker} asks every time`, leftToYou: "Left to you.", unheard: (n: number) => `${n} unheard`, why: { "Not ended.": "It is still there." } }, run: { efforts: { high: "High" } }, leave: { line: { command: (what: string) => `Run ${what}`, edit: (what: string) => `Change ${what}`, read: (what: string) => `Read ${what}` }, answers: { Allow: "Yes" } } };
 
 let sequence = 0;
 /** A row in a turn of the agent's. The turn's own row comes with its first. */
@@ -35,7 +35,7 @@ const told = (entries: ConversationEntry[]) => entries.map(entry =>
     : entry.kind === "work" ? `${entry.work.from!.name} ${entry.work.calls.map(({ kind, target }) => `${kind} ${target}`).join(", ")}`
     : entry.kind === "handoff" && entry.handoff.relay ? `${entry.handoff.from.maker} to ${entry.handoff.to.maker}, ${entry.handoff.title}: ${entry.handoff.items!.map(({ label }) => label).join(", ")}` : entry.kind === "handoff" ? `${entry.handoff.from.name} asks ${entry.handoff.to.name}: ${entry.handoff.title} -> ${entry.handoff.outcome}`
     : entry.kind === "question" ? `answered ${entry.question.answer?.options}` : entry.kind === "turn" ? `${entry.turn.from!.name} ${entry.turn.state}${entry.turn.error ? `: ${entry.turn.error}` : ""}` : entry.kind === "step" ? entry.title : entry.kind);
-const read = (talk: object, sessions: object, writing = {}): ConversationEntry[] => entriesOf({ talk: { seats, said: [], asked: [], ...talk }, folder: "D:/work", sessions, writing, person: PERSON, people, say });
+const read = (talk: object, sessions: object, writing = {}, spent = {}): ConversationEntry[] => entriesOf({ spent, talk: { seats, said: [], asked: [], ...talk }, folder: "D:/work", sessions, writing, person: PERSON, people, say });
 
 test("work that was cut off and taken up again reads as one, with the question answered once and the check where it was asked for", () => {
   const said = [line(10, 100, PERSON, "Write a notice.", { to: [WRITER] }), line(20, 900, WRITER, "It is done.")];
@@ -57,6 +57,14 @@ test("the person's words stand where they were said, and two at work are not mix
     w: [turn("a", 110, "running"), row("a", 120, words("One.")), row("a", 310, words("Two."))], c: [turn("k", 105, "running"), row("k", 130, words("Mine."))],
   }, { [WRITER]: "One.\n\nTwo.", [CHECKER]: "Mine." });
   assert.deepEqual(told(entries), ["You: Go on.", "Checker: Mine.…", "Writer: One.", "You: And the rain?", "Writer: Two.…"]);
+});
+
+test("what an answer took stands below it, without what a colleague was told meanwhile, and another model has a line of its own", () => {
+  const said = [line(10, 100, PERSON, "One?"), line(11, 200, WRITER, "One."), line(12, 300, PERSON, "Two?"), line(13, 500, WRITER, "Two.")], reply = (at: number, model: string, effort: string | undefined, input: number) => ({ at, model, effort, input, cached: 5, output: 2 });
+  const asked = [{ seq: 15, at: 350, from: CHECKER, to: WRITER, text: "Saturday?", answer: "Yes", until: 360 }], sessions = { w: [turn("a", 110), row("a", 150, words("One.")), turn("b", 310), row("b", 400, words("Two."))] };
+  const entries = read({ said, asked }, sessions, {}, { w: [reply(150, "claude-opus-5-6", undefined, 10), reply(320, "claude-sonnet-5-6", "high", 1000), reply(355, "claude-sonnet-5-6", "high", 7), reply(400, "claude-sonnet-5-6", "high", 234)] });
+  assert.deepEqual(told(entries), ["You: One?", "Writer: One.", "Writer done", "You: Two?", "Opus 5.6 -> Sonnet 5.6 · High", "Writer: Two.", "Writer done"]);
+  assert.deepEqual(entries.flatMap(entry => entry.kind === "turn" ? [[entry.turn.ran, entry.turn.facts?.map(({ value }) => value)]] : []), [["Opus 5.6", ["10", "5", "2"]], ["Sonnet 5.6 · High", ["1,234", "10", "4"]]]);
 });
 
 test("while more is written, what stands above it stays the very same, also where the conversation no longer has it", () => {

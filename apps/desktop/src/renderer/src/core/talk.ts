@@ -10,7 +10,8 @@ import { answerOf, callOf, gistOf, heldBy, isCall, leaveIn, type CallItem } from
 import { attached } from "./files.ts";
 import type { People } from "./people.ts";
 import { keepsSteps } from "./steps.ts";
-import type { Exchange, Line, Seat, State, Talk } from "./store.ts";
+import { spentIn, tookOf } from "./spent.ts";
+import type { Exchange, Line, Seat, Spent, State, Talk } from "./store.ts";
 import type { Say } from "./words.ts";
 
 type Row<Kind extends ItemBody["kind"]> = Item & { body: Extract<ItemBody, { kind: Kind }> };
@@ -119,9 +120,9 @@ function lastUpTo(lines: readonly Line[], at: number): number {
   return from - 1;
 }
 
-interface Asking extends Pick<State, "sessions" | "writing"> { talk: Talk; /** Where the work is. */ folder: string; person: number; people: People; say: Say }
+interface Asking extends Pick<State, "sessions" | "writing"> { spent?: State["spent"]; talk: Talk; /** Where the work is. */ folder: string; person: number; people: People; say: Say }
 
-export function entriesOf({ talk: { seats, said, asked }, folder, sessions, writing, person, people, say }: Asking): ConversationEntry[] {
+export function entriesOf({ talk: { seats, said, asked }, folder, sessions, writing, spent = {}, person, people, say }: Asking): ConversationEntry[] {
   const who = new Map(seats.map(seat => [seat.id, people.seat(seat)]));
   const words = (line: Line, from: Participant): ConversationEntry => once(line, [from, who.size], () => ({
     kind: "message", id: lineId(line.seq), at: line.at, message: {
@@ -138,14 +139,14 @@ export function entriesOf({ talk: { seats, said, asked }, folder, sessions, writ
     const mine = turns.filter(turn => !answers.some(one => during(one)(turn))), found: Stretch[] = [];
     // What was done by another maker's agent stands there as that one's.
     const first = own.find(({ handed }) => handed)?.handed, latest = own.findLast(({ handed }) => handed);
-    let last = 0, before = "", from = people.seat(first ? { ...seat, maker: first.from, model: null } : seat), by = first?.from;
+    let last = 0, before = "", from = people.seat(first ? { ...seat, maker: first.from, model: null } : seat), by = first?.from, ran: Spent | undefined;
     for (const [nth, line] of own.entries()) {
       // Given more than its model holds, it was given less right after. The person is told of that alone.
       if (line.handed && own[nth + 1]?.handed?.to === line.handed.to) continue;
       if (line.handed) {
         const was = from, to = from = people.seat(line === latest ? seat : { ...seat, maker: line.handed.to, model: line.handed.model ?? null });
-        // Whoever was to take over in between never had a word, so nobody did.
-        if (line.handed.to !== by) found.push({ at: mine.findLast(({ at }) => at > last && at <= line.at)?.at ?? line.at, entries: [{ at: line.at, entry: once(line, [was, to, say], () => ({ kind: "handoff", id: `moved-${line.seq}`, at: line.at, handoff: movedOf(line, was, to, say) }), ends) }] });
+        // Whoever was to take over in between never had a word, so nobody did. Else this says already from whose model to whose.
+        if (line.handed.to !== by) ran = undefined, found.push({ at: mine.findLast(({ at }) => at > last && at <= line.at)?.at ?? line.at, entries: [{ at: line.at, entry: once(line, [was, to, say], () => ({ kind: "handoff", id: `moved-${line.seq}`, at: line.at, handoff: movedOf(line, was, to, say) }), ends) }] });
         by = line.handed.to;
         continue;
       }
@@ -156,6 +157,13 @@ export function entriesOf({ talk: { seats, said, asked }, folder, sessions, writ
         continue;
       }
       const its = mine.filter(({ at }) => at > last && at <= line.at);
+      // What it told a colleague meanwhile is no part of what this took.
+      const took = its[0] ? spentIn(spent[seat.session ?? ""], its[0].at, line.at).filter(({ at }) => !answers.some(one => one.at <= at && at <= (one.until ?? Infinity))) : [], used = took.length ? tookOf(took, say) : undefined;
+      if (ran && took[0] && (ran.model !== took[0].model || ran.effort && took[0].effort && ran.effort !== took[0].effort)) {
+        const old = ran, now = took[0], { at } = its[0]!;
+        found.push({ at, entries: [{ at, entry: once(now, [from, old, at, say], () => ({ kind: "step", id: `switched-${line.seq}`, at, title: say.talk.switched(tookOf([old], say).runs, tookOf([now], say).runs), from })) }] });
+      }
+      ran = took.at(-1) ?? ran;
       // The room was told the rest of what it was still saying. That stands there whole already.
       const isRest = !its.length && !!line.text && before.endsWith(line.text.trim());
       if (isRest && !line.stopped) { last = line.at; continue; }
@@ -167,8 +175,8 @@ export function entriesOf({ talk: { seats, said, asked }, folder, sessions, writ
       if (line.text && !line.failed && !told) end.entries.push({ at: line.at, entry: words(line, from) });
       // A turn in which it only took note of something is no part of this one.
       const since = drawn.find(({ entries }) => entries.length)?.at ?? its.at(-1)?.at;
-      end.entries.push({ at: line.at, entry: once(line, [from, since, say], () => ({ kind: "turn", id: `turn-${line.seq}`, at: line.at,
-        turn: { id: `turn-${line.seq}`, from, state: line.failed ? "failed" : line.stopped ? "stopped" : "done", startedAt: since, endedAt: line.at, ran: from.model, error: line.failed ? say.talk.why[line.text] ?? line.text : line.unheard?.length ? say.talk.unheard(line.unheard.length) : undefined } }), ends) });
+      end.entries.push({ at: line.at, entry: once(line, [from, since, say, ...took], () => ({ kind: "turn", id: `turn-${line.seq}`, at: line.at,
+        turn: { id: `turn-${line.seq}`, from, state: line.failed ? "failed" : line.stopped ? "stopped" : "done", startedAt: since, endedAt: line.at, ran: used?.runs ?? from.model, facts: used?.facts, error: line.failed ? say.talk.why[line.text] ?? line.text : line.unheard?.length ? say.talk.unheard(line.unheard.length) : undefined } }), ends) });
       found.push(end);
       last = line.at;
     }

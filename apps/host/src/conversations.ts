@@ -46,6 +46,7 @@ import { fileURLToPath } from 'node:url'
 import { keepsAccounts, openAccounts } from './accounts.ts'
 import { followQuestions, type Asking } from './questions.ts'
 import { previewRewind } from './rewind.ts'
+import { openUsage } from './usage.ts'
 
 /** By then a maker has said how full its model is. */
 const MEASURED = 1_500
@@ -192,10 +193,14 @@ export async function openConversations({ data, state, commands, computer }: Ope
     resolveSessionToolServers: async (record) => (await equipped.get(record.sessionId)?.tools(record)) ?? SessionMcpTools.none
   })
 
+  const usage = openUsage(state)
   host.subscribeStatus({
     id: 'daoris:accounts',
     emit(event) {
-      if (event.type === 'status' && event.session.status !== 'working') accounts.tell()
+      if (event.type !== 'status') return
+      if (event.session.status !== 'working') return accounts.tell()
+      const { effort } = host.deps.store.getRecord(event.session.sessionId)?.options ?? {}
+      if (effort) usage.thinks(event.session.sessionId, effort)
     }
   })
 
@@ -419,6 +424,12 @@ export async function openConversations({ data, state, commands, computer }: Ope
       return host.subscribe({ id: `daoris:${sessionId}:${randomUUID()}`, sessionId, emit: (event) => emit(event, follow(event)) })
     },
     accounts,
+    usage: usage.read,
+    /** Which model gave each reply in a conversation, how hard it thought and how many tokens that took. */
+    async spent({ sessionId }: { sessionId: string }) {
+      const record = host.deps.store.getRecord(sessionId)
+      return { replies: await usage.spent(sessionId, record, { ...process.env, ...(record ? accounts.environmentOf(record.provider) : {}) }) }
+    },
     /** What every conversation is doing, and what one that a limit stopped waits for. */
     onStatus: (emit: (status: ConversationStatus & { accountId: string | null }) => void) =>
       host.subscribeStatus({
@@ -458,8 +469,10 @@ export async function openConversations({ data, state, commands, computer }: Ope
     async remove({ sessionId }: { sessionId: string }) {
       const done = await deleteOrcaChat(WITHOUT_TABS, sessionId)
       if (done.outcome === 'refused') throw new Error(`the conversation was not deleted: ${done.reason}`)
+      usage.forget(sessionId)
     },
     async close() {
+      await usage.close()
       await stopStructuredAgentSessionRuntime({ trigger: 'quit' })
       await accounts.close()
       runQuitHandlers()

@@ -16,6 +16,7 @@ import { useSay } from "../core/words.ts";
 import { Learned } from "../parts/Learned.tsx";
 import { FacePicker } from "../parts/Somebody.tsx";
 import { Accounts } from "./Accounts.tsx";
+import { Usage } from "./Usage.tsx";
 
 const modes = ["ask", "accept-edits", "auto", "full-access"] as const;
 
@@ -114,7 +115,7 @@ export function Settings({ section = "general", id, account }: { section?: strin
   const say = useSay(), words = say.settings, { go, back } = useDesk(), people = usePeople(), cast = useStore(state => state.cast)!, makers = useStore(state => state.makers), accounts = useStore(state => state.accounts);
   const lapsed = lapsedIn(accounts).length;
   const pages = [
-    { id: "general", title: words.general, description: words.generalNote, icon: "sliders" as const }, { id: "accounts", title: words.accounts, description: words.accountsNote, icon: "key" as const, waiting: lapsed, waitingLabel: say.accounts.needsSignIn },
+    { id: "general", title: words.general, description: words.generalNote, icon: "sliders" as const }, { id: "accounts", title: words.accounts, description: words.accountsNote, icon: "key" as const, waiting: lapsed, waitingLabel: say.accounts.needsSignIn }, { id: "usage", title: words.usage, description: words.usageNote, icon: "chart" as const },
     { id: "companions", title: words.companions, description: words.companionsNote, icon: "heart" as const, group: "cast" }, { id: "roles", title: words.roles, description: words.rolesNote, icon: "people" as const, group: "cast" }, { id: "projects", title: words.projects, description: words.projectsNote, icon: "folder" as const, group: "cast" },
   ];
   // The keys begin at the page that is open, and each is read from its top, unless the person came for something on it.
@@ -122,7 +123,7 @@ export function Settings({ section = "general", id, account }: { section?: strin
   useEffect(() => { if (!account) shell.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus({ preventScroll: true }); }, []);
   useEffect(() => { if (!account) shell.current?.scrollIntoView(); }, [section]);
   return <SettingsShell ref={shell} title={words.title} back={{ label: words.back, onBack: () => back ? back() : go({ to: "home" }), keys: "Escape" }} pages={pages} page={section} onPageChange={section => go({ to: "settings", section })}>
-    {section === "general" ? <General /> : section === "accounts" ? <Accounts account={account} />
+    {section === "general" ? <General /> : section === "accounts" ? <Accounts account={account} /> : section === "usage" ? <Usage />
       : section === "companions" ? <Kept<Companion> all={cast.companions} open={id} make={say.people.addCompanion} summary={one => one.nature} mark={one => <ParticipantMark who={people.companion(one)} size="md" />} form={(was, done) => <CompanionForm was={was} done={done} />} />
       : section === "roles" ? <Kept<Role> all={cast.roles} open={id} make={say.people.addRole} summary={one => [makerName(makers, one.maker), one.model].filter(Boolean).join(" · ")} mark={one => <ParticipantMark who={people.role(one)} size="md" />} form={(was, done) => <RoleForm was={was} done={done} />} />
       : <Kept<Project> all={cast.projects} open={id} make={say.find.projects} summary={one => one.folder} mark={() => null} form={(was, done) => <ProjectForm was={was} done={done} />} />}

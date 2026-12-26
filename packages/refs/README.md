@@ -13,7 +13,7 @@
 | `tools/refs.ts`、`tools/restore.ts` | 下面的几条命令，和按锁定的提交取回子模块 |
 | `tools/build.ts` | 打包：照引用文件去它们的源码里取，用它们自己的别名和 Orca 自己的打包配方 |
 | `tools/native.ts` | 编 Orca 要用的两个 Windows 原生模块：一个用它的补丁和步骤，证明进程的启动时间；一个用它自己的源码，说出盘符指到哪，退回文件前要问 |
-| `src/codex-home.ts` | 打包时在 Orca 管 Codex 的代码里顶替 `node:os`，见下面 |
+| `src/codex-home.ts` | 打包时在 Orca 管 Codex 和统计 Claude 用量的代码里顶替 `node:os`，见下面 |
 | `src/handoff.ts` | 打包时顶替 Orca 写给接手那一家的摘录，见下面 |
 | `src/codex-login.ts` | 打包时顶替 Orca 登录 Codex 的那一个文件，见下面 |
 | [`systems.md`](systems.md) | 对照表：道衍的每个系统用哪一家的 |
@@ -59,7 +59,7 @@ npm run refs -- use orca <完整的提交号>
 
 第二处是 Orca 的 `codex-accounts/login/codex-login-session.ts`，换成 `src/codex-login.ts`。原来的在 Windows 上开一个命令行窗口运行 `codex login`，网址和登录码只有那个窗口里看得到，重新登录时也没有别的走法，没有设置可改。换的只是“怎么登”：改问 Codex 自己的服务要网址和码。有哪些账号、登完以后怎么处理，仍是 Orca 的。
 
-第三处是 Node 自带的模块：Orca 管 Codex 的代码（`tools/build.ts` 里的 `CODEX_CODE` 列出是哪几个目录）里，`node:os` 换成 `src/codex-home.ts`，只改 `homedir` 的答案。那些代码把所有账号共用的对话记录放在 `主目录/.codex`，写死了，没有设置可改。不换，就会写进这个人自己的 Codex。换 Orca 的版本以后，看一眼它有没有把这类代码挪到别的目录；`apps/host/test/host.ts` 在每个测试关掉后台时核对这个人的目录没有变。
+第三处是 Node 自带的模块：Orca 管 Codex 和统计 Claude 用量的代码（`tools/build.ts` 里的 `CODEX_CODE` 列出是哪几个目录）里，`node:os` 换成 `src/codex-home.ts`，只改 `homedir` 的答案。管 Codex 的把所有账号共用的对话记录放在 `主目录/.codex`，统计用量的去读 `主目录/.claude`，都写死了，没有设置可改。不换，前一样会写进这个人自己的 Codex，后一样会把他在道衍外面做的事也算进来。Codex 的用量不用另外换：它跟着 `CODEX_HOME` 走。换 Orca 的版本以后，看一眼它有没有把这类代码挪到别的目录；`apps/host/test/host.ts` 在每个测试关掉后台时核对这个人的目录没有变。
 
 ## 不带进来的
 

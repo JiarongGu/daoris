@@ -23,8 +23,8 @@ const NATIVE = new Set(['node-pty', '@parcel/watcher', '@vscode/windows-process-
 /** Packages that only send data out. The build has none of them; loading one says so. */
 const LEFT_OUT = new Set(['posthog-node'])
 
-/** Orca's code for Codex, all of which looks for the person's own Codex in their home folder. */
-const CODEX_CODE = /[\\/]orca[\\/]src[\\/]main[\\/](codex|codex-accounts|rate-limits[\\/]providers[\\/]codex)[\\/]/
+/** Orca's code for Codex, and what it counts Claude's use from, all of which looks for the person's own in their home folder. */
+const CODEX_CODE = /[\\/]orca[\\/]src[\\/]main[\\/](codex|codex-accounts|claude-usage|rate-limits[\\/]providers[\\/]codex)[\\/]/
 /** What stands in for `node:os` there, so that the host can name another folder. */
 const CODEX_HOME = join(import.meta.dirname, '..', 'src', 'codex-home.ts')
 /** The one place that has the next maker's agent told what came before, and what stands in for that there. */

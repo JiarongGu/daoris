@@ -80,13 +80,13 @@ function Finder({ open, onOpenChange }: { open: boolean; onOpenChange: (open: bo
 
 /** The conversation of the room on screen, and what was made in it. */
 function useTalk(room: Room | undefined) {
-  const say = useSay(), { words } = useConversationSettings(), people = usePeople(), folder = room?.folder ?? "", talk = useStore(state => room && state.talks[room.id]), person = useStore(state => state.cast?.person), sessions = useStore(state => state.sessions), besides = useStore(state => state.besides), writing = useStore(state => state.writing), before = useRef<ConversationEntry[]>([]);
+  const say = useSay(), { words } = useConversationSettings(), people = usePeople(), folder = room?.folder ?? "", talk = useStore(state => room && state.talks[room.id]), person = useStore(state => state.cast?.person), sessions = useStore(state => state.sessions), besides = useStore(state => state.besides), writing = useStore(state => state.writing), spent = useStore(state => state.spent), before = useRef<ConversationEntry[]>([]);
   const entries = useMemo(() => {
-    const made = talk && person !== undefined ? entriesOf({ talk, folder, sessions, writing, person, people, say }) : [];
+    const made = talk && person !== undefined ? entriesOf({ talk, folder, sessions, writing, spent, person, people, say }) : [];
     // Something was said in another room.
     if (made.length !== before.current.length || made.some((entry, at) => entry !== before.current[at])) before.current = made;
     return before.current;
-  }, [talk, folder, sessions, writing, person, people, say]);
+  }, [talk, folder, sessions, writing, spent, person, people, say]);
   const made = useMemo(() => madeIn(String(room?.id ?? ""), entries), [room?.id, entries]);
   const outputs = useMemo(() => {
     const tasks = talk ? tasksIn(String(room!.id), talk.seats, { besides, sessions }, { turns: made.turns, folder, say, words }) : [], begun = new Set(tasks.map(({ call }) => call));
@@ -110,7 +110,7 @@ function Keys({ help, layout }: { help: (what: "keys") => void; /** Gives the la
   useCommands(useMemo((): Command[] => [
     { id: "start", title: say.nav.start, group: say.find.places, icon: "edit", shortcut: "Mod+N", run: () => go({ to: "start" }) }, { id: "home", title: say.nav.home, group: say.find.places, icon: "home", run: () => go({ to: "home" }) },
     { id: "inbox", title: say.nav.inbox, group: say.find.places, icon: "bell", run: () => go({ to: "inbox" }) }, { id: "members", title: say.nav.members, group: say.find.places, icon: "person", run: () => go({ to: "members" }) },
-    { id: "settings", title: say.nav.settings, group: say.find.places, icon: "sliders", shortcut: "Mod+,", run: () => go({ to: "settings" }) }, { id: "accounts", title: say.nav.accounts, group: say.find.places, icon: "key", run: () => go({ to: "settings", section: "accounts" }) },
+    { id: "settings", title: say.nav.settings, group: say.find.places, icon: "sliders", shortcut: "Mod+,", run: () => go({ to: "settings" }) }, { id: "accounts", title: say.nav.accounts, group: say.find.places, icon: "key", run: () => go({ to: "settings", section: "accounts" }) }, { id: "usage", title: say.settings.usage, group: say.find.places, icon: "chart", run: () => go({ to: "settings", section: "usage" }) },
     { id: "folder", title: say.menu.folder, icon: "folderOpen", shortcut: "Mod+O", run: openFolder }, { id: "search", title: say.nav.search, hidden: true, shortcut: "Mod+K", run: search },
     { id: "back", title: say.menu.back, hidden: true, shortcut: "Alt+Left", run: () => back?.() }, { id: "forward", title: say.menu.forward, hidden: true, shortcut: "Alt+Right", run: () => forward?.() },
     { id: "list", title: say.menu.list, icon: "panelLeft", shortcut: "Mod+B", run: sidebar.toggle }, { id: "beside", title: say.menu.beside, icon: "panelRight", shortcut: "Mod+Shift+B", run: inspector.toggle }, { id: "keys", title: say.menu.keys, icon: "info", shortcut: "F1", run: () => help("keys") },

@@ -21,7 +21,7 @@ const zh = {
   people: { title: "伙伴与角色", search: "搜索名字、职责、厂家或模型", all: "全部", companions: "伙伴", roles: "角色", team: "交给团队", done: "完成", manage: "管理", none: "没有找到。", companion: "伙伴", addCompanion: "添加伙伴", addRole: "新建角色", create: (name: string) => `新来一位，叫“${name}”` },
   talk: {
     search: "在对话里查找", results: "产出", overview: "概览", files: "产物与文件", beside: "概览", closeBeside: "关上", placeholder: "输入消息", bring: "请一位进来", everyone: "所有人", writing: "正在写", thinking: "正在想", remembered: (what: string) => `记下了：${what}`, waits: (until: string) => `额度用完了，${until} 接着做`, waitsAny: "额度用完了，有别的账号可用时接着做",
-    unheard: (n: number) => `停下之前说的 ${n} 句它还没听到，下次说话时一起告诉它。`, leftToYou: "留给你决定。", empty: "从这里开始", archive: "归档", unarchive: "取消归档", unread: "标为未读", folder: "打开文件夹", open: "用它自己的程序打开",
+    unheard: (n: number) => `停下之前说的 ${n} 句它还没听到，下次说话时一起告诉它。`, leftToYou: "留给你决定。", switched: (from: string, to: string) => `从 ${from} 换成 ${to}`, facts: { input: "读入的令牌", cached: "从缓存读的令牌", output: "写出的令牌" }, empty: "从这里开始", archive: "归档", unarchive: "取消归档", unread: "标为未读", folder: "打开文件夹", open: "用它自己的程序打开",
     movesAfter: (what: string[], maker: string) => `等 ${what.join("、")} 结束，就换成 ${maker}`, moves: (maker: string) => `正在换成 ${maker}`, stays: "不换了", comes: (maker: string, along: string[], asks: boolean) => `下一句起换成 ${maker}${along.length ? `，${along.join("、")}一起带过去` : ""}${asks ? "。它没有现在这一档，所以每次都问" : ""}`,
     cannot: (next: string, maker: string) => `${next} 做事之前从来不问，而这段对话还要先问你，所以还由 ${maker} 做`, letGo: "完全放行，换过去", fromNext: (mode: string) => `从你的下一句起用“${mode}”。现在就插进去说，手上这一轮会断在那里。想马上换，先停下这一轮`, noAuto: (maker: string) => `${maker} 的这个账号没有“自己判断”这一档，所以改成每次都问`,
     /** What the host says of a turn that came to nothing. What is not here is shown as it came. */
@@ -67,7 +67,7 @@ const zh = {
     title: "设置", back: "返回",
     general: "常规", generalNote: "语言、外观和提醒，只管你自己的窗口。", look: "语言与外观", language: "语言", theme: "外观", system: "跟随系统", light: "浅色", dark: "深色", density: "疏密", comfortable: "宽松", compact: "紧凑", textSize: "字号", small: "小", medium: "中", large: "大", alerts: "提醒", remind: "有事等你、而窗口不在眼前时提醒",
     work: "做事", may: "默认能做什么", mayNote: "哪一家都照这个。角色或一段对话里另选了的，照那里的。正在做的那一轮照原来的做完。",
-    accounts: "账号", accountsNote: "用你自己的订阅，登录只存在这台电脑上。一个用完了，照这里的先后换下一个，同一段对话接着做。",
+    accounts: "账号", accountsNote: "用你自己的订阅，登录只存在这台电脑上。一个用完了，照这里的先后换下一个，同一段对话接着做。", usage: "费用与限额", usageNote: "在道衍里做事用掉的，和各个账号几点恢复。订阅的额度是另一种计量，和令牌互不换算。",
     companions: "伙伴", companionsNote: "伙伴在哪个角色、哪个项目里都是同一位，记得自己的经历。", roles: "角色", rolesNote: "角色写明做什么、由哪一家来做、能做什么。", projects: "项目", projectsNote: "项目有自己的规矩和文件夹。学到的惯例大家都用得上。",
   },
   accounts: {
@@ -80,6 +80,11 @@ const zh = {
       code: () => "那一家不认这段码。再试一次，从网页上整段复制。", here: () => "这个账号已经在这里了，不用再加一次。", other: (who: string) => `登录的是 ${who}，不是这个账号。换成原来的人再登录，或者把 ${who} 另外添加。`, refused: () => "网页上没有同意，所以没有登录。",
       late: () => "等得太久，这次登录已经失效。", silent: () => "那一家的程序一直没有给出登录网页。看看它是不是太旧了，更新以后再试。", program: () => "这台电脑上没有找到那一家的程序，装好以后再试。", failed: () => "没有登录成功。",
     } as Record<"code" | "here" | "other" | "refused" | "late" | "silent" | "program" | "failed", (who: string) => string>,
+  },
+  usage: {
+    range: "多久", ranges: { "7d": "7 天", "30d": "30 天", "90d": "90 天" }, again: "重新数一遍", counting: "正在数用了多少", failed: "没有数成。", unread: (maker: string) => `${maker} 的没有读到，下面不包括它。`, nothing: "这段时间还没有用过", only: "只数得到 Claude 和 Codex",
+    total: "令牌", input: "读入", cached: "读缓存", output: "写出", cost: "估计费用", costNote: "照公开标价估的，假如按量付费大约要多少。用订阅不会另外收这笔钱。", about: (cost: string) => `约 ${cost}`, part: "有的模型没有公开标价，没有算进去", noPrice: "没有公开标价", talks: "对话",
+    daily: "每天用了多少令牌", models: "哪个模型用的", coming: "接下来几点恢复", comingNote: "用过一些的账号，照那一家自己报的时间。", noComing: "没有读到恢复时间，或者都还没有用。",
   },
   cast: {
     name: "名字", nature: "性子", natureHelp: "说话和做事的样子。写给它自己看。", work: "做什么", workHelp: "写清它负责什么、做到什么样算好。", maker: "由谁来做", model: "模型", modelDefault: "用那一家默认的", permission: "能做什么", askFirst: "要许可时先问", askFirstHelp: "先由这一位决定，只批这一次。它拿不准的才来问你。", nobody: "直接问你", rules: "规矩", rulesHelp: "在这个项目里干活都要遵守的。", folder: "文件夹", pick: "选择…", noFolder: "没有文件夹", memory: "学到的惯例存在哪", usual: "常来的伙伴", usualNone: "没有", face: "头像", facePick: "选一张图", faceDrop: "不用图",
@@ -112,7 +117,7 @@ const en: typeof zh = {
   people: { title: "Companions and roles", search: "Search names, duties, makers or models", all: "All", companions: "Companions", roles: "Roles", team: "Give it to the team", done: "Done", manage: "Manage", none: "Nobody found.", companion: "Companion", addCompanion: "Add a companion", addRole: "New role", create: name => `Somebody new, called “${name}”` },
   talk: {
     search: "Find in this conversation", results: "Results", overview: "Overview", files: "Results & files", beside: "Overview", closeBeside: "Close", placeholder: "Write a message", bring: "Ask someone in", everyone: "Everyone", writing: "Writing", thinking: "Thinking", remembered: what => `Noted: ${what}`, waits: until => `Used up. Goes on at ${until}`, waitsAny: "Used up. Goes on when another account has room",
-    unheard: n => `It had not heard ${n === 1 ? "the last thing" : `the last ${n} things`} you said before it was stopped. It will with your next words.`, leftToYou: "Left to you.", empty: "Begin here", archive: "Archive", unarchive: "Take out of the archive", unread: "Mark as unread", folder: "Open the folder", open: "Open in its own program",
+    unheard: n => `It had not heard ${n === 1 ? "the last thing" : `the last ${n} things`} you said before it was stopped. It will with your next words.`, leftToYou: "Left to you.", switched: (from, to) => `Went from ${from} to ${to}`, facts: { input: "Tokens read", cached: "Tokens read from cache", output: "Tokens written" }, empty: "Begin here", archive: "Archive", unarchive: "Take out of the archive", unread: "Mark as unread", folder: "Open the folder", open: "Open in its own program",
     movesAfter: (what, maker) => `${maker} takes over once this is over: ${what.join(", ")}`, moves: maker => `${maker} is taking over`, stays: "Stay as it is", comes: (maker, along, asks) => `${maker} takes over with your next words${along.length ? `, and is given ${along.join(" and ")}` : ""}${asks ? ". It has no such mode as now, so it asks every time" : ""}`,
     cannot: (next, maker) => `${next} never asks before it acts, and this conversation still has to ask you, so ${maker} goes on with it`, letGo: "Full access, and go over", fromNext: mode => `“${mode}” holds from your next words. Said in the middle of this turn, they cut it off there. Stop this turn to have it hold now`, noAuto: maker => `${maker} does not let this account have it judge for itself, so it asks every time`, why: {},
   },
@@ -147,7 +152,7 @@ const en: typeof zh = {
     title: "Settings", back: "Back",
     general: "General", generalNote: "Language, appearance and alerts, for your own window.", look: "Language and appearance", language: "Language", theme: "Appearance", system: "System", light: "Light", dark: "Dark", density: "Spacing", comfortable: "Comfortable", compact: "Compact", textSize: "Text size", small: "Small", medium: "Medium", large: "Large", alerts: "Alerts", remind: "A reminder when something waits for you and the window is not in front",
     work: "Work", may: "What everybody may do", mayNote: "The same with every maker. Where a role or a conversation says otherwise, that holds. A turn under way ends as it began.",
-    accounts: "Accounts", accountsNote: "Your own subscriptions. The sign-in stays on this computer. When one is used up the next in this order goes on with the same conversation.",
+    accounts: "Accounts", accountsNote: "Your own subscriptions. The sign-in stays on this computer. When one is used up the next in this order goes on with the same conversation.", usage: "Usage and limits", usageNote: "What the work in Daoris took, and when each account has room again. A subscription's limit is another measure than tokens: neither is worked out from the other.",
     companions: "Companions", companionsNote: "A companion stays the same one in every role and project, and keeps its own experience.", roles: "Roles", rolesNote: "A role says what the work is, whose agent does it and what it may do.", projects: "Projects", projectsNote: "A project has rules and a folder of its own. What is learned there serves everyone in it.",
   },
   accounts: {
@@ -160,6 +165,11 @@ const en: typeof zh = {
       code: () => "The maker does not take this code. Try again and copy all of it from the page.", here: () => "This account is here already.", other: who => `You signed in as ${who}, not as this account. Sign in as who it was, or add ${who} as an account of its own.`, refused: () => "The page was not agreed to, so nobody was signed in.",
       late: () => "This took too long and the sign-in has expired.", silent: () => "The maker's program gave no page to sign in on. It may be too old: update it and try again.", program: () => "The maker's program was not found on this computer. Install it and try again.", failed: () => "Nobody was signed in.",
     },
+  },
+  usage: {
+    range: "How long", ranges: { "7d": "7 days", "30d": "30 days", "90d": "90 days" }, again: "Count again", counting: "Counting", failed: "It could not be counted.", unread: maker => `${maker} could not be read and is left out below.`, nothing: "Nothing was used in this time", only: "Only Claude and Codex can be counted",
+    total: "Tokens", input: "Read", cached: "Read from cache", output: "Written", cost: "Estimated cost", costNote: "Estimated from the published prices: about what this would come to if paid by use. With a subscription it is not charged.", about: cost => `about ${cost}`, part: "Some models have no published price and are left out", noPrice: "No published price", talks: "Conversations",
+    daily: "Tokens by day", models: "By model", coming: "When there is room again", comingNote: "For accounts that were used, at the times their makers report.", noComing: "No such time was read, or nothing was used yet.",
   },
   cast: {
     name: "Name", nature: "Nature", natureHelp: "How they speak and go about things. They read this themselves.", work: "What it does", workHelp: "Say what it is responsible for and what good work looks like.", maker: "Whose agent", model: "Model", modelDefault: "The maker's default", permission: "What it may do", askFirst: "Whom it asks first", askFirstHelp: "They decide first, for this once. What they are not sure of comes to you.", nobody: "You, right away", rules: "Rules", rulesHelp: "What everybody who works in this project keeps to.", folder: "Folder", pick: "Choose…", noFolder: "No folder", memory: "Where what is learned is kept", usual: "Usual companions", usualNone: "None", face: "Face", facePick: "Choose a picture", faceDrop: "No picture",

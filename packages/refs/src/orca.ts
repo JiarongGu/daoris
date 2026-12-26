@@ -100,6 +100,14 @@ export { runClaudeCommandProcess } from '../../../refs/orca/src/main/claude-acco
 export { isClaudeLocalSignInLink } from '../../../refs/orca/src/main/claude-accounts/sign-in/claude-sign-in-browser'
 /** How long signing in to Codex may take. What signs in there is ours: see ./codex-login.ts. */
 export { CODEX_SIGN_IN_MS } from './codex-login'
+/** How many tokens every conversation took, by day and by model, and what that would cost at the makers' prices. Another thread counts. */
+export { ClaudeUsageStore } from '../../../refs/orca/src/main/claude-usage/store'
+export { CodexUsageStore } from '../../../refs/orca/src/main/codex-usage/store'
+export { stopUsageScanWorker } from '../../../refs/orca/src/main/usage/scan-worker/usage-scan-worker-spawn'
+/** The file a maker's program keeps of one conversation, and what each reply in it took. */
+export { structuredSessionRecoveryOptions } from '../../../refs/orca/src/main/runtime/agent-session/lifecycle/structured-session-recovery-options'
+export { readClaudeUsageScanFile } from '../../../refs/orca/src/main/claude-usage/transcript-record-parser'
+export { parseCodexUsageRecord } from '../../../refs/orca/src/main/codex-usage/codex-usage-record-parser'
 /** The person's order of accounts. */
 export { isCompleteProviderAccountOrder, normalizeProviderAccountOrder } from '../../../refs/orca/src/shared/agent-accounts/provider-account-order'
 /** The variables that sign Claude in or have it pay another way, and whether one does that to Codex. */

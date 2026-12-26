@@ -30,3 +30,5 @@ export declare function normalizeNativeChatTaskList(name: string, input: unknown
 export declare function normalizeToolInput(input: unknown): unknown
 export declare function toolFilePath(input: unknown): string | null
 export declare function toolInputCommand(input: unknown): string | null
+
+export declare function modelName(agent: string, model: string): string

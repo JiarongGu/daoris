@@ -94,6 +94,8 @@ export function actionsOf({ conversations, rooms, notify, file, commands, comput
     'agentSession.rewind': conversations.rewind,
     'agentSession.delete': conversations.remove,
     'agentSession.keepWaiting': conversations.keepWaiting,
+    'agentSession.spent': conversations.spent,
+    'usage.read': async (params: Parameters<Conversations['usage']>[0]) => ({ makers: await conversations.usage(params) }),
     'accounts.list': accounts.list,
     'accounts.refresh': accounts.refresh,
     'accounts.add': accounts.add,

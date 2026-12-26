@@ -20,6 +20,7 @@ export type Account = MakerAccounts["accounts"][number];
 /** What the person chose for somebody in one conversation. */
 export type Choice = NonNullable<Seat["choice"]>;
 export type Run = Result<"agentSession.options">;
+export type Spent = Result<"agentSession.spent">["replies"][number];
 export type Model = Result<"agentSession.modelCatalog">["models"][number];
 
 export interface State {
@@ -38,6 +39,8 @@ export interface State {
   /** What each of those has going beside its turn, and what it runs on. */
   besides: Readonly<Record<string, Beside | null>>;
   runs: Readonly<Record<string, Run>>;
+  /** What each reply in them took, as the makers' programs wrote it down. */
+  spent: Readonly<Record<string, readonly Spent[]>>;
   /** The models of each maker that was asked for them. */
   models: Readonly<Record<string, readonly Model[]>>;
   /** The files on their way into a draft. */
@@ -46,7 +49,7 @@ export interface State {
   writing: Readonly<Record<number, string>>;
 }
 
-let state: State = { host: { phase: "starting" }, rooms: [], makers: [], accounts: [], waiting: [], talks: {}, sessions: {}, besides: {}, runs: {}, models: {}, coming: {}, writing: {} };
+let state: State = { host: { phase: "starting" }, rooms: [], makers: [], accounts: [], waiting: [], talks: {}, sessions: {}, besides: {}, runs: {}, spent: {}, models: {}, coming: {}, writing: {} };
 const readers = new Set<() => void>();
 /** An agent that writes is told of many times a second. The page is drawn once for all that came meanwhile, so that something else gets its turn too. */
 const soon = 16;
@@ -95,6 +98,15 @@ function readRun({ session: sessionId, since, choice, maker }: Seat) {
   void call("agentSession.options", { sessionId }).then(run => set({ runs: { ...state.runs, [sessionId]: run } }), () => stood.delete(sessionId));
 }
 
+/** Up to which line of its room each conversation was counted. */
+const counted = new Map<string, number>();
+function readSpent({ session: sessionId, since }: Seat, last: number) {
+  if (!sessionId || since !== undefined || counted.get(sessionId) === last) return;
+  counted.set(sessionId, last);
+  // What was known already stays the same object, so what is drawn of it is not drawn again.
+  void call("agentSession.spent", { sessionId }).then(({ replies }) => { const before = state.spent[sessionId]; set({ spent: { ...state.spent, [sessionId]: replies.map((one, at) => { const was = before?.[at]; return was?.at === one.at && was.output === one.output ? was : one; }) } }); }, () => counted.delete(sessionId));
+}
+
 /** The room on screen. Its conversations are followed as long as it is. */
 let shown: number | undefined;
 const followed = new Set<string>();
@@ -107,6 +119,7 @@ async function readTalk(room: number) {
   set({ talks: { ...state.talks, [room]: talk } });
   if (shown !== room) return;
   seats.forEach(readRun);
+  seats.forEach(seat => readSpent(seat, said.at(-1)?.seq ?? 0));
   const wanted = new Set(seats.flatMap(({ session }) => session ?? []));
   for (const sessionId of followed) if (!wanted.has(sessionId)) { followed.delete(sessionId); void call("agentSession.unsubscribe", { sessionId }); }
   for (const sessionId of wanted) if (!followed.has(sessionId)) {
@@ -156,6 +169,7 @@ export const onNotice = (hear: Heard) => { others.add(hear); return () => { othe
 async function begin() {
   followed.clear();
   stood.clear();
+  counted.clear();
   const [, makers, accounts, { waiting }] = await Promise.all([readCast(), call("makers.list"), call("accounts.subscribe"), call("person.waiting")]);
   set({ makers, accounts, waiting });
   showRoom(shown);

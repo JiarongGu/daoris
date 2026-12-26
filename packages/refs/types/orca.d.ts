@@ -348,7 +348,7 @@ export declare const AGENT_SESSION_ATTACHMENT_MAX_BYTES: number
 /** Keeps the bytes under this name and says where. */
 export declare function getAgentSessionAttachmentStore(): { storeFile(name: string, bytes: Buffer): Promise<string> } | null
 /** What a conversation was told to run on. Orca fills in what nobody chose with what it ran on. */
-type SessionRecord = { readonly record: unique symbol; provider: string; accountHome: AccountHome; options?: Readonly<Record<string, string>>; permissionMode?: PermissionMode
+export type SessionRecord = { readonly record: unique symbol; provider: string; accountHome: AccountHome; options?: Readonly<Record<string, string>>; permissionMode?: PermissionMode
   /** There from the moment another maker took over until its agent has taken the first words, with what came before. */
   providerHandoff?: { fromProvider: string }
   /** There from the first time another maker took over. */
@@ -473,6 +473,41 @@ export declare const runClaudeCommandProcess: RunProgram
 export declare function runClaudePastedCodeLogin(folder: SignInFolder, run: RunProgram, channel: SignInChannel, setCancel: () => void): Promise<void>
 export declare function isClaudeLocalSignInLink(link: string): boolean
 export declare const CODEX_SIGN_IN_MS: number
+
+export type UsageRange = '7d' | '30d' | '90d' | 'all'
+type UsageHost = {
+  signal: AbortSignal
+  userDataPath: string
+  readCatalog(): Promise<{ repoIds: string[]; worktreesByRepo: never[] }>
+  claudeProfileDirs(): Promise<string[]>
+  openCodeAccountDataDirs(): Promise<string[]>
+  telemetry: { isEnabled(): Promise<boolean>; capture(): Promise<boolean> }
+}
+type ClaudeTokens = { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number }
+type CodexTokens = { inputTokens: number; cachedInputTokens: number; outputTokens: number }
+declare class UsageStore<Row> {
+  constructor(host: UsageHost)
+  getScanState(): { enabled: boolean; lastScanCompletedAt: number | null; lastScanError: string | null }
+  /** Nothing is counted before. */
+  setEnabled(enabled: boolean): Promise<unknown>
+  refresh(force?: boolean): Promise<unknown>
+  /** Days without any use are left out. Models stand from the most used on. */
+  getSnapshot(scope: 'all', range: UsageRange, recentSessions: number): {
+    summary: { sessions: number; estimatedCostUsd: number | null; hasUnpricedModels: boolean }
+    daily: ({ day: string } & Row)[]
+    modelBreakdown: ({ label: string; estimatedCostUsd: number | null } & Row)[]
+  }
+  stopScanAdmission(): void
+  settleScansForShutdown(): Promise<void>
+  flush(): Promise<void>
+}
+export declare class ClaudeUsageStore extends UsageStore<ClaudeTokens> { private readonly maker: 'claude' }
+export declare class CodexUsageStore extends UsageStore<CodexTokens> { private readonly maker: 'codex' }
+export declare function stopUsageScanWorker(): Promise<void>
+export declare function structuredSessionRecoveryOptions(record: SessionRecord | null, env: NodeJS.ProcessEnv, input: { cache: object; assertCurrent(): void }): Promise<{ transcriptPath?: string }>
+export declare function readClaudeUsageScanFile(path: string): Promise<{ turns: ({ timestamp: string; model: string | null } & ClaudeTokens)[] }>
+/** Goes through the lines of one file in order, and keeps in `context` what it needs of those before. */
+export declare function parseCodexUsageRecord(line: string, context: object): ({ timestamp: string; model: string | null } & CodexTokens) | null
 
 export type Settings = {
   agentCmdOverrides: Readonly<Record<string, string>>

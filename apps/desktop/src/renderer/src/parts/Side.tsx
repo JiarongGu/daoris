@@ -25,6 +25,7 @@ function AccountMenu() {
     </MenuRadioGroup>)}
     {listed.length > 0 && <MenuSeparator />}
     <MenuItem icon="sliders" onSelect={to("accounts")}>{say.start.manage}</MenuItem>
+    <MenuItem icon="chart" onSelect={to("usage")}>{say.settings.usage}</MenuItem>
     {listed.length > 0 && <MenuItem icon="refresh" keepOpen onSelect={() => void call("accounts.refresh")}>{say.accounts.refresh}</MenuItem>}
   </Menu>;
 }

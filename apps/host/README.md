@@ -16,7 +16,7 @@ node apps/host/dist/main.js --data <放数据的目录，写绝对路径>
 
 存好以后，它先结束自己名下还在的程序，再让各个线程退，最多等 2 秒。先后不能反：在 Windows 上，线程往程序里写了东西又关了输入，那个程序不读也不退，线程就退不了。Orca 起程序的线程常常这样，例如另起一个 `claude` 去列斜杠命令。2 秒还退不了，只会是线程卡在原生代码里，它就发来 `heldUp`，`threads` 是哪几个线程，错误输出里也写一句，然后强行结束自己。这时退出码也不是 0，但东西都存好了，不算出错。
 
-名字和 Orca 的一样，`accounts.` 开头的和 `agentSession.keepWaiting`、`stopTask`、`list` 是道衍的。没有东西可答的方法答 `{}`，做不到的答一个写明原因的错误。全部名字、参数和答复的类型在 [`src/actions.ts`](src/actions.ts)，窗口直接用它。
+名字和 Orca 的一样，`accounts.`、`usage.` 开头的和 `agentSession.keepWaiting`、`stopTask`、`spent`、`list` 是道衍的。没有东西可答的方法答 `{}`，做不到的答一个写明原因的错误。全部名字、参数和答复的类型在 [`src/actions.ts`](src/actions.ts)，窗口直接用它。
 
 | 方法 | 参数 | 做什么 |
 | --- | --- | --- |
@@ -39,6 +39,7 @@ node apps/host/dist/main.js --data <放数据的目录，写绝对路径>
 | `agentSession.stopTask` | `sessionId`、`taskId`（`children` 里的 `providerId`） | 停下它留在后台的一件，不碰正在做的这一轮。停不了就报错 |
 | `agentSession.history`、`list` | `sessionId`，可省的 `limit`；无 | 看以前的内容，不写 `limit` 时是最近 40 条；列出会话 |
 | `agentSession.keepWaiting` | `sessionId`、`turnItemId`、`resetsAt`、`on` | 用完了在等的会话，`on` 为 `false` 时到点也不自己接着做，为 `true` 时恢复。前三样从 `agentSession.status` 里来 |
+| `agentSession.spent` | `sessionId` | 每一次回答用了多少令牌，答 `replies`：什么时候 `at`、实际是哪个模型 `model`、多大力度 `effort`、新读的 `input`、从那一家的缓存里读的 `cached`、写出的 `output`。只有 Claude 和 Codex 有 |
 | `agentSession.rewindCheckpoint` | `sessionId`、`itemId` | 退到这句话之前，会动哪些文件，见[退回](#退回和删除) |
 | `agentSession.rewind` | `sessionId`、`itemId`，可省的 `restoreFiles`、`seen` | 退回。文件一起退的，答里的 `filesRestored` 说退成没有 |
 | `agentSession.delete` | `sessionId` | 删掉会话，连它的回退点 |
@@ -71,6 +72,14 @@ Claude 和 Codex 可以各有几个账号。`agent` 写 `claude` 或 `codex`，`
 | `accounts.useComputer` | `agent`、`use` | 许不许用这台电脑上本来的登录，下次打开后台才生效。Claude 和 Codex 不行，见[下面](#账号和登录) |
 
 `accounts.list` 按家答，每家的 `accounts` 照人排的先后，正在登录时还有 `signIn`。一个账号有 `email`、`name`、`workspace`、`needsSignIn`、`selected`、`off`（停用着）、`limits`，用完了的还有 `usedUp.until`（什么时候恢复，说不准时是 `null`）。`sameAs` 是它和排在前面的哪一个其实是同一个账号，`was` 是重新登录时换了人、原来是谁，后台重开以后不再提。`limits` 是上一次读到的，没读过时没有：`session` 是 5 小时的，`weekly` 是一周的，各有 `usedPercent` 和 `resetsAt`；`status` 不是 `ok` 时 `why` 说是哪一种原因，`error` 是原话。
+
+### 花费
+
+| 方法 | 参数 | 做什么 |
+| --- | --- | --- |
+| `usage.read` | 可省的 `range`（`7d`、`30d`、`90d`、`all`，默认 `30d`）、`again` | 在道衍里做事用了多少，`makers` 里 Claude 和 Codex 各一份：每天的 `days`，每个模型的 `models`，几段对话 `conversations`，照公开标价估的美元 `cost`。`cost` 是 `null` 就是没有标价，`isPart` 是有的模型没算进去，`error` 是没有读成。五分钟内不重数，`again` 为 `true` 时马上重数 |
+
+时间都是 1970 年以来的毫秒数。
 
 ## 房间
 
@@ -197,6 +206,12 @@ $env:XDG_DATA_HOME = '<数据目录>\accounts\opencode\data'; opencode auth logi
 - **Antigravity 不听这个目录。** 没选用时，它也用这个人自己的 `~/.gemini` 和那里的登录，Orca 还把每段对话的目录链接到那里。
 - Kiro、Muse 和 Copilot 的登录，照 Orca 的代码看，不全在这个目录里，没选用时也可能用上本机的。
 - 后台启动时，Orca 会看一眼 `~/.grok/auth.json`，只为知道登录过没有，不往外发。
+
+## 花费只算道衍里的
+
+令牌从那一家的程序自己留下的对话文件里数，只数数据目录的 `accounts/.claude/projects` 和 `accounts/.codex/sessions`。这个人在道衍外面用同一家程序做的事不在里面，也不去读。数的活在另一个线程里做，结果记在 `state` 里，下次只看变了的文件。
+
+费用是假如照公开标价按量付费，大约要多少。订阅不这么收钱，它的额度是另一种计量，两样不互相换算。没有标价的模型不估，不写成 0。Claude 的文件里没有写力度，由后台在每轮开始时记在 `state/efforts.json`，以前的对话就没有。
 
 ## 额度和用完了怎么办
 
