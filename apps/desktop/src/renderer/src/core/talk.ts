@@ -164,7 +164,7 @@ export function entriesOf({ talk: { seats, said, asked }, folder, sessions, writ
       }
       const its = mine.filter(({ at }) => at > last && at <= line.at);
       // What it told a colleague meanwhile is no part of what this took.
-      const took = its[0] ? spentIn(spent[seat.session ?? ""], its[0].at, line.at).filter(({ at }) => !answers.some(one => one.at <= at && at <= (one.until ?? Infinity))) : [], used = took.length ? tookOf(took, say) : undefined;
+      const took = its[0] ? spentIn(spent[seat.session ?? ""], last, line.at).filter(({ at }) => !answers.some(one => one.at <= at && at <= (one.until ?? Infinity))) : [], used = took.length ? tookOf(took, say) : undefined;
       if (ran && took[0] && (ran.model !== took[0].model || ran.effort && took[0].effort && ran.effort !== took[0].effort)) {
         const old = ran, now = took[0], { at } = its[0]!;
         found.push({ at, entries: [{ at, entry: once(now, [from, old, at, say], () => ({ kind: "step", id: `switched-${line.seq}`, at, title: say.talk.switched(tookOf([old], say).runs, tookOf([now], say).runs), from })) }] });

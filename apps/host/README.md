@@ -39,7 +39,7 @@ node apps/host/dist/main.js --data <放数据的目录，写绝对路径>
 | `agentSession.stopTask` | `sessionId`、`taskId`（`children` 里的 `providerId`） | 停下它留在后台的一件，不碰正在做的这一轮。停不了就报错 |
 | `agentSession.history`、`list` | `sessionId`，可省的 `limit`；无 | 看以前的内容，不写 `limit` 时是最近 40 条；列出会话 |
 | `agentSession.keepWaiting` | `sessionId`、`turnItemId`、`resetsAt`、`on` | 用完了在等的会话，`on` 为 `false` 时到点也不自己接着做，为 `true` 时恢复。前三样从 `agentSession.status` 里来 |
-| `agentSession.spent` | `sessionId` | 每一次回答用了多少令牌，答 `replies`：什么时候 `at`、实际是哪个模型 `model`、多大力度 `effort`、新读的 `input`、从那一家的缓存里读的 `cached`、写出的 `output`。只有 Claude 和 Codex 有 |
+| `agentSession.spent` | `sessionId` | 每一次回答用了多少令牌，答 `replies`：什么时候 `at`、哪一家的 `agent`、实际是哪个模型 `model`、多大力度 `effort`、新读的 `input`、从那一家的缓存里读的 `cached`、写出的 `output`。只有 Claude 和 Codex 有。换过厂家的，几家的都在 |
 | `agentSession.rewindCheckpoint` | `sessionId`、`itemId` | 退到这句话之前，会动哪些文件，见[退回](#退回和删除) |
 | `agentSession.rewind` | `sessionId`、`itemId`，可省的 `restoreFiles`、`seen` | 退回。文件一起退的，答里的 `filesRestored` 说退成没有 |
 | `agentSession.delete` | `sessionId` | 删掉会话，连它的回退点 |
@@ -212,7 +212,7 @@ $env:XDG_DATA_HOME = '<数据目录>\accounts\opencode\data'; opencode auth logi
 
 令牌从那一家的程序自己留下的对话文件里数，只数数据目录的 `accounts/.claude/projects` 和 `accounts/.codex/sessions`。这个人在道衍外面用同一家程序做的事不在里面，也不去读。数的活在另一个线程里做，结果记在 `state` 里，下次只看变了的文件。
 
-费用是假如照公开标价按量付费，大约要多少。订阅不这么收钱，它的额度是另一种计量，两样不互相换算。没有标价的模型不估，不写成 0。Claude 的文件里没有写力度，由后台记在 `state/efforts.json`，以前的对话就没有。每一轮算它开始时的那个：中途改的从下一轮起用，和 Orca 一样。每一轮从几点开始，从会话记录里往回找，找到第一次改力度时的那一轮为止，一轮多长、改得多早都一样。这个文件坏了就当没有记过。
+费用是假如照公开标价按量付费，大约要多少。订阅不这么收钱，它的额度是另一种计量，两样不互相换算。没有标价的模型不估，不写成 0。Claude 的文件里没有写力度，由后台记在 `state/efforts.json`，以前的对话就没有。话交给它之前那一刻记下是哪一家、多大力度，所以中途改的从下一轮起算，和 Orca 一样，换过厂家也各归各的。没有人选过力度时，等那一家说了自己用的是哪档再补上。这个文件坏了就当没有记过。
 
 ## 额度和用完了怎么办
 

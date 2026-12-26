@@ -22,6 +22,8 @@ export interface BoxProps extends Omit<PromptComposerProps, "draft" | "onDraftCh
   team?: readonly Runs[] | undefined;
   /** What it runs on until its turn is over, where something else was chosen meanwhile. */
   still?: Runs | undefined;
+  /** Whose agent is at work there until another maker's takes over. `filling` is of that one. */
+  now?: string | undefined;
   /** What was chosen for it here so far. */
   choice?: Choice | undefined;
   who?: string | undefined;
@@ -30,7 +32,7 @@ export interface BoxProps extends Omit<PromptComposerProps, "draft" | "onDraftCh
   onSend: (text: string, files: readonly string[], how: SendHow) => Promise<unknown>;
 }
 
-export function Box({ draftId, run, team, still, choice, who = "", filling, onRun, onSend, ...composer }: BoxProps) {
+export function Box({ draftId, run, team, still, now = run?.maker, choice, who = "", filling, onRun, onSend, ...composer }: BoxProps) {
   const all = useSay(), say = all.run, [drafts] = useKept("drafts"), known = useStore(state => state.makers), maker = known.find(({ agent }) => agent === run?.maker), [looking, look] = useState(false), root = useRef<HTMLDivElement>(null);
   /** Once the model is chosen the next thing is to write. */
   const words = useMemo((): RefObject<HTMLElement | null> => ({ get current() { return root.current?.querySelector<HTMLElement>("[contenteditable='true']") ?? null; } }), []);
@@ -42,7 +44,7 @@ export function Box({ draftId, run, team, still, choice, who = "", filling, onRu
   const each = (team ?? (run ? [run] : [])).map(one => ({ ...one, maker: known.find(({ agent }) => agent === one.maker) })), isNever = !!maker && !maker.permissions.length && !team, may = new Set(each.map(one => mayOf(one.maker, one.permissions)));
   const nameOfMode = (id: string) => all.cast.permissions[id]?.[0] ?? id, modes = Object.keys(all.cast.permissions).filter(id => each.some(one => modesOf(one.maker).includes(id))).map((id): PermissionMode => ({ id, name: nameOfMode(id), description: isNever ? all.cast.never : all.cast.permissions[id]?.[1] ?? "", ...id === "full-access" && { tone: "warning" } }));
   // How full the model is and what is left of the account are asked about in one breath.
-  const account = useStore(state => state.accounts.find(({ agent }) => agent === run?.maker)?.accounts.find(({ selected }) => selected)), lines = useLimitLines(useMemo(() => account ? windowsOf(account, all.accounts) : [], [account, all]));
+  const account = useStore(state => state.accounts.find(({ agent }) => agent === now)?.accounts.find(({ selected }) => selected)), lines = useLimitLines(useMemo(() => account ? windowsOf(account, all.accounts) : [], [account, all]));
   const asides = account && [{ id: "account", title: `${all.accounts.left} · ${accountName(account)}`, lines: lines.length ? lines : [{ id: "unread", label: unread(account, all.accounts) }] }];
   const foot = run && <>
     {filling && <ContextGauge usage={filling} asides={asides} />}

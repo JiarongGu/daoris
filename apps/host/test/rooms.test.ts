@@ -359,6 +359,17 @@ for (const maker of ['claude', 'codex']) test(`what the person chooses for one r
   await until('it to have dealt with them', () => host.notices.filter(({ params }) => /Checked/.test(params.message?.text)).length === 2)
   assert.doesNotMatch(log().at(-1).mode, /bypass|danger/i)
   assert.ok(!host.notices.some(({ params }) => params.message?.failed))
+
+  // What each maker's agent took is known of all of them, with how hard that one thought, chosen or not.
+  const other = maker === 'claude' ? 'codex' : 'claude', told = () => host.notices.filter(({ params }) => /^Dinner on Sat/.test(params.message?.text)).length
+  for (const choice of [{ maker: other }, { maker, effort: 'low' }]) {
+    const before = told()
+    await host.call('room.choose', { seat, ...choice })
+    await host.call('room.say', { room, text: 'What day is the dinner?' })
+    await until('it to have answered', () => told() > before)
+  }
+  const each = (await host.call('agentSession.spent', { sessionId: session })).replies.map(({ agent, effort }: any) => `${agent} ${effort}`)
+  assert.deepEqual(each.filter((one: string, at: number) => one !== each[at - 1]), [`${maker} low`, `${maker} high`, `${other} low`, `${maker} low`])
   await host.close()
 })
 
@@ -704,10 +715,11 @@ describe('an account used up in the middle of a turn', { concurrency: true, time
   })
 
   test('nobody waits for room on it once the seat is another maker\'s, who goes on at the next words', async (t) => {
-    const { host, room, wrens, log } = await begin(t, 'former', 'codex', () => ({ [ONE]: Date.now() + HOUR }))
+    const { host, room, seat, wrens, log } = await begin(t, 'former', 'codex', () => ({ [ONE]: Date.now() + HOUR }))
     await until('it to wait', () => waits(host))
     await host.call('role.change', { id: wrens, maker: 'grok' })
     await until('it to have stopped', () => host.notices.find(({ params }) => params.message?.stopped), 5_000)
+    await assert.rejects(host.call('room.tryAgain', { seat }), /nobody waits/)
     await host.call('room.say', { room, text: 'Go on.' })
     await said(host, room, /Dinner on Saturday/)
     assert.deepEqual([log().at(-1).agent, waits(host), host.statuses.at(-1).usageLimitContinue], ['grok', null, undefined])

@@ -34,7 +34,6 @@ import {
   type ConversationJournal,
   type ConversationStatus,
   type Envelope,
-  type HistoryPage,
   type Model,
   type PermissionMode
 } from '@daoris/refs/orca'
@@ -47,7 +46,7 @@ import { fileURLToPath } from 'node:url'
 import { keepsAccounts, openAccounts } from './accounts.ts'
 import { followQuestions, type Asking } from './questions.ts'
 import { previewRewind } from './rewind.ts'
-import { openUsage, type Span } from './usage.ts'
+import { openUsage } from './usage.ts'
 
 /** By then a maker has said how full its model is. */
 const MEASURED = 1_500
@@ -117,6 +116,7 @@ export async function openConversations({ data, state, commands, computer }: Ope
   setAppEnvironment(environment)
   const accounts = await openAccounts({ data, state, commands, computer })
   const programs = { agentCmdOverrides: commands }
+  const usage = openUsage(state)
   const equipped = new Map<string, Equipment>()
   setHandoffText(async (journal) => equipped.get(journal.identity.sessionId)?.handOver?.(journal))
   /** What an agent has not been told yet, or not as it is now, goes ahead of the next words to it. Orca keeps what it has been told. */
@@ -156,6 +156,8 @@ export async function openConversations({ data, state, commands, computer }: Ope
    *  one with more or less than the person lets them at that moment, however long the agent took to start. */
   async function beforeWords(sessionId: string, _: unknown, held?: string | null) {
     await holdTo(sessionId)
+    const { provider, options } = host.deps.store.getRecord(sessionId)!
+    usage.begins(sessionId, provider, options?.effort ?? null)
     return toTell(sessionId, held)
   }
   const host = await ensureStructuredAgentSessionHost({
@@ -194,14 +196,14 @@ export async function openConversations({ data, state, commands, computer }: Ope
     resolveSessionToolServers: async (record) => (await equipped.get(record.sessionId)?.tools(record)) ?? SessionMcpTools.none
   })
 
-  const usage = openUsage(state)
   host.subscribeStatus({
     id: 'daoris:accounts',
     emit(event) {
       if (event.type !== 'status') return
-      if (event.session.status !== 'working') return accounts.tell()
-      const { effort } = host.deps.store.getRecord(event.session.sessionId)?.options ?? {}
-      if (effort) usage.thinks(event.session.sessionId, effort)
+      const { sessionId, status } = event.session, { provider = '', options } = host.deps.store.getRecord(sessionId) ?? {}
+      // Orca fills in what nobody chose once the agent has said what it runs on.
+      if (options?.effort && equipped.get(sessionId)?.runsOn?.().effort === undefined) usage.thinks(sessionId, provider, options.effort)
+      if (status !== 'working') accounts.tell()
     }
   })
 
@@ -240,19 +242,6 @@ export async function openConversations({ data, state, commands, computer }: Ope
     if (!record || wanted.maker === record.provider) return wanted
     const { provider } = record, { permissions } = wanted
     return queuedPickApprovalRefusal(wanted.maker, record) ?? queuedPickApprovalRefusal(wanted.maker, { provider, permissionMode: modeWith(provider, permissions) }) ? { maker: provider, permissions } : wanted
-  }
-  /** The turns of a conversation, the last one first, back to the one that was under way at `since`. */
-  async function turnsBackTo(sessionId: string, since: number): Promise<Span[]> {
-    const turns: { from: number; to?: number | undefined }[] = []
-    for (let from: { direction: 'tail' } | { direction: 'before'; cursor: HistoryPage['window']['nextCursor'] } = { direction: 'tail' }; ; ) {
-      const { items, hasOlder, window }: HistoryPage = (await host.history({ sessionId, limit: 200, ...from })).page
-      // A helper's turns are no turns of the conversation.
-      for (const { body, observedAt, agentId } of items) if (body.kind === 'turn' && !agentId) turns.push({ from: body.startedAt ?? observedAt, to: body.completedAt })
-      turns.sort((one, other) => other.from - one.from)
-      // One that was cut off does not say when it ended.
-      if (!hasOlder || !items.length || (turns.at(-1)?.from ?? Infinity) <= since) return turns.map(({ from, to }, at) => ({ from, to: to ?? turns[at - 1]?.from ?? Infinity }))
-      from = { direction: 'before', cursor: window.nextCursor }
-    }
   }
   const takesPictures = (agent: string) => host.deps.agents.capabilities(agent)?.imagePrompts ?? false
 
@@ -397,7 +386,6 @@ export async function openConversations({ data, state, commands, computer }: Ope
         const { provider, options } = host.deps.store.getRecord(sessionId)!
         if (maker === provider && wanted !== undefined && wanted !== options?.[key]) await set(key, wanted)
       }
-      if (maker === makerOf(sessionId) && effort) usage.thinks(sessionId, effort)
       changed?.()
     },
     /** A few words on what a conversation is about, from its first. None where its maker has no way to be asked beside it. */
@@ -440,11 +428,8 @@ export async function openConversations({ data, state, commands, computer }: Ope
     },
     accounts,
     usage: usage.read,
-    /** Which model gave each reply in a conversation, how hard it thought and how many tokens that took. */
-    async spent({ sessionId }: { sessionId: string }) {
-      const record = host.deps.store.getRecord(sessionId)
-      return { replies: await usage.spent(sessionId, record, { ...process.env, ...(record ? accounts.environmentOf(record.provider) : {}) }, (since) => turnsBackTo(sessionId, since)) }
-    },
+    /** Whose agent and which model gave each reply in a conversation, how hard it thought and how many tokens that took. */
+    spent: async ({ sessionId }: { sessionId: string }) => ({ replies: await usage.spent(sessionId, host.deps.store.getRecord(sessionId), (agent) => accounts.homes.resolve(agent, 'read')) }),
     /** What every conversation is doing, and what one that a limit stopped waits for. */
     onStatus: (emit: (status: ConversationStatus & { accountId: string | null }) => void) =>
       host.subscribeStatus({

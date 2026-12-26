@@ -60,7 +60,7 @@ test("the person's words stand where they were said, and two at work are not mix
 });
 
 test("what an answer took stands below it, without what a colleague was told meanwhile, and another model has a line of its own", () => {
-  const said = [line(10, 100, PERSON, "One?"), line(11, 200, WRITER, "One."), line(12, 300, PERSON, "Two?"), line(13, 500, WRITER, "Two.")], reply = (at: number, model: string, effort: string | undefined, input: number) => ({ at, model, effort, input, cached: 5, output: 2 });
+  const said = [line(10, 100, PERSON, "One?"), line(11, 200, WRITER, "One."), line(12, 300, PERSON, "Two?"), line(13, 500, WRITER, "Two.")], reply = (at: number, model: string, effort: string | undefined, input: number) => ({ at, agent: "claude", model, effort, input, cached: 5, output: 2 });
   const asked = [{ seq: 15, at: 350, from: CHECKER, to: WRITER, text: "Saturday?", answer: "Yes", until: 360 }], sessions = { w: [turn("a", 110), row("a", 150, words("One.")), turn("b", 310), row("b", 400, words("Two."))] };
   const entries = read({ said, asked }, sessions, {}, { w: [reply(150, "claude-opus-5-6", undefined, 10), reply(320, "claude-sonnet-5-6", "high", 1000), reply(355, "claude-sonnet-5-6", "high", 7), reply(400, "claude-sonnet-5-6", "high", 234)] });
   assert.deepEqual(told(entries), ["You: One?", "Writer: One.", "Writer done", "You: Two?", "Opus 5.6 -> Sonnet 5.6 · High", "Writer: Two.", "Writer done"]);
@@ -188,5 +188,10 @@ test("where another maker's agent took over, what the one before did stays there
   assert.deepEqual(entries.flatMap(entry => entry.kind === "message" ? entry.message.from.maker ?? "" : []), ["", "one", "", "two"]);
   // One was to take over, was stopped before it had a word, and the one before goes on.
   assert.deepEqual(told(read({ seats: [{ ...seats[0], maker: "one" }], said: [...said.slice(0, 3), line(31, 325, WRITER, "", { handed: { ...handed, to: "one" } }), line(40, 400, WRITER, "Checked.")] }, {})), ["You: Go on.", "Writer: Written.", "Writer done", "You: Check it.", "Writer: Checked.", "Writer done"]);
+  // Each took what its own agent did. The first of a turn can be stamped a moment before that began.
+  const reply = (at: number, agent: string, model: string, input: number) => ({ at, agent, model, effort: undefined, input, cached: 0, output: 1 });
+  const took = read({ seats: [{ ...seats[0], maker: "two" }], said }, { w: [turn("a", 110), row("a", 130, words("Written.")), orcas, turn("b", 320), row("b", 330, words("Checked."))] }, {}, { w: [reply(130, "claude", "claude-opus-5-6", 7), reply(319, "codex", "gpt-5.5", 10), reply(330, "codex", "gpt-5.5", 20)] });
+  assert.deepEqual(told(took), ["You: Go on.", "Writer: Written.", "Writer done", "You: Check it.", "one to two, about 300: 2 said, 1 steps, 1 out, 1 cut 0 left, 1 lost, as it was", "Writer: Checked.", "Writer done"]);
+  assert.deepEqual(took.flatMap(entry => entry.kind === "turn" ? [[entry.turn.ran, entry.turn.facts?.[0]?.value]] : []), [["Opus 5.6", "7"], ["GPT 5.5", "30"]]);
   assert.deepEqual(told(read({ said: [...said.slice(0, 1), line(20, 200, WRITER, "Not ended.", { failed: true })] }, {})), ["You: Go on.", "Writer failed: It is still there."]);
 });

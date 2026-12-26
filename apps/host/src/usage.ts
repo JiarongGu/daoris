@@ -8,9 +8,9 @@ import { join } from 'node:path'
 /** `input` was read anew and `cached` out of what the maker had kept, which costs a tenth or so. */
 type Tokens = { input: number; cached: number; output: number }
 /** One reply of a model, out of the many that a turn can take. */
-export type Spent = Tokens & { at: number; model: string | null; effort?: string | undefined }
-/** From when to when a turn went on. */
-export type Span = { from: number; to: number }
+type Reply = Tokens & { at: number; model: string | null; effort?: string | undefined }
+/** `agent` is whose it was: a conversation can have had several. */
+export type Spent = Reply & { agent: string }
 
 type ClaudeTokens = { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number }
 const ofClaude = ({ inputTokens, outputTokens: output, cacheReadTokens: cached, cacheWriteTokens }: ClaudeTokens): Tokens => ({ input: inputTokens + cacheWriteTokens, cached, output })
@@ -42,7 +42,7 @@ export function openUsage(state: string) {
 
   // Claude's files name the model of a reply, and not how hard it was made to think.
   const file = join(state, 'efforts.json')
-  let efforts: Record<string, [at: number, effort: string][]> = {}
+  let efforts: Record<string, [at: number, agent: string, effort: string | null][]> = {}
   try {
     efforts = JSON.parse(readFileSync(file, 'utf8')) ?? {}
   } catch {
@@ -59,32 +59,38 @@ export function openUsage(state: string) {
       }))
       return [told('claude', claude, claude.getSnapshot('all', range, 0), ofClaude), told('codex', codex, codex.getSnapshot('all', range, 0), ofCodex)]
     },
-    /** Says how hard a conversation's model thinks from now on. */
-    thinks(sessionId: string, effort: string) {
-      const known = (efforts[sessionId] ??= [])
-      if (known.at(-1)?.[1] === effort) return
-      known.push([Date.now(), effort])
+    /** Says how hard a conversation's model is to think about the words it is about to get, and all it gets by itself after those. Null
+     *  where nobody chose that. */
+    begins(sessionId: string, agent: string, effort: string | null) {
+      const known = (efforts[sessionId] ??= []), [, was, before] = known.at(-1) ?? []
+      if (was === agent && before === effort) return
+      known.push([Date.now(), agent, effort])
+      keep()
+    },
+    /** Says how hard it does, where nobody chose that and its maker has told by now. */
+    thinks(sessionId: string, agent: string, effort: string) {
+      const last = efforts[sessionId]?.at(-1)
+      if (last?.[1] !== agent || last[2] !== null) return
+      last[2] = effort
       keep()
     },
     forget(sessionId: string) {
       if (delete efforts[sessionId]) keep()
     },
-    /** What each reply in a conversation took. None where the maker keeps no such file. What is chosen in the middle of a turn holds from
-     *  the next, so `turnsBackTo` is asked for them, the last one first, back to the one that was under way then. */
-    async spent(sessionId: string, record: SessionRecord | null, env: NodeJS.ProcessEnv, turnsBackTo: (since: number) => Promise<readonly Span[]>): Promise<Spent[]> {
-      const { transcriptPath: path } = await structuredSessionRecoveryOptions(record, env, { cache: {}, assertCurrent() {} })
-      if (!path) return []
-      const replies = record?.provider === 'claude' ? (await readClaudeUsageScanFile(path)).turns.map(({ timestamp, model, ...row }): Spent => ({ at: Date.parse(timestamp), model, ...ofClaude(row) })) : await fromCodex(path)
-      const known = efforts[sessionId] ?? [], [, changed] = known
-      // One that never changed holds for all of them.
-      const turns = changed && replies.some(({ effort }) => !effort) ? await turnsBackTo(changed[0]) : []
-      return replies.map((one) => {
-        // The first of a turn can be stamped a moment before the host saw that begin, and is in none then. It is not the one's before.
-        const from = turns.find(({ from, to }) => from <= one.at && one.at <= to)?.from ?? one.at
-        // Of the first turn it is only known once that is under way.
-        const [, effort] = known.findLast(([at]) => at <= from) ?? known.find(([at]) => at <= one.at) ?? []
-        return { ...one, effort: one.effort ?? effort }
-      })
+    /** What each reply in a conversation took, whichever maker's agent gave it. None of a maker that keeps no such file. `homeOf` says where
+     *  one has its conversations that is not at work there now. */
+    async spent(sessionId: string, record: SessionRecord | null, homeOf: (agent: string) => Promise<SessionRecord['accountHome']>): Promise<Spent[]> {
+      if (!record) return []
+      const before = (record.pastConversations ?? []).map(({ provider: agent, nativeId }) => ({ agent, nativeId })), now = record.providerHandleChain.at(-1)?.handle
+      const all = new Map([...before, ...(now ? [now] : [])].map((one) => [`${one.agent}/${one.nativeId}`, one])), known = efforts[sessionId] ?? []
+      const replies = await Promise.all([...all.values()].map(async ({ agent, nativeId }): Promise<Spent[]> => {
+        const read = READS[agent]
+        if (!read) return []
+        const its = { ...record, provider: agent, accountHome: agent === record.provider ? record.accountHome : await homeOf(agent), providerHandleChain: [{ handle: { agent, nativeId } }] }
+        const { transcriptPath: path } = await structuredSessionRecoveryOptions(its, process.env, { cache: {}, assertCurrent() {} })
+        return path ? (await read(path)).map((one) => ({ ...one, agent, effort: one.effort ?? known.findLast(([at, whose]) => at <= one.at && whose === agent)?.[2] ?? undefined })) : []
+      }))
+      return replies.flat().sort((one, other) => one.at - other.at)
     },
     async close() {
       for (const store of stores) store.stopScanAdmission()
@@ -95,8 +101,15 @@ export function openUsage(state: string) {
   }
 }
 
-async function fromCodex(path: string): Promise<Spent[]> {
-  const context = { sessionId: '', rootSessionId: null, sessionCwd: null, currentCwd: null, currentModel: null, previousTotals: null }, replies: Spent[] = []
+/** What the files say that the makers' programs keep of a conversation. */
+const READS: Record<string, ((path: string) => Promise<Reply[]>) | undefined> = { claude: fromClaude, codex: fromCodex }
+
+async function fromClaude(path: string): Promise<Reply[]> {
+  return (await readClaudeUsageScanFile(path)).turns.map(({ timestamp, model, ...row }) => ({ at: Date.parse(timestamp), model, ...ofClaude(row) }))
+}
+
+async function fromCodex(path: string): Promise<Reply[]> {
+  const context = { sessionId: '', rootSessionId: null, sessionCwd: null, currentCwd: null, currentModel: null, previousTotals: null }, replies: Reply[] = []
   let effort: string | undefined
   const file = await open(path)
   for await (const line of file.readLines()) {

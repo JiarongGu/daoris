@@ -606,7 +606,8 @@ function claudeStandIn() {
         if (subtype === 'apply_flag_settings') Object.assign(report, { effort: settings.effortLevel ?? report.effort, folders: settings.permissions?.additionalDirectories ?? report.folders })
         const efforts = { supportsEffort: true, supportedEffortLevels: ['low', 'high'] }
         const response = {
-          get_settings: { model, permissionMode },
+          // It says how hard it thinks also where nobody chose that.
+          get_settings: { model, permissionMode, applied: { model, effort: report.effort ?? 'low' } },
           get_context_usage: { model, totalTokens: holds() / 4, maxTokens: holds(), percentage: 25, categories: [{ name: 'Messages', tokens: holds() / 4 }] }
         }[subtype] ?? { commands: [], models: [['stand-in', 'Stand-in'], ['mini', 'Mini']].map(([value, displayName]) => ({ value, displayName, description: displayName, ...efforts })), capabilities: ['msg_lifecycle_v1'] }
         send({ type: 'control_response', response: { subtype: 'success', request_id: frame.request_id, response } })

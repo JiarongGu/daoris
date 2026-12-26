@@ -320,7 +320,8 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
           trying.set(id, now)
           const go = async () => {
             await conversations.ready(sessionId)
-            await conversations.send({ sessionId, text: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE })
+            // The person may have stopped it by now, or chosen another maker. Then nothing is to go on there.
+            if (waits.has(id) && runsOn(kernel, seat(id)).maker === conversations.makerOf(sessionId)) await conversations.send({ sessionId, text: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE })
           }
           go().catch((error) => {
             trying.delete(id)

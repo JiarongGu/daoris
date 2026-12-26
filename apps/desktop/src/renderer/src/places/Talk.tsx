@@ -113,7 +113,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
         {!first && busy.map(seat => !seat.waits && <AtWork key={seat.id} seat={seat} folder={room.folder} />)}
         {/* Chosen while its account is waited for, another takes its place at once. One that cannot is told of beside that. */}
         {!first && room.seats.filter(seat => seat.waits ? seat.stays : seat.since === undefined && !busy.includes(seat)).map(seat => <Next key={seat.id} seat={seat} />)}
-        <Box key={room.id} draftId={draftId} editorRef={editor} placeholder={say.talk.placeholder} run={runs} still={still} choice={aim?.choice} who={aim?.name} filling={filling}
+        <Box key={room.id} draftId={draftId} editorRef={editor} placeholder={say.talk.placeholder} run={runs} still={still} now={aim?.maker} choice={aim?.choice} who={aim?.name} filling={filling}
           onRun={choice => { void runOn(aim!, choice).catch((error: Error) => toast.show({ title: error.message, tone: "danger" })); }}
           activity={working.length ? "running" : "idle"} send={{ ways: ["queue", "steer"] }} onStop={() => Promise.all(working.map(({ id }) => call("room.stop", { seat: id })))}
           notice={!first && busy.map(seat => seat.waits && <Held key={seat.id} seat={seat} waits={seat.waits} />)}

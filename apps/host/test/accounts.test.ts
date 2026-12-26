@@ -266,7 +266,7 @@ test('only what was done in Daoris is counted, and each reply is told with what 
     rmSync(at('workspace', 'job.txt'))
     replies.push(...(await host.call('agentSession.spent', { sessionId })).replies.map(({ at: _, ...reply }: any) => reply))
   }
-  assert.deepEqual(replies, [{ model: 'stand-in', input: 1, cached: 0, output: 1, effort: 'high' }, { model: 'stand-in', input: 60, cached: 40, output: 20, effort: 'high' }])
+  assert.deepEqual(replies, [{ agent: 'claude', model: 'stand-in', input: 1, cached: 0, output: 1, effort: 'high' }, { agent: 'codex', model: 'stand-in', input: 60, cached: 40, output: 20, effort: 'high' }])
   const { makers } = await host.call('usage.read', { range: 'all', again: true })
   assert.deepEqual(makers.map(({ models, cost, isPart }: any) => [models, cost, isPart]), [
     [[{ model: 'stand-in', cost: null, input: 1, cached: 0, output: 1 }], null, true], [[{ model: 'stand-in', cost: null, input: 60, cached: 40, output: 20 }], null, true]

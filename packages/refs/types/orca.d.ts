@@ -116,8 +116,7 @@ export type Submission = {
 export type Journal = { items: readonly Item[]; submissions: readonly Submission[] }
 /** What is new, and what is gone since the last. */
 type Rows = Journal & { removedItemIds: readonly string[] }
-type Cursor = { readonly cursor: unique symbol }
-export type HistoryPage = Rows & { epoch: string; hasOlder: boolean; window: { nextCursor: Cursor } }
+export type HistoryPage = Rows & { epoch: string; hasOlder: boolean }
 
 /** Something sent that waits for the turn before it to end. A `returned` one waits for a person, and so does all that waits
  *  when an agent was stopped or its turn failed. */
@@ -259,8 +258,7 @@ export interface ConversationHost {
     startAttemptsEnded(sessionId: string): Promise<void>
   }
   /** Not `ok` when the caller's place in the conversation is gone; the page is the newest either way. */
-  /** 40 rows where no `limit` is given, and never more than 200 or so many bytes. `before` goes on from the page that gave the cursor. */
-  history(request: { sessionId: string; limit?: number } & ({ direction: 'tail' } | { direction: 'before'; cursor: Cursor })): Promise<{ ok: boolean; page: HistoryPage }>
+  history(request: { sessionId: string; direction: 'tail'; limit?: number }): Promise<{ ok: boolean; page: HistoryPage }>
 }
 
 /** The one that is open. */
@@ -354,7 +352,10 @@ export type SessionRecord = { readonly record: unique symbol; provider: string; 
   /** There from the moment another maker took over until its agent has taken the first words, with what came before. */
   providerHandoff?: { fromProvider: string }
   /** There from the first time another maker took over. */
-  providerSwitchedAtFence?: number }
+  providerSwitchedAtFence?: number
+  /** What its maker's program calls the conversation, the last one last, and what those of the makers before called it. */
+  providerHandleChain: readonly { handle: { agent: string; nativeId: string } }[]
+  pastConversations?: readonly { provider: string; nativeId: string }[] }
 /** All of a conversation as Orca keeps it, and where. */
 export type ConversationJournal = { readonly identity: { sessionId: string }; readonly stateDirectory: string; readonly reads: { continuationContext(): Promise<Kept> } }
 /** Of a `continued` row there is only a part of the text here. All that is kept of it goes into the file. */
