@@ -6,7 +6,7 @@ import { Avatar, Button, Row, Segments, Stack, Text, TextButton } from "@daoris/
 import { Dialog } from "@daoris/ui/navigation";
 import { RecipientParts, RecipientSeats, type Recipient } from "@daoris/ui/prompt";
 import { startWith, useDesk, type Chosen } from "../core/desk.ts";
-import { makerName, usePeople } from "../core/people.ts";
+import { agentOf, makerName, usePeople } from "../core/people.ts";
 import { call, readCast, useStore } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
 
@@ -23,10 +23,9 @@ export function useSignIn(): { offers: ReactNode; ready: boolean } {
 
 /** Everybody there is, as the lists that offer them want it. */
 export function useRecipients() {
-  const people = usePeople(), cast = useStore(state => state.cast)!, makers = useStore(state => state.makers), say = useSay();
-  const runs = (id: number) => { const role = cast.roles.find(one => one.id === id); return role && [makerName(makers, role.maker), role.model].filter(Boolean).join(" · "); };
+  const people = usePeople(), cast = useStore(state => state.cast)!, say = useSay();
   const companions = cast.companions.map((one): Recipient & { companion: number } => ({ who: people.companion(one), duty: one.nature, note: say.people.companion, companion: one.id }));
-  const roles = cast.roles.map((one): Recipient & { role: number } => ({ who: people.role(one), duty: one.work.split("\n")[0], note: runs(one.id), alone: true, role: one.id }));
+  const roles = cast.roles.map((one): Recipient & { role: number } => ({ who: people.role(one), duty: one.work.split("\n")[0], note: agentOf(people.role(one)), alone: true, role: one.id }));
   return { companions, roles };
 }
 

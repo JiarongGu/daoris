@@ -1,6 +1,7 @@
 // Who is who: a companion, or a role that works in nobody's name. The same one is the same in every room.
 import { useMemo } from "react";
 import type { Participant } from "@daoris/ui/conversation";
+import { modelName } from "@daoris/refs/orca-tools";
 import { useStore, type Cast, type Maker, type Seat } from "./store.ts";
 import { useSay } from "./words.ts";
 
@@ -8,6 +9,8 @@ export type Role = Cast["roles"][number];
 export type Companion = Cast["companions"][number];
 export type Project = Cast["projects"][number];
 
+/** Whose agent does somebody's work, and on which model. */
+export const agentOf = ({ maker, model }: Participant) => [maker, model].filter(Boolean).join(" · ");
 export const makerName = (makers: readonly Maker[], agent: string) => makers.find(maker => maker.agent === agent)?.name ?? agent;
 
 export interface People {
@@ -28,7 +31,7 @@ export function usePeople(): People {
       const role = roles.get(id), wanted = choice?.maker ?? role?.maker, maker = at ?? wanted, model = was !== undefined ? was ?? undefined : maker !== wanted ? undefined : choice?.model ?? (maker === role?.maker ? role?.model : undefined);
       const face = companion === undefined ? undefined : faces.get(companion);
       return once([companion ?? "", id, name, maker, model].join("/"), () => ({
-        id: companion === undefined ? `role/${id}` : `companion/${companion}`, name, role: companion === undefined ? undefined : role?.name, maker: maker && makerName(makers, maker), model, ...face && { face },
+        id: companion === undefined ? `role/${id}` : `companion/${companion}`, name, role: companion === undefined ? undefined : role?.name, maker: maker && makerName(makers, maker), model: maker && model && modelName(maker, model), ...face && { face },
       }));
     };
     return {

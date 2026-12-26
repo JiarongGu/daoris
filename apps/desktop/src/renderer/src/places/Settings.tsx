@@ -8,7 +8,7 @@ import { SettingsDraft, SettingsEntry, SettingsPart, SettingsRow, SettingsRows, 
 import { lapsedIn } from "../core/accounts.ts";
 import { useDesk } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
-import { makerName, usePeople, type Companion, type Project, type Role } from "../core/people.ts";
+import { agentOf, usePeople, type Companion, type Project, type Role } from "../core/people.ts";
 import { mayOf, modesOf } from "../core/running.ts";
 import { bridge, call, letAll, readCast, useStore } from "../core/store.ts";
 import type { Result } from "../../../bridge.ts";
@@ -112,7 +112,7 @@ function Kept<What extends One>({ all, open, make, summary, mark, form }: { all:
 }
 
 export function Settings({ section = "general", id, account }: { section?: string; id?: number; account?: string }) {
-  const say = useSay(), words = say.settings, { go, back } = useDesk(), people = usePeople(), cast = useStore(state => state.cast)!, makers = useStore(state => state.makers), accounts = useStore(state => state.accounts);
+  const say = useSay(), words = say.settings, { go, back } = useDesk(), people = usePeople(), cast = useStore(state => state.cast)!, accounts = useStore(state => state.accounts);
   const lapsed = lapsedIn(accounts).length;
   const pages = [
     { id: "general", title: words.general, description: words.generalNote, icon: "sliders" as const }, { id: "accounts", title: words.accounts, description: words.accountsNote, icon: "key" as const, waiting: lapsed, waitingLabel: say.accounts.needsSignIn }, { id: "usage", title: words.usage, description: words.usageNote, icon: "chart" as const },
@@ -125,7 +125,7 @@ export function Settings({ section = "general", id, account }: { section?: strin
   return <SettingsShell ref={shell} title={words.title} back={{ label: words.back, onBack: () => back ? back() : go({ to: "home" }), keys: "Escape" }} pages={pages} page={section} onPageChange={section => go({ to: "settings", section })}>
     {section === "general" ? <General /> : section === "accounts" ? <Accounts account={account} /> : section === "usage" ? <Usage />
       : section === "companions" ? <Kept<Companion> all={cast.companions} open={id} make={say.people.addCompanion} summary={one => one.nature} mark={one => <ParticipantMark who={people.companion(one)} size="md" />} form={(was, done) => <CompanionForm was={was} done={done} />} />
-      : section === "roles" ? <Kept<Role> all={cast.roles} open={id} make={say.people.addRole} summary={one => [makerName(makers, one.maker), one.model].filter(Boolean).join(" · ")} mark={one => <ParticipantMark who={people.role(one)} size="md" />} form={(was, done) => <RoleForm was={was} done={done} />} />
+      : section === "roles" ? <Kept<Role> all={cast.roles} open={id} make={say.people.addRole} summary={one => agentOf(people.role(one))} mark={one => <ParticipantMark who={people.role(one)} size="md" />} form={(was, done) => <RoleForm was={was} done={done} />} />
       : <Kept<Project> all={cast.projects} open={id} make={say.find.projects} summary={one => one.folder} mark={() => null} form={(was, done) => <ProjectForm was={was} done={done} />} />}
   </SettingsShell>;
 }
