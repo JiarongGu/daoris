@@ -57,7 +57,7 @@ npm run refs -- use orca <完整的提交号>
 
 一处是 `structured-agent-session-provider-handoff.ts` 里写摘录的那一个函数，只在把话交给接手的那一家时换，文件里别的照旧用 Orca 的。它没有留口子，补在前后又会把同一句话给两遍。`src/handoff.ts` 的那份不答时仍用 Orca 的。换版本以后看一眼它的参数和用它的那一处（`delivery/structured-agent-session-handover.ts`）。
 
-第二处是 Orca 的 `codex-accounts/login/codex-login-session.ts`，换成 `src/codex-login.ts`。原来的在 Windows 上开一个命令行窗口运行 `codex login`，网址和登录码只有那个窗口里看得到，重新登录时也没有别的走法，没有设置可改。换的只是“怎么登”：改问 Codex 自己的服务要网址和码。有哪些账号、登完以后怎么处理，仍是 Orca 的。
+第二处是 Orca 的 `codex-accounts/login/codex-login-session.ts`，换成 `src/codex-login.ts`。原来的在 Windows 上开一个命令行窗口运行 `codex login`，网址和登录码只有那个窗口里看得到，重新登录时也没有别的走法，没有设置可改。换的只是“怎么登”：改问 Codex 自己的服务要网址和码，而且先在 Orca 外面登好，再由它收下。它从开始登到登完都占着 Codex 的账号，人去网页上的这段时间，用完了的换不了号，人换一个号又会把登录掐断。有哪些账号、收下以后怎么处理，仍是 Orca 的。
 
 第三处是 Node 自带的模块：Orca 管 Codex 和统计 Claude 用量的代码（`tools/build.ts` 里的 `CODEX_CODE` 列出是哪几个目录）里，`node:os` 换成 `src/codex-home.ts`，只改 `homedir` 的答案。管 Codex 的把所有账号共用的对话记录放在 `主目录/.codex`，统计用量的去读 `主目录/.claude`，都写死了，没有设置可改。不换，前一样会写进这个人自己的 Codex，后一样会把他在道衍外面做的事也算进来。Codex 的用量不用另外换：它跟着 `CODEX_HOME` 走。换 Orca 的版本以后，看一眼它有没有把这类代码挪到别的目录；`apps/host/test/host.ts` 在每个测试关掉后台时核对这个人的目录没有变。
 

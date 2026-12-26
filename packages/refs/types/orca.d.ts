@@ -472,7 +472,13 @@ export declare const runClaudeCommandProcess: RunProgram
 /** Rejects where the program ends without having let anybody in, and once the channel is aborted. */
 export declare function runClaudePastedCodeLogin(folder: SignInFolder, run: RunProgram, channel: SignInChannel, setCancel: () => void): Promise<void>
 export declare function isClaudeLocalSignInLink(link: string): boolean
-export declare const CODEX_SIGN_IN_MS: number
+export declare function resolveClaudeCommandAsync(): Promise<string>
+type CodexWay = 'page' | 'code'
+export declare const CODEX_SIGN_IN_MS: Record<CodexWay, number>
+/** The page asks for `code`, where it was asked for with one. Rejects where nobody has signed in, and once it is aborted. */
+export declare function signInToCodex(home: string, asked: { way: CodexWay; signal: AbortSignal; onPage(page: { url: string; code?: string | undefined }): void }): Promise<void>
+/** For as long as `take` runs, Orca finds that folder signed in to wherever it would have the person sign in to Codex. */
+export declare function handOver<T>(home: string, take: () => Promise<T>): Promise<T>
 
 export type UsageRange = '7d' | '30d' | '90d' | 'all'
 type UsageHost = {
@@ -509,6 +515,7 @@ export declare function readClaudeUsageScanFile(path: string): Promise<{ turns: 
 /** Goes through the lines of one file in order, and keeps in `context` what it needs of those before. */
 export declare function parseCodexUsageRecord(line: string, context: object): ({ timestamp: string; model: string | null } & CodexTokens) | null
 
+type Cooldowns = Readonly<Record<string, number>>
 export type Settings = {
   agentCmdOverrides: Readonly<Record<string, string>>
   agentStatusHooksEnabled: boolean
@@ -517,7 +524,7 @@ export type Settings = {
   /** `{basePrompt}` stands for what Orca asks by itself. */
   sourceControlAi?: { actions?: { conversationName?: { commandInputTemplate: string } } }
   /** Until when each account is used up, and what a limit stopped before these times is left alone. */
-  accountCooldowns?: object
+  accountCooldowns?: Partial<Record<AccountMaker, Cooldowns>>
   accountFallbackCooldowns?: object
   automaticAccountSwitchFloors?: object
   /** Those that nothing goes over to by itself. */
@@ -559,16 +566,9 @@ export interface LimitsReader {
 interface MakerAccounts {
   addAccount(target: { runtime: 'host' }): Promise<unknown>
   reauthenticateAccount(accountId: string): Promise<unknown>
-  cancelPendingLogin(): boolean
   removeAccount(accountId: string): Promise<unknown>
   /** Null stands for the account Orca calls the system's. */
   selectAccount(accountId: string): Promise<unknown>
-}
-interface CodexAccounts extends MakerAccounts {
-  /** To a new account, or to the one that is named. */
-  signInWithDeviceCode(channel: SignInChannel, accountId?: string): Promise<unknown>
-  /** The page of the sign-in under way, and null once that is over. */
-  onPendingLoginUrlChanged(listener: (url: string | null) => void): void
 }
 /** One begun in a folder of its own, which only becomes the account's once it is finished. */
 type ClaudeSignIn = { accountId: string; configDir: string }
@@ -591,7 +591,6 @@ export declare function createOrcadAccountServices(options: {
 }
 export declare class RuntimeAccountController {
   setServices(services: AccountServices): void
-  hostAccountSelection(maker: 'codex'): CodexAccounts
   hostAccountSelection(maker: AccountMaker): MakerAccounts
   beginClaudeSignIn(to: { accountId: string } | { runtime: 'host' }): Promise<ClaudeSignIn>
   /** Rejects where it is an account that is there already, or somebody else than the one that was to sign in again. */
@@ -661,6 +660,21 @@ export declare function usageLimitAutoContinueSwitchDeps(
   save: (change: Partial<Settings>) => void,
   recovery: Recovery['options']
 ): Pick<LimitWaiting, 'isEnabled'>
+/** `observations` and `cooldowns` are what was read of the accounts and who was found used up. Without any `affectedChats` it is asked
+ *  for work with any model, and with `recordsRenewed` one that was used up and has been read since to have room counts as any other. */
+export declare function resolveNextHostAccount(input: {
+  provider: AccountMaker
+  settings: Settings
+  observations: ReadLimits
+  cooldowns: Cooldowns | undefined
+  launchEnv: NodeJS.ProcessEnv
+  activeAccount: { id: string | null; home: string }
+  affectedChats: never[]
+  skipHistoryCheck: true
+  recordsRenewed: true
+  now: number
+}): Promise<{ candidate: { id: string } } | { reason: string }>
+export declare function accountsAfterInOrder<T extends { id: string }>(ordered: readonly T[], currentId: string | null): T[]
 export declare function isCompleteProviderAccountOrder(accounts: readonly { id: string }[], ids: readonly string[]): boolean
 export declare function normalizeProviderAccountOrder<T extends { id: string }>(accounts: readonly T[], ids: readonly string[] | undefined): readonly T[]
 /** Null while none is chosen. */

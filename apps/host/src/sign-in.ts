@@ -2,12 +2,12 @@
 // says which sign-in it takes. On Windows it has the maker's program do it in a console window, where the page and the code are only for
 // whoever looks there. Here the window of Daoris shows them, so the program is started without one and what it says is passed on.
 import {
-  CODEX_SIGN_IN_MS, isClaudeLocalSignInLink, runClaudeCommandProcess, runClaudePastedCodeLogin, type AccountMaker, type RuntimeAccountController
+  CODEX_SIGN_IN_MS, handOver, isClaudeLocalSignInLink, resolveClaudeCommandAsync, runClaudeCommandProcess, runClaudePastedCodeLogin, signInToCodex, type AccountMaker, type RuntimeAccountController
 } from '@daoris/refs/orca'
 import { randomUUID } from 'node:crypto'
-import { readFile, rm } from 'node:fs/promises'
+import { mkdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
 /** One sign-in as a window shows it. */
@@ -66,7 +66,7 @@ function lending<T>(more: Record<string, string>, start: () => T): T {
   }
 }
 
-const KINDS = [[/did not accept that code/, 'code'], [/already added/, 'here'], [/denied/i, 'refused'], [/too long|exceeded \d+ms/, 'late'], [/no page/, 'silent'], [/not found|not installed|ENOENT/i, 'program']] as const
+const KINDS = [[/did not accept that code/, 'code'], [/already added/, 'here'], [/denied/i, 'refused'], [/too long|timed out|exceeded \d+ms/, 'late'], [/no page/, 'silent'], [/not installed|spawn .*ENOENT/, 'program']] as const
 function problemOf(error: unknown): Problem {
   const detail = error instanceof Error ? error.message : String(error), who = /You signed in as (.+?), (?:not|which)/.exec(detail)?.[1]
   return { kind: who ? 'other' : (KINDS.find(([says]) => says.test(detail))?.[1] ?? 'failed'), who, detail }
@@ -79,6 +79,8 @@ export function openSignIns(controller: RuntimeAccountController, programs: Prom
   const codex = controller.hostAccountSelection('codex')
 
   async function toClaude({ shown, stop: { signal }, pasted, say, give, enter }: Flow): Promise<void> {
+    // The shell that would start it says so in the language of the system.
+    if (!isAbsolute(await resolveClaudeCommandAsync())) throw new Error('Claude Code is not installed')
     const begun = await controller.beginClaudeSignIn(shown.accountId ? { accountId: shown.accountId } : { runtime: 'host' })
     const file = join(tmpdir(), `page-${randomUUID()}`), over = new AbortController()
     try {
@@ -101,17 +103,19 @@ export function openSignIns(controller: RuntimeAccountController, programs: Prom
   }
 
   async function toCodex({ shown: { accountId, way }, stop: { signal }, say, give, enter }: Flow): Promise<void> {
-    say({ until: Date.now() + CODEX_SIGN_IN_MS })
-    if (way === 'code') return enter(() => codex.signInWithDeviceCode({ signal, onPrompt: ({ url, userCode }) => give({ code: url, asks: userCode! }), nextCode: () => new Promise(() => {}) }, accountId))
-    // Orca takes this back only once it has got as far as starting the program.
-    const leaving = setInterval(() => signal.aborted && codex.cancelPendingLogin(), 100)
+    const home = join(tmpdir(), 'codex-sign-in'), clear = () => rm(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+    await clear()
+    await mkdir(home)
     try {
-      await enter(() => (accountId ? codex.reauthenticateAccount(accountId) : codex.addAccount({ runtime: 'host' })))
+      say({ until: Date.now() + CODEX_SIGN_IN_MS[way] })
+      await signInToCodex(home, { way, signal, onPage: ({ url, code }) => give(code ? { code: url, asks: code } : { page: url }) })
+      signal.throwIfAborted()
+      say({ phase: 'checking' })
+      await enter(() => handOver(home, () => (accountId ? codex.reauthenticateAccount(accountId) : codex.addAccount({ runtime: 'host' }))))
     } finally {
-      clearInterval(leaving)
+      await clear().catch((left) => console.error('a sign-in to Codex left its folder behind', left))
     }
   }
-  codex.onPendingLoginUrlChanged((page) => page && going.get('codex')?.give({ page }))
 
   function begin(agent: AccountMaker, shown: SignIn, enter: Enter): void {
     const before = going.get(agent)

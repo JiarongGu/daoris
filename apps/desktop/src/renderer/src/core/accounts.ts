@@ -2,14 +2,14 @@
 // it, a sign-in under way included, so that nothing is lost when the page is drawn anew.
 import { useMemo } from "react";
 import type { Account as Listed, Provider, SignInAttempt, SignInHandlers } from "@daoris/ui/identity";
-import type { LimitWindow } from "@daoris/ui/operations";
+import { tightest, type LimitWindow } from "@daoris/ui/operations";
 import { makerName } from "./people.ts";
 import { call, useStore, type Account, type MakerAccounts } from "./store.ts";
 import { useSay, type Say } from "./words.ts";
 
-/** When something comes about, as short as it can be said: today by the hour, this week by the day. */
+/** When something comes about or did, as short as it can be said: today by the hour, this week by the day. */
 export function when(at: number, now = Date.now()): string {
-  const told = (how: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(document.documentElement.lang, how).format(at), day = new Date(at).toDateString() !== new Date(now).toDateString() && told(at - now < 6 * 86_400_000 ? { weekday: "short" } : { month: "short", day: "numeric" });
+  const told = (how: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(document.documentElement.lang, how).format(at), day = new Date(at).toDateString() !== new Date(now).toDateString() && told(Math.abs(at - now) < 6 * 86_400_000 ? { weekday: "short" } : { month: "short", day: "numeric" });
   return [day, told({ hour: "2-digit", minute: "2-digit" })].filter(Boolean).join(" ");
 }
 
@@ -27,9 +27,8 @@ export function windowsOf({ limits }: Pick<Account, "limits">, say: Say["account
     return [{ id, label: say.windows[id], used, resetsAt: window.resetsAt ?? undefined, elapsed, runsOutAt, level: used >= 1 ? "spent" as const : used >= CLOSE ? "close" as const : "clear" as const }];
   });
 }
-/** The window that stops an account first. One that has begun anew since it was read stops nothing. */
-export const tightest = (windows: readonly LimitWindow[], now = Date.now()): LimitWindow | undefined =>
-  windows.filter(({ resetsAt }) => !resetsAt || Number(resetsAt) > now).reduce<LimitWindow | undefined>((most, one) => (!most || one.used! > most.used! ? one : most), undefined);
+/** The window that stops an account first. */
+const firstOf = (account: Account, say: Say["accounts"], now = Date.now()) => tightest({ windows: windowsOf(account, say, now) }, now);
 
 /** The one of a maker's accounts that says how its maker stands: the one in use, and once that is used up the first to have room again. */
 export function speaksFor(accounts: readonly Account[]): Account | undefined {
@@ -37,11 +36,11 @@ export function speaksFor(accounts: readonly Account[]): Account | undefined {
   return using?.usedUp ? accounts.filter(canWork).toSorted((one, other) => (one.usedUp?.until ?? 0) - (other.usedUp?.until ?? 0))[0] : using;
 }
 /** How near one is to having nothing left. One that has none left is nearest, and one that nothing is known of least. */
-export const tightnessOf = (account: Account | undefined, say: Say["accounts"]) => !account ? -1 : account.usedUp ? 2 : tightest(windowsOf(account, say))?.used ?? -1;
+export const tightnessOf = (account: Account | undefined, say: Say["accounts"]) => !account ? -1 : account.usedUp ? 2 : firstOf(account, say)?.used ?? -1;
 /** The same in a few words, by the window that stops it first. `short` stands beside the maker's name, with when there is room again once that matters. */
 export function standOf(account: Account, say: Say["accounts"]): { text: string; short?: string | undefined; tone?: "warning" | "danger" | undefined } {
   if (account.needsSignIn) return { text: say.needsSignIn, tone: "warning" };
-  const { usedUp } = account, window = tightest(windowsOf(account, say)), back = window?.resetsAt && say.back(when(Number(window.resetsAt)));
+  const { usedUp } = account, window = firstOf(account, say), back = window?.resetsAt && say.back(when(Number(window.resetsAt)));
   if (usedUp) { const until = usedUp.until ? say.back(when(usedUp.until)) : undefined; return { text: [say.usedUp, until].filter(Boolean).join(" · "), short: until ?? say.usedUp, tone: "danger" }; }
   if (!window) return { text: unread(account, say) };
   const share = Math.round(window.used! * 100), tone = window.level === "spent" ? "danger" : window.level === "close" ? "warning" : undefined;
@@ -56,11 +55,6 @@ export function unread({ limits }: Pick<Account, "limits">, say: Say["accounts"]
 
 export const canWork = ({ needsSignIn, off }: Account) => !needsSignIn && !off;
 export const nameOf = ({ name, email }: Pick<Account, "name" | "email">) => name ?? email;
-/** Whose turn it is once the one in use is used up. */
-function nextOf(accounts: readonly Account[]): Account | undefined {
-  const at = accounts.findIndex(({ selected }) => selected);
-  return [...accounts.slice(at + 1), ...accounts.slice(0, Math.max(at, 0))].find(one => canWork(one) && !one.usedUp);
-}
 
 /** Those that only the person can bring back, by signing in again. */
 export const lapsedIn = (accounts: readonly MakerAccounts[]) => accounts.flatMap(({ agent, accounts, signIn }) => accounts.filter(one => one.needsSignIn && !one.off && signIn?.accountId !== one.accountId).map(one => ({ ...one, agent })));
@@ -79,10 +73,10 @@ export function useAccounts() {
     const of = (id: string) => ({ agent: find(id).agent, accountId: id }), under = (id: string) => accounts.find(({ signIn }) => signIn?.id === id);
     const providers = accounts.map(({ agent }): Provider => ({ id: agent, name: makerName(makers, agent), methods: [{ id: "page", kind: "browser", title: say.byPage }, { id: "code", kind: agent === "codex" ? "device" : "browser", title: agent === "codex" ? say.byCode : say.byPaste }] }));
     const listed = accounts.flatMap(({ agent, accounts }) => {
-      const next = nextOf(accounts), others = accounts.filter(one => canWork(one) && !one.selected).length;
+      const others = accounts.filter(one => canWork(one) && !one.selected).length;
       return accounts.map((one): Listed => ({
         id: one.accountId, provider: agent, name: nameOf(one), handle: one.name ? one.email : undefined, plan: one.limits?.planType ? words(one.limits.planType) : undefined, owner: onBehalf(one),
-        state: one.needsSignIn ? "expired" : one.usedUp ? "limited" : "ready", freeAt: one.usedUp?.until ?? undefined, enabled: !one.off, current: one.selected, next: one === next,
+        state: one.needsSignIn ? "expired" : one.usedUp ? "limited" : "ready", freeAt: one.usedUp?.until ?? undefined, enabled: !one.off, current: one.selected, next: one.next,
         // The only one there is to work with cannot be kept out.
         can: ["use", "sign-in", "rename", "move", "remove", ...one.selected && !others ? [] : ["enable" as const]],
         error: one.needsSignIn ? { title: say.lapsed } : undefined,

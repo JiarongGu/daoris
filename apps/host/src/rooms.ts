@@ -49,6 +49,8 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
   const since = new Map<number, number>()
   /** The conversations that were opened for somebody whose agent has no words yet, by seat. */
   const opened = new Map<number, string>()
+  /** Who has been told to try again and is not done waiting yet. */
+  const trying = new Map<number, PromiseWithResolvers<void>>()
   const own = followOwnTurns({
     conversations,
     seatOf: (sessionId) => kernel.find({ is: 'seat' }).find(({ id }) => seat(id).session?.id === sessionId)?.id,
@@ -63,7 +65,12 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
     writing: (what) => notify('room.writing', what),
     waiting(what) {
       if (what.waits) waits.set(what.seat, what.waits)
-      else waits.delete(what.seat)
+      else {
+        waits.delete(what.seat)
+        trying.get(what.seat)?.resolve()
+        // Whoever has it try again may know of room that nobody has read of yet.
+        if (trying.delete(what.seat)) conversations.accounts.refresh().catch((error) => console.error('the limits could not be read again', error))
+      }
       notify('room.waits', what)
       changed(what.room)
     }
@@ -304,12 +311,23 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
         changed(room)
       },
       'room.stop': ({ seat }: { seat: number }) => characters.stop(seat),
-      /** Has one that waits for an account with room go on right away, in the words Orca has it go on with. Still used up, it waits again. */
+      /** Has one that waits for an account with room go on right away, in the words Orca has it go on with, and answers once it does. Still
+       *  used up, it waits again. Asked for more than once meanwhile, it is told once. */
       async 'room.tryAgain'({ seat: id }: { seat: number }) {
         if (!waits.has(id)) throw new Error('nobody waits there for an account to have room')
-        const sessionId = seat(id).session!.id
-        await conversations.ready(sessionId)
-        await conversations.send({ sessionId, text: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE })
+        const sessionId = seat(id).session!.id, before = trying.get(id), now = before ?? Promise.withResolvers<void>()
+        if (!before) {
+          trying.set(id, now)
+          const go = async () => {
+            await conversations.ready(sessionId)
+            await conversations.send({ sessionId, text: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE })
+          }
+          go().catch((error) => {
+            trying.delete(id)
+            now.reject(error)
+          })
+        }
+        await now.promise
       },
       'person.waiting': () => ({ waiting: characters.waiting() }),
       'person.answer': ({ question, ...answer }: { question: number } & Answer) => characters.answer(question, answer),

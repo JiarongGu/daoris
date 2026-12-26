@@ -1,7 +1,7 @@
 // How many tokens the work in Daoris took, and what that would cost at the prices the makers publish. Orca counts it from the files the
 // makers' programs keep of every conversation, and here only from those in the host's own folder: see packages/refs/src/codex-home.ts.
 import { ClaudeUsageStore, CodexUsageStore, parseCodexUsageRecord, readClaudeUsageScanFile, stopUsageScanWorker, structuredSessionRecoveryOptions, type SessionRecord, type UsageRange } from '@daoris/refs/orca'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { join } from 'node:path'
 
@@ -40,7 +40,12 @@ export function openUsage(state: string) {
 
   // Claude's files name the model of a reply, and not how hard it was made to think.
   const file = join(state, 'efforts.json')
-  const efforts: Record<string, [at: number, effort: string][]> = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
+  let efforts: Record<string, [at: number, effort: string][]> = {}
+  try {
+    efforts = JSON.parse(readFileSync(file, 'utf8')) ?? {}
+  } catch {
+    // There is none yet, or it was cut off as it was written. Nobody is kept from working by that.
+  }
   const keep = () => writeFileSync(file, JSON.stringify(efforts))
 
   return {
@@ -62,12 +67,19 @@ export function openUsage(state: string) {
     forget(sessionId: string) {
       if (delete efforts[sessionId]) keep()
     },
-    /** What each reply in a conversation took. None where the maker keeps no such file. */
-    async spent(sessionId: string, record: SessionRecord | null, env: NodeJS.ProcessEnv): Promise<Spent[]> {
+    /** What each reply in a conversation took. None where the maker keeps no such file. `began` is when each turn did: what is chosen
+     *  in the middle of one holds from the next. */
+    async spent(sessionId: string, record: SessionRecord | null, env: NodeJS.ProcessEnv, began: readonly number[]): Promise<Spent[]> {
       const { transcriptPath: path } = await structuredSessionRecoveryOptions(record, env, { cache: {}, assertCurrent() {} })
       if (!path) return []
       const replies = record?.provider === 'claude' ? (await readClaudeUsageScanFile(path)).turns.map(({ timestamp, model, ...row }): Spent => ({ at: Date.parse(timestamp), model, ...ofClaude(row) })) : await fromCodex(path)
-      return replies.map((one) => ({ ...one, effort: one.effort ?? efforts[sessionId]?.findLast(([at]) => at <= one.at)?.[1] }))
+      const known = efforts[sessionId] ?? []
+      return replies.map((one) => {
+        const from = began.findLast((at) => at <= one.at) ?? one.at
+        // Of the first turn it is only known once that is under way.
+        const [, effort] = known.findLast(([at]) => at <= from) ?? known.find(([at]) => at <= one.at) ?? []
+        return { ...one, effort: one.effort ?? effort }
+      })
     },
     async close() {
       for (const store of stores) store.stopScanAdmission()

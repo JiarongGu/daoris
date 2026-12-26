@@ -5,7 +5,7 @@ import { addDays, BarChart, dayKey, DataPanel, formatDate, formatMoney, formatNu
 import { Segmented } from "@daoris/ui/forms";
 import { Empty, IconButton, InlineMessage, Loading, Row, Stack, Text } from "@daoris/ui/foundation";
 import { modelName } from "@daoris/refs/orca-tools";
-import { nameOf, windowsOf } from "../core/accounts.ts";
+import { nameOf, when, windowsOf } from "../core/accounts.ts";
 import { makerName } from "../core/people.ts";
 import { call, useStore } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
@@ -58,7 +58,7 @@ export function Usage() {
       <IconButton size="sm" icon="refresh" label={say.again} busy={busy} onClick={() => ask(again + 1)} />
     </Row>
     {error && <InlineMessage tone="danger">{say.failed} {error}</InlineMessage>}
-    {makers.filter(({ error }) => error).map(({ agent, error }) => <InlineMessage key={agent} tone="warning"><span title={error!}>{say.unread(makerName(names, agent))}</span></InlineMessage>)}
+    {makers.filter(({ error }) => error).map(({ agent, error, readAt }) => <InlineMessage key={agent} tone="warning"><span title={error!}>{say.uncounted(makerName(names, agent), readAt ? when(readAt) : undefined)}</span></InlineMessage>)}
     {!read ? !error && <Loading label={say.counting} /> : !days.length ? <Empty title={say.nothing} description={say.only} /> : <>
       <MetricGroup label={say.total} minWidth={150} joined>
         <Metric size="sm" label={say.total} value={<span title={exact(all(sum))}>{short(all(sum))}</span>} description={say.only} />

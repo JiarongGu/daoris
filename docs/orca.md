@@ -32,7 +32,7 @@ Orca（`stablyai/orca`，Electron 加 TypeScript，MIT）是一个管编程 agen
 
 - **一个账号一个目录，历史共用**：`src/main/claude-accounts/profiles/setup/claude-profile-history.ts`、`src/main/claude-accounts/profiles/setup/claude-profile-sharing.ts`、`src/main/codex-accounts/managed-homes/codex-config-mirror.ts`。Claude 的历史目录用联接指到同一处，任何账号都能接着任何一段对话。
 - **系统默认账号和自己管的账号，选好后怎么传到启动**：`src/main/claude-accounts/profiles/claude-profile-paths.ts`、`src/main/claude-accounts/profiles/routing/claude-profile-router.ts`、`src/shared/agent-accounts/claude/claude-profile-routing.ts`。
-- **到了限额换下一个**：`src/main/providers/accounts/automatic-account-switch.ts`、`src/shared/agent-accounts/next-account-in-order.ts`。按排好的顺序走，跳过没登录和用完的，恢复之前不来回跳。
+- **到了限额换下一个**：`src/main/providers/accounts/automatic-account-switch.ts`、`src/main/providers/accounts/next-account-resolution.ts`、`src/shared/agent-accounts/next-account-in-order.ts`。按排好的顺序走，跳过没登录和用完的，读不到额度的放在最后，恢复之前不来回跳。
 - **限额恢复后接着做**：`src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue.ts`、`src/renderer/src/components/native-chat/usage/`。
 - **登录**：`src/main/claude-accounts/sign-in/claude-login-session.ts`、`src/main/codex-accounts/login/codex-login-session.ts`。Claude 用 `auth login` 并接住网址，Codex 用 `codex login` 并看着 `auth.json`。在 Windows 上两家都开命令行窗口。
 - **登录的网址和码交给别处显示**：`src/shared/agent-accounts/host-account-sign-in-types.ts`、`src/main/runtime/agent-session/environment/host-account-sign-in-flows.ts`、`src/main/claude-accounts/sign-in/claude-pasted-code-login.ts`。给没有屏幕的服务器用的，一家同时只有一次，后来的顶掉前面的。

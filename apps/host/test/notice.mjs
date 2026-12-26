@@ -122,8 +122,12 @@ export default async function atWork(words) {
     return write('Everybody brings a dish.')
   }
 
-  // Another server's tool, called as one of ours is and given the same.
-  if (/Look it up/.test(last)) return write(await tool('remember', { text: 'dinner', whose: 'mine' }, 'notes_daoris'))
+  // Another server's tool, called as one of ours is and given the same. It thinks for a moment about what comes of it.
+  if (/Look it up/.test(last)) {
+    const found = await tool('remember', { text: 'dinner', whose: 'mine' }, 'notes_daoris')
+    await delay(300)
+    return write(found)
+  }
 
   const convention = /dates (in full|short)/.exec(last)
   if (convention) {

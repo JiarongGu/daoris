@@ -2,49 +2,54 @@
 // console window of its own. Neither the address of the page nor the code gets out of there, and for signing in again it knows no other
 // way. Codex's own server gives both to whoever asks it and opens nothing. Which accounts there are, and what becomes of one once this
 // is over, stays Orca's.
+//
+// Orca holds on to Codex's accounts for as long as this takes. Work whose account is used up would wait for somebody to come back from
+// a page, and choosing another account would end the sign-in. So the person signs in to a folder of its own first, with nothing held,
+// and Orca is called on once that is done, to take over what is in there.
+import { copyFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { CODEX_DISABLE_PLUGINS_ARGS } from '../../../refs/orca/src/main/codex-cli/codex-read-only-app-server-args'
 import { resolveCodexCommandAsync } from '../../../refs/orca/src/main/codex-cli/command'
 import { runCodexAppServerSession } from '../../../refs/orca/src/main/codex/app-server/codex-app-server-session'
 import { readRecord, readString } from '../../../refs/orca/src/main/codex/app-server/codex-item-field-readers'
-import type { CodexLoginSessionDependencies } from '../../../refs/orca/src/main/codex-accounts/login/codex-login-types'
-import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../../refs/orca/src/shared/agent-accounts/codex/codex-auth-errors'
 
 export type { CodexLoginChild } from '../../../refs/orca/src/main/codex-accounts/login/codex-login-types'
 
-/** Codex takes its one-time code for a quarter of an hour. The page gets as long. */
-export const CODEX_SIGN_IN_MS = 15 * 60_000
+/** Codex waits ten minutes for its page to come back, and takes its one-time code for a quarter of an hour. */
+export const CODEX_SIGN_IN_MS = { page: 10 * 60_000, code: 15 * 60_000 }
 
-type Asked = Pick<CodexLoginSessionDependencies, 'setCancel' | 'onAuthUrl' | 'deviceAuth'>
+type Asked = { way: keyof typeof CODEX_SIGN_IN_MS; signal: AbortSignal; onPage(page: { url: string; code?: string | undefined }): void }
 
-/** With `deviceAuth` the person takes a code to a page that any device can open. Without it, the page comes back to this computer. */
-export async function runCodexLoginSession(home: string, { setCancel, onAuthUrl, deviceAuth }: Asked): Promise<void> {
-  const stop = new AbortController(), over = Promise.withResolvers<Record<string, unknown>>()
-  let accepted = false
-  setCancel(() => {
-    if (accepted || stop.signal.aborted) return false
-    stop.abort()
-    return true
+/** Has the person sign in to that folder: on a page that comes back to this computer, or on one that any device can open, with a code. */
+export async function signInToCodex(home: string, { way, signal, onPage }: Asked): Promise<void> {
+  const over = Promise.withResolvers<Record<string, unknown>>(), byCode = way === 'code'
+  const command = await resolveCodexCommandAsync()
+  await runCodexAppServerSession({
+    command, args: [...CODEX_DISABLE_PLUGINS_ARGS, 'app-server'], cliPath: command, env: { CODEX_HOME: home }, timeoutMs: CODEX_SIGN_IN_MS[way], signal, experimentalApi: true,
+    onNotification: (method, params) => void (method === 'account/login/completed' && over.resolve(readRecord(params)))
+  }, async (codex) => {
+    const begun = readRecord(await codex.request('account/login/start', { type: byCode ? 'chatgptDeviceCode' : 'chatgpt' }))
+    const url = readString(begun, byCode ? 'verificationUrl' : 'authUrl'), code = byCode ? readString(begun, 'userCode') : undefined
+    if (!url || (byCode && !code)) throw new Error('Codex gave no page to sign in on.')
+    onPage({ url, code: code ?? undefined })
+    codex.signal?.addEventListener('abort', () => over.resolve({}), { once: true })
+    const { success, error } = await over.promise
+    if (success !== true) throw new Error(typeof error === 'string' && error ? error : 'Codex did not finish signing in.')
   })
+}
+
+let signedInTo: string | undefined
+/** Has Orca take over what the person signed in to there, by whatever `take` asks of it. */
+export async function handOver<T>(home: string, take: () => Promise<T>): Promise<T> {
+  signedInTo = home
   try {
-    const command = await resolveCodexCommandAsync()
-    await runCodexAppServerSession({
-      command, args: [...CODEX_DISABLE_PLUGINS_ARGS, 'app-server'], cliPath: command, env: { CODEX_HOME: home }, timeoutMs: CODEX_SIGN_IN_MS, signal: stop.signal, experimentalApi: true,
-      onNotification(method, params) {
-        if (method !== 'account/login/completed') return
-        accepted = readRecord(params).success === true
-        over.resolve(readRecord(params))
-      }
-    }, async (codex) => {
-      const begun = readRecord(await codex.request('account/login/start', { type: deviceAuth ? 'chatgptDeviceCode' : 'chatgpt' }))
-      const url = readString(begun, deviceAuth ? 'verificationUrl' : 'authUrl'), userCode = readString(begun, 'userCode')
-      if (!url || (deviceAuth && !userCode)) throw new Error('Codex gave no page to sign in on.')
-      if (deviceAuth) deviceAuth.onPrompt({ url, userCode: userCode! })
-      else onAuthUrl(url)
-      codex.signal?.addEventListener('abort', () => over.resolve({}), { once: true })
-      const { success, error } = await over.promise
-      if (success !== true) throw new Error(typeof error === 'string' && error ? error : 'Codex did not finish signing in.')
-    })
-  } catch (error) {
-    throw stop.signal.aborted ? new Error(CODEX_LOGIN_CANCELLED_MESSAGE) : error
+    return await take()
+  } finally {
+    signedInTo = undefined
   }
+}
+/** Orca calls this to have a folder of its own signed in to. */
+export async function runCodexLoginSession(home: string): Promise<void> {
+  if (!signedInTo) throw new Error('nobody has signed in to Codex')
+  copyFileSync(join(signedInTo, 'auth.json'), join(home, 'auth.json'))
 }

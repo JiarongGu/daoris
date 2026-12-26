@@ -67,17 +67,17 @@ Claude 和 Codex 可以各有几个账号。`agent` 写 `claude` 或 `codex`，`
 | `accounts.rename` | `agent`、`accountId`、`name` | 起名，`null` 去掉名字 |
 | `accounts.order` | `agent`、`accountIds` | 排先后，要写全 |
 | `accounts.select` | `agent`、`accountId` | 现在就用这一个。停用着的也就开了 |
-| `accounts.enable` | `agent`、`accountId`、`on` | 参不参加。停用的不会自己换过去；正用着的停用时，换到后面第一个能用的，没有就不许停 |
-| `accounts.remove` | `agent`、`accountId` | 拿掉，连它的登录一起删。正用着它时，改用登录着的里面排在最前的那个 |
+| `accounts.enable` | `agent`、`accountId`、`on` | 参不参加。停用的不会自己换过去；正用着的停用时，换到写着 `next` 的那个。都没有余量时换到后面第一个登录着的，在那里等；一个都没有就不许停 |
+| `accounts.remove` | `agent`、`accountId` | 拿掉，连它的登录一起删。正用着它时，照停用那样先换到下一个。正给它重新登录的，那次登录也取消 |
 | `accounts.useComputer` | `agent`、`use` | 许不许用这台电脑上本来的登录，下次打开后台才生效。Claude 和 Codex 不行，见[下面](#账号和登录) |
 
-`accounts.list` 按家答，每家的 `accounts` 照人排的先后，正在登录时还有 `signIn`。一个账号有 `email`、`name`、`workspace`、`needsSignIn`、`selected`、`off`（停用着）、`limits`，用完了的还有 `usedUp.until`（什么时候恢复，说不准时是 `null`）。`sameAs` 是它和排在前面的哪一个其实是同一个账号，`was` 是重新登录时换了人、原来是谁，后台重开以后不再提。`limits` 是上一次读到的，没读过时没有：`session` 是 5 小时的，`weekly` 是一周的，各有 `usedPercent` 和 `resetsAt`；`status` 不是 `ok` 时 `why` 说是哪一种原因，`error` 是原话。
+`accounts.list` 按家答，每家的 `accounts` 照人排的先后，正在登录时还有 `signIn`。一个账号有 `email`、`name`、`workspace`、`needsSignIn`、`selected`、`off`（停用着）、`next`（在用的用完就轮到它，由 Orca 说，真用完时换的也是它）、`limits`，用完了的还有 `usedUp.until`（什么时候恢复，说不准时是 `null`）。`sameAs` 是它和排在前面的哪一个其实是同一个账号，`was` 是重新登录时换了人、原来是谁，后台重开以后不再提。`limits` 是上一次读到的，没读过时没有：`session` 是 5 小时的，`weekly` 是一周的，各有 `usedPercent` 和 `resetsAt`；`status` 不是 `ok` 时 `why` 说是哪一种原因，`error` 是原话。
 
 ### 花费
 
 | 方法 | 参数 | 做什么 |
 | --- | --- | --- |
-| `usage.read` | 可省的 `range`（`7d`、`30d`、`90d`、`all`，默认 `30d`）、`again` | 在道衍里做事用了多少，`makers` 里 Claude 和 Codex 各一份：每天的 `days`，每个模型的 `models`，几段对话 `conversations`，照公开标价估的美元 `cost`。`cost` 是 `null` 就是没有标价，`isPart` 是有的模型没算进去，`error` 是没有读成。五分钟内不重数，`again` 为 `true` 时马上重数 |
+| `usage.read` | 可省的 `range`（`7d`、`30d`、`90d`、`all`，默认 `30d`）、`again` | 在道衍里做事用了多少，`makers` 里 Claude 和 Codex 各一份：每天的 `days`，每个模型的 `models`，几段对话 `conversations`，照公开标价估的美元 `cost`。`cost` 是 `null` 就是没有标价，`isPart` 是有的模型没算进去。`readAt` 是什么时候数到的；`error` 是这次没有数成，数还是 `readAt` 那时的，从来没数成过 `readAt` 就是 `null`。五分钟内不重数，`again` 为 `true` 时马上重数 |
 
 时间都是 1970 年以来的毫秒数。
 
@@ -103,7 +103,7 @@ Claude 和 Codex 可以各有几个账号。`agent` 写 `claude` 或 `codex`，`
 | `room.say` | `room`、`text`，可省的 `to`（座位编号的列表）、`files`（附件的路径）、`later` | 人说话。图给看图的那几家直接看，别的附件告诉它在哪。`later` 为 `true` 时，要听的几位都做完手上的再说；都闲着就马上说。不写 `to`，在座的都答。对方正干着活，话就插进它这一轮，怎么插由 Orca 照各家的做法定 |
 | `room.takeBack`、`sayNow` | `room`、`id` | 排着的一句：拿回来，答 `was`；或者不排了，现在就说。有人被停下或者没做成，排着的就不自己往下送，等人再说一句或者按 `sayNow`。后台重开以后也一样 |
 | `room.stop` | `seat` | 停下这一位，别人不受影响。正在等额度的，到点也不再接着做。它正在做着的，留在后台的命令和派出去的下手也一起结束，这是 Orca 的做法；它没在做、只是话在等着换厂家的，停下的只是那句话，命令还在跑，要停用 `agentSession.stopTask`。在这之前说的、它还没拿到的话不会接着送，下次跟它说话时一起带上 |
-| `room.tryAgain` | `seat` | 正在等额度的这一位现在就再试一次，不等到点。还是用完的就接着等 |
+| `room.tryAgain` | `seat` | 正在等额度的这一位现在就再试一次，不等到点，它接着做起来了才答。还是用完的就接着等。没答之前再叫几次都只算一次。试过以后额度重读一遍 |
 | `person.waiting` | 无 | 等人决定的事。`notes` 是先问过的同事怎么说，要许可时 `detail` 是它要做什么，见下面的“许可” |
 | `person.answer` | `question`（那件事的 `seq`），加 `choice` 或 `text` | 人的决定。要许可时只写 `text` 算拒绝，话会带给支持的 agent |
 | `memory.history` | `companion` 或 `project` | 记过的每一条：谁记的、听谁说的、为什么 `why`、从哪天起、被哪条换掉。来自房间里的一句话时，`from` 是哪间房、谁说的 `by`、那句原话，`message` 是它的 `seq` |
@@ -170,9 +170,9 @@ Claude 和 Codex 可以各有几个账号。`agent` 写 `claude` 或 `codex`，`
 
 ## 账号和登录
 
-**登录在那一家自己的网页里完成，后台只把网页和码交出来。** 不开命令行窗口，也不替人打开浏览器。`accounts.event` 里那一家的 `signIn` 说走到哪一步：`phase` 是 `starting`（在等程序给网页）、`waiting`（等人）、`checking`（在核对）或 `failed`；`url` 是要打开的网页，`until` 是最晚到几点；`code` 有时是网页要填的码，`pastes` 为 `true` 时是网页会给一段码、要贴回来；`problem.kind` 说为什么没成。登好了 `signIn` 就没有了，账号多出一个。一家同时只有一次，再来一次就顶掉前一次。中途不登了、没登成或者关了后台，程序结束，新账号的目录删掉。
+**登录在那一家自己的网页里完成，后台只把网页和码交出来。** 不开命令行窗口，也不替人打开浏览器。`accounts.event` 里那一家的 `signIn` 说走到哪一步：`phase` 是 `starting`（在等程序给网页）、`waiting`（等人）、`checking`（在核对）或 `failed`；`url` 是要打开的网页，`until` 是最晚到几点，照那一家自己的时限，例如 Codex 的网页 10 分钟，登录码 15 分钟；`code` 有时是网页要填的码，`pastes` 为 `true` 时是网页会给一段码、要贴回来；`problem.kind` 说为什么没成。登好了 `signIn` 就没有了，账号多出一个。一家同时只有一次，再来一次就顶掉前一次。中途不登了、没登成或者关了后台，程序结束，新账号的目录删掉。
 
-两家给的东西不一样。Claude 的程序一次给两个网页：一个登完自己回到这台电脑，一个最后给一段码；它只把后一个印出来，前一个交给浏览器，所以由后台充当它的浏览器，把网址接下来。Codex 的问它自己的服务要，自己回来的网页和登录码各是一种，换一种要重新开始。用的是 PATH 上装好的 `claude` 或 `codex`，读 Codex 的额度也用它，`host.json` 里指定的程序管不到这两处。
+两家给的东西不一样。Claude 的程序一次给两个网页：一个登完自己回到这台电脑，一个最后给一段码；它只把后一个印出来，前一个交给浏览器，所以由后台充当它的浏览器，把网址接下来。Codex 的问它自己的服务要，自己回来的网页和登录码各是一种，换一种要重新开始。Codex 先登进一个临时的目录，登好了才交给 Orca 收下：Orca 收的时候别的账号动不了，所以网页开着多久都不碍事，换号、停用和用完了自动换照常，也不会把登录掐断。用的是 PATH 上装好的 `claude` 或 `codex`，读 Codex 的额度也用它，`host.json` 里指定的程序管不到这两处。
 
 Codex 重新登录时换了一个人，这个账号就变成那个人的，`was` 里说原来是谁；同一个人登了两次，后一个的 `sameAs` 会说。Claude 遇到这两种都不收，`problem.kind` 是 `other` 或 `here`。
 
@@ -212,11 +212,11 @@ $env:XDG_DATA_HOME = '<数据目录>\accounts\opencode\data'; opencode auth logi
 
 令牌从那一家的程序自己留下的对话文件里数，只数数据目录的 `accounts/.claude/projects` 和 `accounts/.codex/sessions`。这个人在道衍外面用同一家程序做的事不在里面，也不去读。数的活在另一个线程里做，结果记在 `state` 里，下次只看变了的文件。
 
-费用是假如照公开标价按量付费，大约要多少。订阅不这么收钱，它的额度是另一种计量，两样不互相换算。没有标价的模型不估，不写成 0。Claude 的文件里没有写力度，由后台在每轮开始时记在 `state/efforts.json`，以前的对话就没有。
+费用是假如照公开标价按量付费，大约要多少。订阅不这么收钱，它的额度是另一种计量，两样不互相换算。没有标价的模型不估，不写成 0。Claude 的文件里没有写力度，由后台记在 `state/efforts.json`，以前的对话就没有。每一轮算它开始时的那个：中途改的从下一轮起用，和 Orca 一样。这个文件坏了就当没有记过。
 
 ## 额度和用完了怎么办
 
-额度照 Orca 的频率读：`accounts.subscribe` 之后，正在用的账号约 15 分钟一次，别的账号在开始看的时候和刚登录好时读一次。要新的就用 `accounts.refresh`，每个都重读，没在用的 Claude 账号一分钟里只读一次。换账号时 Orca 会丢掉新的那个读过的数，后台替它留着，`updatedAt` 是哪时读的。Claude 的问 `api.anthropic.com`，Codex 的问装好的 `codex` 和 `chatgpt.com`。带着账号时，后台自己只联这两处。
+额度照 Orca 的频率读：`accounts.subscribe` 之后，正在用的账号约 15 分钟一次，别的账号在开始看的时候和刚登录好时读一次。要新的就用 `accounts.refresh`，每个都重读，没在用的 Claude 账号一分钟里只读一次。换账号时 Orca 会丢掉新的那个读过的数，后台替它留着，`updatedAt` 是哪时读的。到了恢复的那一刻，`accounts.event` 自己再发一次，用完的不再写着用完。Claude 的问 `api.anthropic.com`，Codex 的问装好的 `codex` 和 `chatgpt.com`。带着账号时，后台自己只联这两处。
 
 一轮做到一半用完了，那一轮以失败结束，接着：
 

@@ -76,7 +76,7 @@ const zh = {
     companions: "伙伴", companionsNote: "伙伴在哪个角色、哪个项目里都是同一位，记得自己的经历。", roles: "角色", rolesNote: "角色写明做什么、由哪一家来做、能做什么。", projects: "项目", projectsNote: "项目有自己的规矩和文件夹。学到的惯例大家都用得上。",
   },
   accounts: {
-    needsSignIn: "要重新登录", usedUp: "已用完", taken: (share: number) => `用了 ${share}%`, back: (at: string) => `${at} 恢复`, windows: { session: "5 小时", weekly: "一周", monthly: "一个月", fableWeekly: "一周 · Fable" }, refresh: "重读额度", left: "额度", readAt: "读于",
+    needsSignIn: "要重新登录", usedUp: "额度用完", taken: (share: number) => `用了 ${share}%`, back: (at: string) => `${at} 恢复`, windows: { session: "5 小时", weekly: "一周", monthly: "一个月", fableWeekly: "一周 · Fable" }, refresh: "重读额度", left: "额度", readAt: "读于",
     byPage: "在网页上登录", byCode: "用登录码", byPaste: "贴回登录码", notWhole: "这段码不全，或者是另一次登录的。回网页整段复制，再贴一次。",
     sameAs: (name: string) => `和“${name}”是同一个账号，共用一份额度。`, was: (before: string, now: string) => `登录的人换了：原来是 ${before}，现在是 ${now}。`,
     notYet: "还没有读过额度", reading: "正在读额度", why: { network: "没有读到：连不上那一家", "rate-limited": "没有读到：问得太勤，那一家让等一会儿", server: "没有读到：那一家那边出了错", "no-subscription": "没有读到：这个账号没有订阅", "stale-token": "没有读到：等它下次干活时一起更新", unknown: "没有读到" } as Record<string, string>,
@@ -87,7 +87,7 @@ const zh = {
     } as Record<"code" | "here" | "other" | "refused" | "late" | "silent" | "program" | "failed", (who: string) => string>,
   },
   usage: {
-    range: "多久", ranges: { "7d": "7 天", "30d": "30 天", "90d": "90 天" }, again: "重新数一遍", counting: "正在数用了多少", failed: "没有数成。", unread: (maker: string) => `${maker} 的没有读到，下面不包括它。`, nothing: "这段时间还没有用过", only: "只数得到 Claude 和 Codex",
+    range: "多久", ranges: { "7d": "7 天", "30d": "30 天", "90d": "90 天" }, again: "重新数一遍", counting: "正在数用了多少", failed: "没有数成。", uncounted: (maker: string, before: string | undefined) => before ? `${maker} 的这次没有数成。下面是 ${before} 数到的，之后用的还没有算进来。` : `${maker} 的没有数成，下面不包括它。`, nothing: "这段时间还没有用过", only: "只数得到 Claude 和 Codex",
     total: "令牌", input: "读入", cached: "读缓存", output: "写出", cost: "估计费用", costNote: "照公开标价估的，假如按量付费大约要多少。用订阅不会另外收这笔钱。", about: (cost: string) => `约 ${cost}`, part: "有的模型没有公开标价，没有算进去", noPrice: "没有公开标价", talks: "对话",
     daily: "每天用了多少令牌", models: "哪个模型用的", coming: "接下来几点恢复", comingNote: "用过一些的账号，照那一家自己报的时间。", noComing: "没有读到恢复时间，或者都还没有用。",
   },
@@ -173,7 +173,7 @@ const en: typeof zh = {
     },
   },
   usage: {
-    range: "How long", ranges: { "7d": "7 days", "30d": "30 days", "90d": "90 days" }, again: "Count again", counting: "Counting", failed: "It could not be counted.", unread: maker => `${maker} could not be read and is left out below.`, nothing: "Nothing was used in this time", only: "Only Claude and Codex can be counted",
+    range: "How long", ranges: { "7d": "7 days", "30d": "30 days", "90d": "90 days" }, again: "Count again", counting: "Counting", failed: "It could not be counted.", uncounted: (maker, before) => before ? `${maker} could not be counted this time. Below is what was counted at ${before}, without what was used since.` : `${maker} could not be counted and is left out below.`, nothing: "Nothing was used in this time", only: "Only Claude and Codex can be counted",
     total: "Tokens", input: "Read", cached: "Read from cache", output: "Written", cost: "Estimated cost", costNote: "Estimated from the published prices: about what this would come to if paid by use. With a subscription it is not charged.", about: cost => `about ${cost}`, part: "Some models have no published price and are left out", noPrice: "No published price", talks: "Conversations",
     daily: "Tokens by day", models: "By model", coming: "When there is room again", comingNote: "For accounts that were used, at the times their makers report.", noComing: "No such time was read, or nothing was used yet.",
   },

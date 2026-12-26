@@ -383,6 +383,7 @@ export async function openConversations({ data, state, commands, computer }: Ope
         const { provider, options } = host.deps.store.getRecord(sessionId)!
         if (maker === provider && wanted !== undefined && wanted !== options?.[key]) await set(key, wanted)
       }
+      if (maker === makerOf(sessionId) && effort) usage.thinks(sessionId, effort)
       changed?.()
     },
     /** A few words on what a conversation is about, from its first. None where its maker has no way to be asked beside it. */
@@ -427,8 +428,9 @@ export async function openConversations({ data, state, commands, computer }: Ope
     usage: usage.read,
     /** Which model gave each reply in a conversation, how hard it thought and how many tokens that took. */
     async spent({ sessionId }: { sessionId: string }) {
-      const record = host.deps.store.getRecord(sessionId)
-      return { replies: await usage.spent(sessionId, record, { ...process.env, ...(record ? accounts.environmentOf(record.provider) : {}) }) }
+      const record = host.deps.store.getRecord(sessionId), { items } = (await host.history({ sessionId, direction: 'tail' })).page
+      const began = items.flatMap(({ body }) => (body.kind === 'turn' ? (body.startedAt ?? []) : []))
+      return { replies: await usage.spent(sessionId, record, { ...process.env, ...(record ? accounts.environmentOf(record.provider) : {}) }, began) }
     },
     /** What every conversation is doing, and what one that a limit stopped waits for. */
     onStatus: (emit: (status: ConversationStatus & { accountId: string | null }) => void) =>

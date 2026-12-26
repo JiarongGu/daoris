@@ -319,14 +319,22 @@ for (const maker of ['claude', 'codex']) test(`what the person chooses for one r
   const { seats: [{ session }] } = await now()
   await until('the title', () => host.notices.some(({ method, params }) => method === 'room.changed' && params.title === 'About Write a notice'))
 
+  // Chosen in the middle of a turn, it holds from the next.
+  await host.call('room.say', { room, text: 'Look it up.' })
+  const [{ seq, options }] = (await until('the person to be asked', () => host.notices.find(({ method, params }) => method === 'person.waiting' && params.waiting.length))).params.waiting
+  await host.call('room.choose', { seat, effort: 'high' })
+  await host.call('person.answer', { question: seq, choice: options.find(({ label }: any) => /Deny|Reject/.test(label)).id })
+  await said(host, room, /^refused$/)
+
   await host.call('room.choose', { seat, model: 'mini', effort: 'high', permissions: 'full-access' })
   const files = [(await host.call('file.keep', { name: 'table.png', base64: Buffer.from('not much of a picture').toString('base64') })).path, (await host.call('file.keep', { name: 'guests.txt', from: import.meta.filename })).path]
   assert.equal(readFileSync(files[1]!, 'utf8'), readFileSync(import.meta.filename, 'utf8'))
   await host.call('room.say', { room, text: 'Check it.', files })
   assert.deepEqual((await said(host, room, /Check it/)).files, files)
   await said(host, room, /Checked/)
-  assert.deepEqual(log().map(({ model, effort, pictures }) => [model, effort, pictures]), [['stand-in', 'low', 0], ['mini', 'high', 1]])
-  assert.ok(log()[1].heard.endsWith(`Check it.\n[Shown with this: table.png]\n[A file that came with this: ${files[1]}]`))
+  assert.deepEqual(log().map(({ model, effort, pictures }) => [model, effort, pictures]), [['stand-in', 'low', 0], ['stand-in', 'low', 0], ['mini', 'high', 1]])
+  assert.deepEqual((await host.call('agentSession.spent', { sessionId: session })).replies.map(({ effort }: any) => effort), ['low', 'low', 'high'])
+  assert.ok(log()[2].heard.endsWith(`Check it.\n[Shown with this: table.png]\n[A file that came with this: ${files[1]}]`))
   const { seats: [after] } = await now()
   assert.deepEqual([after.session, after.choice], [session, { model: 'mini', effort: 'high', permissions: 'full-access' }])
   const { model, effort, permission } = await host.call('agentSession.options', { sessionId: session })
@@ -340,7 +348,7 @@ for (const maker of ['claude', 'codex']) test(`what the person chooses for one r
 
   // In the middle of a turn the agent goes on as it was let, and the conversation says so.
   await host.call('room.say', { room, text: 'Take your time.' })
-  await until('it to be at it', () => log().length === 3)
+  await until('it to be at it', () => log().length === 4)
   await host.call('room.choose', { seat, permissions: 'ask' })
   const isTold = async () => (await host.call('agentSession.history', { sessionId: session })).items.some(({ body }: any) => body.providerFrame?.kind === 'notice:permission-next-message')
   while (!(await isTold())) await new Promise((next) => setTimeout(next, 50))
@@ -759,8 +767,11 @@ describe('an account used up in the middle of a turn', { concurrency: true, time
     await host.call('room.tryAgain', { seat })
     await until('it to wait again', () => times() > 1 && waits(host), 25_000)
     limit(at, {})
-    await host.call('room.tryAgain', { seat })
+    const before = log().length
+    await Promise.all([1, 2, 3].map(() => host.call('room.tryAgain', { seat })))
     await said(host, room, /Dinner on Saturday/)
+    await until('it to be done', () => host.statuses.at(-1).status === 'idle')
+    assert.equal(log().length, before + 1, 'pressed more than once, it is told once')
     assert.equal(log().filter(({ heard }) => /Write a notice/.test(heard)).length, 1, 'the agent is not told again')
     assert.deepEqual(failures(host), [])
     await assert.rejects(host.call('room.tryAgain', { seat }), /nobody waits/)

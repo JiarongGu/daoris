@@ -98,8 +98,10 @@ export { usageSignedOutAt } from '../../../refs/orca/src/shared/agent-usage/rate
 export { runClaudePastedCodeLogin } from '../../../refs/orca/src/main/claude-accounts/sign-in/claude-pasted-code-login'
 export { runClaudeCommandProcess } from '../../../refs/orca/src/main/claude-accounts/sign-in/claude-command-process'
 export { isClaudeLocalSignInLink } from '../../../refs/orca/src/main/claude-accounts/sign-in/claude-sign-in-browser'
-/** How long signing in to Codex may take. What signs in there is ours: see ./codex-login.ts. */
-export { CODEX_SIGN_IN_MS } from './codex-login'
+/** Claude's program as it is installed here, or only its name where it is not. */
+export { resolveClaudeCommandAsync } from '../../../refs/orca/src/main/codex-cli/command'
+/** Signing in to Codex, how long that may take, and handing it to Orca. This is ours: see ./codex-login.ts. */
+export { CODEX_SIGN_IN_MS, handOver, signInToCodex } from './codex-login'
 /** How many tokens every conversation took, by day and by model, and what that would cost at the makers' prices. Another thread counts. */
 export { ClaudeUsageStore } from '../../../refs/orca/src/main/claude-usage/store'
 export { CodexUsageStore } from '../../../refs/orca/src/main/codex-usage/store'
@@ -108,6 +110,9 @@ export { stopUsageScanWorker } from '../../../refs/orca/src/main/usage/scan-work
 export { structuredSessionRecoveryOptions } from '../../../refs/orca/src/main/runtime/agent-session/lifecycle/structured-session-recovery-options'
 export { readClaudeUsageScanFile } from '../../../refs/orca/src/main/claude-usage/transcript-record-parser'
 export { parseCodexUsageRecord } from '../../../refs/orca/src/main/codex-usage/codex-usage-record-parser'
+/** Who takes over from an account that has nothing left, and all the others in the order in which they come after it. */
+export { resolveNextHostAccount } from '../../../refs/orca/src/main/providers/accounts/next-account-resolution'
+export { accountsAfterInOrder } from '../../../refs/orca/src/shared/agent-accounts/next-account-in-order'
 /** The person's order of accounts. */
 export { isCompleteProviderAccountOrder, normalizeProviderAccountOrder } from '../../../refs/orca/src/shared/agent-accounts/provider-account-order'
 /** The variables that sign Claude in or have it pay another way, and whether one does that to Codex. */

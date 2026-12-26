@@ -8,6 +8,7 @@ import { addAccount as add, AGENTS, alive, elsewhere, limit, lines, makerOf, ope
 const MAKERS = ['claude', 'codex']
 const ONE = 'one@example.invalid'
 const TWO = 'two@example.invalid'
+const THREE = 'three@example.invalid'
 const HOUR = 3_600_000
 
 type Host = Awaited<ReturnType<typeof openHost>>
@@ -65,23 +66,39 @@ describe('a sign-in is gone through in the window', { concurrency: true, timeout
   }
   const gone = (host: Host, agent: string) => until('the sign-in to be over', () => !host.accounts.at(-1)?.find((maker: any) => maker.agent === agent).signIn, 20_000)
   /** What the person's browser does once they have let Daoris in on the page. */
-  async function letIn(url: string): Promise<void> {
+  async function letIn(url: string, how: Record<string, string> = { code: 'any' }): Promise<void> {
     const { searchParams: page } = new URL(url)
-    await (await fetch(`${page.get('redirect_uri')}?code=any&state=${page.get('state')}`)).text()
+    await (await fetch(`${page.get('redirect_uri')}?${new URLSearchParams({ ...how, state: page.get('state')! })}`)).text()
   }
   const folders = (at: At) => ['claude-profiles', 'codex-accounts'].flatMap((name) => (existsSync(at('data', 'state', name)) ? readdirSync(at('data', 'state', name)) : []))
   const running = (at: At) => lines(at('watch.jsonl')).filter(({ started, args }) => started && /login|app-server/.test(String(args))).map(({ pid }) => pid)
 
-  for (const agent of MAKERS) test(`${agent}: on the page, which comes back by itself`, async (t) => {
+  for (const agent of MAKERS) test(`${agent}: on the page, which comes back by itself, and nothing else waits for it meanwhile`, async (t) => {
     const at = waitingAt(`page-${agent}`)
     const host = await open(t, at)
-    await host.call('accounts.add', { agent })
-    const { url, until: ends, way } = await signIn(host, agent, 'waiting')
-    assert.equal(way, 'page')
-    assert.ok(ends > Date.now() + 5 * 60_000)
+    const pageFor = async (email: string) => {
+      writeFileSync(at('person.txt'), email)
+      await host.call('accounts.add', { agent })
+      const { url, until: ends, way } = await signIn(host, agent, 'waiting')
+      assert.equal(way, 'page')
+      const minutes = (ends - Date.now()) / 60_000
+      assert.ok(minutes > 5 && (agent === 'claude' || minutes <= 10), `${minutes} minutes`)
+      return url
+    }
+    for (const email of [ONE, TWO]) {
+      await letIn(await pageFor(email))
+      await gone(host, agent)
+    }
+    const url = await pageFor(THREE)
+    const { sessionId } = await host.call('agentSession.create', { agent, workspace: at('workspace') })
+    limit(at, { [ONE]: Date.now() + HOUR })
+    await host.call('agentSession.send', { sessionId, text: JSON.stringify({ job: 'report' }) })
+    await until('the job to be finished on the next', () => existsSync(at('workspace', 'job.txt')) && /finished/.test(readFileSync(at('workspace', 'job.txt'), 'utf8')), 40_000)
+    const [{ accountId: one }] = (await makerOf(host, agent)).accounts
+    await host.call('accounts.select', { agent, accountId: one })
     await letIn(url)
     await gone(host, agent)
-    assert.deepEqual(await accountsOf(host, agent), [[ONE, true]])
+    assert.deepEqual(await accountsOf(host, agent), [[ONE, true], [TWO, false], [THREE, false]])
     await host.close()
   })
 
@@ -109,10 +126,13 @@ describe('a sign-in is gone through in the window', { concurrency: true, timeout
     await host.close()
   })
 
-  test('codex: with a code taken to its page, to a new account and to one that is there', async (t) => {
+  test('codex: with a code taken to its page once the other is no good any more, to a new account and to one that is there', async (t) => {
     const at = waitingAt('code-codex')
     const host = await open(t, at)
     const agent = 'codex'
+    await host.call('accounts.add', { agent })
+    await letIn((await signIn(host, agent, 'waiting')).url, { error: 'Login timed out' })
+    assert.equal((await signIn(host, agent, 'failed')).problem.kind, 'late')
     for (const again of [false, true]) {
       const accountId = again ? (await host.call('accounts.list'))[1].accounts[0].accountId : undefined
       rmSync(at('page.txt'), { force: true })
@@ -142,6 +162,10 @@ describe('a sign-in is gone through in the window', { concurrency: true, timeout
     assert.deepEqual([folders(at), running(at).filter(alive)], [[], []])
     const second = await open(t, at)
     assert.deepEqual(await accountsOf(second, agent), [])
+
+    rmSync(at('programs', `${agent}.cmd`))
+    await second.call('accounts.add', { agent })
+    assert.equal((await signIn(second, agent, 'failed')).problem.kind, 'program')
     await second.close()
   })
 })
@@ -169,25 +193,35 @@ test('two accounts of one person, and one that somebody else has signed in to, a
   await host.close()
 })
 
-for (const agent of MAKERS) test(`${agent}: one that is kept out makes way, and is not gone over to`, { timeout: 90_000 }, async (t) => {
+for (const agent of MAKERS) test(`${agent}: one that is kept out or taken out makes way for the one said to be next, and is not gone over to`, { timeout: 90_000 }, async (t) => {
   const at = place(`kept-out-${agent}`)
   limit(at, {})
   const host = await openHost(t, at, env(at))
-  const [one, two, three] = [await add(host, at, agent, ONE), await add(host, at, agent, TWO), await add(host, at, agent, 'three@example.invalid')]
+  const [one, two, three, four] = [await add(host, at, agent, ONE), await add(host, at, agent, TWO), await add(host, at, agent, THREE), await add(host, at, agent, 'four@example.invalid')]
+  const stand = async () => (await makerOf(host, agent)).accounts.map(({ selected, off, next, usedUp }: any) => [selected && 'in use', off && 'off', next && 'next', usedUp && 'used up'].filter(Boolean).join(', '))
   await host.call('accounts.enable', { agent, accountId: two, on: false })
   const { sessionId } = await host.call('agentSession.create', { agent, workspace: at('workspace') })
   limit(at, { [ONE]: Date.now() + HOUR })
   await host.call('agentSession.send', { sessionId, text: JSON.stringify({ job: 'report' }) })
   await until('it to go on past that one', () => host.statuses.some((status) => status.accountId === three), 60_000)
+  assert.deepEqual(await stand(), ['used up', 'off', 'in use', 'next'])
   await host.call('accounts.enable', { agent, accountId: three, on: false })
-  assert.deepEqual((await accountsOf(host, agent)).map(([, selected]: any) => selected), [true, false, false], 'the first that is not kept out')
+  assert.deepEqual(await stand(), ['used up', 'off', 'off', 'in use'], 'not the first, which has nothing left')
+  await host.call('accounts.enable', { agent, accountId: four, on: false })
+  assert.deepEqual(await stand(), ['in use, used up', 'off', 'off', 'off'], 'unless there is no other')
   await assert.rejects(host.call('accounts.enable', { agent, accountId: one, on: false }), /can take over/)
+  await host.call('accounts.enable', { agent, accountId: three, on: true })
+  await host.call('accounts.remove', { agent, accountId: one })
+  assert.deepEqual(await stand(), ['off', 'in use', 'off'])
   await host.close()
 })
 
 test('only what was done in Daoris is counted, and each reply is told with what gave it', { timeout: 90_000 }, async (t) => {
   const at = place('usage')
   limit(at, {})
+  // As a power cut leaves a file that was being written.
+  mkdirSync(at('data', 'state'), { recursive: true })
+  writeFileSync(at('data', 'state', 'efforts.json'), Buffer.alloc(40))
   const host = await openHost(t, at, { ...env(at), ...elsewhere(at) })
   assert.deepEqual((await host.call('usage.read', { range: 'all' })).makers.map(({ days, models, error }: any) => [days, models, error]), [[[], [], null], [[], [], null]], "the person's own is not Daoris's")
   const replies = []
@@ -210,12 +244,14 @@ test('only what was done in Daoris is counted, and each reply is told with what 
 // Claude's are read from its own server, which no test reaches.
 test('what is left of each account of Codex, and when it has room again, is said', { timeout: 60_000 }, async (t) => {
   const at = place('limits')
-  const until1 = Date.now() + HOUR
-  limit(at, { [TWO]: until1 })
+  limit(at, {})
   const host = await openHost(t, at, env(at))
   await add(host, at, 'codex', ONE)
   await add(host, at, 'codex', TWO)
+  const until1 = Date.now() + 10_000
+  limit(at, { [TWO]: until1 })
   await host.call('accounts.subscribe')
+  await host.call('accounts.refresh')
   const said = await until('both to be read', () => {
     const accounts = host.accounts.at(-1)?.find((maker: any) => maker.agent === 'codex').accounts
     return accounts?.every(({ limits }: any) => limits?.status === 'ok') && accounts
@@ -224,6 +260,8 @@ test('what is left of each account of Codex, and when it has room again, is said
     [ONE, 20, null],
     [TWO, 100, Math.ceil(until1 / 1000) * 1000]
   ])
+  await until('it to be said once it has', () => !host.accounts.at(-1).find((maker: any) => maker.agent === 'codex').accounts[1].usedUp)
+  assert.ok(Date.now() >= until1)
   await host.close()
 })
 
