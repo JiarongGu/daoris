@@ -12,6 +12,9 @@ files:
 extraResources:
   - from: ../host/dist
     to: host
+  # Left out of the line above, as every node_modules is. Without it Orca starts no agent whose program it cannot tell from a later one.
+  - from: ../host/dist/node_modules
+    to: host/node_modules
 afterPack: ./pack-node.mjs
 win:
   icon: ../../docs/assets/daoris-icon.png
