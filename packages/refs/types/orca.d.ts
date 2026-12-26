@@ -597,6 +597,11 @@ export declare function privateClaudeEnv(env: NodeJS.ProcessEnv): Record<string,
 export declare function codexEnvironmentOverridesLogin(env: NodeJS.ProcessEnv): boolean
 /** It starts none for `cmd.exe`, which has no profile. */
 export declare function configureWindowsShellPathHydration(shell: string): void
+/** Runs a shell with its profile and reads what PATH is then, for ten seconds at most. */
+export declare function hydrateShellPath(options: { shellOverride?: string }): Promise<{ ok: boolean; segments: string[]; failureReason: string }>
+/** Puts those first in this process's own PATH. */
+export declare function mergePathSegments(segments: string[]): string[]
+export declare function selectWindowsShell(wanted: { shell: string; implementation: 'auto' }): { shell: string; fallback: string | null }
 
 type GitTarget = { cwd: string; wslDistro: string | null }
 export declare function rewindCheckpointStorage(database: JournalDatabase): {

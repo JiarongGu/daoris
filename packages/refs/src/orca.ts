@@ -98,7 +98,9 @@ export { isCompleteProviderAccountOrder, normalizeProviderAccountOrder } from '.
 export { privateClaudeEnv } from '../../../refs/orca/src/main/claude-accounts/profiles/setup/claude-profile-private-settings'
 export { codexEnvironmentOverridesLogin } from '../../../refs/orca/src/main/codex/structured/launch/codex-configured-launch-defaults'
 /** Which shell Orca starts to learn what the person's profile sets. */
-export { configureWindowsShellPathHydration } from '../../../refs/orca/src/main/startup/shell-environment/hydrate-shell-path'
+export { configureWindowsShellPathHydration, hydrateShellPath, mergePathSegments } from '../../../refs/orca/src/main/startup/shell-environment/hydrate-shell-path'
+/** The PowerShell the person has: the newer one where it is installed. */
+export { selectWindowsShell } from '../../../refs/orca/src/main/startup/shell-environment/windows-shell-path-hydration'
 /** Finds the point saved before a turn. */
 export { rewindCheckpointStorage } from '../../../refs/orca/src/main/native-chat/checkpoints/rewind-checkpoint-storage'
 /** Where a conversation's points are kept in the project's git. */

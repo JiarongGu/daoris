@@ -6,7 +6,7 @@ import { subscribe } from 'node:diagnostics_channel'
 import fs, { appendFileSync } from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
 import { Socket } from 'node:net'
-import { dirname, resolve, sep } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { isMainThread } from 'node:worker_threads'
 
 // Asked before anything is written down: Node counts the question as a try.
@@ -34,12 +34,22 @@ function admit(file, args) {
   const allowed =
     program === process.execPath.toLowerCase() ||
     program.startsWith(`${windows}\\`) ||
-    /(^|[\\/])(cmd|powershell|git)(\.exe)?$/.test(program)
+    /(^|[\\/])(cmd|powershell|pwsh|git)(\.exe)?$/.test(program)
   write(allowed ? { started: file, args } : { refused: { permission: 'Program', resource: file } })
   if (!allowed) throw Object.assign(new Error(`watch: starting ${file} was refused`), { code: 'ENOENT' })
 }
+/** Asked for its PATH, PowerShell runs the person's own profile first. Here it runs the one of the test, and where that has none there is no
+ *  PowerShell. */
+function profiled(options) {
+  const asked = options.args?.findIndex((one) => one.includes('__ORCA_SHELL_PATH__')) ?? -1
+  if (asked < 0) return
+  const profile = join(dirname(process.env.WATCH), 'person', 'profile.ps1')
+  if (!fs.existsSync(profile)) throw Object.assign(new Error('watch: no PowerShell here'), { code: 'ENOENT' })
+  options.args = [options.args[0], '-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', `. '${profile}'; ${options.args[asked]}`]
+}
 const start = ChildProcess.prototype.spawn
 ChildProcess.prototype.spawn = function (options) {
+  profiled(options)
   admit(options.file, options.args)
   // A sign-in gets a console window of its own. Not in a test, while a person works at this computer.
   const at = options.args?.indexOf('start') ?? -1

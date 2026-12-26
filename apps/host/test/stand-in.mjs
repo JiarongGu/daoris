@@ -94,7 +94,7 @@ const standing = () => process.env.STAND_IN_LIMITS && JSON.parse(readFileSync(pr
 const usedUpUntil = () => Number(standing()) || 0
 
 const questions = JSON.parse(process.env.STAND_IN_QUESTIONS ?? 'null')
-const report = { pid: process.pid, account, email, planted, model: undefined, effort: undefined, knows: [], resumed: false, heard: [], answer: null, stopped: false }
+const report = { pid: process.pid, account, email, planted, path: process.env.PATH, model: undefined, effort: undefined, knows: [], resumed: false, heard: [], answer: null, stopped: false }
 function told(what) {
   Object.assign(report, what)
   // Orca also starts an agent to list its models or commands; that one is in no conversation.

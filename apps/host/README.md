@@ -163,9 +163,20 @@ Claude 和 Codex 可以各有几个账号。`agent` 写 `claude` 或 `codex`，`
 
 **选用哪个账号，对这一家的所有会话都算数。** 一家的账号共用一份对话记录，所以换了账号，同一段对话接着聊。第一个账号加好就用它，后加的都排着等，不会换掉正在用的。
 
-**Claude 和 Codex 只用在道衍里登录的账号，不用这台电脑上本来的登录。** 要用同一份订阅，就用 `accounts.add` 再登录一次，效果一样。道衍不读 `~/.claude` 和 `~/.codex` 里的登录和设置，也不往里写；`CLAUDE_CONFIG_DIR`、`CODEX_HOME` 这类变量把它们指到别处时，那里也不碰。启动时不运行 PowerShell 的配置文件。只有技能目录会看：Claude 列不出自己的命令时，Orca 改读主目录里各家的 `skills`，这两处也在内。几个账号共用的对话记录，在数据目录的 `accounts/.claude/projects` 和 `accounts/.codex/sessions`。
+**Claude 和 Codex 只用在道衍里登录的账号，不用这台电脑上本来的登录。** 要用同一份订阅，就用 `accounts.add` 再登录一次，效果一样。道衍不读 `~/.claude` 和 `~/.codex` 里的登录和设置，也不往里写；`CLAUDE_CONFIG_DIR`、`CODEX_HOME` 这类变量把它们指到别处时，那里也不碰。只有技能目录会看：Claude 列不出自己的命令时，Orca 改读主目录里各家的 `skills`，这两处也在内。几个账号共用的对话记录，在数据目录的 `accounts/.claude/projects` 和 `accounts/.codex/sessions`。
 
-**环境变量里会盖过所选账号的，不传给那一家的 agent，也不带进登录窗口。** Claude 拿不到 `ANTHROPIC_`、`CLAUDE_` 开头的，Codex 拿不到 `OPENAI_`、`CODEX_` 开头的，否则会换一个账号，或者换一种方式付钱。别的照给，和 Orca 一样，例如 Claude 干活时要用的 `OPENAI_API_KEY`，命令行里用云服务要的 `AWS_`、`AZURE_`、`GOOGLE_` 开头的几个。别家哪一家的密钥都能用来登录，所以一个也不给，人选用了本机的登录才给。
+**环境变量里会盖过所选账号的，不传给那一家的 agent，也不带进登录窗口。** Claude 拿不到 `ANTHROPIC_`、`CLAUDE_` 开头的，Codex 拿不到 `OPENAI_`、`CODEX_` 开头的，否则会换一个账号，或者换一种方式付钱。别的照给，和 Orca 一样，例如 Claude 干活时要用的 `OPENAI_API_KEY`，命令行里用云服务要的 `AWS_`、`AZURE_`、`GOOGLE_` 开头的几个。别家是同一个道理：
+
+| 哪一家 | 拿不到的 |
+| --- | --- |
+| Grok、Cursor、Copilot | `XAI_`、`CURSOR_`、`COPILOT_` 开头的，各是自己那一家的 |
+| Gemini | `GEMINI_` 开头的，和 `GOOGLE_` 开头、`API_KEY` 结尾的 |
+| Antigravity | `GEMINI_`、`GOOGLE_` 开头的，Orca 自己也收走 |
+| 其余的，例如 OpenCode、Pi | 各家模型的密钥。它们哪一家的密钥都能拿来登录 |
+
+Orca 对别家的模型密钥一个也不收，因为它用的就是这台电脑上本来的登录；道衍给每一家另放了目录，密钥会盖过那里登的账号，所以多收这几个。人选用了本机的登录，就全都给。
+
+**只在 PowerShell 配置里加进 PATH 的工具也找得到。** 照 Orca，后台启动时运行一次人的 PowerShell（装了新版就用新版），带着配置文件，只取它最后的 PATH，放在前面；配置里设的别的变量一个也不带进来，免得把账号的目录又指到别处。窗口不等它，只有启动 agent、登录和读额度等它说完，最多 10 秒，没等到就照原来的 PATH。
 
 **干活的文件夹标成可信。** 不标，Claude 不理项目 `.claude/settings.json` 里允许过的命令，Codex 不读项目的 `.codex/config.toml`，Cursor 新的版本干脆不启动。所以照 Orca 的默认替人标上。Claude 和 Codex 的只写在道衍自己的目录里，人自己的那份设置不动；Cursor 是启动时带 `--trust`，不写文件。
 
@@ -248,4 +259,4 @@ git for-each-ref --format='%(refname)' refs/orca/checkpoints | ForEach-Object { 
 
 ## 测试
 
-`test/stand-in.mjs` 代替四家 agent 的程序，说它们各自真实的协议，也代替登录和额度，里面的登录信息都是假的。`test/notice.mjs` 是它在房间里照着做的剧本。测试时由 Node 自己禁止后台联网、禁止写测试目录以外的地方，主目录换成测试目录里的一个。里面预先放着这个人自己的 Claude 和 Codex，环境变量会指到的别处也放一份；每次关掉后台都核对，多了、少了、改了一个文件，或者多出一个链接的名字，就不通过。对话和房间那两组只要被禁止过一次就不通过，房间的只放行本机回环；账号那一组只许想联那一家自己的服务器。除了 `node`、`git` 和 Windows 自带的程序，什么都不许启动，PATH 上也只有替身，所以不会碰到本机装着的、已经登录的 agent。登录本来会弹的窗口，测试时不弹。
+`test/stand-in.mjs` 代替四家 agent 的程序，说它们各自真实的协议，也代替登录和额度，里面的登录信息都是假的。`test/notice.mjs` 是它在房间里照着做的剧本。测试时由 Node 自己禁止后台联网、禁止写测试目录以外的地方，主目录换成测试目录里的一个。里面预先放着这个人自己的 Claude 和 Codex，环境变量会指到的别处也放一份；每次关掉后台都核对，多了、少了、改了一个文件，或者多出一个链接的名字，就不通过。对话和房间那两组只要被禁止过一次就不通过，房间的只放行本机回环；账号那一组只许想联那一家自己的服务器。除了 `node`、`git` 和 Windows 自带的程序，什么都不许启动，PATH 上也只有替身，所以不会碰到本机装着的、已经登录的 agent。登录本来会弹的窗口，测试时不弹。人自己的 PowerShell 配置也不运行：测试的主目录里有 `profile.ps1` 就用它，没有就当这台电脑上没有 PowerShell。

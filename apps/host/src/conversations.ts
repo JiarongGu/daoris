@@ -166,7 +166,10 @@ export async function openConversations({ data, state, commands, computer }: Ope
     resolveWorkspacePath: async (workspace) => workspace,
     resolveLaunchArgs: () => [],
     resolveClaudeAuthPolicy: () => ({ account: 'system' }),
-    resolveEnvironment: async () => process.env,
+    resolveEnvironment: async () => {
+      await accounts.programs
+      return process.env
+    },
     resolveAgentLaunchEnv: accounts.environmentOf,
     resolveAgentCommandSettings: () => programs,
     resolveCodexCommand: (options) => resolveStructuredAgentCommandAsync('codex', programs, options),

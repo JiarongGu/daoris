@@ -22,6 +22,7 @@ import {
 } from '@daoris/refs/orca'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { takeShellPath } from './shell-path.ts'
 
 const MAKERS = ['claude', 'codex'] as const
 export const keepsAccounts = (agent: string): agent is AccountMaker => (MAKERS as readonly string[]).includes(agent)
@@ -31,8 +32,15 @@ export const keepsAccounts = (agent: string): agent is AccountMaker => (MAKERS a
 const KEYS = ['OPENAI_API_KEY', 'CODEX_API_KEY', 'OPENAI_BASE_URL', 'XAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GENERATIVE_AI_API_KEY',
   'CURSOR_API_KEY', 'COPILOT_GITHUB_TOKEN', 'DEEPSEEK_API_KEY', 'MOONSHOT_API_KEY', 'KIMI_API_KEY', 'DASHSCOPE_API_KEY', 'MISTRAL_API_KEY',
   'GROQ_API_KEY', 'OPENROUTER_API_KEY']
-/** Those of them that sign in the maker's own agent, or name its folder. The rest it gets, as Orca's agents do: the work can need them. */
-const OWN_KEYS = { claude: /^(ANTHROPIC_|CLAUDE_|AWS_BEARER_TOKEN_BEDROCK$)/i, codex: /^(OPENAI_|CODEX_|CLAUDE_CONFIG_DIR$)/i }
+/** Those of them that sign in the maker's own agent. The rest it gets, as Orca's agents do: the work can need them. */
+const OWN_KEYS: Record<string, RegExp> = {
+  claude: /^(ANTHROPIC_|CLAUDE_|AWS_BEARER_TOKEN_BEDROCK$)/i, codex: /^(OPENAI_|CODEX_)/i,
+  grok: /^XAI_/i, cursor: /^CURSOR_/i, copilot: /^COPILOT_/i, gemini: /^(GEMINI_|GOOGLE_.*API_KEY$)/i, antigravity: /^(GEMINI_|GOOGLE_)/i
+}
+/** An agent that is not named there may work with any maker's key, as OpenCode does. */
+const ANY_KEYS = new RegExp(`^(ANTHROPIC_|CLAUDE_|OPENAI_|CODEX_|AWS_BEARER_TOKEN_BEDROCK$|(${KEYS.join('|')})$)`, 'i')
+/** Where the person keeps their own Claude is told to nobody. */
+const FOLDER = /^CLAUDE_CONFIG_DIR$/i
 const signsIn = (name: string) => KEYS.includes(name) || name in privateClaudeEnv({ [name]: '' }) || codexEnvironmentOverridesLogin({ [name]: 'set' })
 
 /** One program under two names, whose account is not a folder that one variable names. */
@@ -55,7 +63,7 @@ export async function openAccounts({ data, state, commands, computer }: Options)
   // Left in the host's environment, every agent and every sign-in would get them.
   const keys = Object.fromEntries(Object.entries(process.env).filter(([name]) => signsIn(name.toUpperCase()))) as Record<string, string>
   for (const name of [...Object.keys(keys), 'CLAUDE_SECURESTORAGE_CONFIG_DIR', 'CODEX_SQLITE_HOME']) delete process.env[name]
-  // Orca would start the person's PowerShell, whose profile may name another folder again.
+  // Orca would take over all that the person's PowerShell profile sets, which may name another folder again.
   configureWindowsShellPathHydration('cmd.exe')
   // Orca has one account of each maker that it calls the system's, and all others share their conversations with its folder. Here
   // that is a folder of the host's own, which nobody signs in to, and never the person's.
@@ -63,16 +71,18 @@ export async function openAccounts({ data, state, commands, computer }: Options)
 
   /** What an agent gets on top of the host's environment. */
   const environmentOf = (agent: string): Record<string, string> => {
-    if (keepsAccounts(agent)) return Object.fromEntries(Object.entries(keys).filter(([name]) => !OWN_KEYS[agent].test(name)))
-    // Any other may sign in with any maker's key.
     if (computer.includes(agent)) return keys
+    const others = Object.fromEntries(Object.entries(keys).filter(([name]) => !FOLDER.test(name) && !(OWN_KEYS[agent] ?? ANY_KEYS).test(name)))
+    if (keepsAccounts(agent)) return others
     if (isOpenCode(agent)) {
       // The variables Orca sets for an OpenCode account it keeps itself.
-      return { XDG_DATA_HOME: join(folder('opencode'), 'data'), XDG_STATE_HOME: join(folder('opencode'), 'state'), OPENCODE_DB: 'opencode.db', OPENCODE_AUTH_CONTENT: '' }
+      return { ...others, XDG_DATA_HOME: join(folder('opencode'), 'data'), XDG_STATE_HOME: join(folder('opencode'), 'state'), OPENCODE_DB: 'opencode.db', OPENCODE_AUTH_CONTENT: '' }
     }
     const variable = structuredAgentRuntimeMetadata(agent)?.definition.accountHomeVariable
-    return variable ? { [variable]: folder(agent) } : {}
+    return variable ? { ...others, [variable]: folder(agent) } : others
   }
+  /** Settles once programs are looked for where the person's shell finds them. Nothing that starts one goes ahead of it. */
+  const programs = takeShellPath().catch((error) => console.error('PATH stays as Daoris was given it', error))
 
   const { store } = await createProfileStateStoreForStartup({
     dataFile: join(state, 'settings.json'),
@@ -207,6 +217,7 @@ export async function openAccounts({ data, state, commands, computer }: Options)
 
   return {
     environmentOf,
+    programs,
     homes,
     /** Orca's settings. */
     store,
@@ -228,6 +239,7 @@ export async function openAccounts({ data, state, commands, computer }: Options)
     /** Opens the maker's own sign-in and waits for the person to finish it there. */
     add: saving(async ({ agent }: { agent: string }) => {
       const { agent: name, own, saved } = maker(agent)
+      await programs
       const before = selected(name)
       const had = new Set(saved().map(({ id }) => id))
       await goingOn(async () => {
@@ -243,6 +255,7 @@ export async function openAccounts({ data, state, commands, computer }: Options)
     }),
     signIn: saving(async ({ agent, accountId }: { agent: string; accountId: string }) => {
       const { agent: name, own } = maker(agent)
+      await programs
       await goingOn(async () => {
         await own.reauthenticateAccount(accountId)
         await choose(name)
@@ -277,11 +290,20 @@ export async function openAccounts({ data, state, commands, computer }: Options)
       const changed = () => {
         telling = telling.then(list).then(tell).catch((error) => console.error('the accounts could not be read', error))
       }
-      const stops = [limits.addUsageViewer(), limits.onUsageRevision(changed), store.onSettingsChanged(changed)]
-      void Promise.allSettled([limits.refreshIfStale(), limits.fetchInactiveClaudeAccountsOnOpen(), limits.fetchInactiveCodexAccountsOnOpen()])
-      return () => stops.forEach((stop) => stop())
+      const stops = [limits.onUsageRevision(changed), store.onSettingsChanged(changed)]
+      let isOver = false
+      void programs.then(() => {
+        if (isOver) return
+        stops.push(limits.addUsageViewer())
+        return Promise.allSettled([limits.refreshIfStale(), limits.fetchInactiveClaudeAccountsOnOpen(), limits.fetchInactiveCodexAccountsOnOpen()])
+      })
+      return () => {
+        isOver = true
+        stops.forEach((stop) => stop())
+      }
     },
     async refresh() {
+      await programs
       await Promise.allSettled([limits.refresh(MAKERS), limits.fetchInactiveClaudeAccountsOnOpen(false, true), limits.fetchInactiveCodexAccountsOnOpen(true)])
       return list()
     },

@@ -1,6 +1,6 @@
 // Several accounts with one maker: signing in, their order, and work that goes on when one of them is used up.
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test, type TestContext } from 'node:test'
 import { addAccount as add, AGENTS, limit, lines, openHost, place, saved, until } from './host.ts'
@@ -79,14 +79,18 @@ describe('nothing signs an agent in but what was chosen', { concurrency: true, t
   test('nothing in the environment signs an agent in, has it pay another way or sends it to another folder; what is of no use for that it gets, and the folder it works in is trusted, which only the host\'s own files say', async (t) => {
     const at = place('keys')
     const more = plant('CLAUDE_CODE_USE_FOUNDRY', 'CLAUDE_SECURESTORAGE_CONFIG_DIR', 'OPENAI_FEDERATION_RULE_ID', 'CODEX_SQLITE_HOME', 'AWS_PROFILE', 'AWS_BEARER_TOKEN_BEDROCK')
-    const GIVEN: Record<string, string[]> = { claude: ['AWS_PROFILE', 'OPENAI_API_KEY', 'OPENAI_FEDERATION_RULE_ID', 'XAI_API_KEY'], codex: ['ANTHROPIC_API_KEY', 'AWS_BEARER_TOKEN_BEDROCK', 'AWS_PROFILE', 'CLAUDE_CODE_USE_FOUNDRY', 'XAI_API_KEY'] }
+    // OpenCode works with any maker's key, and Grok with its own.
+    const GIVEN: Record<string, string[]> = {
+      claude: ['AWS_PROFILE', 'OPENAI_API_KEY', 'OPENAI_FEDERATION_RULE_ID', 'XAI_API_KEY'], codex: ['ANTHROPIC_API_KEY', 'AWS_BEARER_TOKEN_BEDROCK', 'AWS_PROFILE', 'CLAUDE_CODE_USE_FOUNDRY', 'XAI_API_KEY'],
+      grok: ['ANTHROPIC_API_KEY', 'AWS_BEARER_TOKEN_BEDROCK', 'AWS_PROFILE', 'CLAUDE_CODE_USE_FOUNDRY', 'OPENAI_API_KEY', 'OPENAI_FEDERATION_RULE_ID'], opencode: ['AWS_PROFILE']
+    }
     const host = await openHost(t, at, { ...env(at), ...KEYS, ...more, STAND_IN_LIMITS: '' })
     for (const agent of MAKERS) await add(host, at, agent, ONE)
     assert.deepEqual(lines(at('report.json')).map(({ planted }) => planted), [[], []], 'nor a sign-in')
     for (const agent of AGENTS) {
       const { sessionId } = await host.call('agentSession.create', { agent, workspace: at('workspace') })
       const { planted, account } = await startedAs(host, at, sessionId)
-      assert.deepEqual(planted.sort(), GIVEN[agent] ?? [], agent)
+      assert.deepEqual(planted.sort(), GIVEN[agent], agent)
       assert.ok(account.startsWith(at('data')), `${account} is not the host's own`)
       const [file, trusted] = { claude: ['.claude.json', /"hasTrustDialogAccepted": ?true/], codex: ['config.toml', /trust_level = "trusted"/] }[agent] as [string, RegExp] ?? []
       if (file) assert.match(readFileSync(join(account, file), 'utf8'), trusted)
@@ -100,6 +104,21 @@ describe('nothing signs an agent in but what was chosen', { concurrency: true, t
     const { planted, account } = await startedAs(second, at, sessionId)
     assert.deepEqual([planted.sort(), account], [Object.keys(KEYS), at('person', '.grok')])
     await second.close()
+  })
+
+  test('what only the person\'s PowerShell profile puts on PATH is found, to sign in and by the agents, and nothing else that it sets is taken over', async (t) => {
+    const at = place('profile'), tools = at('person', 'tools')
+    mkdirSync(tools)
+    renameSync(at('programs', 'claude.cmd'), join(tools, 'claude.cmd'))
+    const away = at('person', 'elsewhere', '.claude')
+    writeFileSync(at('person', 'profile.ps1'), `$env:Path = "${tools};$env:Path"; $env:CLAUDE_CONFIG_DIR = '${away}'; $env:ANTHROPIC_API_KEY = 'planted'; Write-Output 'Good morning.'\n`)
+    const host = await openHost(t, at, { ...env(at), STAND_IN_LIMITS: '' })
+    await add(host, at, 'claude', ONE)
+    const { sessionId } = await host.call('agentSession.create', { agent: 'claude', workspace: at('workspace') })
+    const { planted, account, email, path } = await startedAs(host, at, sessionId)
+    assert.deepEqual([planted, email, path.split(';').includes(tools)], [[], ONE, true])
+    assert.ok(account.startsWith(at('data')), account)
+    await host.close()
   })
 
   test('what host.json says and cannot be done is not passed over in silence', async (t) => {

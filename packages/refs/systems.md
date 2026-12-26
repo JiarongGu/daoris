@@ -26,6 +26,7 @@ Orca 的入口都在 `refs/orca/src/main/` 下，DeepSeek harness 的都在 `ref
 | 用量统计 | `claude-usage/store.ts` | 从本机的对话记录里算用了多少 | 能打包 |
 | 工作区和 git | `git/worktrees/creation/worktree-add.ts`、`git/worktrees/removal/worktree-removal.ts`、`git/source-control/` | 直接调用的函数，删工作树前另有 `workspaces/removal/worktree-removal-safety.ts` 把关。DeepSeek harness 的要先备好六个 Cordis 服务 | 能打包 |
 | 终端 | `providers/local-pty/local-pty-provider.ts` | 能在我们的进程里直接跑，不必起守护进程，代价是后台重启后终端不在了。DeepSeek harness 的也用 `node-pty`，但要 Cordis | 能打包 |
+| 人的 shell 里才有的 PATH | `startup/shell-environment/hydrate-shell-path.ts` | 启动时运行一次人的 shell，只并进 PATH。它还能把整份环境带进来，道衍不用那一半，配置里的变量会把账号的目录指到别处。DeepSeek harness 在 Windows 上不读，在别处取整份环境 | 在用 |
 | 设置 | `persistence/profile-state/startup/profile-state-startup-authority.ts` | 账号、先后和谁用完了都存在它的设置里，所以带上它，放在数据目录的 `state/settings.db`。道衍自己的设置另放 | 在用 |
 | 给会话带 MCP 工具 | `mcp-servers/session-mcp-tools.ts` | 会话主机留了接口给它，地址和口令按各家的写法交过去。DeepSeek harness 的只给它自己的 agent 用。人自己的 MCP 服务名单还没接 | 在用 |
 | 一轮的答复 | `../shared/structured-agent-session-send-turn.ts`、`../shared/agent-session/requests/structured-agent-session-turn-reply.ts` | 说得出哪句话由哪一轮答的、最后说了什么，也分得出一句是答复还是边做边说。中途插话各家做法不同，也由会话主机处理 | 在用 |
