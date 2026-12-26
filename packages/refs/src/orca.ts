@@ -11,7 +11,7 @@ export { ensureStructuredAgentSessionHost, stopStructuredAgentSessionRuntime } f
 export { SessionMcpTools } from '../../../refs/orca/src/main/mcp-servers/session-mcp-tools'
 /** What the next maker's agent is told of what came before. Ours stands in for Orca's: see ./handoff.ts. */
 export { setHandoffText } from './handoff'
-/** Writes all of a conversation into a file, however long the output of a tool is. */
+/** Writes a conversation into a file, with all that is kept of what its tools gave back. */
 export { writeContinuationContext } from '../../../refs/orca/src/main/native-chat/agent-session-wire/recovery/structured-agent-session-continuation-context'
 /** Why a conversation that asks cannot go to an agent that never does. */
 export { queuedPickApprovalRefusal } from '../../../refs/orca/src/main/native-chat/agent-session-wire/operations/structured-agent-session-provider-handoff'

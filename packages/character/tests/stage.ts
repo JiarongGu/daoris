@@ -1,18 +1,21 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { openCharacters, type Characters, type CharactersOptions, type Hands, type Memory, type Owner, type Reply, type Turn } from '@daoris/character'
+import { openCharacters, type Characters, type CharactersOptions, type Hands, type Memory, type Owner, type Reply, type RunsOn, type Turn } from '@daoris/character'
 
-export type Script = (turn: Turn, hands: Hands) => Promise<Reply> | Reply
+type Played = Omit<Hands, 'session'> & { session(id: string, maker?: string): void }
+export type Script = (turn: Turn, hands: Played) => Promise<Reply> | Reply
 
 /** Agents that follow a script, one for each maker. */
 export function stage(file: string, scripts: Record<string, Script>, more: Partial<CharactersOptions> = {}) {
-  const turns: Turn[] = []
+  /** Each with what it ran on as it began. */
+  const turns: (Turn & RunsOn)[] = []
   const characters = openCharacters({
     file,
     memory: notebook(),
     ...more,
     async run(turn, hands) {
-      turns.push(turn)
-      return await scripts[turn.maker]!(turn, hands)
+      const on = turn.runsOn()
+      turns.push({ ...turn, ...on })
+      return await scripts[on.maker]!(turn, { ...hands, session: (id, maker = turn.runsOn().maker) => hands.session(id, maker) })
     },
   })
   return { characters, turns }

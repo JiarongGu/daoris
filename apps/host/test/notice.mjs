@@ -12,8 +12,8 @@ const FOR_TWELVE = { colleague: 'Kai', question: 'Is it enough for twelve?' }
 let heardTimes = 0
 
 export default async function atWork(words) {
-  const { agent, heard, model, effort, folders, pictures, tools, usedUp, write, mayRun, tool } = words
-  did({ agent, heard, model, effort, folders, pictures, tools })
+  const { agent, heard, model, effort, mode, folders, pictures, tools, usedUp, write, mayRun, tool } = words
+  did({ agent, heard, model, effort, mode, folders, pictures, tools })
   const time = ++heardTimes
   const cut = () => (did({ cut: heard }), write('Let me see.'), { usedUp: true })
   if (usedUp()) return cut()
@@ -65,6 +65,8 @@ export default async function atWork(words) {
   // Work that another maker's agent goes on with halfway. What Kai is asked he answers only once he is let.
   if (/Bake from the notes/.test(last)) {
     for (const [n, what] of ['Flour, two pounds.', 'Eggs, a dozen.', 'Sugar, one cup.'].entries()) words.look(`note-${n + 1}.txt`, what)
+    // The same twice. The person says no to the one and yes to the other.
+    for (const _ of [1, 2]) await mayRun('taste --all')
     words.leave('oven --watch')
     did({ both: [await tool('ask_colleague', FOR_TWELVE)] })
     if (time === heardTimes) return delay(60_000, undefined, { ref: false })
@@ -77,15 +79,16 @@ export default async function atWork(words) {
     while (!existsSync(process.env.STAND_IN_GO)) await delay(10)
     return write('Plenty.')
   }
-  if (/Read the old book/.test(last)) {
-    words.look('book.txt', `The first line. ${'Then it goes on. '.repeat(1500)}`)
+  if (/Read the old(er)? book/.test(last)) {
+    words.look('book.txt', `The first line. ${'Then it goes on. '.repeat(/older/.test(last) ? 6000 : 1500)}`)
     return write('It is long.')
   }
   if (/Say it first/.test(last)) {
     await tool('remember', { text: 'Says how it came out before anything else.', whose: 'mine', always: true, replaces: [] })
     return write('I will.')
   }
-  if (/How is it going/.test(last)) return write(/Says how it came out/.test(heard) ? 'Done, and here is the rest.' : 'Let me tell you from the beginning.')
+  // What is told as taken back is not gone by.
+  if (/How is it going/.test(last)) return write(/Says how it came out/.test(heard.split('Taken back')[0]) ? 'Done, and here is the rest.' : 'Let me tell you from the beginning.')
   if (/Take your time/.test(last)) {
     write('Thinking')
     return delay(60_000, undefined, { ref: false })

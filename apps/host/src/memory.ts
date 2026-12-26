@@ -1,5 +1,5 @@
 // What companions and projects remember, in one lyntai file. Each has a task of its own there, and nothing is read across two.
-import type { Memory, Note, Owner } from '@daoris/character'
+import type { Memory, Note, Owner, Remembered } from '@daoris/character'
 import { openMemory as openLyntai } from 'lyntai'
 
 /** As much as is worth reading before a turn, beside what is always told. */
@@ -24,13 +24,14 @@ export function openMemory(file: string) {
     const { items } = await lyntai.recall({ taskKey, query, detail: 'full', ...page, limit: Math.max(page.limit, 2 * authoritative), lens: query === undefined ? 'lookup' : undefined })
     return items.map(({ id, content, headline, grade }) => ({ id, text: content ?? headline, always: grade === 'authoritative' }))
   }
+  /** All of it, what no longer holds included. */
+  const all = async (taskKey: string) => (await lyntai.recall({ taskKey, validity: 'history', lens: 'lookup', detail: 'full', limit: 1000 })).items.sort((one, other) => one.id - other.id)
   const memory = {
-    async find(owner: Owner, about: string) {
-      const task = taskOf(owner), isOwn = 'companion' in owner
-      const found = [...(isOwn ? await recall(task, undefined, OWN) : []), ...(await recall(task, about))]
-      // The conversation may still have in it what was taken back since.
-      if (isOwn && !found.length && (await lyntai.recall({ taskKey: task, validity: 'history', lens: 'lookup', limit: 1 })).items.length) return [{ id: 0, text: 'Nothing you had kept as your own holds any more.' }]
-      return [...new Map(found.map(({ id, text }) => [id, { id, text }])).values()]
+    async find(owner: Owner, about: string, since = Infinity): Promise<Remembered[]> {
+      const task = taskOf(owner)
+      const found = [...('companion' in owner ? await recall(task, undefined, OWN) : []), ...(await recall(task, about))]
+      const gone = since === Infinity ? [] : (await all(task)).filter(({ validity }) => Number(validity?.end ?? -Infinity) >= since)
+      return [...new Map(found.map(({ id, text }) => [id, { id, text }])).values(), ...gone.map(({ id, content, headline }) => ({ id, text: content ?? headline, gone: true as const }))]
     },
     async keep({ owner, text, always, by, heardFrom, source, replaces, why }: Note & { why?: string | undefined }) {
       const entry = { taskKey: taskOf(owner), scope: SCOPE, content: text }
@@ -55,22 +56,18 @@ export function openMemory(file: string) {
   } satisfies Memory
   return {
     ...memory,
-    /** All of it, what no longer holds included: who said each, since when, and what took its place. */
-    async history(owner: Owner) {
-      const { items } = await lyntai.recall({ taskKey: taskOf(owner), validity: 'history', lens: 'lookup', detail: 'full', limit: 1000 })
-      return items
-        .sort((one, other) => one.id - other.id)
-        .map(({ id, content, grade, metadata, validity }) => ({
-          id,
-          text: content,
-          always: grade === 'authoritative',
-          ...(metadata as { by: string; heardFrom: string; message: string; why?: string }),
-          since: validity?.from,
-          until: validity?.end,
-          replacedBy: validity?.supersededBy,
-          whyEnded: validity?.endedReason === TAKEN_BACK ? undefined : validity?.endedReason
-        }))
-    },
+    /** Who said each, since when, and what took its place. */
+    history: async (owner: Owner) =>
+      (await all(taskOf(owner))).map(({ id, content, grade, metadata, validity }) => ({
+        id,
+        text: content,
+        always: grade === 'authoritative',
+        ...(metadata as { by: string; heardFrom: string; message: string; why?: string }),
+        since: validity?.from,
+        until: validity?.end,
+        replacedBy: validity?.supersededBy,
+        whyEnded: validity?.endedReason === TAKEN_BACK ? undefined : validity?.endedReason
+      })),
     /** The person takes one back. It stays in the history. */
     async end(owner: Owner, id: number, why?: string) {
       if (!(await lyntai.end(id, { taskKey: taskOf(owner), reason: why?.trim() || TAKEN_BACK }))) throw new Error('that does not hold any more')

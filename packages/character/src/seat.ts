@@ -32,8 +32,9 @@ export async function tend(seat: Id, place: Workplace): Promise<void> {
       const stopped = stops.get(running.call)
       if (stopped !== undefined) running.stop(stopped)
       running.over.then(() => {
+        const isStopped = stops.has(running!.call)
         running = undefined
-        awaitAnswers()
+        awaitAnswers(isStopped)
         goOn()
       }).catch(fail)
     })

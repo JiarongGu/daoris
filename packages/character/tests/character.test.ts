@@ -478,6 +478,30 @@ test('what somebody asked stays asked when their turn is over: the answer calls 
   await again.characters.close()
 })
 
+test('a colleague\'s answer that came while somebody was still at work does not set them to work again once they are stopped, and is told with the next words', async () => {
+  const { characters, turns } = stage(newFile(), {
+    async anthropic({ colleagues: [kai], signal }, hands) {
+      hands.session('one')
+      if (turns.filter(({ maker }) => maker === 'anthropic').length > 1) return { text: 'done' }
+      await hands.ask(kai!.id, 'Is 12 right?', AbortSignal.timeout(20))
+      return await new Promise(resolve => signal.addEventListener('abort', () => resolve({ text: 'As far as' })))
+    },
+    openai: async () => (await new Promise(resolve => setTimeout(resolve, 60)), { text: '12 is right.' }),
+  })
+  const { shop, wren, seatOf } = theShop(characters)
+  const room = characters.openRoom({ project: shop }), to = [seatOf(room, wren)]
+  characters.say(room, 'Announce it.', to)
+  await until(() => characters.kernel.questions()[0]?.ending)
+  characters.stop(to[0]!)
+  await until(() => said(characters, room).includes('As far as'))
+  await new Promise(resolve => setTimeout(resolve, 40))
+  assert.equal(turns.length, 2, 'a stop is a stop')
+  characters.say(room, 'Go on.', to)
+  await until(() => said(characters, room).includes('done'))
+  assert.deepEqual(texts(turns[2]!), ['Is 12 right?', '12 is right.', 'As far as (stopped by the person)', 'Go on.'])
+  await characters.close()
+})
+
 test('words that are to wait are said one after another once somebody is done, not after a stop, and can be taken back', async () => {
   const file = newFile()
   let finish = (_: Reply): void => {}

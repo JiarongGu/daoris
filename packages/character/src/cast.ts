@@ -106,6 +106,20 @@ export function roleOf(kernel: Kernel, { role: id, choice }: Seat): Role {
   return { ...role, maker, model: choice?.model ?? (maker === role.maker ? role.model : undefined), permissions: choice?.permissions ?? role.permissions ?? personIn(kernel).attributes.permissions }
 }
 
+/** Whose agent does somebody's work here, on what, and what that one may do. */
+export interface RunsOn {
+  maker: string
+  model?: string | undefined
+  effort?: string | undefined
+  /** Only the maker's side reads them. */
+  permissions?: unknown
+}
+
+export function runsOn(kernel: Kernel, somebody: Seat): RunsOn {
+  const { maker, model, permissions } = roleOf(kernel, somebody)
+  return { maker, model, effort: somebody.choice?.effort, permissions }
+}
+
 export const personIn = (kernel: Kernel): Identity => kernel.find({ is: 'person' })[0]!
 
 export const isPerson = (kernel: Kernel, id: Id): boolean => kernel.identity(id).attributes.is === 'person'

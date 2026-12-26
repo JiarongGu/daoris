@@ -10,12 +10,12 @@ after(() => vite.close());
 // The page's store listens to the host as soon as it is loaded.
 Object.assign(globalThis, { window: { daoris: { host: { onNotice() {}, onState() {}, state: () => new Promise(() => {}) } } } });
 const load = (name: string) => vite.ssrLoadModule(`/src/renderer/src/core/${name}.ts`);
-const { entriesOf } = await load("talk"), { madeIn } = await load("results"), { stepsIn } = await load("steps"), { givenTo } = await load("calls");
+const { entriesOf } = await load("talk"), { madeIn } = await load("results"), { stepsIn } = await load("steps"), { givenTo } = await load("calls"), { runsOf } = await load("running");
 
 const PERSON = 1, WRITER = 2, CHECKER = 3;
 const seats = [{ id: WRITER, name: "Writer", role: 8, session: "w" }, { id: CHECKER, name: "Checker", role: 9, session: "c" }];
 const people = { me: { id: "me", name: "You", kind: "person" }, seat: ({ id, name, maker }: { id: number; name: string; maker?: string }) => (known[`${id}/${maker}`] ??= { id: `${id}`, name, maker }) }, known: Record<string, object> = {};
-const moved = { said: (n: number) => `${n} said`, steps: (n: number) => `${n} steps`, out: (n: number) => `${n} out`, unknown: (n: number) => `${n} unknown`, shortened: (cut: number, left: number) => `${cut} cut ${left} left`, file: "all of it", along: (n: number) => `about ${n}` };
+const moved = { said: (n: number) => `${n} said`, steps: (n: number) => `${n} steps`, out: (n: number) => `${n} out`, unknown: (n: number) => `${n} unknown`, shortened: (cut: number, left: number) => `${cut} cut ${left} left`, lost: (n: number) => `${n} lost`, file: "as it was", along: (n: number) => `about ${n}` };
 const say = { moved, talk: { leftToYou: "Left to you.", unheard: (n: number) => `${n} unheard`, why: { "Not ended.": "It is still there." } }, leave: { line: { command: (what: string) => `Run ${what}`, edit: (what: string) => `Change ${what}`, read: (what: string) => `Read ${what}` }, answers: { Allow: "Yes" } } };
 
 let sequence = 0;
@@ -104,6 +104,11 @@ test("a file written and then changed counts by what is different in the end", (
   assert.deepEqual(items.flatMap(({ changes = [] }) => changes), [{ path: "notice.md", added: 4, removed: 0 }]);
 });
 
+test("what somebody may do is what the person said last: for this conversation, or else the role, or else everybody, and with every maker", () => {
+  const role = { maker: "one", model: "large", permissions: "auto" }, may = (...how: unknown[]) => runsOf(...how).permissions;
+  assert.deepEqual([may(role, { maker: "two", permissions: "ask" }, "full-access"), may(role, { maker: "two" }, "full-access"), may({ maker: "one" }, undefined, "full-access"), may({ maker: "one" }, undefined, undefined)], ["ask", "auto", "full-access", "ask"]);
+});
+
 test("steps are read whole, or one by one as Claude's newer programs tell them, and go when something else is asked", () => {
   const step = (name: string, input: object, head = "") => row("a", 120, { kind: "tool-call", name, input, output: { head }, state: "completed" } as unknown as ItemBody), asked = row("b", 200, { kind: "message", role: "user", blocks: [] } as unknown as ItemBody);
   const steps = (...rows: Item[]) => stepsIn(rows).map(({ title, state }: { title: string; state: string }) => [title, state]);
@@ -133,10 +138,10 @@ test("what one did by itself after a turn that failed stands with what the room 
 });
 
 test("where another maker's agent took over, what the one before did stays there as its own, and what went along is told once", () => {
-  const handed = { from: "one", to: "two", said: 2, steps: 1, shortened: ["long.txt"], left: 0, unknown: [], out: 1, tokens: 300, file: "D:\\kept\\before.txt" }, orcas = { ...row("", 311, { kind: "status", text: "Switched from One to Two", harnessSwitch: {} }), turnScope: { kind: "thread" } } as unknown as Item;
+  const handed = { from: "one", to: "two", said: 2, steps: 1, shortened: ["long.txt"], left: 0, lost: ["book.txt"], unknown: [], out: 1, tokens: 300, file: "D:\\kept\\before.txt" }, orcas = { ...row("", 311, { kind: "status", text: "Switched from One to Two", harnessSwitch: {} }), turnScope: { kind: "thread" } } as unknown as Item;
   const said = [line(10, 100, PERSON, "Go on."), line(20, 200, WRITER, "Written."), line(30, 300, PERSON, "Check it."), line(30.5, 322, WRITER, "", { handed: { ...handed, tokens: 9000 } }), line(31, 325, WRITER, "", { handed }), line(40, 400, WRITER, "Checked.")];
   const entries = read({ seats: [{ ...seats[0], maker: "two" }], said }, { w: [turn("a", 110), row("a", 120, write("completed")), row("a", 130, words("Written.")), orcas, turn("b", 320), row("b", 330, words("Checked."))] });
-  assert.deepEqual(told(entries), ["You: Go on.", "Writer edit notice.md", "Writer: Written.", "Writer done", "You: Check it.", "one to two, about 300: 2 said, 1 steps, 1 out, 1 cut 0 left, all of it", "Writer: Checked.", "Writer done"]);
+  assert.deepEqual(told(entries), ["You: Go on.", "Writer edit notice.md", "Writer: Written.", "Writer done", "You: Check it.", "one to two, about 300: 2 said, 1 steps, 1 out, 1 cut 0 left, 1 lost, as it was", "Writer: Checked.", "Writer done"]);
   assert.deepEqual(entries.flatMap(entry => entry.kind === "message" ? entry.message.from.maker ?? "" : []), ["", "one", "", "two"]);
   assert.deepEqual(told(read({ said: [...said.slice(0, 1), line(20, 200, WRITER, "Not ended.", { failed: true })] }, {})), ["You: Go on.", "Writer failed: It is still there."]);
 });

@@ -17,14 +17,15 @@ const zh = {
   talk: {
     search: "在对话里查找", results: "产出", overview: "概览", files: "产物与文件", beside: "概览", closeBeside: "关上", placeholder: "输入消息", bring: "请一位进来", everyone: "所有人", writing: "正在写", thinking: "正在想", remembered: (what: string) => `记下了：${what}`, waits: (until: string) => `额度用完了，${until}接着做`, waitsAny: "额度用完了，有别的账号可用时接着做",
     unheard: (n: number) => `停下之前说的 ${n} 句它还没听到，下次说话时一起告诉它。`, leftToYou: "留给你决定。", empty: "从这里开始", archive: "归档", unarchive: "取消归档", unread: "标为未读", folder: "打开文件夹", open: "用它自己的程序打开",
-    movesAfter: (what: string[], maker: string) => `等 ${what.join("、")} 结束，就换成 ${maker}`, moves: (maker: string) => `正在换成 ${maker}`,
+    movesAfter: (what: string[], maker: string) => `等 ${what.join("、")} 结束，就换成 ${maker}`, moves: (maker: string) => `正在换成 ${maker}`, stays: "不换了",
     /** What the host says of a turn that came to nothing. What is not here is shown as it came. */
-    why: { "The agent before could not be ended, so the next one has not begun. Say something again to try once more.": "原来那家的程序收不掉，所以还没有换过去。再说一句就会重试。" } as Record<string, string>,
+    why: { "The agent before could not be ended, so the next one has not begun. Say something again to try once more.": "原来那家的程序收不掉，所以还没有换过去。再说一句就会重试。",
+      "There is more here than this model holds, also with what came before cut as short as it can be. Say less at once, or choose a model that holds more.": "这个模型装不下：前面的已经截到最短，还是太长。一次少说一点，或者换一个装得多的模型。" } as Record<string, string>,
   },
   /** What another maker's agent was given as it took over, and what it would be given. */
   moved: {
     said: (n: number) => `说过的 ${n} 句话`, steps: (n: number) => `做过的 ${n} 步，连同结果`, out: (n: number) => `问出去的 ${n} 件还没有答复，答了直接交给接手的`, unknown: (n: number) => `${n} 步说不准做没做成，要先看了再说`,
-    shortened: (cut: number, left: number) => [cut && `${cut} 处只带了开头`, left && `最早的 ${left} 条没有带`].filter(Boolean).join("，"), file: "全部内容，就是换的时候那一份",
+    shortened: (cut: number, left: number) => [cut && `${cut} 处只带了开头`, left && `最早的 ${left} 条没有带`].filter(Boolean).join("，"), lost: (n: number) => `${n} 步的结果太长，只留下了开头和结尾`, file: "换的时候那一份记录",
     along: (tokens: number, holds?: number) => `带过去约 ${tokens.toLocaleString()} 个词元${holds ? `，它装得下 ${holds.toLocaleString()}` : ""}`,
     ask: (maker: string, who: string) => `换成 ${maker}？${who}还是${who}`, same: "名字、性子、记得的事都跟着走，做出来的文件在原处。下面这些一起交过去，不用再说一遍。", go: "换", stay: "先不换",
     unsure: "它能装多少还没有说过，放不下会自己截短再来", may: "换过去以后能做什么", tighter: "它没有原来那一档，所以每次都问", after: (what: string[]) => `${what.join("、")} 还没结束，结束了或者你停下它，才会换。`,
@@ -70,7 +71,7 @@ const zh = {
   },
   cast: {
     name: "名字", nature: "性子", natureHelp: "说话和做事的样子。写给它自己看。", work: "做什么", workHelp: "写清它负责什么、做到什么样算好。", maker: "由谁来做", model: "模型", modelDefault: "用那一家默认的", permission: "能做什么", askFirst: "要许可时先问", askFirstHelp: "先由这一位决定，只批这一次。它拿不准的才来问你。", nobody: "直接问你", rules: "规矩", rulesHelp: "在这个项目里干活都要遵守的。", folder: "文件夹", pick: "选择…", noFolder: "没有文件夹", memory: "学到的惯例存在哪", usual: "常来的伙伴", usualNone: "没有", face: "头像", facePick: "选一张图", faceDrop: "不用图",
-    permissions: { ask: ["每次都问", "改动东西之前都先问"], "accept-edits": ["可以改文件", "改文件不问，别的照问"], auto: ["自己判断", "由那一家的程序判断哪些要问"], "full-access": ["完全放行", "什么都不问，也什么都不拦"] } as Record<string, [string, string]>, never: "这一家做事之前从来不问",
+    permissions: { ask: ["每次都问", "改动东西之前都先问"], "accept-edits": ["可以改文件", "改文件不问，别的照问"], auto: ["自己判断", "由那一家的程序判断哪些要问"], "full-access": ["完全放行", "什么都不问，也什么都不拦"] } as Record<string, [string, string]>, never: "这一家做事之前从来不问", openOnly: "这一家做事之前从来不问，只有完全放行才能用", asEverybody: (what: string) => `照大家的：${what}`,
     memories: { daoris: "这台电脑上", none: "不存", documents: "项目自己的文档里" }, documentsHelp: "写在项目文件夹的 AGENTS.md 和 docs 里，跟着文件夹走。",
   },
   team: {
@@ -96,11 +97,11 @@ const en: typeof zh = {
   talk: {
     search: "Find in this conversation", results: "Results", overview: "Overview", files: "Results & files", beside: "Overview", closeBeside: "Close", placeholder: "Write a message", bring: "Ask someone in", everyone: "Everyone", writing: "Writing", thinking: "Thinking", remembered: what => `Noted: ${what}`, waits: until => `Used up. Goes on at ${until}`, waitsAny: "Used up. Goes on when another account has room",
     unheard: n => `It had not heard ${n === 1 ? "the last thing" : `the last ${n} things`} you said before it was stopped. It will with your next words.`, leftToYou: "Left to you.", empty: "Begin here", archive: "Archive", unarchive: "Take out of the archive", unread: "Mark as unread", folder: "Open the folder", open: "Open in its own program",
-    movesAfter: (what, maker) => `${maker} takes over once this is over: ${what.join(", ")}`, moves: maker => `${maker} is taking over`, why: {},
+    movesAfter: (what, maker) => `${maker} takes over once this is over: ${what.join(", ")}`, moves: maker => `${maker} is taking over`, stays: "Stay as it is", why: {},
   },
   moved: {
     said: n => `${n} things that were said`, steps: n => `${n} steps, with what came of them`, out: n => `${n} asked and not answered yet. The answer goes to whoever took over`, unknown: n => `${n} steps nobody knows the end of. They are looked at first`,
-    shortened: (cut, left) => [cut && `${cut} cut to their beginning`, left && `the oldest ${left} left out`].filter(Boolean).join(", "), file: "All of it, as it was at that moment",
+    shortened: (cut, left) => [cut && `${cut} cut to their beginning`, left && `the oldest ${left} left out`].filter(Boolean).join(", "), lost: n => `${n} steps gave back so much that only the beginning and the end were kept`, file: "The record of it, as it was at that moment",
     along: (tokens, holds) => `About ${tokens.toLocaleString()} tokens went along${holds ? `, and it holds ${holds.toLocaleString()}` : ""}`,
     ask: (maker, who) => `Go on with ${maker}? ${who} stays ${who}`, same: "Name, nature and memories go along, and the files stay where they are. This is handed over too, so nothing has to be said twice.", go: "Go on with it", stay: "Not now",
     unsure: "Nobody has said yet how much it holds. Where this is too much it is cut and tried again", may: "What it may do then", tighter: "It has no such mode, so it asks every time", after: what => `It takes over once this is over, or you stop it: ${what.join(", ")}.`,
@@ -139,7 +140,7 @@ const en: typeof zh = {
   },
   cast: {
     name: "Name", nature: "Nature", natureHelp: "How they speak and go about things. They read this themselves.", work: "What it does", workHelp: "Say what it is responsible for and what good work looks like.", maker: "Whose agent", model: "Model", modelDefault: "The maker's default", permission: "What it may do", askFirst: "Whom it asks first", askFirstHelp: "They decide first, for this once. What they are not sure of comes to you.", nobody: "You, right away", rules: "Rules", rulesHelp: "What everybody who works in this project keeps to.", folder: "Folder", pick: "Choose…", noFolder: "No folder", memory: "Where what is learned is kept", usual: "Usual companions", usualNone: "None", face: "Face", facePick: "Choose a picture", faceDrop: "No picture",
-    permissions: { ask: ["Asks every time", "Before anything is changed"], "accept-edits": ["May edit files", "Edits files without asking, asks for the rest"], auto: ["Judges for itself", "The maker's program judges what to ask"], "full-access": ["Full access", "Asks nothing, and nothing is held back"] }, never: "This maker's agent never asks before it acts",
+    permissions: { ask: ["Asks every time", "Before anything is changed"], "accept-edits": ["May edit files", "Edits files without asking, asks for the rest"], auto: ["Judges for itself", "The maker's program judges what to ask"], "full-access": ["Full access", "Asks nothing, and nothing is held back"] }, never: "This maker's agent never asks before it acts", openOnly: "This maker's agent never asks before it acts, so it can only be used with full access", asEverybody: what => `As for everybody: ${what}`,
     memories: { daoris: "On this computer", none: "Nowhere", documents: "In the project's own documents" }, documentsHelp: "In AGENTS.md and docs of the project folder, and it travels with the folder.",
   },
   team: {

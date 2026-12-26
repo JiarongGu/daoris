@@ -1,5 +1,5 @@
 import type { Clock, Draft, Id, Kernel, Message, Question } from '@daoris/kernel'
-import { get, isPerson, nameOf, roleOf, seatsIn, waitsFor } from './cast.ts'
+import { get, isPerson, nameOf, roleOf, runsOn, seatsIn, waitsFor, type RunsOn } from './cast.ts'
 import { introduce } from './introduce.ts'
 import { Stopped, type Answer, type Asked, type Before, type Colleague, type Hands, type Line, type Memory, type Owner, type Reply, type RunTurn, type Turn } from './outside.ts'
 
@@ -83,10 +83,10 @@ function linesOf(kernel: Kernel, { message, put, ending }: Question): Line[] {
   return [...lines, { from: nameOf(kernel, ending.from), text: [chosen, answer.text].filter(Boolean).join('. ') }]
 }
 
-/** What the agent of a seat has heard, asked and been asked, for one of another maker that takes over. */
-export function beforeOf(kernel: Kernel, seat: Id, told = get(kernel, 'seat', seat).session?.told ?? 0): Before {
+/** What the agent of a seat has heard, asked and been asked, for one of another maker that takes over. `brought` it gets beside this. */
+export function beforeOf(kernel: Kernel, seat: Id, told = get(kernel, 'seat', seat).session?.told ?? 0, brought: readonly number[] = []): Before {
   const { room, out = [] } = get(kernel, 'seat', seat)
-  const said = kernel.messages(room).filter(({ seq, from }) => seq <= told || from === seat).map(message => ({ at: message.at, line: lineOf(kernel, message) }))
+  const said = kernel.messages(room).filter(({ seq, from }) => (seq <= told || from === seat) && !brought.includes(seq)).map(message => ({ at: message.at, line: lineOf(kernel, message) }))
   const exchanged = seatsIn(kernel, room).flatMap(({ id }) => kernel.questions({ from: id }))
     .filter(one => isAside(one) && one.ending?.kind === 'answer' && [one.message.from, one.put[0]!.about].includes(seat) && !out.includes(one.seq))
     .flatMap(one => linesOf(kernel, one).map((line, nth) => ({ at: (nth ? one.ending! : one.message).at, line })))
@@ -120,6 +120,8 @@ export function beginTurn(seat: Id, calls: Message[], cutOff: number | undefined
   let sessionId = session?.id
   /** The agent has all of the room up to this message. */
   let told = session?.told ?? 0
+  /** Whose agent has the words of this turn, once one has. Until then they are for whomever the person wants. */
+  let by = begun !== undefined || call.seq <= told ? role.maker : undefined
   const resumed = cutOff === call.seq || (begun !== undefined ? call.at < started : !question && call.ends === undefined && call.seq <= told)
   const missed = resumed ? asked().filter(({ seq }) => leftOpen.has(seq)) : []
   /** The questions whose answers come along with this turn, and those whose answers the agent has. */
@@ -152,9 +154,13 @@ export function beginTurn(seat: Id, calls: Message[], cutOff: number | undefined
     return kernel.questions({ from: seat, after: call.seq }).filter(({ message }) => message.re === call.seq)
   }
 
-  /** Another maker's agent has the seat by now, and begins once this one is done. */
+  function now(): RunsOn {
+    return runsOn(kernel, get(kernel, 'seat', seat))
+  }
+
+  /** Another maker's agent has the seat by now, and begins once the one that has these words is done. */
   function isGivenOn(): boolean {
-    return roleOf(kernel, get(kernel, 'seat', seat)).maker !== role.maker
+    return by !== undefined && now().maker !== by
   }
 
   async function work(): Promise<void> {
@@ -195,9 +201,10 @@ export function beginTurn(seat: Id, calls: Message[], cutOff: number | undefined
       ...companion === undefined ? [] : [{ companion }],
       ...projectId === undefined || (project?.memory ?? 'daoris') !== 'daoris' ? [] : [{ project: projectId }],
     ]
-    const remembered = await Promise.all(owners.map(owner => memory.find(owner, about)))
     const isAlone = question !== undefined || begun !== undefined, had = isAlone ? told : Math.min(told, call.seq - 1)
-    const lines = begun !== undefined && !resumed ? [] : linesAfter(had)
+    const since = kernel.messages(room).findLast(({ seq }) => seq <= told)?.at
+    const remembered = await Promise.all(owners.map(owner => memory.find(owner, about, since)))
+    const news = begun !== undefined && !resumed ? [] : newsAfter(had), lines = news.map(({ line }) => line)
     const answers = isAlone ? [] : out.map(seq => kernel.question(seq)).filter(({ ending }) => ending?.kind === 'answer')
     brought.push(...answers.map(({ seq }) => seq))
     dealtWith(answers.map(({ ending }) => calls.find(({ seq }) => seq === ending!.seq)).filter(one => one !== undefined))
@@ -206,16 +213,13 @@ export function beginTurn(seat: Id, calls: Message[], cutOff: number | undefined
       seat,
       room,
       folder: project?.folder,
-      maker: role.maker,
-      model: role.model,
-      effort: mine.choice?.effort,
-      permissions: role.permissions,
+      runsOn: now,
       session: sessionId,
       instructions: introduce({
         role, project, colleagues: colleagues(), companion: companion === undefined ? undefined : get(kernel, 'companion', companion),
       }),
       // What this turn brings with it is no part of it, however often it is asked for.
-      before: () => beforeOf(kernel, seat, had),
+      before: () => beforeOf(kernel, seat, had, news.map(({ seq }) => seq)),
       remembered: remembered.flat(),
       colleagues: colleagues(),
       // What it is to answer comes last.
@@ -223,7 +227,7 @@ export function beginTurn(seat: Id, calls: Message[], cutOff: number | undefined
       question: asks && { from: nameOf(kernel, question!.message.from), ...asks },
       begun,
       resumed,
-      unheard: resumed && call.seq <= told ? linesAfter(told) : undefined,
+      unheard: resumed && call.seq <= told ? newsAfter(told).map(({ line }) => line) : undefined,
       signal: ending,
     }
   }
@@ -235,9 +239,12 @@ export function beginTurn(seat: Id, calls: Message[], cutOff: number | undefined
   /** What was said in the room after a message, through the last that is given. A session knows its own words, but not what
    *  the room was told of a stop or a failure, without which it would take up again what the person has stopped. Whoever took over
    *  from another maker's agent had that with all the rest from before. */
-  function linesAfter(seq: number, through = given.seq): Line[] {
+  function newsAfter(seq: number, through = given.seq): { seq: number; line: Line }[] {
     const since = kernel.messages(room).findLast(({ from, body }) => from === seat && (body as Said).handed !== undefined)?.seq ?? 0
-    return kernel.messages(room, seq).filter(message => message.seq <= through && !(message.from === seat && message.seq < since)).flatMap(message => lineOf(kernel, message, sessionId === undefined ? undefined : seat) ?? [])
+    return kernel.messages(room, seq).filter(message => message.seq <= through && !(message.from === seat && message.seq < since)).flatMap(message => {
+      const line = lineOf(kernel, message, sessionId === undefined ? undefined : seat)
+      return line ? { seq: message.seq, line } : []
+    })
   }
 
   async function settledSince(): Promise<Line[]> {
@@ -266,7 +273,7 @@ export function beginTurn(seat: Id, calls: Message[], cutOff: number | undefined
     try {
       for (let next = words(); take && next.length && !isGivenOn(); next = words()) {
         const last = next.at(-1)!
-        await take(linesAfter(told, last.seq))
+        await take(newsAfter(told, last.seq).map(({ line }) => line))
         given = last
         dealtWith(next)
         hasAll(last.seq)
@@ -295,8 +302,9 @@ export function beginTurn(seat: Id, calls: Message[], cutOff: number | undefined
 
   function hands(): Hands {
     return {
-      session(id) {
+      session(id, maker) {
         sessionId = id
+        by = maker
         hasAll(given.seq)
         for (const seq of brought) heard.add(seq)
       },

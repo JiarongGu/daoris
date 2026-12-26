@@ -1,4 +1,5 @@
 import type { Id } from '@daoris/kernel'
+import type { RunsOn } from './cast.ts'
 
 /** Runs one turn on an agent of the maker the turn names, and gives back its last words.
  *  When `turn.signal` aborts, the reason says which: with `Stopped`, stop the agent and give back what it had written;
@@ -14,11 +15,9 @@ export interface Turn {
   readonly room: Id
   /** The project's folder, where it has one. */
   readonly folder?: string | undefined
-  readonly maker: string
-  readonly model?: string | undefined
-  readonly effort?: string | undefined
-  /** As the person chose for this room, or the role has them, or the person said for everybody. Only the maker's side reads them. */
-  readonly permissions?: unknown
+  /** As the person has it at the moment this is asked. They can change it for as long as the words have reached nobody, and what one may
+   *  do at any time, so it is asked where it is needed and never kept. */
+  readonly runsOn: () => RunsOn
   /** The session to go on with, as `hands.session` named it, also where another maker's agent did the work in it until now. None
    *  before one has taken any words in. */
   readonly session?: string | undefined
@@ -59,8 +58,9 @@ export interface Reply {
 
 /** What an agent can do through Daoris while its turn runs. */
 export interface Hands {
-  /** The agent has what the turn told it, in this session of its maker's. Until this is said, all of it will be told again. */
-  session(id: string): void
+  /** This maker's agent has what the turn told it, in this session. Until this is said, all of it will be told again, to whomever the
+   *  person wants then. */
+  session(id: string, maker: string): void
   /** The agent did or wrote something. `busy` while a command of its own still runs, or it waits for its account to have room. */
   sign(busy: boolean): void
   /** How the person's words reach the agent in the middle of its turn. `take` resolves once the agent has them, and in any
@@ -122,6 +122,8 @@ export type Owner = { readonly companion: Id } | { readonly project: Id }
 export interface Remembered {
   readonly id: number
   readonly text: string
+  /** It held when the agent was last told, and does not any more. */
+  readonly gone?: true | undefined
 }
 
 /** Kept under its number. Or not yet: these hold now and may be what it replaces, for whoever says it to tell. */
@@ -143,5 +145,6 @@ export interface Note {
 /** A companion's memories are found by that companion alone, wherever it works. A project's are found by whoever works there. */
 export interface Memory {
   keep(note: Note): Promise<Kept>
-  find(owner: Owner, about: string): Promise<readonly Remembered[]>
+  /** With `since`, what has been taken back or replaced after that time too. */
+  find(owner: Owner, about: string, since?: number): Promise<readonly Remembered[]>
 }

@@ -21,8 +21,10 @@ export function Moving({ move, folder, onClose, onMove }: { move: Move | undefin
     return () => { here = false; };
   }, [move]);
   const modes = all.cast.permissions, may = what && (what.permission ? modes[what.permission]?.[0] ?? what.permission : all.cast.never), isTighter = what?.permission === "ask" && (move?.now.permissions ?? "ask") !== "ask";
+  // It would have to ask, and cannot.
+  const isShut = !!what && !what.permission && move?.now.permissions !== "full-access";
   const going = move ? nextAt({ ...move.seat, choice: move.choice }, undefined, besides)?.going.map(one => calledOf(one, rows ?? [], folder)) ?? [] : [];
-  return <ConfirmDialog open={!!move} onOpenChange={onClose} title={move && say.ask(makerName(makers, move.choice.maker), move.seat.name)} description={say.same} confirmLabel={say.go} cancelLabel={say.stay} onConfirm={() => onMove(move!)}>
+  return <ConfirmDialog open={!!move} onOpenChange={onClose} title={move && say.ask(makerName(makers, move.choice.maker), move.seat.name)} description={say.same} confirmLabel={say.go} cancelLabel={say.stay} onConfirm={() => isShut ? Promise.reject(new Error(all.cast.openOnly)) : onMove(move!)}>
     {what && <Stack gap={2}>
       <Text as="p">{say.said(what.said)}</Text>
       {what.steps > 0 && <Text as="p">{say.steps(what.steps)}</Text>}

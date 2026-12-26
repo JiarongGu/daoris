@@ -36,10 +36,10 @@ function Task({ item, active, onOpen }: { item: OutputItem; active: boolean; onO
 }
 
 /** 正在后台跑的，和刚没成、还没看过的。没有就不占地方。 */
-export function OutputTasks({ most = 2, className, style, ref }: { /** 最多列几项，其余到面板里看。 */ most?: number } & RootProps<HTMLElement>) {
+export function OutputTasks({ most = 2, except, className, style, ref }: { /** 最多列几项，其余到面板里看。 */ most?: number; /** 旁边已经写着的几项，这里不再列。 */ except?: readonly string[] } & RootProps<HTMLElement>) {
   const words = useWords();
   const { items, unseen, current, shown, open, list } = useOutputs();
-  const tasks = items.filter((item) => item.background && (isLive(item) || isTrouble(item) && unseen.has(item.id)));
+  const tasks = items.filter((item) => item.background && !except?.includes(item.id) && (isLive(item) || isTrouble(item) && unseen.has(item.id)));
   if (!tasks.length) return null;
   const rest = tasks.length - most;
   return (

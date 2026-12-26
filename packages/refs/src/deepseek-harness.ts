@@ -7,3 +7,5 @@
 
 /** JSON-RPC over a pair of streams: how a window talks to the host. */
 export { JsonRpcLineTransport } from '../../../refs/deepseek-harness/packages/sdk/protocol/src/transport'
+/** The beginning of a text, never ending in half a character. */
+export { truncateWithoutSplittingSurrogatePair } from '../../../refs/deepseek-harness/packages/util/output-retention/src/index'

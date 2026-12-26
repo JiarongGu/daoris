@@ -13,8 +13,8 @@
 // nothing at all. Asked to sign in, it does so at once, as whoever the file STAND_IN_PERSON names.
 //
 // With STAND_IN_SCRIPT, a module, it works through that instead and ends its turn: see ./notice.mjs. While the file
-// STAND_IN_BROKEN names is there, it does not start. Asked for a title it says how the words began. The model `mini` holds little, and
-// refuses more than that as its maker does.
+// STAND_IN_BROKEN names is there, it does not start. Asked for a title it says how the words began. The model `mini` holds little.
+// Where the conversation comes to more, it refuses after a while as its maker does, and what it refused stays in its own record.
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -135,12 +135,12 @@ async function turn(heard, say) {
   if (script) {
     const stopped = new Promise((resolve) => (stop = () => resolve(false)))
     const text = heard.map((part) => part.text ?? '').join('')
-    if (tokensIn(text) > holds()) return say.full()
+    if (tokensIn(say.all?.() ?? text) > holds()) return await delay(400), say.full()
     // It asks leave for each, as its maker does where nothing says that it need not.
     const tool = (name, input, server = 'daoris') => say.use({ server, name, input }, () => (server === 'daoris' ? callTool(name, input) : 'looked up'))
     // A picture is a part of its own, which each maker names in its own way.
     const pictures = heard.filter((part) => /image/i.test(part.type)).length
-    const words = { agent, heard: text, pictures, model: report.model, effort: report.effort, folders: report.folders, leave: say.leave, plan: say.plan, look: say.look, piece: say.piece, whole: say.whole, tools: Object.keys(servers), usedUp: () => usedUpUntil() > Date.now(), write: say.write, mayRun: async (what) => (await say.ask({ command: what })) === 'allow', tool }
+    const words = { agent, heard: text, pictures, model: report.model, effort: report.effort, mode: report.mode, folders: report.folders, leave: say.leave, plan: say.plan, look: say.look, piece: say.piece, whole: say.whole, tools: Object.keys(servers), usedUp: () => usedUpUntil() > Date.now(), write: say.write, mayRun: async (what) => (await say.ask({ command: what })) === 'allow', tool }
     words.mayWrite = async (...what) => (await say.askToWrite(...what)) === 'allow'
     const how = await Promise.race([stopped, script(words).then((said) => (said?.failed || said?.usedUp ? said : true))])
     if (how.usedUp) return say.usedUp(usedUpUntil())
@@ -325,6 +325,7 @@ const codex = {
       read(`user-${turnId}`, params.clientUserMessageId)
       notify('item/started', { turnId, item: { type: 'agentMessage', id: itemId, text: '' } })
       return void turn(params.input, {
+        all: () => turns.map(({ message }) => message).join(''),
         piece: (delta) => notify('item/agentMessage/delta', { turnId, itemId, delta }),
         whole: (text) => notify('item/completed', { turnId, item: { type: 'agentMessage', id: itemId, text } }),
         write(text) {
@@ -420,6 +421,7 @@ function claudeStandIn() {
   if (resumed) report.resumed = true
   servers = JSON.parse(option('--mcp-config') ?? '{}').mcpServers ?? {}
   const permissionMode = args.includes('--dangerously-skip-permissions') ? 'bypassPermissions' : (option('--permission-mode') ?? 'default')
+  report.mode = permissionMode
   let model = (report.model = option('--model') ?? 'stand-in')
   report.effort = option('--effort')
   const usage = { input_tokens: 1, output_tokens: 1 }
@@ -441,8 +443,9 @@ function claudeStandIn() {
     remembered.push(row)
     appendFileSync(transcript, `${JSON.stringify(row)}\n`)
   }
+  const texts = () => remembered.map(({ message }) => (typeof message.content === 'string' ? message.content : message.content.map(({ text }) => text).join('')))
   // What it knows of the conversation when it is started: the texts of its transcript.
-  report.knows = remembered.map(({ message }) => (typeof message.content === 'string' ? message.content : message.content.map(({ text }) => text).join('')))
+  report.knows = texts()
   const begin = (name, input) => {
     const id = `toolu_${randomUUID()}`
     say({ type: 'assistant', message: message([{ type: 'tool_use', id, name, input }]) })
@@ -450,7 +453,7 @@ function claudeStandIn() {
   }
   const mayUse = (name, input, description, id = begin(name, input)) =>
     ask(id, { type: 'control_request', request_id: id, request: { subtype: 'can_use_tool', tool_name: name, display_name: name.split('__').at(-1), input, description, tool_use_id: id } })
-  const over = (id, text = 'ok') => say({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: text }] } })
+  const over = (id, text = 'ok', is_error = false) => say({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: text, is_error }] } })
   const roster = (tasks) => say({ type: 'system', subtype: 'background_tasks_changed', tasks })
   const event = (value) => say({ type: 'stream_event', event: value })
   const result = (how, more) =>
@@ -536,6 +539,7 @@ function claudeStandIn() {
       event({ type: 'message_start', message: reply })
       event({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })
       void turn(content, {
+        all: () => texts().join(''),
         piece: (text) => event({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } }),
         whole(text) {
           event({ type: 'content_block_stop', index: 0 })
@@ -566,7 +570,12 @@ function claudeStandIn() {
         /** The steps it means to take, each with how far it has got. */
         plan: (steps) => over(begin('TodoWrite', { todos: steps.map(([content, status]) => ({ content, status, activeForm: content })) })),
         askToWrite: async (file, text) => (await mayUse('Write', { file_path: file, content: text }, 'notice.txt')).behavior,
-        ask: async ({ command, reads }) => (await (reads ? mayUse('Read', { file_path: reads }) : mayUse('Bash', { command }))).behavior,
+        async ask({ command, reads }) {
+          const [name, input] = reads ? ['Read', { file_path: reads }] : ['Bash', { command }], id = begin(name, input)
+          const { behavior } = await mayUse(name, input, undefined, id)
+          if (script) over(id, behavior === 'allow' ? 'ok' : "The user doesn't want to proceed with this tool use.", behavior !== 'allow')
+          return behavior
+        },
         async choose() {
           const asked = questions.map(({ question, options }) => ({ header: question, question, multiSelect: false, options: options.map((label) => ({ label, description: label })) }))
           return (await mayUse('AskUserQuestion', { questions: asked })).updatedInput.answers

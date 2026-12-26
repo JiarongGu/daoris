@@ -55,6 +55,8 @@ export interface ActivityBarProps extends RootProps<HTMLElement> {
   activity: ActivityData;
   onStop?: () => Handled;
   onRetry?: () => Handled;
+  /** 停下旁边的另一件能做的事，例如收回已经选定、还没换上的那一样。 */
+  other?: { label: string; onPress: () => Handled };
   /** 带人去看正在等他决定的那件事。 */
   onAnswer?: () => void;
   onOpenStep?: (step: ActivityStep) => void;
@@ -68,8 +70,8 @@ export interface ActivityBarProps extends RootProps<HTMLElement> {
 
 const shown: Record<ActivityData["state"], RunState> = { running: "running", stopping: "running", reconnecting: "waiting", waiting: "waiting", "needs-you": "needs-you", done: "done", failed: "failed", stopped: "stopped" };
 
-export function ActivityBar({ activity, onStop, onRetry, onAnswer, onOpenStep, onShow, open: held, defaultOpen = false, onOpenChange, size, className, style, ref }: ActivityBarProps) {
-  const words = useWords(), reading = useReadingWords(), scale = useSize(size), say = words.activity, id = useId(), [open, setOpen] = useControlled(held, defaultOpen, onOpenChange), stop = useAction(onStop), retry = useAction(onRetry);
+export function ActivityBar({ activity, onStop, onRetry, other, onAnswer, onOpenStep, onShow, open: held, defaultOpen = false, onOpenChange, size, className, style, ref }: ActivityBarProps) {
+  const words = useWords(), reading = useReadingWords(), scale = useSize(size), say = words.activity, id = useId(), [open, setOpen] = useControlled(held, defaultOpen, onOpenChange), stop = useAction(onStop), retry = useAction(onRetry), also = useAction(other?.onPress);
   const { who, state, now, startedAt, endedAt, plan = [], steps = [], queued = 0, error } = activity, live = state === "running" || state === "waiting" || state === "stopping" || state === "reconnecting" || state === "needs-you", ended = !live;
   const more = plan.length > 0 || steps.length > 0, done = plan.filter(({ state }) => state === "done").length, stopping = state === "stopping" || stop.busy, said = stopping ? words.stopping : state === "reconnecting" ? say.reconnecting : now;
   const line = <><StateMark state={stopping ? "running" : shown[state]} size="md" />{who && <b>{who.name}</b>}
@@ -83,9 +85,10 @@ export function ActivityBar({ activity, onStop, onRetry, onAnswer, onOpenStep, o
       {queued > 0 && <Badge icon="chat">{say.queued(queued)}</Badge>}
       {state === "needs-you" && onAnswer && <Button size="sm" onClick={onAnswer}>{words.states["needs-you"]}</Button>}
       {state === "failed" && onRetry && <Button size="sm" busy={retry.busy} onClick={() => void retry.run()}>{words.retry}</Button>}
+      {live && other && <Button size="sm" variant="ghost" busy={also.busy} onClick={() => void also.run()}>{other.label}</Button>}
       {live && onStop && <Button size="sm" variant="ghost" icon="stop" busy={stopping} onClick={() => void stop.run()} hint={say.stopHint}>{words.stop}</Button>}
     </div>
-    <Problem>{error ?? stop.error ?? retry.error}</Problem>
+    <Problem>{error ?? stop.error ?? retry.error ?? also.error}</Problem>
     {more && <Fold open={open} id={id}><div className="du-conversation-activity-detail" data-two={plan.length > 0 && steps.length > 0 || undefined}>
       {plan.length > 0 && <section><h5>{say.plan}<small>{say.progress(done, plan.length)}</small></h5><PlanList plan={plan} size={scale} /></section>}
       {steps.length > 0 && <section><h5>{say.steps}</h5><ActivityTimeline steps={steps} onOpen={onOpenStep} size={scale} /></section>}

@@ -10,10 +10,11 @@ import type { Say } from "./words.ts";
 /** What is known of it. What is missing nobody has said yet. */
 export interface Runs { maker: string; model?: string | undefined; effort?: string | undefined; permissions?: string | undefined }
 
-/** As the person chose it for this conversation, or as its role says, or as its maker does by itself. */
-export function runsOf(role: Pick<Role, "maker" | "model" | "permissions"> | undefined, choice: Choice | undefined, run?: Run): Runs {
+/** As the person chose it for this conversation, or as its role says, or as its maker does by itself. What it may do is as they said it for
+ *  this conversation, or for the role, or for everybody, whoever's agent it is. */
+export function runsOf(role: Pick<Role, "maker" | "model" | "permissions"> | undefined, choice: Choice | undefined, everybody?: string, run?: Run): Runs {
   const maker = choice?.maker ?? role?.maker ?? "claude", as = role?.maker === maker ? role : undefined;
-  return { maker, model: choice?.model ?? as?.model ?? run?.model, effort: choice?.effort ?? run?.effort, permissions: (choice?.permissions ?? as?.permissions ?? run?.permission) as string | undefined };
+  return { maker, model: choice?.model ?? as?.model ?? run?.model, effort: choice?.effort ?? run?.effort, permissions: (choice?.permissions ?? role?.permissions ?? everybody ?? "ask") as string };
 }
 
 /** Whose agent is to take over from the one that works there now, and what that one still has going. It takes over once nothing is. */

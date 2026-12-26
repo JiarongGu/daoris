@@ -85,11 +85,13 @@ export type ChildWork = {
 }
 /** `incomplete` where more is going than is listed. */
 export type Beside = { children?: ChildWork[]; finishedRuns?: ChildWork[]; supportsTaskStop?: boolean; incomplete?: true }
-/** `head` is where a text that is too long for a window was cut. */
+/** `head` is where a text that is too long for a window was cut. Of what a tool gives back a conversation keeps 64 KiB: more than that is
+ *  `truncated` for good, with its beginning and its end in `head`. */
 type Payload = { head: string; byteLength: number; truncated: boolean }
 /** One row of a conversation. Kinds we do not name still arrive. */
 export type ItemBody =
-  | { kind: 'message'; role: string; blocks: readonly { type: string; text?: string }[]; completedAt?: number }
+  /** What came of a command that Claude left running stands in a block that names the call it was begun with. */
+  | { kind: 'message'; role: string; blocks: readonly { type: string; text?: string; parentToolUseId?: string; state?: ChildWork['state']; settledAt?: number }[]; completedAt?: number }
   | { kind: 'tool-call'; name: string; callId?: string; input: unknown; state: 'running' | 'completed' | 'failed'; endedAs?: string; output?: Payload; editPatch?: unknown }
   | Approval
   | Question
@@ -188,6 +190,8 @@ export interface ConversationHost {
       getRecord(sessionId: string): SessionRecord | null
       listConversations(): ConversationRecord[]
       updateRecord(sessionId: string, command: { kind: 'commit-provider-switch'; commit: Switched }): Promise<unknown>
+      /** As `setOption` does in the end. That one waits for what is under way in the conversation, and this does not. */
+      replaceSessionOptions(change: { sessionId: string; fence: number; permissionMode: PermissionMode; now: number }): Promise<unknown>
     }
   }
   subscribeStatus(input: { id: string; emit(event: StatusEvent): void }): () => void
@@ -289,6 +293,8 @@ export declare function ensureStructuredAgentSessionHost(deps: {
   resolveAgentAccountHome(agent: string): Promise<AccountHome>
   /** The account a conversation goes on under once its words name another maker. Without it none can be named. */
   resolveSwitchAccountHome(agent: string, record: ConversationRecord & { launchDirectory?: string }): Promise<AccountHome>
+  /** Called once a conversation is another maker's, before its agent is started. */
+  onProviderSwitched(record: { sessionId: string }): Promise<void>
   /** What goes ahead of the words that open a turn. `held` is the key of what the agent was last told, kept with the conversation, and
    *  null where it knows none of it: it is new, or another maker's, or has made room for more by dropping what it was told. */
   turnContext: Record<'plan' | 'launchUpdate', (sessionId: string, message: SendBody, held?: string | null) => Promise<{ text: string; instructionsKey: string; given(): void } | null>>
@@ -326,12 +332,15 @@ export declare function structuredAgentSessionSendBody(text: string, pictures: r
 /** Keeps the bytes under this name and says where. */
 export declare function getAgentSessionAttachmentStore(): { storeFile(name: string, bytes: Buffer): Promise<string> } | null
 /** What a conversation was told to run on. Orca fills in what nobody chose with what it ran on. */
-type SessionRecord = { readonly record: unique symbol; provider: string; accountHome: AccountHome; options?: Readonly<Record<string, string>>; permissionMode?: PermissionMode }
+type SessionRecord = { readonly record: unique symbol; provider: string; accountHome: AccountHome; options?: Readonly<Record<string, string>>; permissionMode?: PermissionMode
+  /** There from the moment another maker took over until its agent has taken the first words, with what came before. */
+  providerHandoff?: { fromProvider: string } }
 /** All of a conversation as Orca keeps it, and where. */
 export type ConversationJournal = { readonly identity: { sessionId: string }; readonly stateDirectory: string; readonly reads: { continuationContext(): Promise<Kept> } }
-type Kept = Journal & { truncated: boolean }
+/** Of a `continued` row there is only a part of the text here. All that is kept of it goes into the file. */
+type Kept = Journal & { truncated: boolean; continued: readonly { itemId: string }[] }
 export declare function setHandoffText(tell: (journal: ConversationJournal) => Promise<string | undefined>): void
-/** One file for each conversation, written over the next time. None where nothing was said. */
+/** One file for each conversation, written over the next time, with all that is kept of it. None where nothing was said. */
 export declare function writeContinuationContext(input: { context: Kept; journal: ConversationJournal; sessionId: string; wslDistro: null }): Promise<{ transcriptPath?: string }>
 export declare function queuedPickApprovalRefusal(agent: string, current: { provider: string; permissionMode?: PermissionMode }): string | undefined
 export declare function structuredChatNamingDeps(

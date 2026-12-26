@@ -74,8 +74,8 @@ test('what a conversation is opened with is taken as given, or refused', async (
   const host = await openHost(t, at)
   const create = (given: object) => host.call('agentSession.create', { workspace: at('workspace'), ...given })
   const REFUSED: [object, RegExp][] = [
-    [{ agent: 'pi' }, /pi never asks before it acts/],
-    [{ agent: 'pi', permission: 'auto' }, /pi never asks before it acts/],
+    [{ agent: 'pi' }, /Pi never asks before it acts/],
+    [{ agent: 'pi', permission: 'auto' }, /Pi never asks before it acts/],
     [{ agent: 'codex', permission: 'accept-edits' }, /codex has no permission "accept-edits", only ask, auto, full-access/],
     [{ agent: 'opencode', permission: 'full-acess' }, /opencode has no permission "full-acess", only ask, full-access/],
     [{ agent: 'claude', permission: 'own' }, /claude has no permission "own"/],

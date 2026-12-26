@@ -35,6 +35,7 @@ import {
   type Model,
   type PermissionMode
 } from '@daoris/refs/orca'
+import type { RunsOn } from '@daoris/character'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
@@ -53,14 +54,15 @@ export type Tools = (conversation: { sessionId: string; provider: string }) => P
 /** What a conversation of a room has, whichever maker's agent works in it. */
 export type Equipment = {
   tools: Tools
+  /** Whose agent the person wants there, on what, and what they let it do, as they have it at the moment this is asked. */
+  runsOn?(): RunsOn
   /** Who its agent is and what holds for its work, as that is now. */
   instructions?: string
   /** What an agent is told that takes over from another maker's. */
   handOver?(journal: ConversationJournal): Promise<string>
+  /** Called once that is another than it was. */
+  changed?: (() => void) | undefined
 }
-/** What a conversation is to run on. */
-export type RunsOn = { agent: string; model?: string | undefined; effort?: string | undefined; permission?: PermissionMode | undefined }
-
 export type OpenOptions = {
   data: string
   state: string
@@ -82,6 +84,12 @@ export function onComputer(agent: string): void {
   if (keepsAccounts(agent)) throw new Error(`${agent} cannot use the sign-in this computer has: Orca would keep Daoris's conversations in the person's own folder then. Sign in with accounts.add instead, to the same subscription if it is to be that one`)
 }
 
+/** The mode there is of it with a maker: one that has it not asks. None with one that never asks. */
+export function modeWith(maker: string, permissions: unknown): PermissionMode | undefined {
+  const { modes } = agentChatPermissionModes(maker) ?? {}
+  return modes && (modes.find((mode) => mode === permissions) ?? 'ask')
+}
+
 export async function openConversations({ data, state, commands, computer }: OpenOptions) {
   Object.keys(commands).forEach(agentNamed)
   computer.forEach(onComputer)
@@ -96,7 +104,6 @@ export async function openConversations({ data, state, commands, computer }: Ope
   const accounts = await openAccounts({ data, state, commands, computer })
   const programs = { agentCmdOverrides: commands }
   const equipped = new Map<string, Equipment>()
-  const stoppedIn = new Set<string>()
   setHandoffText(async (journal) => equipped.get(journal.identity.sessionId)?.handOver?.(journal))
   /** What an agent has not been told yet, or not as it is now, goes ahead of the next words to it. Orca keeps what it has been told. */
   async function toTell(sessionId: string, _: unknown, held?: string | null) {
@@ -104,6 +111,15 @@ export async function openConversations({ data, state, commands, computer }: Ope
     if (instructions === undefined) return null
     const instructionsKey = createHash('sha256').update(instructions).digest('hex').slice(0, 16)
     return held === instructionsKey ? null : { text: held ? `This is new since you were last told. All of it holds from here on, in place of what you were told before:\n\n${instructions}` : instructions, instructionsKey, given() {} }
+  }
+  /** Has whoever works there do what the person lets them, no more and no less. One who is to make way for another maker's agent is only
+   *  kept from more. The person can think better of it meanwhile, so it is asked again after each change. */
+  async function holdTo(sessionId: string, change: (permission: PermissionMode) => Promise<unknown>): Promise<void> {
+    for (let wanted; (wanted = equipped.get(sessionId)?.runsOn?.()); ) {
+      const { provider, permissionMode: may = 'ask' } = host.deps.store.getRecord(sessionId)!, to = modeWith(provider, wanted.permissions)
+      if (!to || to === may || (wanted.maker !== provider && accessRank(to) > accessRank(may))) return
+      await change(to)
+    }
   }
   const host = await ensureStructuredAgentSessionHost({
     stateDirectory: state,
@@ -125,6 +141,10 @@ export async function openConversations({ data, state, commands, computer }: Ope
     prepareLaunchAccountHome: (...about) => accounts.homes.prepareForRecord(...about),
     resolveAgentAccountHome: (agent) => accounts.homes.resolve(agent, 'read'),
     resolveSwitchAccountHome: (agent, record) => accounts.homes.resolve(agent, agent === 'codex' ? 'read' : 'launch', { launchDirectory: record.launchDirectory ?? record.location.workspaceId }),
+    // Orca lets nobody do more by a change of maker than they might before. What the person has said beyond that holds from here, before
+    // the next one is started.
+    onProviderSwitched: ({ sessionId }) =>
+      holdTo(sessionId, (permissionMode) => host.deps.store.replaceSessionOptions({ sessionId, fence: host.deps.store.getConversation(sessionId)!.currentFence, permissionMode, now: Date.now() })),
     turnContext: { plan: toTell, launchUpdate: toTell },
     usageLimitAutoContinue: accounts.waiting,
     // The rooms go on showing what came with somebody's words, long after no agent needs it.
@@ -161,10 +181,11 @@ export async function openConversations({ data, state, commands, computer }: Ope
     return [isOther ? agent : provider, model, (isOther ? accounts.selected(agent) : launchedAccount?.accountId) ?? ''].join('/')
   }
   const makerOf = (sessionId: string): string | undefined => host.deps.store.getConversation(sessionId)?.provider
-  /** The mode there is of it with a maker: one that has it not asks. None with one that never asks. */
-  const modeWith = (agent: string, permission: PermissionMode = 'ask'): PermissionMode | undefined => {
-    const { modes } = agentChatPermissionModes(agent) ?? {}
-    return modes && (modes.includes(permission) ? permission : 'ask')
+  /** Says no where an agent that never asks would have to: one of its own, or the next in a conversation that asks. */
+  function mustAsk({ maker, permissions }: Pick<RunsOn, 'maker' | 'permissions'>, sessionId?: string): void {
+    if (!agentChatPermissionModes(maker) && permissions !== 'full-access') throw new Error(`${tuiAgentDisplayName(maker) ?? maker} never asks before it acts, so it can only be used where it has full access`)
+    const record = sessionId === undefined ? null : host.deps.store.getRecord(sessionId), refusal = record && maker !== record.provider && queuedPickApprovalRefusal(maker, record)
+    if (refusal) throw new Error(refusal)
   }
   const takesPictures = (agent: string) => host.deps.agents.capabilities(agent)?.imagePrompts ?? false
   /** What a maker does not say is left for its agent to refuse. */
@@ -186,15 +207,17 @@ export async function openConversations({ data, state, commands, computer }: Ope
       })),
     models,
     mustHaveModel,
+    mustAsk,
     makerOf,
-    modeWith,
-    equip: (sessionId: string, what: Equipment) => void equipped.set(sessionId, { ...equipped.get(sessionId), ...what }),
+    /** Where another maker's agent took over and none has taken the first words yet: from whose. */
+    handedFrom: (sessionId: string): string | undefined => host.deps.store.getRecord(sessionId)?.providerHandoff?.fromProvider,
+    equip: (sessionId: string, what: Partial<Equipment>) => void equipped.set(sessionId, { ...equipped.get(sessionId)!, ...what }),
     async create(input: { agent: string; workspace: string; permission?: PermissionMode; model?: string; effort?: string; account?: string }, equipment?: Equipment) {
       const { agent, workspace, permission = 'ask', model, effort, account } = input
       const variable = agentNamed(agent).definition.accountHomeVariable
       // Orca would open it all the same, and ask, or never ask, without a word about what was given.
       const modes = agentChatPermissionModes(agent)?.modes
-      if (!modes && permission !== 'full-access') throw new Error(`${agent} never asks before it acts, so it can only be opened with full access`)
+      mustAsk({ maker: agent, permissions: permission })
       if (modes && !modes.includes(permission)) throw new Error(`${agent} has no permission "${permission}", only ${modes.join(', ')}`)
       if (account !== undefined) {
         if (keepsAccounts(agent)) throw new Error(`which account ${agent} uses is chosen for all its conversations, with accounts.select`)
@@ -222,7 +245,7 @@ export async function openConversations({ data, state, commands, computer }: Ope
     /** Where `to` names another maker than the one at work, Orca has that one take over with these words, once the one before is at
      *  nothing and owes nothing. It may do there what it may do here and no more. */
     async send({ sessionId, text, pictures = [], to }: { sessionId: string; text: string; pictures?: readonly string[]; to?: RunsOn }) {
-      const { agent = '', model, effort, permission } = to ?? {}, mode = modeWith(agent, permission)
+      const { maker: agent = '', model, effort, permissions } = to ?? {}, mode = modeWith(agent, permissions)
       const fields = {
         body: structuredAgentSessionSendBody(text, pictures.map((path) => ({ path }))),
         ...(to && agent !== makerOf(sessionId) ? { targetSelection: { agent, options: { ...(model ? { model } : {}), ...(effort ? { effort } : {}) }, ...(mode ? { permissionMode: mode } : {}) } } : {})
@@ -264,39 +287,33 @@ export async function openConversations({ data, state, commands, computer }: Ope
       }, MEASURED).unref()
     },
     holds: (sessionId: string, model: string | undefined, agent?: string): number | undefined => windows[windowKey(sessionId, model, agent)],
-    /** Every row of a conversation. */
-    itemsOf: async (sessionId: string) => (await (await host.journalReads(sessionId)).continuationContext()).items,
+    /** All that is kept of a conversation. */
+    keptOf: async (sessionId: string) => (await host.journalReads(sessionId)).continuationContext(),
     /** Ends one thing an agent has going beside its turn, and not the turn. */
     async stopTask({ sessionId, taskId }: { sessionId: string; taskId: string }) {
-      stoppedIn.add(sessionId)
       const fields = { turnId: 'background-tasks', scope: 'background-tasks' as const, taskId }
       const { cancelled } = value(await host.cancel(CALLER, { envelope: envelope(sessionId, 'agentSession.cancel', fields), ...fields }))
       if (!cancelled) throw new Error('it could not be stopped, or was over already')
     },
-    /** Whether the person has stopped something there since this was last asked. */
-    wasStoppedIn: (sessionId: string): boolean => stoppedIn.delete(sessionId),
     /** What a conversation runs on, and how full its model is. */
     async options({ sessionId }: { sessionId: string }) {
       const { current, contextUsage } = await host.readOptions(sessionId)
       return { model: current.fallbackModel ?? current.model, effort: current.effort, permission: current.permissionMode, filling: contextUsage?.current }
     },
-    /** What it runs on from its next turn. A model or an effort that is left out stays as it is. What it may do holds at once, and is
-     *  never left over from before: where nobody says, it asks, as a new conversation does. With another maker the rest is for the
-     *  words that come next, and the one still at work there is only kept from what it is not to do any more. */
-    async setOptions(sessionId: string, { agent, model, effort, permission }: RunsOn) {
-      const { provider, options = {}, permissionMode } = host.deps.store.getRecord(sessionId)!
-      const may = modeWith(provider, permission)
-      if (agent !== provider) {
-        const refusal = queuedPickApprovalRefusal(agent, { provider, ...(permissionMode ? { permissionMode } : {}) })
-        if (refusal) throw new Error(refusal)
-        if (!may || accessRank(may) >= accessRank(permissionMode ?? 'ask')) return
-        model = effort = undefined
+    /** Has it go by what the person says now. What its agent may do holds at once, and is never left over from before: where nobody says,
+     *  it asks, as a new conversation does. The model and the effort hold from the next turn, and stay as they are where they are left
+     *  out. All that is for another maker's agent goes with the words. */
+    async follow(sessionId: string) {
+      const { runsOn, changed } = equipped.get(sessionId) ?? {}
+      if (!runsOn) return
+      const set = async (key: string, wanted: string) => value(await host.setOption(CALLER, { envelope: envelope(sessionId, 'agentSession.setOption', { key, value: wanted }), key, value: wanted }))
+      await holdTo(sessionId, (permission) => set(AGENT_CHAT_PERMISSION_MODE_OPTION_ID, permission))
+      const { maker, model, effort } = runsOn()
+      for (const [key, wanted] of Object.entries({ model, effort })) {
+        const { provider, options } = host.deps.store.getRecord(sessionId)!
+        if (maker === provider && wanted !== undefined && wanted !== options?.[key]) await set(key, wanted)
       }
-      for (const [key, before, wanted] of [['model', options.model, model], ['effort', options.effort, effort], [AGENT_CHAT_PERMISSION_MODE_OPTION_ID, permissionMode, may]] as const) {
-        if (wanted === undefined || wanted === before) continue
-        const fields = { key, value: wanted }
-        value(await host.setOption(CALLER, { envelope: envelope(sessionId, 'agentSession.setOption', fields), ...fields }))
-      }
+      changed?.()
     },
     /** A few words on what a conversation is about, from its first. None where its maker has no way to be asked beside it. */
     async titleOf(sessionId: string, words: string): Promise<string | undefined> {

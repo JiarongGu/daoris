@@ -1,6 +1,8 @@
 // What Daoris relies on in ../src/deepseek-harness.ts, written by hand so a type check never reads refs/.
 import type { Readable, Writable } from 'node:stream'
 
+export declare function truncateWithoutSplittingSurrogatePair(text: string, maxChars: number): string
+
 export declare class JsonRpcLineTransport {
   constructor(input: Readable, output: Writable)
   start(): void

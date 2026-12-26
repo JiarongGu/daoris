@@ -51,7 +51,7 @@ export function Home({ fresh }: { fresh: boolean }) {
   const accounts = useStore(state => state.accounts), signedIn = accounts.find(({ accounts }) => accounts.some(({ needsSignIn }) => !needsSignIn))?.agent, usual = cast.projects.find(({ id }) => id === start.project)?.companions?.[0];
   const lead = cast.roles.find(({ id }) => id === (start.people[0] ?? usual)?.role) ?? cast.roles[0] ?? (signedIn ? { maker: signedIn } : undefined);
   // What was chosen goes along only as long as the page says for whom.
-  const run = ready && start.people.length < 2 ? runsOf(lead, start.choice) : undefined, { choice: _, ...plain } = start;
+  const run = ready && start.people.length < 2 ? runsOf(lead, start.choice, cast.permissions) : undefined, { choice: _, ...plain } = start;
   const folders = [{ id: "", name: say.start.nowhere, description: say.start.nowhereNote, ask: say.start.place }, ...cast.projects.map(({ id, name, folder }) => ({ id: String(id), name, path: folder })),
     ...start.folder ? [{ id: "folder", name: baseName(start.folder), path: start.folder }] : [], ...start.name ? [{ id: "name", name: start.name }] : []];
   return <div className="page">

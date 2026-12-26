@@ -22,6 +22,9 @@ test('every convention is told each time, and one there is no room for is refuse
 
   const long = `One more: ${'say it plainly, '.repeat(20)}`
   await assert.rejects(keep(long, true), /no room left/)
+  const since = Date.now()
   assert.ok('kept' in (await keep(long, true, ids.slice(0, 5))), 'it may take the place of others')
+  const gone = async (since?: number) => (await memory.find(owner, 'dinner', since)).filter(({ gone }) => gone).map(({ id }) => id)
+  assert.deepEqual([await gone(since), await gone()], [ids.slice(0, 5), []], 'whoever was told of those before hears that they do not hold')
   memory.close()
 })
