@@ -8,27 +8,26 @@
 .du-navigation-workspace-main { display: block; overflow: hidden; }
 .du-navigation-workspace-region:focus-visible, .du-navigation-workspace-main:focus-visible { outline-offset: -2px; }
 
-/* Title bar */
-.du-navigation-titlebar {
-  container: du-titlebar / inline-size;
-  /* The two sides are as wide as each other for as long as both fit, so the middle is the middle of the window. */
-  display: grid; grid-template-columns: minmax(min-content, 1fr) fit-content(50%) minmax(min-content, 1fr); align-items: stretch; flex: none; height: 40px; background: var(--du-sunken); border-block-end: 1px solid var(--du-line); user-select: none;
-  -webkit-app-region: drag; app-region: drag;
-}
-.du-navigation-titlebar :is(button, a, input, select, [role="button"], [data-no-drag]) { -webkit-app-region: no-drag; app-region: no-drag; }
-.du-navigation-titlebar[data-platform="mac"] > :first-child { padding-inline-start: 78px; }
-.du-navigation-titlebar-part { display: flex; align-items: center; gap: var(--du-space-1); min-width: 0; padding-inline: var(--du-space-2); }
-.du-navigation-titlebar-middle { display: flex; align-items: center; justify-content: center; min-width: 0; padding-inline: var(--du-space-2); }
-.du-navigation-titlebar-title { overflow: hidden; color: var(--du-subtle); text-overflow: ellipsis; white-space: nowrap; }
-.du-navigation-titlebar-end { display: flex; justify-content: flex-end; min-width: 0; }
+/* Title bar. The column under its start reaches up through it: that part has the column's ground, and the line between the two goes on to the top. */
+.du-navigation-titlebar { container: du-titlebar / inline-size; display: flex; flex: none; height: var(--du-nav-titlebar); background: var(--du-bg); user-select: none; -webkit-app-region: drag; app-region: drag; }
+.du-navigation-titlebar :is(button, a, input, textarea, select, [role="button"], [data-no-drag]) { -webkit-app-region: no-drag; app-region: no-drag; }
+.du-navigation-titlebar-start { display: flex; align-items: center; gap: var(--du-space-1); flex: none; width: var(--_side); min-width: min-content; padding-inline: var(--du-space-2); border-block-end: 1px solid var(--du-line); }
+.du-navigation-titlebar[data-platform="mac"] > .du-navigation-titlebar-start { padding-inline-start: 78px; }
+.du-navigation-titlebar-rest { display: flex; align-items: center; flex: 1; min-width: 0; border-block-end: 1px solid var(--du-line); }
+.du-navigation-titlebar[data-side] > .du-navigation-titlebar-start { border-color: transparent; background: var(--du-sunken); }
+.du-navigation-titlebar[data-side] > .du-navigation-titlebar-rest { border-inline-start: 1px solid var(--du-line); }
+.du-navigation-titlebar-title { flex: 0 1 auto; min-width: 0; padding-inline: var(--du-space-4); overflow: hidden; font-size: var(--du-text-md); font-weight: var(--du-weight-medium); text-overflow: ellipsis; white-space: nowrap; }
+.du-navigation-titlebar-head { display: contents; }
+.du-navigation-titlebar-end { display: flex; align-items: center; gap: var(--du-space-1); flex: none; margin-inline-start: auto; padding-inline: var(--du-space-2); }
+.du-navigation-page-head { display: flex; align-items: center; flex: none; min-height: var(--du-nav-titlebar); border-block-end: 1px solid var(--du-line); }
 .du-navigation-titlebar[data-idle] { color: var(--du-subtle); }
 .du-navigation-titlebar[data-idle] > * { opacity: .7; }
-.du-navigation-window-buttons { display: flex; flex: none; }
+.du-navigation-window-buttons { display: flex; align-self: stretch; flex: none; margin-inline-start: auto; }
+.du-navigation-titlebar-end + .du-navigation-window-buttons { margin-inline-start: 0; }
 .du-navigation-window-button { display: grid; place-items: center; width: 46px; height: 100%; color: var(--du-ink); transition: background-color var(--du-fast); }
 @container du-titlebar (max-width: 420px) {
   .du-navigation-window-button { width: 32px; }
-  .du-navigation-titlebar-part { gap: var(--du-space-half); padding-inline: var(--du-space-1); }
-  .du-navigation-titlebar-middle { padding-inline: var(--du-space-1); }
+  .du-navigation-titlebar :is(.du-navigation-titlebar-start, .du-navigation-titlebar-end) { gap: var(--du-space-half); padding-inline: var(--du-space-1); }
 }
 .du-navigation-window-button svg { width: var(--du-icon-xs); height: var(--du-icon-xs); }
 .du-navigation-window-button:hover { background: var(--du-hover); }

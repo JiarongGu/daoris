@@ -46,7 +46,8 @@ function App() {
 |组件|用途|
 |---|---|
 |`Workspace`|整个窗口：标题栏、横幅、侧栏、主区、详情栏、状态栏。|
-|`TitleBar`|自绘标题栏。空白处可拖动窗口，双击触发 `onMaximize`。`platform="mac"` 只给系统按钮留位置。|
+|`TitleBar`|窗口最上面唯一的一行，44 像素。`start` 是窗口自己的控件，接着是这一页的名字和 `end`。空白处可拖动窗口，双击触发 `onMaximize`。`platform="mac"` 只给系统按钮留位置。|
+|`PageHead`|一页自己的标题和按钮。在 `Workspace` 的主区里，它站进标题栏；没有标题栏时，在这一页上面。|
 |`HistoryButtons`|前进与后退。右键列出去过的地方。提示里写着系统习惯的快捷键，监听由应用负责。|
 |`Toolbar`|一排操作，整条只占一次 Tab。放不下的从末尾收进「更多」，`keep` 的不收。|
 |`StatusBar` `StatusItem`|底部状态。有 `onClick` 的是按钮，没有的只是文字。|
@@ -56,6 +57,14 @@ function App() {
 - 窄于 `sidebarFrom`（720）时侧栏离开这一行，打开时盖在主区上面；详情栏对应 `inspectorFrom`（1000）。
 - `rail={52}` 让侧栏收起后留一列图标，`Sidebar` 会自己换成图标样子。`rail={0}` 整个收起。
 - 里面的组件用 `useWorkspace()` 取得 `{ sidebar, inspector, leave }`。在列表里选中一项后调用 `leave()`，盖在上面的侧栏就会让开。它在 `Workspace` 之外返回 `null`。
+
+窗口顶上只有这一行，页面不再另起一行标题：
+
+- `start` 那一段和侧栏一样宽，用侧栏的底色，两边的分界线一直通到顶。拖分界线、收起侧栏时它跟着走。侧栏收起或盖在主区上面时，标题紧接着控件。底下那一列不是 `Workspace` 的侧栏时，用 `side` 说明有多宽。
+- 名字固定的页面写 `title`。标题会变、还带着菜单和按钮的，在页面里写 `PageHead`，这时不给 `title`。`Conversation` 的 `header` 已经放在里面了。
+- 标题栏是主区的。侧栏和详情栏里的 `PageHead` 留在它们自己上面。
+
+能拖动窗口这件事会传给画在这一行里面的东西。按钮和输入框已经除外，别的要点、要悬停的写 `data-no-drag`；浮出来的不要留在这一行里。
 
 `TitleBar` 不直接控制窗口。桌面壳要接上 `onMinimize`、`onMaximize`、`onClose`，并把 `maximized` 传回来。
 
@@ -212,7 +221,7 @@ useCommands([
 
 |位置|按键|
 |---|---|
-|窗口|`F6` 在各区之间走，加 `Shift` 反向|
+|窗口|`F6` 在标题栏、侧栏、主区、详情栏之间走，加 `Shift` 反向|
 |分界线|方向键微调，加 `Shift` 更快；`Home` `End` 到两端；`Enter` 折叠；双击恢复|
 |标签|方向键切换，`Delete` 关闭，`Ctrl+Shift+PageUp/PageDown` 换位置，中键关闭|
 |停靠|`Ctrl+Alt+方向键` 去旁边一组，`Ctrl+Tab` 下一个标签|
@@ -231,7 +240,7 @@ useCommands([
 |变量|用途|
 |---|---|
 |`--du-nav-row`|行高，跟着 `size`、疏密和字号走|
-|`--du-nav-titlebar`|标题栏高度，默认 40px|
+|`--du-nav-titlebar`|标题栏高度，默认 44px。桌面壳画的窗口按钮要跟着它|
 |`--du-nav-ground`|粘在顶上的部分用的底色。放在 `--du-surface` 以外的底上时写它|
 
 浮层会带上触发处的 `data-theme`，浅色页面里的深色区域打开的菜单也是深色。系统设为减少动态效果时，位移会去掉。

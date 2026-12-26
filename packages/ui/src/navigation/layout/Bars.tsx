@@ -1,6 +1,7 @@
 import { useMergedRef } from "../../foundation/hooks.ts";
 import type { RootProps } from "../../foundation/utils.ts";
-import { useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useContext, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { createPortal } from "react-dom";
 import { Button, IconButton } from "../../foundation/Button.tsx";
 import { Hint } from "../../foundation/Hint.tsx";
 import { drawIcon, type IconLike } from "../core/icon";
@@ -8,17 +9,20 @@ import { composing, isMac, stride } from "../core/keys";
 import { controlSize, useLabels, useSize } from "../core/labels";
 import { cx, type Size } from "../core/react";
 import { ContextMenu, Menu, MenuEntries, type MenuEntry, type MenuEntryList } from "../overlay/Menu";
+import { HeadPlace, Top } from "./Workspace";
 import "../core/tokens.css";
 import "./workspace.css";
 
 export interface TitleBarProps extends RootProps<HTMLElement> {
   /** `windows` draws the three window buttons; `mac` leaves room for the system's own; `web` does neither. */
   platform?: "windows" | "mac" | "web";
+  /** The name of the page, or something in its place. A page that has a `PageHead` says it there instead. */
   title?: ReactNode;
+  /** The window's own controls. They are the top of the column under them. */
   start?: ReactNode;
-  /** In the middle in place of the title: a search box, for one. */
-  center?: ReactNode;
   end?: ReactNode;
+  /** The width of that column, as a CSS length. A `Workspace` with a sidebar tells it by itself. */
+  side?: string;
   /** False when another window has the focus. */
   active?: boolean;
   maximized?: boolean;
@@ -27,14 +31,25 @@ export interface TitleBarProps extends RootProps<HTMLElement> {
   onClose?: () => void;
 }
 
-/** The window's own top edge. It is held to move the window, everywhere but on the controls in it. */
-export function TitleBar({ platform = isMac() ? "mac" : "windows", title, start, center, end, active = true, maximized = false, onMinimize, onMaximize, onClose, className, style, ref }: TitleBarProps) {
-  const labels = useLabels();
-  return <header style={style} ref={ref} className={cx("du-navigation-scope du-navigation-titlebar", className)} data-platform={platform} data-idle={active ? undefined : ""} aria-label={labels.titleBar}
+/** The one line at the top of a window: its controls over the sidebar, the page's name and what can be done with it over the page. It is held to move the window, everywhere but on the controls in it. */
+export function TitleBar({ platform = isMac() ? "mac" : "windows", title, start, end, side, active = true, maximized = false, onMinimize, onMaximize, onClose, className, style, ref }: TitleBarProps) {
+  const labels = useLabels(), top = useContext(Top), root = useRef<HTMLElement>(null), outer = useMergedRef(root, ref), under = side === undefined ? top?.side : undefined, rail = top?.rail ?? 0;
+  // As wide as the column under it, step for step with it: while its line is dragged and while it folds away.
+  useLayoutEffect(() => {
+    const node = root.current!, stand = (wide: string | undefined) => { node.toggleAttribute("data-side", !!wide); node.style.setProperty("--_side", wide ?? "auto"); };
+    stand(side);
+    if (!under) return;
+    const watch = new ResizeObserver(([entry]) => { const { width } = entry!.contentRect; stand(width > rail ? `${width}px` : undefined); });
+    watch.observe(under);
+    return () => watch.disconnect();
+  }, [side, under, rail]);
+  return <header style={style} ref={outer} className={cx("du-navigation-scope du-navigation-titlebar", className)} data-du-nav-region="" data-platform={platform} data-idle={active ? undefined : ""} aria-label={labels.titleBar}
     onDoubleClick={event => { if (!(event.target as Element).closest("button, a, input, [data-no-drag]")) onMaximize?.(); }}>
-    <div className="du-navigation-titlebar-part">{start}</div>
-    <div className="du-navigation-titlebar-middle">{center ?? <span className="du-navigation-titlebar-title">{title}</span>}</div>
-    <div className="du-navigation-titlebar-end"><div className="du-navigation-titlebar-part">{end}</div>
+    <div className="du-navigation-titlebar-start">{start}</div>
+    <div className="du-navigation-titlebar-rest">
+    {typeof title === "string" ? <h1 className="du-navigation-titlebar-title">{title}</h1> : title}
+    <div ref={top?.hold} className="du-navigation-titlebar-head" />
+    {end && <div className="du-navigation-titlebar-end">{end}</div>}
     {platform === "windows" && (onMinimize || onMaximize || onClose) && <div className="du-navigation-window-buttons">
       {onMinimize && <WindowButton label={labels.minimize} onClick={onMinimize}><path d="M0 5.5h10" /></WindowButton>}
       {onMaximize && <WindowButton label={maximized ? labels.restore : labels.maximize} onClick={onMaximize}>
@@ -43,6 +58,12 @@ export function TitleBar({ platform = isMac() ? "mac" : "windows", title, start,
       {onClose && <WindowButton label={labels.close} onClick={onClose} close><path d="m.5.5 9 9m0-9-9 9" /></WindowButton>}
     </div>}</div>
   </header>;
+}
+
+/** The head of the page in the middle: its name, and what can be done with it. In a window it stands in the title bar, and without one over its page. */
+export function PageHead({ children }: { children: ReactNode }) {
+  const place = useContext(HeadPlace);
+  return place === undefined ? <div className="du-navigation-scope du-navigation-page-head">{children}</div> : place && createPortal(children, place);
 }
 
 const WindowButton = ({ label, onClick, close, children }: { label: string; onClick: () => void; close?: boolean; children: ReactNode }) =>

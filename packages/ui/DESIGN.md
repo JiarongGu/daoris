@@ -161,6 +161,7 @@ Storybook 按这四层排。原子和分子各有一张总页，把所有种类�
 |东西|在哪|
 |---|---|
 |菜单、右键菜单、对话框、气泡|`navigation/overlay`|
+|窗口最上面的一行：窗口的控件、这一页的名字、能对它做的事|`navigation` 的 `TitleBar`，页面用 `PageHead` 把自己的标题放进去。只有一行，页面不另起标题栏|
 |浮起来的样子和行为|`foundation` 的 `float.css` `float.ts`|
 |拖动、列表调先后、拖分隔线、只画看得见的行|`foundation` 的 `drag.ts` `reorder.ts` `virtual.ts`，`navigation` 的 `ResizeEdge`|
 |按下、等结果、说清楚失败|`foundation` 的 `act.ts`|

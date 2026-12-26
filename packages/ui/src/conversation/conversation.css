@@ -14,22 +14,22 @@
 }
 @media (max-width: 420px) { .du-conversation-dock { padding-inline: var(--du-space-3); } }
 
-.du-conversation-header { border-bottom: 1px solid var(--du-conversation-line-soft); container: du-conversation-header / inline-size; display: flex; align-items: center; gap: var(--du-space-2h); min-height: var(--du-control-lg); padding: var(--du-space-1) var(--du-space-3) var(--du-space-1) var(--du-space-4); }
-.du-conversation-header:has(> .du-foundation-button-sole) { padding-left: var(--du-space-2); }
-/* One line: the name, and after it what little has to be known of where and with whom. */
-.du-conversation-header-people { flex: none; display: inline-flex; margin-inline: calc(var(--du-space-1) * -1) calc(var(--du-space-half) * -1); }
-.du-conversation-header-words { flex: 1; display: flex; align-items: baseline; gap: var(--du-space-2h); min-width: 0; }
+/* One line: who is in it, its name with what can be done to it right behind, and the buttons at the end. A narrow one gives up what can be read elsewhere, and the name keeps the room. */
+.du-conversation-header { container: du-conversation-header / inline-size; flex: 1; display: flex; align-items: center; gap: var(--du-space-1h); min-width: 0; padding-inline: var(--du-space-4) var(--du-space-2); }
+.du-conversation-header[data-back] { padding-left: var(--du-space-2); }
+.du-conversation-header-people { flex: none; display: inline-flex; margin-inline-end: var(--du-space-1); }
+.du-conversation-header-words { flex: 0 1 auto; display: flex; align-items: baseline; gap: var(--du-space-2h); min-width: 0; }
 .du-conversation-header-words > h2 { flex: 0 1 auto; }
-.du-conversation-header-words > .du-conversation-header-detail { flex: 1 1 168px; min-width: 0; }
-@container du-conversation-header (max-width: 720px) { .du-conversation-header-words { display: block; } }
-@container du-conversation-header (max-width: 720px) { .du-conversation-header-words[data-marked] > .du-conversation-header-detail { padding-left: calc(var(--du-icon-sm) + var(--du-space-2)); } }
-.du-conversation-header h2 { display: flex; align-items: center; gap: var(--du-space-2); min-width: 0; font-size: var(--du-text-md); font-weight: var(--du-weight-strong); line-height: var(--du-leading-normal); }
+.du-conversation-header-words > .du-conversation-header-detail { flex: 0 1 auto; min-width: 0; }
+@container du-conversation-header (max-width: 560px) { .du-conversation-header-words > .du-conversation-header-detail { display: none; } }
+@container du-conversation-header (max-width: 420px) { .du-conversation-header > .du-conversation-header-people { display: none; } }
+.du-conversation-header h2 { display: flex; align-items: center; gap: var(--du-space-2); min-width: 0; font-size: var(--du-text-md); font-weight: var(--du-weight-medium); line-height: var(--du-leading-normal); }
 .du-conversation-header h2 > :is(button, span) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: inherit; border-radius: var(--du-radius-xs); }
 .du-conversation-header h2 > button { padding: var(--du-space-half) var(--du-space-1h); margin: calc(var(--du-space-half) * -1) calc(var(--du-space-1h) * -1); }
 .du-conversation-header h2 > button:hover { background: var(--du-hover); }
 .du-conversation-header h2 > button:focus-visible { outline-offset: -2px; }
 .du-conversation-header-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--du-subtle); font-size: var(--du-conversation-small); line-height: var(--du-leading-dense); }
-.du-conversation-header-acts { flex: none; display: flex; align-items: center; gap: var(--du-space-half); }
+.du-conversation-header-acts { flex: none; display: flex; align-items: center; gap: var(--du-space-half); margin-inline-start: auto; }
 
 /* The outline is a row of marks until the pointer or the keyboard comes to it. */
 .du-conversation-outline { display: none; }

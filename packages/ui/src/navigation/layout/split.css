@@ -27,6 +27,8 @@
 .du-navigation-split[data-lines] > .du-navigation-split-edge::after { content: ""; position: absolute; background: var(--du-line); pointer-events: none; }
 .du-navigation-split[data-lines] > .du-navigation-split-edge[data-upright]::after { inset: 0 auto 0 4px; width: 1px; }
 .du-navigation-split[data-lines] > .du-navigation-split-edge:not([data-upright])::after { inset: 4px 0 auto; height: 1px; }
+/* Behind a pane that is folded away whole there is nothing to part. */
+.du-navigation-split[data-lines] > .du-navigation-split-pane[inert]:first-child + .du-navigation-split-edge::after { content: none; }
 @media (forced-colors: active) {
   .du-navigation-edge::before { forced-color-adjust: none; }
   .du-navigation-edge:focus-visible { outline: 2px solid Highlight; }

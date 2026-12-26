@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useRef, useState } from "react";
-import { expect, fn, waitFor } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
+import { IconButton } from "../foundation/index.ts";
+import { Sidebar, SidebarItem, TitleBar, useWorkspace, Workspace } from "../navigation/index.ts";
 import { Conversation, ConversationFlow, ConversationHeader, ConversationList, useReadingPlace, type ConversationEntry, type ConversationFlowHandle } from "./index.ts";
 
 export default { title: "组织/对话/行为" } satisfies Meta;
@@ -127,6 +129,50 @@ export const 切走再回来还在那一行: Story = {
     await userEvent.click(canvas.getByTitle("客流怎么算"));
     await canvas.findByText(/甲 的第 11 答/);
     await waitFor(() => { const now = top(); expect(now.text).toBe(was.text); expect(Math.abs(now.at - was.at)).toBeLessThan(2); });
+  },
+};
+
+function Fold() {
+  const { sidebar } = useWorkspace()!;
+  return <IconButton size="sm" icon="panelLeft" label="侧栏" onClick={sidebar.toggle} />;
+}
+
+export const 窗口顶上只有一行: Story = {
+  render: () => <div style={{ width: 900, height: 420 }}>
+    <Workspace sidebarRoom={{ default: 240 }} inspectorFrom={0} defaultInspectorOpen titleBar={<TitleBar platform="web" start={<Fold />} />} sidebar={<Sidebar label="去处"><ul><SidebarItem label="新对话" /></ul></Sidebar>}
+      inspector={<Conversation header={<ConversationHeader title="旁边那一段" />}><p>旁边</p></Conversation>}>
+      <Conversation header={<ConversationHeader title="客流怎么算" onRename={fn()} />}><p>正文</p></Conversation>
+    </Workspace>
+  </div>,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const bar = canvas.getByRole("banner", { name: "标题栏" }), title = within(bar).getByRole("heading", { name: /客流怎么算/ }), main = canvas.getByRole("main"), start = bar.firstElementChild!;
+    // 正文从这一行下面直接开始。旁边那一段的标题留在它自己上面
+    await expect(within(main).queryByRole("heading")).toBeNull();
+    await expect(Math.abs(within(main).getByText("正文").getBoundingClientRect().top - bar.getBoundingClientRect().bottom)).toBeLessThan(1);
+    await expect(within(canvas.getByRole("complementary")).getByRole("heading", { name: "旁边那一段" })).toBeVisible();
+    // 左段和侧栏一样宽，拖分界线、收起来都跟着
+    const even = () => waitFor(() => expect(Math.abs(start.getBoundingClientRect().right - main.getBoundingClientRect().left)).toBeLessThan(1));
+    await even();
+    canvas.getByRole("separator", { name: /侧栏/ }).focus();
+    await userEvent.keyboard("{ArrowRight}{ArrowRight}");
+    await waitFor(() => expect(main.getBoundingClientRect().left - canvasElement.getBoundingClientRect().left).toBeGreaterThan(245));
+    await even();
+    await userEvent.click(within(bar).getByRole("button", { name: "侧栏" }));
+    await waitFor(() => expect(bar).not.toHaveAttribute("data-side"));
+    await expect(title.getBoundingClientRect().left - bar.getBoundingClientRect().left).toBeLessThan(100);
+    // F6 走得到这一行，F2 在这一行里改名
+    main.focus();
+    await userEvent.keyboard("{Shift>}{F6}{/Shift}");
+    await waitFor(() => expect(bar).toContainElement(document.activeElement as HTMLElement));
+    // 按钮的提示画在这一行里面，它要是也算能拖动窗口的地方，系统就把整个窗口当成标题栏，哪儿都点不了
+    const region = (node: Element) => getComputedStyle(node).getPropertyValue("app-region") || getComputedStyle(node).getPropertyValue("-webkit-app-region");
+    await expect(region(bar)).toBe("drag");
+    const hint = await within(bar).findByRole("tooltip");
+    await expect(region(hint)).toBe("no-drag");
+    await expect(getComputedStyle(hint, "::backdrop").display).toBe("none");
+    within(title).getByRole("button").focus();
+    await userEvent.keyboard("{F2}");
+    await expect(within(bar).getByRole("textbox")).toHaveFocus();
   },
 };
 

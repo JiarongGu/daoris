@@ -205,8 +205,8 @@ const flow = useRef<ConversationFlowHandle>(null), finding = useConversationFind
 
 | 组件 | 说明 |
 | --- | --- |
-| `Conversation` | 标题栏、会话流、输入区和侧面板的排布。窄的时候侧面板盖在上面 |
-| `ConversationHeader` | 标题、状态、返回和菜单，可以原地改名 |
+| `Conversation` | 标题、会话流、输入区和侧面板的排布。窄的时候侧面板盖在上面。`banner` 是对话上面横着的一条 |
+| `ConversationHeader` | 标题那一行：在场的几位、名字、紧跟着的菜单，和靠右的按钮，可以原地改名。交给 `Conversation` 的 `header`，在窗口里它就在标题栏上，不另占一行。窄了先收说明，再收头像，名字留着 |
 | `ConversationFind` `useConversationFind` `ConversationOutline` | 在对话里查找，和它的开关、快捷键；提问的目录，正在读的回答分了节就列出各节 |
 | `ConversationList` | 搜索、分组、改名、置顶、归档、删除、多选和撤销归档 |
 | `Message` `MessageEditor` `Reasoning` `MessageProse` | 单独使用消息、编辑框、推理和正文 |

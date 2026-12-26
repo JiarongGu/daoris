@@ -1,5 +1,7 @@
+/* How wide the list of pages is. A window whose sidebar it takes the place of sets it to that. */
+:where(:root) { --du-preferences-rail: minmax(204px, min(21%, 264px)); }
 .du-preferences-shell { container: du-preferences-shell / inline-size; height: 100%; min-width: 0; color: var(--du-ink); font-size: var(--du-text-md); line-height: var(--du-leading); }
-.du-preferences-shell-frame { display: grid; grid-template-columns: minmax(204px, min(21%, 264px)) minmax(0, 1fr); min-height: 100%; box-sizing: border-box; }
+.du-preferences-shell-frame { display: grid; grid-template-columns: var(--du-preferences-rail) minmax(0, 1fr); min-height: 100%; box-sizing: border-box; }
 .du-preferences-shell[data-width="full"] .du-preferences-page { max-width: none; }
 
 .du-preferences-rail { position: sticky; top: 0; align-self: start; min-width: 0; padding: var(--du-space-6) var(--du-space-3); }
@@ -29,7 +31,7 @@
 .du-preferences-page-actions { flex: 0 1 240px; min-width: 0; }
 
 @container du-preferences-shell (min-width: 720px) {
-  .du-preferences-shell-frame::before { content: ""; grid-area: 1 / 1; background: var(--du-sunken); border-inline-end: 1px solid var(--du-line); }
+  .du-preferences-shell-frame::before { content: ""; grid-area: 1 / 1; background: var(--du-sunken); box-shadow: 1px 0 0 var(--du-line); }
   .du-preferences-rail { grid-area: 1 / 1; }
 }
 

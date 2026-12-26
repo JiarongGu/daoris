@@ -14,6 +14,7 @@
   --du-nav-pad: var(--du-space-2);
   --du-nav-gap: var(--du-space-2);
   --du-nav-icon: var(--du-icon-md);
+  --du-nav-titlebar: 44px;
 
   font-family: var(--du-font);
   font-size: var(--du-nav-text);

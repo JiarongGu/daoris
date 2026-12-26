@@ -3,7 +3,7 @@ import type { MenuEntryList } from "../overlay/Menu.tsx";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Button, IconButton } from "../../foundation/Button.tsx";
 import { Icon } from "../../foundation/Icon.tsx";
-import { activeTab, activateTab, closeTabs, CommandPalette, CommandProvider, createDock, cycleTab, Dock, groupOfTab, HistoryButtons, Menubar, MenubarMenu, moveTab, openTab, ShortcutDialog, ShortcutList, Sidebar, SidebarAction, SidebarItem, SidebarSection, StatusBar, StatusItem, Steps, TabStrip, TitleBar, Tree, useCommandEntries, useCommands, useConfirm, useWorkspace, Workspace, Menu, Outline, type Command, type DockState, type PaletteSource } from "../index";
+import { activeTab, activateTab, closeTabs, CommandPalette, CommandProvider, createDock, cycleTab, Dock, groupOfTab, HistoryButtons, moveTab, openTab, ShortcutDialog, ShortcutList, Sidebar, SidebarAction, SidebarItem, SidebarSection, StatusBar, StatusItem, Steps, TabStrip, TitleBar, Tree, useCommandEntries, useCommands, useConfirm, useWorkspace, Workspace, Menu, Outline, type Command, type DockState, type PaletteSource } from "../index";
 import { files, useSay, wait } from "./Kit";
 
 interface Chat { id: string; title: string; when: string; pinned?: boolean; state?: "busy" | "attention" | "failed" | "unread"; told?: string }
@@ -91,12 +91,7 @@ function Window() {
     } },
   ], [chats]);
 
-  const menus = [
-    { id: "chat", label: "对话", letter: "C", entries: chatMenu },
-    { id: "view", label: "视图", letter: "V", entries: viewMenu },
-    { id: "window", label: "窗口", letter: "N", entries: windowMenu },
-    { id: "help", label: "帮助", letter: "H", entries: helpMenu },
-  ];
+  const menus = [{ id: "chat", label: "对话", entries: chatMenu }, { id: "view", label: "视图", entries: viewMenu }, { id: "window", label: "窗口", entries: windowMenu }, { id: "help", label: "帮助", entries: helpMenu }];
   const itemMenu = (chat: Chat): MenuEntryList => [
     { id: "pin", label: chat.pinned ? "取消固定" : "固定", icon: "pin", onSelect: () => setChats(all => all.map(other => other.id === chat.id ? { ...other, pinned: !other.pinned } : other)) },
     { id: "rename", label: "重命名", icon: "edit", shortcut: "F2", onSelect: () => setRenaming(chat.id) },
@@ -130,13 +125,8 @@ function Window() {
     <div className="du-navigation-demo-window" data-room={room} data-big={big ? "" : undefined}>
       <Workspace sidebarOpen={side} onSidebarOpenChange={setSide} inspectorOpen={info} onInspectorOpenChange={setInfo} rail={52} sidebarRoom={{ default: 252, min: 204, max: 380 }} inspectorRoom={{ default: 260, min: 220, max: 420 }}
         titleBar={<TitleBar platform="windows" maximized={big} onMinimize={() => say("最小化")} onMaximize={() => setBig(!big)} onClose={() => say("关闭窗口")}
-          start={<><SideButton /><HistoryButtons places={trail.places.map(id => ({ id, label: nameOf(id) }))} index={trail.at} onNavigate={at => { const id = trail.places[at]; if (!id) return; setTrail({ ...trail, at }); setDock(openTab(dock, id)); }} />
-            <span className="du-navigation-demo-menus"><Menubar label="窗口菜单" size="sm">
-              {menus.map(menu => <MenubarMenu key={menu.id} label={menu.label} letter={menu.letter} entries={menu.entries} />)}
-            </Menubar></span>
-            <span className="du-navigation-demo-compact"><Menu label="窗口菜单" entries={menus.map(({ id, label, entries }) => ({ id, label, entries }))} trigger={<IconButton size="sm" icon="menu" label="窗口菜单" />} /></span>
-          </>}
-          center={<button type="button" className="du-navigation-demo-search" aria-label="搜索或执行" onClick={() => setOpen(true)}><Icon name="search" /><span>搜索或执行</span><kbd>Ctrl K</kbd></button>}
+          start={<><Menu label="窗口菜单" entries={menus} trigger={<IconButton size="sm" icon="menu" label="窗口菜单" />} /><SideButton /><HistoryButtons places={trail.places.map(id => ({ id, label: nameOf(id) }))} index={trail.at} onNavigate={at => { const id = trail.places[at]; if (!id) return; setTrail({ ...trail, at }); setDock(openTab(dock, id)); }} /></>}
+          title={<button type="button" className="du-navigation-demo-search" aria-label="搜索或执行" onClick={() => setOpen(true)}><Icon name="search" /><span>搜索或执行</span><kbd>Ctrl K</kbd></button>}
           end={<InfoButton />} />}
         banner={offline && <div className="du-navigation-demo-offline" role="status"><Icon name="warning" />与服务的连接断开，正在重试。已写的内容留在本机。<button type="button" onClick={() => setOffline(false)}>知道了</button></div>}
         sidebar={sidebar}

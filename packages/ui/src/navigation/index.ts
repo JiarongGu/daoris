@@ -9,7 +9,7 @@ export { find as findText, initials as pinyinInitials, type Found } from "./core
 
 export { Workspace, useWorkspace, type PaneRoom, type WorkspaceProps, type WorkspaceSide, type WorkspaceView } from "./layout/Workspace";
 export {
-  HistoryButtons, StatusBar, StatusItem, TitleBar, Toolbar,
+  HistoryButtons, PageHead, StatusBar, StatusItem, TitleBar, Toolbar,
   type HistoryButtonsProps, type HistoryPlace, type StatusItemProps, type TitleBarProps, type ToolbarEntry, type ToolbarProps,
 } from "./layout/Bars";
 export { Split, SplitPanel, type SplitHandle, type SplitLayout, type SplitPanelProps, type SplitProps } from "./layout/Split";

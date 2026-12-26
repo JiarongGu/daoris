@@ -85,12 +85,10 @@ export function Chat({ desk, talk, flow, landing, origin, onReturn, onOpen, onCa
 
   return (
     <Conversation
-      header={<>
-        <ConversationHeader title={talk.title || "新对话"} description={talk.entries.length ? `${talk.lead.name}，${talk.lead.role}` : "离线示例"} state={state} onRename={title => edit(now => ({ ...now, title }))}>
-          {talk.section && <Team desk={desk} onOpen={onOpen} />}<OutputButton />
-        </ConversationHeader>
-        {origin && <Banner tone="neutral" icon="link" actions={<Button size="xs" icon="arrowLeft" onClick={onReturn}>回去接着看</Button>}>从“{talkOf(desk, origin.talk).title}”来，看的是{origin.name}</Banner>}
-      </>}
+      header={<ConversationHeader title={talk.title || "新对话"} description={talk.entries.length ? `${talk.lead.name}，${talk.lead.role}` : "离线示例"} state={state} onRename={title => edit(now => ({ ...now, title }))}>
+        {talk.section && <Team desk={desk} onOpen={onOpen} />}<OutputButton />
+      </ConversationHeader>}
+      banner={origin && <Banner tone="neutral" icon="link" actions={<Button size="xs" icon="arrowLeft" onClick={onReturn}>回去接着看</Button>}>从“{talkOf(desk, origin.talk).title}”来，看的是{origin.name}</Banner>}
       dock={<>
         <OutputTasks />
         {state === "running" && <ActivityBar activity={{ id: talk.id, who: talk.lead, state: "running", now: talk.now ?? "正在做", startedAt: talk.since, plan: main ? planOf(desk) : undefined }} onStop={() => onChange(now => pause(now, talk.id))} />}

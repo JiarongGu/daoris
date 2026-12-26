@@ -16,13 +16,14 @@ import { askedRoom } from "./Reading";
 import { useReadingWords } from "./reading-words";
 import type { ConversationEntry, ConversationSize, Handled, Participant, RunState } from "./types";
 import "./base.css";
+import { PageHead } from "../navigation/layout/Bars.tsx";
 import type { MenuEntryList } from "../navigation/overlay/Menu.tsx";
 import { MenuButton } from "../navigation/overlay/MenuButton.tsx";
 import "./conversation.css";
 
-export interface ConversationHeaderProps extends RootProps<HTMLElement> {
+export interface ConversationHeaderProps extends RootProps {
   title: string;
-  /** 标题下面的一行小字，例如项目或文件夹。 */
+  /** 标题后面的几个小字，例如项目或文件夹。窄了先让开。 */
   description?: ReactNode;
   /** 这次是和谁聊，脸画在标题前面。一位就是一张，几位叠在一起。 */
   people?: Participant[];
@@ -31,26 +32,29 @@ export interface ConversationHeaderProps extends RootProps<HTMLElement> {
   onRename?: (title: string) => Handled;
   /** 给了就显示返回按钮，适合窄屏。 */
   onBack?: () => void;
+  /** 能对这段对话做的事，在标题后面的“更多”里。 */
   menu?: MenuEntryList;
-  /** 放在菜单前面的内容。 */
+  /** 靠右的一排按钮。 */
   children?: ReactNode;
   size?: ConversationSize;
 }
 
+/** 对话的标题那一行。交给 `Conversation` 的 `header`：在窗口里它就在标题栏上，没有窗口时在对话上面。 */
 export function ConversationHeader({ title, description, people = [], state, onRename, onBack, menu = [], children, size, className, style, ref }: ConversationHeaderProps) {
   const words = useWords(), scale = useSize(size), say = words.header, [naming, setNaming] = useState(false), name = useRef<HTMLButtonElement>(null), back = useRef(false), shown = title || say.untitled, mark = state === "idle" || state === "done" ? undefined : state;
   useEffect(() => { if (!naming && back.current) { back.current = false; name.current?.focus(); } }, [naming]);
   const entries: MenuEntryList = [...onRename ? [{ id: "rename", label: say.rename, icon: "edit" as const, shortcut: "F2", onSelect: () => setNaming(true) }] : [], ...menu];
-  return <header style={style} ref={ref} className={cx("du-conversation du-conversation-header", className)} data-size={scale} onKeyDown={event => { if (event.key === "F2" && onRename && !naming) { event.preventDefault(); setNaming(true); } }}>
+  return <div style={style} ref={ref} className={cx("du-conversation du-conversation-header", className)} data-size={scale} data-back={onBack && ""} onKeyDown={event => { if (event.key === "F2" && onRename && !naming) { event.preventDefault(); setNaming(true); } }}>
     {onBack && <IconButton size="sm" icon="chevronLeft" label={words.back} onClick={onBack} />}
-    {people.length > 0 && <span className="du-conversation-header-people">{people.length > 1 ? <ParticipantStack people={people} most={3} size="sm" /> : <ParticipantMark who={people[0]!} size="md" label />}</span>}
-    <div className="du-conversation-header-words" data-marked={mark !== undefined && !naming || undefined}>
+    {people.length > 0 && <span className="du-conversation-header-people" data-no-drag="">{people.length > 1 ? <ParticipantStack people={people} most={3} size="sm" /> : <ParticipantMark who={people[0]!} size="sm" label />}</span>}
+    <div className="du-conversation-header-words" data-no-drag="">
       {naming && onRename ? <InlineField value={title} label={say.renameLabel} onCommit={onRename} onClose={byKey => { back.current = byKey; setNaming(false); }} />
-        : <h2>{mark && <StateMark state={mark} label />}{onRename ? <button ref={name} type="button" title={say.rename} onClick={() => setNaming(true)}>{shown}</button> : <span title={shown}>{shown}</span>}</h2>}
+        : <h2>{mark && <StateMark state={mark} label />}{onRename ? <button ref={name} type="button" title={`${shown}\n${say.rename}`} onClick={() => setNaming(true)}>{shown}</button> : <span title={shown}>{shown}</span>}</h2>}
       {description && <div className="du-conversation-header-detail">{description}</div>}
     </div>
-    <div className="du-conversation-header-acts">{children}<MenuButton entries={entries} /></div>
-  </header>;
+    <MenuButton entries={entries} align="start" />
+    {children && <div className="du-conversation-header-acts">{children}</div>}
+  </div>;
 }
 
 export interface ConversationOutlineProps extends RootProps<HTMLElement> { flow: RefObject<ConversationFlowHandle | null>; entries: ConversationEntry[]; /** 至少有几个提问才显示。 */ from?: number; most?: number }
@@ -121,7 +125,10 @@ export function ConversationOutline({ flow, entries, from = 3, most = 40, classN
 const nameOf = ({ entry, n }: { entry: string; n: number }) => `${entry}/${n}`;
 
 export interface ConversationProps extends RootProps {
+  /** 标题那一行。窗口有标题栏时它在标题栏上。 */
   header?: ReactNode;
+  /** 对话上面横着的一条：看之前要先知道的，例如从哪里来。 */
+  banner?: ReactNode;
   /** 会话流。 */
   children: ReactNode;
   /** 会话流下方，与正文同宽：先是运行活动，再是输入区。 */
@@ -135,7 +142,7 @@ export interface ConversationProps extends RootProps {
   size?: ConversationSize;
 }
 
-export function Conversation({ header, children, dock, aside, asideLabel, asideOpen, onAsideClose, size, className, style, ref }: ConversationProps) {
+export function Conversation({ header, banner, children, dock, aside, asideLabel, asideOpen, onAsideClose, size, className, style, ref }: ConversationProps) {
   const words = useWords(), scale = useSize(size), side = useRef<HTMLElement>(null), from = useRef<HTMLElement>(null), shown = !!aside && !!asideOpen;
   // Laid over the flow it is a place of its own: it takes the focus and gives it back. Beside the flow it does neither.
   useEffect(() => {
@@ -146,7 +153,7 @@ export function Conversation({ header, children, dock, aside, asideLabel, asideO
     return () => { if (from.current?.isConnected) from.current.focus({ preventScroll: true }); };
   }, [shown]);
   return <div style={style} ref={ref} className={cx("du-conversation du-conversation-whole", className)} data-size={scale} data-aside={shown || undefined}>
-    <div className="du-conversation-main">{header}<div className="du-conversation-room">{children}</div>{dock && <div className="du-conversation-dock"><div>{dock}</div></div>}</div>
+    <div className="du-conversation-main">{header && <PageHead>{header}</PageHead>}{banner}<div className="du-conversation-room">{children}</div>{dock && <div className="du-conversation-dock"><div>{dock}</div></div>}</div>
     {shown && <><button type="button" className="du-conversation-scrim" tabIndex={-1} aria-label={words.close} onClick={onAsideClose} />
       <aside ref={side} tabIndex={-1} aria-label={asideLabel} onKeyDown={event => { if (event.key === "Escape" && onAsideClose && !event.defaultPrevented) { event.stopPropagation(); onAsideClose(); } }}>
         {(asideLabel || onAsideClose) && <header><h3>{asideLabel}</h3>{onAsideClose && <IconButton size="sm" icon="close" label={words.close} onClick={onAsideClose} />}</header>}<div>{aside}</div></aside></>}

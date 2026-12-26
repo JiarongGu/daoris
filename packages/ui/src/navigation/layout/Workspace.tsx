@@ -30,6 +30,11 @@ const View = createContext<WorkspaceView | null>(null);
 /** The state of the window this stands in, or null outside a `Workspace`. */
 export const useWorkspace = () => useContext(View);
 
+/** What a title bar has to know of the window it tops: where the head of the page goes in it, and which column stands under its start. */
+export const Top = createContext<{ hold: (place: HTMLElement | null) => void; side: HTMLElement | undefined; rail: number } | null>(null);
+/** The place in the title bar for the head of a page: null until it is there, and undefined where a page has its head over itself. */
+export const HeadPlace = createContext<HTMLElement | null | undefined>(undefined);
+
 export interface PaneRoom { default?: number; min?: number; max?: number }
 
 export interface WorkspaceProps {
@@ -84,6 +89,7 @@ export function Workspace({
   const [infoOpen, setInfoOpen] = useControlled(inspectorOpen, defaultInspectorOpen, onInspectorOpenChange);
   // Over the page a side is looked into and put away, which says nothing about how it stands in a wide window.
   const [over, setOver] = useState<"sidebar" | "inspector" | null>(null);
+  const [head, hold] = useState<HTMLElement | null>(null);
   const narrow = !!width && width < sidebarFrom, tight = !!width && width < inspectorFrom;
   if (over === "sidebar" && !narrow || over === "inspector" && !tight) setOver(null);
 
@@ -110,6 +116,7 @@ export function Workspace({
     };
     return { sidebar: side("sidebar", narrow, sideOpen), inspector: side("inspector", tight, infoOpen), leave };
   }, [narrow, tight, over, sideOpen, infoOpen, rail, change, leave]);
+  const column = sidebar && !narrow ? left?.host : undefined, top = useMemo(() => ({ hold, side: column, rail }), [column, rail]);
 
   useEffect(() => {
     const note = ({ target }: FocusEvent) => { const region = (target as Element).closest?.("[data-du-nav-region]"); if (region && root.current?.contains(region)) last.set(region, target as HTMLElement); };
@@ -131,7 +138,7 @@ export function Workspace({
   const drawer = (name: "sidebar" | "inspector", keeper: Keeper | undefined, room: PaneRoom | undefined) => body && <Drawer open={over === name} onOpenChange={open => setOver(open ? name : null)}
     side={name === "sidebar" ? "left" : "right"} label={labels[name]} container={body} bare defaultBreadth={Math.min(room?.default ?? 288, 360)}><Outlet keeper={keeper} className="du-navigation-workspace-outlet" /></Drawer>;
 
-  return <View value={view}>
+  return <View value={view}><Top value={top}><HeadPlace value={titleBar ? head : undefined}>
     <div ref={root} className={cx("du-navigation-scope du-navigation-workspace", className)} data-size={own} data-narrow={narrow ? "" : undefined}>
       <a className="du-navigation-workspace-skip" href={`#${id}-main`} onClick={event => { event.preventDefault(); main.current?.focus(); }}>{labels.skip}</a>
       {titleBar}
@@ -153,8 +160,9 @@ export function Workspace({
       {sidebar && left && createPortal(<Region>{sidebar}</Region>, left.host)}
       {inspector && right && createPortal(<Region label={labels.inspector}>{inspector}</Region>, right.host)}
     </div>
-  </View>;
+  </HeadPlace></Top></View>;
 }
 
+/** The title bar is the page's in the middle. What stands at a side keeps its own head over it. */
 const Region = ({ label, children }: { label?: string; children: ReactNode }) =>
-  <div className="du-navigation-workspace-region" data-du-nav-region="" tabIndex={-1} role={label ? "complementary" : undefined} aria-label={label}>{children}</div>;
+  <div className="du-navigation-workspace-region" data-du-nav-region="" tabIndex={-1} role={label ? "complementary" : undefined} aria-label={label}><HeadPlace value={undefined}>{children}</HeadPlace></div>;
