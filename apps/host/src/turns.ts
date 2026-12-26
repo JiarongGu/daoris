@@ -30,7 +30,7 @@ import { readAgentPermissionNextMessageFrame } from '@daoris/refs/orca-tools'
 import { mkdirSync } from 'node:fs'
 import { copyFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { modeWith, type Conversations, type Equipment } from './conversations.ts'
+import { modeWith, NO_AUTO, type Conversations, type Equipment } from './conversations.ts'
 import { handOver, type HandedOver } from './handover.ts'
 import { didWork, isAsked, takeRows, type OwnTurns } from './own-turns.ts'
 import { askedAbout, type Asked } from './questions.ts'
@@ -82,7 +82,7 @@ export type TookOver = HandedOver & { from: string; to: string; model?: string |
 
 type Rooms = {
   data: string
-  conversations: Pick<Conversations, 'create' | 'equip' | 'ready' | 'send' | 'respond' | 'cancel' | 'cancelOutside' | 'subscribe' | 'goesOn' | 'onStatus' | 'accountOf' | 'follow' | 'takesPictures' | 'makerOf' | 'handedFrom' | 'keepFile' | 'startOver' | 'end' | 'measure' | 'holds'>
+  conversations: Pick<Conversations, 'create' | 'equip' | 'ready' | 'send' | 'respond' | 'cancel' | 'cancelOutside' | 'subscribe' | 'goesOn' | 'onStatus' | 'accountOf' | 'follow' | 'takesPictures' | 'makerOf' | 'handedFrom' | 'keepFile' | 'startOver' | 'end' | 'measure' | 'holds' | 'withoutAuto'>
   tools: ReturnType<typeof openTools>
   own: Pick<OwnTurns, 'rowsOf' | 'untaken' | 'call' | 'take' | 'told' | 'attend'>
   /** A conversation is there for somebody's work, and its agent has no words yet. */
@@ -128,6 +128,8 @@ export function runTurns({ data, conversations, tools, own, opened, writing, wai
     /** What its answer comes to so far, by the turns of its own it took. */
     const answer = new Map<string, string>()
     let soFar = ''
+    /** The last of the person's words in a turn of its before which the room has all that it answered. */
+    let toldTo: string | undefined
     /** Those of them that it began by itself. */
     const itsOwn = new Set<string>()
     /** What it does outside every turn ends without a word. */
@@ -606,7 +608,7 @@ export function runTurns({ data, conversations, tools, own, opened, writing, wai
         if (!one.here) one.words?.reached()
         one.here = true
       }
-      if (its) answer.set(its.itemId, structuredAgentSessionTurnReply(rows, its.itemId).prose)
+      if (its) answer.set(its.itemId, structuredAgentSessionTurnReply(untoldOf(rows, its), its.itemId).prose)
       const text = wholeOf(answer)
       if (text && text !== soFar) writing({ room: turn.room, seat: turn.seat, session: sessionId, text: (soFar = text) })
       clearTimeout(lookAgain)
@@ -626,9 +628,14 @@ export function runTurns({ data, conversations, tools, own, opened, writing, wai
           soFar = ''
           return settle()
         }
-        // Ended only to take the words that come next, it is not over yet. Nor is it while what it was called on for is to come:
-        // that is told together with what the agent did by itself before.
-        if (told.length && (its.turn.steered || isForNewMode(its.itemId) || told.some((one) => one.words?.reached === reached))) return settle()
+        // It is not over while what it was called on for is to come: that is told together with what the agent did by itself before.
+        if (told.some((one) => one.words?.reached === reached)) return settle()
+        // Nor is it where it was ended only to take the words that come next.
+        if (told.length && (its.turn.steered || isForNewMode(its.itemId))) {
+          answer.delete(its.itemId)
+          tellMeanwhile(untoldOf(rows, its), its.itemId)
+          return settle()
+        }
         const cut = its.turn.state !== 'completed' && !its.turn.steered
         if (cut || its.turn.outcome === 'failure') {
           why = structuredAgentSessionTurnFailureLine(rows, its.itemId) ?? `${maker()} ${cut ? 'was cut short' : 'could not finish'}`
@@ -641,10 +648,31 @@ export function runTurns({ data, conversations, tools, own, opened, writing, wai
         why = (at.kind === 'refused' && structuredAgentSessionRefusalLine(at.rejection, maker())) || `${maker()} did not take the message`
         kind = at.kind === 'refused' ? readAgentSessionFailureFact(at.rejection)?.kind : undefined
         if (!turn.signal.aborted && isTooMuch(why)) return giveLess([...told])
+        if (!turn.signal.aborted && kind === NO_AUTO && modeWith(maker(), 'auto') === 'auto') return void again([...told], () => conversations.withoutAuto(sessionId)).catch(end)
         if (at.kind !== 'unsent') told.shift()!.words?.missed(new Error(why))
         if (!turn.signal.aborted && kind === SIGNED_OUT && first.root) return hold(first.root, agentJournalSubmissionKey(first.clientMessageId), why, kind)
       }
       pass(why === undefined || turn.signal.aborted ? undefined : new Error(reasonOf(kind, why))).catch(end)
+    }
+
+    /** The rows of a turn that the room has nothing of yet. What the agent had said when more words came into the turn is an answer of its
+     *  own, and is told as soon as it goes on: until then it may still be writing it. */
+    function untoldOf(rows: readonly Item[], { itemId, turn: { state } }: { itemId: string; turn: TurnState }): readonly Item[] {
+      const isIts = ({ turnScope, agentId }: Item) => turnScope?.turnItemId === itemId && !agentId
+      const isWords = (row: Item) => isIts(row) && row.body.kind === 'message' && row.body.role === 'user'
+      for (;;) {
+        const rest = rows.slice(rows.findIndex((row) => row.itemId === toldTo) + 1), at = rest.findIndex(isWords)
+        if (at < 0 || (state === 'running' && !rest.slice(at).some((row) => isIts(row) && !isWords(row) && row.body.kind !== 'status'))) return rest
+        toldTo = rest[at]!.itemId
+        tellMeanwhile(rest.slice(0, at), itemId)
+      }
+    }
+
+    /** What it only says on the way to its next step is no answer, as Orca has it. */
+    function tellMeanwhile(rows: readonly Item[], turnItemId: string): void {
+      const { prose, botProse } = structuredAgentSessionTurnReply(rows, turnItemId)
+      if (botProse) hands.says(prose, true)
+      soFar = ''
     }
 
     /** Whether what the agent may do was changed in the middle of that turn. Orca ends it then as the next words come, which are for one

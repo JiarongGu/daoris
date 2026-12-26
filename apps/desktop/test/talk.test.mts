@@ -16,7 +16,7 @@ const PERSON = 1, WRITER = 2, CHECKER = 3;
 const seats = [{ id: WRITER, name: "Writer", role: 8, session: "w" }, { id: CHECKER, name: "Checker", role: 9, session: "c" }];
 const people = { me: { id: "me", name: "You", kind: "person" }, seat: ({ id, name, maker }: { id: number; name: string; maker?: string }) => (known[`${id}/${maker}`] ??= { id: `${id}`, name, maker }) }, known: Record<string, object> = {};
 const moved = { said: (n: number) => `${n} said`, steps: (n: number) => `${n} steps`, out: (n: number) => `${n} out`, unknown: (n: number) => `${n} unknown`, shortened: (cut: number, left: number) => `${cut} cut ${left} left`, lost: (n: number) => `${n} lost`, file: "as it was", along: (n: number) => `about ${n}` };
-const say = { moved, cast: { permissions: { ask: ["Asks every time"] } }, talk: { fromNext: (mode: string) => `From your next words: ${mode}`, leftToYou: "Left to you.", unheard: (n: number) => `${n} unheard`, why: { "Not ended.": "It is still there." } }, leave: { line: { command: (what: string) => `Run ${what}`, edit: (what: string) => `Change ${what}`, read: (what: string) => `Read ${what}` }, answers: { Allow: "Yes" } } };
+const say = { moved, cast: { permissions: { ask: ["Asks every time"] } }, talk: { fromNext: (mode: string) => `From your next words: ${mode}`, noAuto: (maker: string) => `${maker} asks every time`, leftToYou: "Left to you.", unheard: (n: number) => `${n} unheard`, why: { "Not ended.": "It is still there." } }, leave: { line: { command: (what: string) => `Run ${what}`, edit: (what: string) => `Change ${what}`, read: (what: string) => `Read ${what}` }, answers: { Allow: "Yes" } } };
 
 let sequence = 0;
 /** A row in a turn of the agent's. The turn's own row comes with its first. */
@@ -137,9 +137,20 @@ test("what one did by itself after a turn that failed stands with what the room 
   assert.deepEqual(told(read({ said: [...first, line(40, 430, WRITER, "is swept.", { stopped: true })] }, halves)), [...whole, "Writer stopped"]);
 });
 
+test("an answer in the middle of a turn ends nothing, and is still there where the conversation does not go back so far", () => {
+  const said = [line(10, 100, PERSON, "When is it?"), line(11, 200, PERSON, "And where?"), line(12, 210, WRITER, "At six.", { goesOn: true })], where = row("a", 220, words("In the hall."));
+  const all = { w: [turn("a", 110, "running"), row("a", 120, words("At six.")), where] }, whole = ["You: When is it?", "Writer: At six.", "You: And where?", "Writer: In the hall."];
+  assert.deepEqual(told(read({ said }, all)), [...whole.slice(0, 3), "Writer: In the hall.…"]);
+  assert.deepEqual(told(read({ said: [...said, line(20, 300, WRITER, "In the hall.")] }, all)), [...whole.slice(0, 3), "Writer: In the hall.…", "Writer done"]);
+  assert.deepEqual(told(read({ said: [...said, line(20, 300, WRITER, "In the hall.")] }, { w: [where] })), ["You: When is it?", "You: And where?", "Writer: At six.", "Writer: In the hall.", "Writer done"]);
+});
+
 test("that a mode holds only from the next words stands where the person chose it", () => {
   const notice = (mode: string) => ({ kind: "status", text: "Ask applies from your next message.", providerFrame: { provider: "orca", kind: "notice:permission-next-message", payload: { head: JSON.stringify({ mode, agent: "claude" }), byteLength: 1, truncated: false } } }) as unknown as ItemBody;
   assert.deepEqual(told(read({ said: [line(10, 100, PERSON, "Go on.")] }, { w: [turn("a", 110, "running"), row("a", 120, words("One.")), row("a", 130, notice("ask")), row("a", 140, words("Two."))] })), ["You: Go on.", "Writer: One.", "From your next words: Asks every time", "Writer: Two.…"]);
+  // Where there is no such mode it asks, and nobody has to choose another.
+  const beside = (itemId: string, more = {}) => ({ ...row("", 105, { kind: "status", text: "In Orca's words.", ...more }), itemId, turnScope: { kind: "thread" } }) as unknown as Item;
+  assert.deepEqual(told(read({ seats: [{ ...seats[0], maker: "one" }], said: [line(10, 100, PERSON, "Go on.")] }, { w: [beside("orca:start-failure%3A1", { failure: { kind: "autoPermissionUnavailable" } }), beside("orca:auto-permission-fallback%3A2"), turn("a", 110, "running"), row("a", 120, words("One."))] })), ["You: Go on.", "one asks every time", "Writer: One.…"]);
 });
 
 test("where another maker's agent took over, what the one before did stays there as its own, and what went along is told once", () => {

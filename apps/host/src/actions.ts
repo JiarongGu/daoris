@@ -18,6 +18,8 @@ export type Notices = {
   'agentSession.event': { sessionId: string; event: ConversationEvent } & Asking
   'agentSession.status': ConversationStatus & { accountId: string | null }
   'accounts.event': { makers: Awaited<ReturnType<Accounts['list']>> }
+  /** What `makers.list` says is another. */
+  'makers.changed': { makers: ReturnType<Conversations['makers']> }
   'room.said': { room: number; message: Line }
   'room.writing': Writing
   'room.waits': Waits

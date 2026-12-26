@@ -136,6 +136,7 @@ const hears: { [Name in keyof Notices]?: (params: Notices[Name]) => void } = {
     set({ ...rows && { sessions: { ...state.sessions, [sessionId]: rows } }, ...beside !== undefined && { besides: { ...state.besides, [sessionId]: beside } } });
   },
   "accounts.event": ({ makers }) => set({ accounts: makers }),
+  "makers.changed": ({ makers }) => set({ makers }),
   "person.waiting": ({ waiting }) => set({ waiting }),
   "room.writing": ({ seat, text }) => set({ writing: { ...state.writing, [seat]: text } }),
   "room.changed"(room) {

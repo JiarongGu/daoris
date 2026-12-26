@@ -133,6 +133,38 @@ test('a convention told to one maker\'s agent is used by the next one\'s, and af
   await host.close()
 })
 
+test('one whose account does not let it judge for itself asks every time and works, in a new conversation and in one that is there', { timeout: 60_000 }, async (t) => {
+  const { open, host: first, wren, role, log } = await house(t, 'no-auto')
+  const { id: room, seats: [{ id: seat }] } = await first.call('room.open', { seats: [{ companion: wren, role: await role('copilot', { permissions: 'auto' }) }] })
+  const says = async (host: Host, text: string) => {
+    const before = log().length
+    await host.call('room.say', { room, text })
+    await until('it to hear that', () => log().length > before || host.notices.find(({ params }) => params.message?.failed))
+    while ((await host.call('room.read', { room })).seats[0].since) await new Promise((next) => setTimeout(next, 20))
+  }
+  await says(first, 'Write a notice for the dinner.')
+  await says(first, 'Check it.')
+  await first.close()
+
+  // Opened again, Daoris knows nothing of it, and Orca looks only as a conversation begins. It is found as the agent starts, or at once
+  // where one is there already.
+  for (const isThere of [false, true]) {
+    const host = await open(), offers = async () => (await host.call('makers.list')).find(({ agent }: any) => agent === 'copilot').permissions
+    assert.ok((await offers()).includes('auto'))
+    if (isThere) {
+      await host.call('room.choose', { seat, permissions: 'ask' })
+      await says(host, 'Check it.')
+      await host.call('room.choose', { seat })
+    }
+    await says(host, 'What day is the dinner?')
+    assert.deepEqual((await host.call('room.read', { room })).said.filter(({ failed }: any) => failed), [])
+    assert.deepEqual(host.notices.findLast(({ method }) => method === 'makers.changed')?.params.makers, await host.call('makers.list'))
+    assert.ok(!(await offers()).includes('auto'), 'nobody is offered what there is not')
+    await host.close()
+  }
+  assert.deepEqual(log().map(({ mode }) => mode), Array(5).fill('off'))
+})
+
 test('an agent that did not start knows who it is once it does, and all that was said', { timeout: 60_000 }, async (t) => {
   const { at, host, wren, role, log } = await house(t, 'broken')
   writeFileSync(at('broken'), '')
@@ -817,7 +849,10 @@ describe('in the middle of a turn', { concurrency: true, timeout: 60_000 }, () =
     await until('Wren to hear more', () => log().length === 3)
     assert.match(log()[2].heard, /^the person \(to Wren\): Check it\.$/)
     const told = () => host.notices.filter(({ method }) => method === 'room.said').map(({ params }) => params.message)
-    assert.ok(!told().some(({ text }) => text === 'Thinking'), 'its turn was not over yet')
+    // What it had said by then is an answer as well, and the room has both.
+    const hers = () => told().filter(({ from }) => from === seatOf(seats, 'Wren')).map(({ text, goesOn }) => [text, goesOn])
+    await until('Wren to have answered', () => hers().length === 2)
+    assert.deepEqual(hers(), [['Thinking', true], ['Checked: I have not seen it.', undefined]])
     // A window that looks on hears of it, and the room goes on hearing.
     const { seats: now } = await host.call('room.read', { room })
     await host.call('agentSession.subscribe', { sessionId: now.find((seat: any) => seat.name === 'Kai').session })
@@ -825,6 +860,8 @@ describe('in the middle of a turn', { concurrency: true, timeout: 60_000 }, () =
     await host.call('room.stop', { seat: seatOf(seats, 'Kai') })
     const { from, text } = await until('Kai to have stopped', () => told().find(({ stopped }) => stopped))
     assert.deepEqual([from, text], [seatOf(seats, 'Kai'), 'Thinking'])
+    await host.call('room.say', { room, text: 'Check it.', to: [seatOf(seats, 'Kai')] })
+    await until('Kai to hear of both', () => /Wren: Thinking\n\nWren: Checked: /.test(log()[3]?.heard))
     await host.close()
     assert.equal(told().filter(({ stopped, failed }) => stopped || failed).length, 1)
   })

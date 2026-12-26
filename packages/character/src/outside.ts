@@ -69,8 +69,9 @@ export interface Hands {
   /** The agent has dealt with all it had so far, and goes on with words it is only now getting. The text is its answer, or
    *  says why there is none, or is left out as in a `Reply`. To be said before `take` resolves for those words. */
   answered(text: string | undefined, failed?: true): void
-  /** What it had gone into by itself came to this, before it has the words it was called on with. */
-  says(text: string): void
+  /** What it had gone into by itself came to this, before it has the words it was called on with. Or, with `goesOn`, it had answered
+   *  this when more words came into its turn. Its turn is not over with either. */
+  says(text: string, goesOn?: true): void
   /** A colleague's view or help. The same words to the same one are one question for as long as its answer has not been given back.
    *  None is given back once `patience` aborts. What is still out as the turn ends stays asked, and the answer calls on the seat. */
   ask(colleague: Id, text: string, patience?: AbortSignal): Promise<Answer | undefined>

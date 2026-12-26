@@ -12,8 +12,8 @@ const HOST = join(import.meta.dirname, '..', 'dist', 'main.js')
 
 /** Each played by ./stand-in.mjs. Grok and OpenCode speak ACP, in two of its dialects. */
 export const AGENTS = ['grok', 'opencode', 'codex', 'claude']
-/** One that never asks leave has nothing to show in most of the tests. */
-const ALL = [...AGENTS, 'pi']
+/** One that never asks leave, and one that speaks as the first two do, have nothing to show in most of the tests. */
+const ALL = [...AGENTS, 'copilot', 'pi']
 
 export type Item = { sessionId: string; itemId: string; revision: number; body: Record<string, any> & { kind: string } }
 

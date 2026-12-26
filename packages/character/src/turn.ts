@@ -18,6 +18,8 @@ export interface Said {
   failed?: true | undefined
   /** They are as far as it had got when the person stopped it. */
   stopped?: true
+  /** It said this before it had words that came in the middle of its turn, and goes on with those. */
+  goesOn?: true | undefined
   /** The person's words the one who was stopped had not got yet, by their numbers. It gets them with the next that call on it. */
   unheard?: readonly number[]
   /** Another maker's agent took over here, and this is what the maker's side says of it. There are no words then. */
@@ -335,7 +337,7 @@ export function beginTurn(seat: Id, calls: Message[], cutOff: number | undefined
           kernel.describe(seat, { turn: call.seq })
         })
       },
-      says: text => say({ text }),
+      says: (text, goesOn) => say({ text, goesOn }),
       async ask(colleague, text, patience) {
         const known = ({ seq, put: [first], message, ending: end }: Question) => first!.about === colleague && (message.body as Asked).text === text && end?.kind !== 'withdrawn' && (message.re === call.seq || out().includes(seq))
         let at = kernel.questions({ from: seat }).findLast(known)?.seq

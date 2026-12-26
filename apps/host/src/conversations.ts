@@ -11,11 +11,13 @@ import {
   deleteOrcaChat,
   ensureStructuredAgentSessionHost,
   finishedListingIds,
+  firstStartFellBackToAsk,
   getAgentSessionAttachmentStore,
   getDefaultNativeChatSettings,
   optionCatalogAgent,
   queuedPickApprovalRefusal,
   readSavedUsageLimitCut,
+  recordHandshakeAutoFallback,
   resolveStructuredAgentCommandAsync,
   SessionMcpTools,
   setAppEnvironment,
@@ -88,9 +90,15 @@ export function onComputer(agent: string): void {
 /** What agents may do for as long as the person has not said: as in Orca, everything, and without asking. */
 export const UNSAID = getDefaultNativeChatSettings().nativeChatPermissionMode
 
+/** What Orca calls it where an account has no `auto`. */
+export const NO_AUTO = 'autoPermissionUnavailable'
+/** The makers whose agent turned out to have none under the account that is used here. It says so only once it is started. */
+const withoutAuto = new Set<string>()
+const modesOf = (maker: string): readonly PermissionMode[] | undefined => agentChatPermissionModes(maker)?.modes.filter((mode) => mode !== 'auto' || !withoutAuto.has(maker))
+
 /** The mode there is of it with a maker: one that has it not asks. None with one that never asks. */
 export function modeWith(maker: string, permissions: unknown = UNSAID): PermissionMode | undefined {
-  const { modes } = agentChatPermissionModes(maker) ?? {}
+  const modes = modesOf(maker)
   return modes && (modes.find((mode) => mode === permissions) ?? 'ask')
 }
 
@@ -116,6 +124,16 @@ export async function openConversations({ data, state, commands, computer }: Ope
     const instructionsKey = createHash('sha256').update(instructions).digest('hex').slice(0, 16)
     return held === instructionsKey ? null : { text: held ? `This is new since you were last told. All of it holds from here on, in place of what you were told before:\n\n${instructions}` : instructions, instructionsKey, given() {} }
   }
+  let hearMakers = () => {}
+  /** Whoever works there turned out to have no `auto`, so nobody of that maker's is held to it any more. It is told in the conversation in
+   *  Orca's words, by Orca itself where it found that as the conversation began. */
+  async function goesWithoutAuto(sessionId: string, isTold = false): Promise<void> {
+    withoutAuto.add(makerOf(sessionId)!)
+    hearMakers()
+    if (isTold) return
+    const context = { deps: host.deps, sessions: new Map([[sessionId, await host.conversation(sessionId)]]) }
+    await recordHandshakeAutoFallback(context, sessionId, host.deps.store.getConversation(sessionId)!.currentFence, randomUUID())
+  }
   /** Has whoever works there do what the person lets them, no more and no less. One who is to make way for another maker's agent is only
    *  kept from more. The person can think better of it meanwhile, so it is asked again after each change, for as long as `change` can
    *  make one. */
@@ -127,7 +145,9 @@ export async function openConversations({ data, state, commands, computer }: Ope
     for (let wanted; (wanted = equipped.get(sessionId)?.runsOn?.()); ) {
       const { provider, permissionMode: may = 'ask' } = host.deps.store.getRecord(sessionId)!, to = modeWith(provider, wanted.permissions)
       if (!to || to === may || (wanted.maker !== provider && accessRank(to) > accessRank(may))) return
-      if ((await change(to)) === false) return
+      // Orca has the agent ask then.
+      if (to === 'auto' && may === 'ask' && firstStartFellBackToAsk(await host.conversation(sessionId))) await goesWithoutAuto(sessionId, true)
+      else if ((await change(to)) === false) return
     }
   }
   /** Orca asks for this each time an agent is about to get words that begin a turn, and only then looks what it may do. So nobody begins
@@ -207,17 +227,27 @@ export async function openConversations({ data, state, commands, computer }: Ope
   }
   const takesPictures = (agent: string) => host.deps.agents.capabilities(agent)?.imagePrompts ?? false
 
+  /** Every maker whose agent can be used here. `permissions` is empty for one that never asks before it acts, and `pictures` says
+   *  whether it can be shown any. */
+  const makers = () =>
+    STRUCTURED_AGENT_RUNTIME_METADATA.map(({ definition: { agent } }) => ({
+      agent,
+      name: tuiAgentDisplayName(agent) ?? agent,
+      permissions: modesOf(agent) ?? [],
+      accounts: keepsAccounts(agent),
+      pictures: takesPictures(agent)
+    }))
+
   return {
-    /** Every maker whose agent can be used here. `permissions` is empty for one that never asks before it acts, and `pictures` says
-     *  whether it can be shown any. */
-    makers: () =>
-      STRUCTURED_AGENT_RUNTIME_METADATA.map(({ definition: { agent } }) => ({
-        agent,
-        name: tuiAgentDisplayName(agent) ?? agent,
-        permissions: [...(agentChatPermissionModes(agent)?.modes ?? [])],
-        accounts: keepsAccounts(agent),
-        pictures: takesPictures(agent)
-      })),
+    makers,
+    onMakers: (hear: (now: ReturnType<typeof makers>) => void) => void (hearMakers = () => hear(makers())),
+    /** Has whoever works there ask, now that a start came to nothing because there is no `auto`. Orca does so by itself only as a
+     *  conversation begins, and would refuse all that is said in this one. */
+    async withoutAuto(sessionId: string): Promise<void> {
+      await host.reads.startAttemptsEnded(sessionId)
+      await goesWithoutAuto(sessionId)
+      await holdTo(sessionId)
+    },
     models,
     reachable,
     /** Has it stand as the person lets it now, where that was said, or came to mean something else, while Daoris was closed. */
@@ -230,7 +260,7 @@ export async function openConversations({ data, state, commands, computer }: Ope
       const { agent, workspace, permission = modeWith(agent), model, effort, account } = input
       const variable = agentNamed(agent).definition.accountHomeVariable
       // Orca would open it all the same, and ask, or never ask, without a word about what was given.
-      const modes: readonly PermissionMode[] = agentChatPermissionModes(agent)?.modes ?? ['full-access']
+      const modes: readonly PermissionMode[] = modesOf(agent) ?? ['full-access']
       if (permission && !modes.includes(permission)) throw new Error(`${agent} has no permission "${permission}", only ${modes.join(', ')}`)
       if (account !== undefined) {
         if (keepsAccounts(agent)) throw new Error(`which account ${agent} uses is chosen for all its conversations, with accounts.select`)
@@ -327,7 +357,9 @@ export async function openConversations({ data, state, commands, computer }: Ope
       const set = async (key: string, wanted: string) => {
         const answer = await host.setOption(CALLER, { envelope: envelope(sessionId, 'agentSession.setOption', { key, value: wanted }), key, value: wanted })
         // While an agent is being started Orca takes nothing. It is asked again before that one gets any words.
-        return !answer.ok && answer.refusal.code === 'agent_session_ownership_unknown' ? false : value(answer)
+        if (!answer.ok && answer.refusal.code === 'agent_session_ownership_unknown') return false
+        if (!answer.ok && answer.refusal.details?.reason === NO_AUTO) return goesWithoutAuto(sessionId)
+        return value(answer)
       }
       await holdTo(sessionId, (permission) => set(AGENT_CHAT_PERMISSION_MODE_OPTION_ID, permission))
       const { maker, model, effort } = runsOn()

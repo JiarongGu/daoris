@@ -1,4 +1,4 @@
-// Stands in for an agent's program: `node stand-in.mjs <grok|opencode|codex|claude|pi> <its arguments>`. A real process
+// Stands in for an agent's program: `node stand-in.mjs <grok|opencode|copilot|codex|claude|pi> <its arguments>`. A real process
 // speaking the maker's real protocol, doing the same thing whichever it is: it writes two pieces of an answer, waiting
 // between them for the file STAND_IN_GO, asks to run a command, and then waits to be stopped. It runs nothing. A message
 // can say in JSON what to ask: { command }, { title, command } for a maker whose question shows a title, with { also }
@@ -25,7 +25,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 
 const [, , agent, ...args] = process.argv
-const VERSIONS = { grok: '0.1.0', opencode: '1.18.31', codex: 'codex-cli 0.158.0', claude: '2.1.300 (Claude Code)', pi: '1.5.1' }
+const VERSIONS = { grok: '0.1.0', opencode: '1.18.31', copilot: '1.0.130', codex: 'codex-cli 0.158.0', claude: '2.1.300 (Claude Code)', pi: '1.5.1' }
 if (args.includes('--version')) {
   console.log(VERSIONS[agent])
   process.exit(0)
@@ -53,7 +53,7 @@ function order(heard) {
   return { command: 'pwd', ...(last.startsWith('{') ? JSON.parse(last) : {}) }
 }
 /** The folder it was given for its account. */
-const account = process.env[{ grok: 'GROK_HOME', opencode: 'XDG_DATA_HOME', codex: 'CODEX_HOME', claude: 'CLAUDE_CONFIG_DIR', pi: 'PI_CODING_AGENT_DIR' }[agent]]
+const account = process.env[{ grok: 'GROK_HOME', opencode: 'XDG_DATA_HOME', copilot: 'COPILOT_HOME', codex: 'CODEX_HOME', claude: 'CLAUDE_CONFIG_DIR', pi: 'PI_CODING_AGENT_DIR' }[agent]]
 
 /** The files each maker keeps its sign-in in, as far as Orca reads them. What is in them signs nobody in. */
 const SIGN_IN = {
@@ -172,6 +172,8 @@ async function turn(heard, say) {
   say.end()
 }
 
+/** What it may do is an option of Copilot's conversation. The account here is one that has no `auto`. */
+const optionsOf = () => (agent === 'copilot' ? { configOptions: [{ id: 'allow_all', name: 'Permissions', category: 'permissions', type: 'select', currentValue: (report.mode ??= 'off'), options: ['off', 'on'].map((value) => ({ value, name: value })) }] } : {})
 const acp = {
   handle({ id, method, params, result }) {
     if (method === undefined) return waiting.get(id)?.(result)
@@ -184,8 +186,9 @@ const acp = {
     if (params?.mcpServers) {
       servers = Object.fromEntries(params.mcpServers.map(({ name, url, headers }) => [name, { url, headers: Object.fromEntries(headers.map((one) => [one.name, one.value])) }]))
     }
-    if (method === 'session/new') return reply({ sessionId: `ses_${randomUUID()}`, models })
-    if (method === 'session/load') return told({ resumed: true }), reply({ models })
+    if (method === 'session/new') return reply({ sessionId: `ses_${randomUUID()}`, models, ...optionsOf() })
+    if (method === 'session/load') return told({ resumed: true }), reply({ models, ...optionsOf() })
+    if (method === 'session/set_config_option') return (report.mode = params.value), reply(optionsOf())
     if (method === 'session/set_model') return (report.model = params.modelId), reply({})
     if (method === 'session/cancel') return stop()
     if (method === 'session/prompt') {
@@ -649,7 +652,7 @@ function claudeStandIn() {
   }
 }
 
-const { handle } = { grok: acp, opencode: acp, codex, pi, claude: agent === 'claude' && claudeStandIn() }[agent]
+const { handle } = { grok: acp, opencode: acp, copilot: acp, codex, pi, claude: agent === 'claude' && claudeStandIn() }[agent]
 createInterface({ input: process.stdin })
   .on('line', (line) => handle(JSON.parse(line)))
   .on('close', () => (process.env.STAND_IN_STAYS ? setInterval(() => {}, 1000) : process.exit(0)))

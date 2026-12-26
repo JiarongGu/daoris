@@ -15,6 +15,8 @@ export { setHandoffText } from './handoff'
 export { writeContinuationContext } from '../../../refs/orca/src/main/native-chat/agent-session-wire/recovery/structured-agent-session-continuation-context'
 /** Why a conversation that asks cannot go to an agent that never does. */
 export { queuedPickApprovalRefusal } from '../../../refs/orca/src/main/native-chat/agent-session-wire/operations/structured-agent-session-provider-handoff'
+/** Whether Orca had a new conversation ask because its account has no `auto`, and the line it writes there of that. */
+export { firstStartFellBackToAsk, recordHandshakeAutoFallback } from '../../../refs/orca/src/main/native-chat/agent-session-wire/startup/structured-agent-session-refused-auto-fallback'
 /** Under which name a maker's models are listed. */
 export { optionCatalogAgent } from '../../../refs/orca/src/shared/agent-session/options/option-catalog-agent'
 /** The models a list names, once it is whole. */

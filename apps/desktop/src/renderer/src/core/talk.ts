@@ -147,6 +147,12 @@ export function entriesOf({ talk: { seats, said, asked }, folder, sessions, writ
         found.push({ at: mine.findLast(({ at }) => at > last && at <= line.at)?.at ?? line.at, entries: [{ at: line.at, entry: once(line, [was, to, say], () => ({ kind: "handoff", id: `moved-${line.seq}`, at: line.at, handoff: movedOf(line, was, to, say) }), ends) }] });
         continue;
       }
+      // What was answered in the middle of a turn stands among what was done in it, for as far back as the conversation goes.
+      if (line.goesOn) {
+        const stands = mine.some(({ at, rows }) => at > last && at <= line.at && rows.some(item => speaks(item) && textOf(item).includes(line.text.trim())));
+        if (!stands) found.push({ at: line.at, entries: [{ at: line.at, entry: words(line, from) }] });
+        continue;
+      }
       const its = mine.filter(({ at }) => at > last && at <= line.at);
       // The room was told the rest of what it was still saying. That stands there whole already.
       const isRest = !its.length && !!line.text && before.endsWith(line.text.trim());
@@ -170,9 +176,10 @@ export function entriesOf({ talk: { seats, said, asked }, folder, sessions, writ
     const text = writing[seat.id];
     if (seat.since !== undefined && text && !answering && !before.includes(text.trim()) && !going.some(({ entries }) => entries.some(({ entry }) => entry.kind === "message")))
       found.push({ at: seat.since, entries: [{ at: seat.since, entry: { kind: "message", id: `writing-${seat.id}`, message: { id: `writing-${seat.id}`, from, text, state: "streaming" } } }] });
-    // What the maker's side says beside any turn, such as that another account goes on.
-    for (const item of loose) if (is(item, "status") && !item.body.providerFrame && !item.body.harnessSwitch)
-      found.push({ at: item.observedAt, entries: [{ at: item.observedAt, entry: once(item, [from], () => ({ kind: "step", id: item.itemId, at: item.observedAt, title: item.body.text, from })) }] });
+    // What the maker's side says beside any turn, such as that another account goes on. That there is no such mode to begin in is told with
+    // what it does then.
+    for (const item of loose) if (is(item, "status") && !item.body.providerFrame && !item.body.harnessSwitch && item.body.failure?.kind !== "autoPermissionUnavailable")
+      found.push({ at: item.observedAt, entries: [{ at: item.observedAt, entry: once(item, [from, say], () => ({ kind: "step", id: item.itemId, at: item.observedAt, title: item.itemId.includes("auto-permission-fallback") ? say.talk.noAuto(from.maker ?? from.name) : item.body.text, from })) }] });
     return found;
   }
 

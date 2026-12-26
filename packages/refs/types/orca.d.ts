@@ -6,7 +6,7 @@ import type { FileHandle } from 'node:fs/promises'
 /** What an agent may do without asking. An agent offers some of these. */
 export type PermissionMode = 'ask' | 'accept-edits' | 'auto' | 'full-access'
 
-export type Refusal = { code: string; message: string }
+export type Refusal = { code: string; message: string; details?: { reason?: string } }
 export type Answer<T> = { ok: true; value: T } | { ok: false; refusal: Refusal }
 
 /** Names one request once, so a repeat is answered and not done again. */
@@ -97,7 +97,7 @@ export type ItemBody =
   | Question
   | ({ kind: 'turn' } & TurnState)
   | { kind: 'diff'; path: string; patch: Payload }
-  | { kind: 'status'; text: string; failure?: object; providerFrame?: { payload?: Payload }; /** The words are Orca's own of a change to another maker or model. */ harnessSwitch?: object }
+  | { kind: 'status'; text: string; failure?: { kind: string }; providerFrame?: { payload?: Payload }; /** The words are Orca's own of a change to another maker or model. */ harnessSwitch?: object }
 /** Rows of one turn share its id. They stand in the order of `sequence`, and those of one write in that of `sequenceIndex`. A row
  *  with an `agentId` is that helper's own. */
 export type Item = { itemId: string; revision: number; body: ItemBody; sequence: number; sequenceIndex?: number; observedAt: number; turnScope?: { kind?: string; turnItemId?: string }; agentId?: string; providerParentRef?: string }
@@ -175,9 +175,12 @@ type Switched = { provider: string; accountHome: AccountHome; options?: Readonly
   handoff: { fromProvider: string; toProvider: string; switchedAt: number; switchBoundaryOperationId: string; contextRequired: true } }
 /** Where Orca keeps conversations and the points before their turns. */
 export type JournalDatabase = { readonly journal: unique symbol }
+/** A conversation that is open, as Orca has it. */
+type OpenConversation = { readonly conversation: unique symbol }
 export interface ConversationHost {
   readonly deps: {
     journalDatabase: JournalDatabase
+    logger: Logger
     /** As the running agent has it, where only that tells. */
     adapter: {
       steeringMode?(sessionId: string): Steering | undefined
@@ -247,6 +250,7 @@ export interface ConversationHost {
     emit(event: ConversationEvent): void
   }): Promise<() => void>
   journalReads(sessionId: string): Promise<ConversationJournal['reads']>
+  conversation(sessionId: string): Promise<OpenConversation>
   readonly reads: {
     /** An agent is being started, and nobody has given that up. */
     agentStarting(sessionId: string): boolean
@@ -354,6 +358,8 @@ type Kept = Journal & { truncated: boolean; continued: readonly { itemId: string
 export declare function setHandoffText(tell: (journal: ConversationJournal) => Promise<string | undefined>): void
 /** One file for each conversation, written over the next time, with all that is kept of it. None where nothing was said. */
 export declare function writeContinuationContext(input: { context: Kept; journal: ConversationJournal; sessionId: string; wslDistro: null }): Promise<{ transcriptPath?: string }>
+export declare function firstStartFellBackToAsk(conversation: OpenConversation | null): boolean
+export declare function recordHandshakeAutoFallback(context: { deps: ConversationHost['deps']; sessions: ReadonlyMap<string, OpenConversation> }, sessionId: string, fence: number, key: string): Promise<void>
 export declare function queuedPickApprovalRefusal(agent: string, current: { provider: string; permissionMode?: PermissionMode }): string | undefined
 export declare function structuredChatNamingDeps(
   store: () => SettingsStore,
@@ -378,7 +384,8 @@ export declare function structuredAgentSessionSendTurn(
   | ({ kind: 'turn' } & TurnRow)
   | { kind: 'shared'; turn?: TurnRow }
   | { kind: 'refused'; rejection?: unknown }
-export declare function structuredAgentSessionTurnReply(items: readonly Item[], turnItemId: string): { prose: string }
+/** `botProse` is all it said after its last step, and empty where a step came after whatever it said. `prose` is the last it said, either way. */
+export declare function structuredAgentSessionTurnReply(items: readonly Item[], turnItemId: string): { prose: string; botProse: string }
 type LimitCut = { turnItemId: string; resetsAt?: number }
 export declare function readSavedUsageLimitCut(database: JournalDatabase, sessionId: string): Promise<LimitCut | null>
 export declare function usageLimitCutContinuable(host: ConversationHost['deps'], sessionId: string, cut: LimitCut): boolean

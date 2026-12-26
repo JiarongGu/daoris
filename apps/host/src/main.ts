@@ -68,6 +68,7 @@ async function main(): Promise<void> {
   const notify: Notify = (name, params) => window.notify(name, params)
   rooms = openRooms({ data: DATA, conversations, notify })
   conversations.onStatus((status) => notify('agentSession.status', status))
+  conversations.onMakers((makers) => notify('makers.changed', { makers }))
 
   const actions: Record<string, (params: any) => unknown> = actionsOf({ conversations, rooms, notify, file: settings, commands, computer: computerSignIn })
   window.onRequest(async (method, params) => {
