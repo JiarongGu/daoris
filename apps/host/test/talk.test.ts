@@ -40,9 +40,10 @@ describe('a conversation begins at once, wherever it is to be', { concurrency: t
 
   test('its files are found by name, it is named, gone on from in another one, and deleted, each as the window asks for it', async (t) => {
     const at = place('talk-ways'), host = await openHost(t, at, played(at)), { workspace } = await host.call('project.open', { path: at('workspace') })
-    writeFileSync(at('workspace', 'notice.md'), 'hello')
+    writeFileSync(at('workspace', 'notice.md'), 'hello\n周六停水\n')
     // Orca has a program for this that has to have come along.
     assert.deepEqual((await host.orca('files.searchPaths', { worktree: `id:${workspace}`, query: 'noti', limit: 12 })).files.map(({ relativePath }: any) => relativePath), ['notice.md'])
+    assert.deepEqual((await host.orca('files.search', { worktree: `id:${workspace}`, query: '停水', maxResults: 60 })).files.map(({ relativePath, matches: [first] }: any) => [relativePath, first.line, first.lineContent]), [['notice.md', 2, '周六停水']])
     const sessionId = await host.begin('claude', workspace)
     await host.say(sessionId, 'the first')
     await said(host, sessionId, 'claude heard: the first')

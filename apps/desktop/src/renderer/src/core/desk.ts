@@ -146,6 +146,11 @@ export async function findFiles({ workspaces }: Project, query: string) {
   const { files } = await orca<{ files: { relativePath: string; basename: string }[] }>("files.searchPaths", { worktree: `id:${workspaces.find(({ isMain }) => isMain)!.id}`, query, limit: 12 });
   return files;
 }
+/** The lines of a project's files that have these words in them, the first of each file. */
+export async function findLines({ workspaces }: Project, query: string) {
+  const { files } = await orca<{ files: { relativePath: string; matches: { line: number; lineContent: string }[] }[] }>("files.search", { worktree: `id:${workspaces.find(({ isMain }) => isMain)!.id}`, query, maxResults: 60 });
+  return files.slice(0, 12).flatMap(({ relativePath, matches: [first] }) => first ? [{ relativePath, line: first.line, text: first.lineContent.trim().slice(0, 160) }] : []);
+}
 /** The files of the folder that all of this is about. An agent that works there knows them from there, and a companion by the whole of their path. */
 export const filesFor = (project: Project | undefined, whole: boolean, say: Say): readonly PromptSource[] => {
   return !project?.workspaces.some(({ isMain }) => isMain) ? [] : [{ id: "files", trigger: "@", title: say.box.files(project.name), empty: say.box.noFile, items: async ({ text }) => {
