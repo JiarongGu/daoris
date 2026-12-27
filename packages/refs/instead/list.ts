@@ -68,7 +68,23 @@ export const INSTEAD: readonly Instead[] = [
   {
     theirs: 'src/main/bots/turns/bot-preamble.ts',
     ours: 'bot-preamble.ts',
-    why: 'a bot is told that it is a bot in Orca that hands on code, with GitHub and Linear on most lines, and a companion does anything'
+    why: 'a bot is told that it is a bot in Orca that hands on code, with GitHub and Linear on most lines, and a companion does anything',
+    adds: ['mustFit'],
+    tries: 'mustFit'
+  },
+  {
+    theirs: 'src/main/runtime/orchestration/mailbox/structured-mail/structured-mail-source.ts',
+    ours: 'item-mail.ts',
+    why: 'a companion that is woken with what the person chose is told to answer on the item, where nobody here would see it',
+    adds: ['mustFit'],
+    tries: 'mustFit'
+  },
+  {
+    theirs: 'src/cli/skills/bundled-skill-guides.ts',
+    ours: 'item-guide.ts',
+    why: 'the guide to items, which a companion can look up, says that as well',
+    adds: ['mustFit'],
+    tries: 'mustFit'
   },
   {
     theirs: 'src/shared/bots/create/bot-proposal.ts',

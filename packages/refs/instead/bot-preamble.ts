@@ -1,6 +1,8 @@
 // Stands in for the words Orca begins a bot's conversations with, to say ahead of them who a companion is and what work is here. All that Orca tells a
-// bot stays as it is: how it hands on work and keeps out of a folder somebody works in, its items, its services, its first day.
+// bot stays as it is: how it hands on work and keeps out of a folder somebody works in, its items, its services, its first day. Only where it answers what
+// is on an item is put another way: see ../src/answer-here.ts.
 import * as theirs from '../../../refs/orca/src/main/bots/turns/bot-preamble'
+import { answersHere, mustSayIt } from '../src/answer-here'
 import { WITH_FILES } from '../src/with-files'
 
 export * from '../../../refs/orca/src/main/bots/turns/bot-preamble'
@@ -13,8 +15,10 @@ const AHEAD = [
   `**What you remember.** Write down in MEMORY.md right away, and without asking, what will still matter in a month: what they tell you to remember, how they like things, what they decided and why, what is true of them and theirs. One sentence that can be understood alone, in the language it was said in. What has left the page is not lost: what matters to their words of it is told to you with them. What you are told or learn at work on a project is the project's and not yours. Where that is kept, for everybody who works there, is said to you under "The project". Leave it off your page: there it would stay as it was once somebody else puts it right.`
 ].join('\n\n')
 
-const ours = (block: string) => `${AHEAD}\n\n${block}`
+const ours = (block: string) => `${AHEAD}\n\n${answersHere('rules', block)}`
 const named = (text: string) => text.replace(', a bot that runs in Orca.', '.')
+
+export const mustFit = (): void => mustSayIt('rules', theirs.botRulesBlock('claude'))
 
 export const botRulesBlock: typeof theirs.botRulesBlock = (...of) => ours(theirs.botRulesBlock(...of))
 export const botRulesSections: typeof theirs.botRulesSections = (...of) => {

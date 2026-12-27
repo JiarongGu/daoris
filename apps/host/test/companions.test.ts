@@ -1,6 +1,7 @@
 // A companion: what they are told goes on being remembered after a start and with another maker's model, comes back once it has left the page, and a night
 // puts it in order.
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
@@ -104,6 +105,19 @@ describe('a companion', { concurrency: true, timeout: 90_000 }, () => {
     assert.match(heard, /They: We moved to Basel\./)
     assert.match(heard, /### .*at work on the project "kitchen"\nThey: Dates go day first\./)
     assert.doesNotMatch(heard, /Invoices|Friday|blue box|ledger/)
+    await host.close()
+  })
+
+  test('woken with the person\'s choice she is told one thing only: to say what came of it in the conversation', async (t) => {
+    const at = place('companion-woken'), host = await openHost(t, at, played(at)), { bot } = await host.orca('bots.create', { name: 'Ann', agent: 'codex', takingOver: true }), chat = await open(host, bot.id)
+    const run = async (command: string) => { await host.say(chat, `RUN[${command}]`); await until(command, () => lines(at('acts.jsonl')).find((one) => one.command === command)) }
+    await run('orca bot item add --title "Notice" --done-means "Sent"')
+    await run('orca bot item set 1 --status needs-you --ask "Which day?" --option "Saturday" --option "Sunday"')
+    const { items: [{ uid, question }] } = await host.orca('bots.items.owner.list', { botId: bot.id, needsYouOnly: true, everyone: true })
+    await host.orca('bots.items.owner.comment', { botId: bot.id, item: uid, questionId: question.eventId, requestId: randomUUID(), text: 'Which day? → Sunday' })
+    const { heard, told } = await until('her to be woken', () => lines(at('acts.jsonl')).find((one) => one.heard?.includes('answered your question')), 30_000)
+    assert.match(heard, /if this needs an answer, give it in this conversation/)
+    for (const words of [heard, told]) assert.doesNotMatch(words, /give it on the item|Answer item mail on the item/)
     await host.close()
   })
 
