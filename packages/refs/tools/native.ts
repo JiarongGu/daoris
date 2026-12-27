@@ -1,4 +1,4 @@
-// The two native addons Orca's code cannot do without on Windows, compiled here once for each version of their sources.
+// What Orca's code cannot do without on Windows and is no script, compiled here once for each version of its sources.
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
@@ -13,11 +13,18 @@ const PROCESSES = '@vscode/windows-process-tree'
 /** Built once, and kept. */
 const CACHE = join(ROOT, '_fixtures', 'refs-native')
 
-/** Puts both where Orca's code looks for them in `outdir`. Elsewhere than on Windows, nothing. */
+/** Puts all of it where Orca's code looks for it in `outdir`. Elsewhere than on Windows, nothing. */
 export async function stageNativeAddons(outdir: string): Promise<void> {
   if (process.platform !== 'win32') return
   await stageProcessAddon(outdir)
-  stageSecurityAddon(outdir)
+  // It says where a drive letter leads. Orca puts no files back in a folder before it knows that. Its own script for this compiles
+  // inside its repository, which is not ours to write in.
+  const security = join(orca.dir, 'native', 'windows-security'), sources = readdirSync(join(security, 'src')).map((file) => join('src', file))
+  const headers = createRequire(require.resolve(`${PROCESSES}/package.json`)).resolve('node-addon-api/package.json')
+  cpSync(compiled(security, ['binding.gyp', ...sources], 'orca_windows_security.node', { NODE_PATH: join(headers, '..', '..') }), join(outdir, 'windows-security.node'))
+  // The command that agents run.
+  mkdirSync(join(outdir, 'bin'), { recursive: true })
+  cpSync(compiled(join(import.meta.dirname, '..', 'launcher'), ['binding.gyp', 'orca.cc'], 'orca.exe'), join(outdir, 'bin', 'orca.exe'))
 }
 
 type OrcaSteps = {
@@ -60,27 +67,21 @@ async function stageProcessAddon(outdir: string): Promise<void> {
   }
 }
 
-/**
- * It says where a drive letter leads. Orca puts no files back in a folder before it knows that. Its own script for this
- * compiles inside its repository, which is not ours to write in.
- */
-function stageSecurityAddon(outdir: string): void {
-  const source = join(orca.dir, 'native', 'windows-security')
-  const files = ['binding.gyp', ...readdirSync(join(source, 'src')).map((file) => join('src', file))]
+/** Compiles a folder with a `binding.gyp` in a copy of its own, and says where what came of it is. */
+function compiled(source: string, files: readonly string[], made: string, more?: Record<string, string>): string {
   const built = join(CACHE, `${keyOf(files.map((file) => join(source, file)))}-${process.arch}`)
-  const addon = join(built, 'build', 'Release', 'orca_windows_security.node')
-  if (!existsSync(addon)) {
+  const file = join(built, 'build', 'Release', made)
+  if (!existsSync(file)) {
     rmSync(built, { recursive: true, force: true })
     for (const file of files) cpSync(join(source, file), join(built, file))
-    const headers = createRequire(require.resolve(`${PROCESSES}/package.json`)).resolve('node-addon-api/package.json')
-    compile({ args: [nodeGyp(), 'rebuild', `--arch=${process.arch}`], cwd: built }, { NODE_PATH: join(headers, '..', '..') })
+    compile({ args: [nodeGyp(), 'rebuild', `--arch=${process.arch}`], cwd: built }, more)
   }
-  cpSync(addon, join(outdir, 'windows-security.node'))
+  return file
 }
 
 const nodeGyp = () => join(require.resolve('node-gyp/package.json'), '..', 'bin', 'node-gyp.js')
 
-function keyOf(files: string[]): string {
+function keyOf(files: readonly string[]): string {
   const hash = createHash('sha256')
   for (const file of files) hash.update(readFileSync(file))
   return hash.digest('hex').slice(0, 12)

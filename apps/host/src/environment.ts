@@ -17,6 +17,10 @@ Object.assign(process.env, { TEMP, TMP: TEMP, TMPDIR: TEMP })
 for (const name of Object.keys(process.env)) if (/^ORCA_/i.test(name)) delete process.env[name]
 // Its Codex code finds the data folder here; unset, it is the installed Orca's.
 process.env.ORCA_USER_DATA_PATH = STATE
+// So does what puts the `orca` command there, by the name an Orca without a window has for it.
+process.env.ORCA_USER_DATA = STATE
 
-// Standard output carries the protocol, so nothing may print there.
+/** Standard output carries the protocol. All that is printed goes to the other one, also what Orca's server says as it starts. */
+export const { stdout: OUT } = process
+Object.defineProperty(process, 'stdout', { value: process.stderr })
 globalThis.console = new Console(process.stderr, process.stderr)

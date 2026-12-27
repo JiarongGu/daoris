@@ -178,7 +178,7 @@ async function turn(heard, its) {
     const tool = (name, input, server = 'daoris') => say.use({ server, name, input }, () => (signal.aborted ? 'dropped' : server === 'daoris' ? callTool(name, input) : 'looked up'))
     // A picture is a part of its own, which each maker names in its own way.
     const pictures = heard.filter((part) => /image/i.test(part.type)).length
-    const words = { agent, heard: text, pictures, model: report.model, effort: report.effort, mode: report.mode, folders: report.folders, leave: say.leave, plan: say.plan, look: say.look, piece: say.piece, whole: say.whole, tools: Object.keys(servers), usedUp: () => usedUpUntil() > Date.now(), write: say.write, mayRun: async (what) => (await say.ask({ command: what })) === 'allow', tool }
+    const words = { agent, heard: text, told: report.told, pictures, model: report.model, effort: report.effort, mode: report.mode, folders: report.folders, leave: say.leave, plan: say.plan, look: say.look, piece: say.piece, whole: say.whole, tools: Object.keys(servers), usedUp: () => usedUpUntil() > Date.now(), write: say.write, mayRun: async (what) => (await say.ask({ command: what })) === 'allow', tool }
     words.mayWrite = async (...what) => (await say.askToWrite(...what)) === 'allow'
     const isTooLong = tokensIn(say.all?.() ?? text) > holds()
     const { isStopped, isFull, usedUp, failed } = (await Promise.race([stopped, isTooLong ? delay(400, { isFull: true }) : script(words)])) ?? {}
@@ -349,7 +349,7 @@ const codex = {
     const notify = (name, value) => send({ method: name, params: { threadId, ...value } })
     const LISTS = {
       'model/list': { data: [['stand-in', 'Stand-in'], ['mini', 'Mini']].map(([model, displayName], at) => ({ model, displayName, isDefault: at === 0, supportedReasoningEfforts: ['low', 'high'].map((reasoningEffort) => ({ reasoningEffort, description: '' })), defaultReasoningEffort: 'low' })), nextCursor: null },
-      'config/read': { config: {} },
+      'config/read': { config: {}, origins: {} },
       'account/read': { account: null, requiresOpenaiAuth: false },
       'skills/list': { data: [] },
       'thread/backgroundTerminals/list': { data: [], nextCursor: null },
@@ -362,6 +362,7 @@ const codex = {
     if (method in LISTS) return reply(LISTS[method])
     if (method === 'account/login/start') return void signInToCodex(params.type, reply)
     if (method === 'thread/start' || method === 'thread/resume') {
+      report.told = params.developerInstructions
       threadId = params.threadId ?? randomUUID()
       if (method === 'thread/start') keepTurns()
       else {

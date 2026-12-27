@@ -1,0 +1,119 @@
+// Orca's whole backend in this process: conversations, rooms, companions, the work they hand out, accounts, folders and git. Orca puts it together, as it
+// does for its own window, and it is asked here as that window asks, by the names Orca has for it.
+import {
+  computeAgentSessionPayloadFingerprint,
+  createNodeServiceEnvironment,
+  createStructuredAgentSessionOperationId,
+  DEFAULT_RPC_DISPATCH_CONFIG,
+  desktopRuntimeDispatchOptions,
+  getOrcadCliLauncherPath,
+  getStructuredAgentSessionHost,
+  installOrcadHostAdapters,
+  ORCHESTRATION_CONTRACT_VERSION,
+  prepareOrcadCliLauncher,
+  prepareOrcadSecretStoreAndMigrate,
+  RpcDispatcher,
+  setAppEnvironment,
+  startBackendCore,
+  type Answer,
+  type OrcaRuntime,
+  type SettingsStore
+} from '@daoris/refs/orca'
+import { randomUUID } from 'node:crypto'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const WINDOW = 'daoris'
+
+type Options = {
+  data: string
+  state: string
+  /** Called with Orca's settings once they are read, and before anything goes by them. */
+  settle(store: SettingsStore): void | Promise<void>
+}
+
+export async function openOrca({ data, state, settle }: Options) {
+  installOrcadHostAdapters()
+  const { environment, runQuitHandlers } = createNodeServiceEnvironment({
+    // What Orca keeps in the home folder it keeps in Daoris's own, with the folder for work that belongs nowhere else.
+    getPath: (name) => (name === 'userData' ? state : name === 'home' ? data : join(state, name)),
+    getAppPath: () => fileURLToPath(new URL('.', import.meta.url)),
+    getVersion: () => '0.0.0',
+    // A packaged Orca fetches rules, policies and updates by itself. This is not one.
+    isPackaged: () => false,
+    getCliLauncherPath: getOrcadCliLauncherPath
+  })
+  setAppEnvironment(environment)
+  const made = Promise.withResolvers<{ runtime: OrcaRuntime; store: SettingsStore }>()
+  const backend = await startBackendCore({
+    userDataPath: state,
+    supervised: false,
+    initializeHomeWorkspace: true,
+    desktopProfile: true,
+    options: { bind: '127.0.0.1', port: 0, noPairing: true },
+    prepareCliLauncher: prepareOrcadCliLauncher,
+    prepareSecrets: prepareOrcadSecretStoreAndMigrate,
+    prepareFirstRunEducation: settle,
+    runQuitHandlers,
+    exposeRuntime: (runtime, store) => made.resolve({ runtime, store })
+  })
+  const { runtime, store } = await made.promise
+  await runtime.ensureStructuredAgentSessionHost()
+
+  const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
+  const closing = new AbortController()
+  const asked = (method: string, params: unknown) => ({ id: randomUUID(), authToken: WINDOW, orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION, method, params })
+  const as = (signal: AbortSignal, method: string) => ({ ...desktopRuntimeDispatchOptions(WINDOW, signal, method), windowKey: WINDOW })
+
+  /** One thing its window can ask of it. */
+  async function call(method: string, params: unknown = null): Promise<any> {
+    const answer = await dispatcher.dispatch(asked(method, params), as(closing.signal, method))
+    if (!answer.ok) throw new Error(answer.error.message)
+    return answer.result
+  }
+
+  return {
+    runtime,
+    store,
+    call,
+    /** One that changes a conversation. It carries a mark of what it asks for, so that a repeat is not done twice. */
+    async act(method: string, sessionId: string, fields: Record<string, unknown> = {}): Promise<any> {
+      const kind = /^agentSession\.respondTo(Approval|Question)$/.exec(method)?.[1]?.toLowerCase()
+      const envelope = {
+        sessionId,
+        clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
+        expectedRuntimeFence: conversations().deps.store.getConversation(sessionId)?.currentFence ?? null,
+        payloadFingerprint: computeAgentSessionPayloadFingerprint({ method: kind ? `agentSession.respondTo:${kind}` : method, sessionId, fields })
+      }
+      return value(await call(method, { envelope, ...fields }))
+    },
+    /** What goes on being told until `leave` is called, which this gives back. */
+    follow(method: string, params: unknown, hear: (event: any) => void): () => void {
+      const over = new AbortController()
+      void dispatcher.dispatchStreamingObjects(asked(method, params), (answer) => {
+        if (over.signal.aborted) return
+        if (answer.ok) hear(answer.result)
+        else hear({ type: 'failed', message: answer.error.message })
+      }, as(AbortSignal.any([over.signal, closing.signal]), method)).catch((error) => hear({ type: 'failed', message: (error as Error).message }))
+      return () => over.abort()
+    },
+    /** The agents stop. What was under way goes on at the next start. */
+    async close(): Promise<void> {
+      closing.abort()
+      await backend.stop()
+    }
+  }
+}
+export type Orca = Awaited<ReturnType<typeof openOrca>>
+
+/** Every conversation there is, for what Orca's window has no name for. */
+export function conversations() {
+  const host = getStructuredAgentSessionHost()
+  if (!host) throw new Error('the conversations are not open')
+  return host
+}
+
+export function value<T>(answer: Answer<T>): T {
+  if (answer.ok) return answer.value
+  throw new Error(`${answer.refusal.code}: ${answer.refusal.message}`)
+}

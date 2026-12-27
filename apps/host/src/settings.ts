@@ -1,0 +1,33 @@
+// What Daoris itself is set to, in one file in its folder. All else is Orca's to keep.
+import { ARRANGEMENTS, type ArrangementName } from '@daoris/kernel'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+
+export type Settings = {
+  /** The program of an agent that is not simply on PATH, by maker. */
+  commands: Readonly<Record<string, string>>
+  /** The makers of one account whose own sign-in on this computer may be used. */
+  computerSignIn: readonly string[]
+  /** How it is said who does something, and when. */
+  arrangement: ArrangementName
+  /** Which companions hear what is said where they are not, and where. */
+  listens: Readonly<Record<string, 'all' | readonly string[]>>
+}
+const UNSAID: Settings = { commands: {}, computerSignIn: [], arrangement: 'usual', listens: {} }
+
+export function openSettings(file: string) {
+  const said = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}, unknown = Object.keys(said).filter((name) => !Object.hasOwn(UNSAID, name))
+  // Left out in silence, it would look as if it had been done.
+  if (unknown.length) throw new Error(`host.json says ${unknown.join(', ')}, which the host does not know`)
+  let now: Settings = { ...UNSAID, ...said }
+  if (!Object.hasOwn(ARRANGEMENTS, now.arrangement)) throw new Error(`host.json wants the arrangement ${now.arrangement}, and there is none of that name`)
+  return {
+    get now(): Settings {
+      return now
+    },
+    change(what: Partial<Settings>): void {
+      now = { ...now, ...what }
+      writeFileSync(`${file}.new`, `${JSON.stringify(now, null, 2)}\n`)
+      renameSync(`${file}.new`, file)
+    }
+  }
+}

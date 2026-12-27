@@ -1,0 +1,74 @@
+// A companion: what they are told goes on being remembered after a start and with another maker's model, comes back once it has left the page, and a night
+// puts it in order.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, test } from 'node:test'
+import { lines, openHost, place, textOf, until } from './host.ts'
+
+type Host = Awaited<ReturnType<typeof openHost>>
+const played = (at: (...path: string[]) => string, more: Record<string, string> = {}) => ({ STAND_IN_SCRIPT: join(import.meta.dirname, 'acts.mjs'), STAND_IN_LOG: at('acts.jsonl'), ...more })
+const answered = (host: Host, sessionId: string, text: string) => until(`"${text}"`, () => host.find('message', (item) => item.sessionId === sessionId && item.body.role === 'assistant' && textOf(item).includes(text)))
+const pageOf = (at: (...path: string[]) => string) => at('data', 'state', 'bots', 'ann', 'MEMORY.md')
+async function open(host: Host, botId: string): Promise<string> {
+  const { sessionId } = await host.orca('bots.chat.open', { botId })
+  await host.follow(sessionId)
+  return sessionId
+}
+
+describe('a companion', { concurrency: true, timeout: 90_000 }, () => {
+  test('still knows it after a start and with another maker\'s model, also what has left the page', async (t) => {
+    const at = place('companion-knows'), host = await openHost(t, at, played(at))
+    const { bot } = await host.orca('bots.create', { name: 'Ann', agent: 'claude', takingOver: true })
+    const chat = await open(host, bot.id)
+    // As she does herself: she writes it on her page.
+    const page = pageOf(at), write = (line: string) => host.say(chat, `RUN["${process.execPath}" -e "require('fs').appendFileSync('MEMORY.md','- 2026-12-28: ${line}\\n')"]`)
+    await write('The cat is called Miso')
+    await answered(host, chat, 'It ran:')
+    const kept = async () => (await host.call('companion.remembers', { companion: bot.id })).memories.map(({ text, by }: any) => [text, by])
+    for (const deadline = Date.now() + 10_000; !(await kept()).length; await new Promise((next) => setTimeout(next, 50))) assert.ok(Date.now() < deadline, host.log())
+    assert.deepEqual(await kept(), [['The cat is called Miso', 'they themselves']])
+    await host.close()
+
+    const again = await openHost(t, at, played(at))
+    assert.equal((await again.orca('bots.update', { botId: bot.id, updates: { agent: 'codex' } })).bot.agent, 'codex')
+    const { sessionId } = await again.orca('bots.session.start', { botId: bot.id })
+    await again.follow(sessionId)
+    await again.say(sessionId, 'who is Miso?')
+    await answered(again, sessionId, 'codex heard: who is Miso?')
+    const { told } = lines(at('acts.jsonl')).at(-1)
+    assert.match(told, /You are Ann\./)
+    assert.match(told, /- 2026-12-28 The cat is called Miso/)
+    assert.match(told, /A companion: somebody of your own/)
+    await again.close()
+
+    // A page is not all there is. What a night took off it comes back once it is spoken of, and what is on it is not said twice.
+    const night = JSON.stringify({ keep: [{ text: 'Likes short answers', replaces: [] }], end: [], page: [] }), third = await openHost(t, at, played(at, { STAND_IN_NIGHT: night }))
+    await third.orca('bots.tidyUp.now', { botId: bot.id })
+    await until('the page to be put in order', () => !readFileSync(page, 'utf8').includes('Miso'), 30_000)
+    const last = await open(third, bot.id)
+    await third.say(last, 'what is the cat called?')
+    const { heard } = await until('her to be told', () => lines(at('acts.jsonl')).find((one) => one.heard?.includes('what is the cat called?')))
+    assert.match(heard, /You also remember this, which is not in MEMORY\.md:\n- 2026-12-28: The cat is called Miso/)
+    await third.close()
+  })
+
+  test('goes over the day at night, and it can be taken back', async (t) => {
+    const at = place('companion-night')
+    const host = await openHost(t, at, played(at, { STAND_IN_NIGHT: JSON.stringify({ keep: [{ text: 'Lives in Basel', replaces: [1] }], end: [], page: [2] }) }))
+    const { bot } = await host.orca('bots.create', { name: 'Ann', agent: 'claude', takingOver: true }), page = pageOf(at)
+    for (const text of ['Lives in Bern', 'Likes short answers']) await host.orca('bots.memory.edit', { botId: bot.id, text })
+    const chat = await open(host, bot.id)
+    await host.say(chat, 'We moved to Basel.')
+    await answered(host, chat, 'claude heard: We moved to Basel.')
+    await host.orca('bots.tidyUp.now', { botId: bot.id })
+    await until('the page to be put in order', () => readFileSync(page, 'utf8').includes('Basel'), 30_000)
+    const { heard } = lines(at('acts.jsonl')).find((one) => one.heard.startsWith('It is night'))
+    assert.match(heard, /\[1\] \(on the page\).*Lives in Bern/)
+    assert.match(heard, /They: We moved to Basel\./)
+    assert.ok(!readFileSync(page, 'utf8').includes('Bern'))
+    const { memories } = await host.call('companion.remembers', { companion: bot.id })
+    assert.deepEqual(memories.map(({ text, replacedBy }: any) => [text, replacedBy]), [['Lives in Bern', 3], ['Likes short answers', undefined], ['Lives in Basel', undefined]])
+    await host.close()
+  })
+})

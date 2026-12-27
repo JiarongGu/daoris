@@ -1,0 +1,123 @@
+// Every file of Orca's that one of ours takes the place of while the host is bundled, and why. This is the whole list: to put
+// another in, write the file beside this one and add its line here. A file of ours begins with `export *` from the one it stands
+// in for, so that all it does not name stays Orca's.
+//
+// The build fails where a line stands in for nothing any more, where somebody of Orca's still has its own, and where Orca no longer has a name that
+// ours takes over: Orca has moved it then, and this line, or that name, is what has to follow. `npm run typecheck` fails where ours takes or gives
+// something else than Orca's does.
+
+export type Instead = {
+  /** The file of Orca's, from `refs/orca`, or a module of Node's own as `node:…`. */
+  theirs: string
+  /** Ours, in this folder. */
+  ours: string
+  /** Why nothing less would do. */
+  why: string
+  /** Only where the file that asks for it matches. Left out, everywhere but in ours. */
+  only?: RegExp
+  /** Names of ours that Orca never had. */
+  adds?: readonly string[]
+  /** The one of these that finds out whether what it looks for in Orca's words is still there, and throws where it is not. Run at every build. */
+  tries?: string
+}
+
+export const INSTEAD: readonly Instead[] = [
+  // Where the kernel is asked: who does something, and when.
+  {
+    theirs: 'src/shared/bots/groups/bot-group-post-reach.ts',
+    ours: 'who-answers.ts',
+    why: 'the kernel says who answers in a room, and Orca has no way in for that'
+  },
+  {
+    theirs: 'src/shared/bots/groups/bot-group-mentions.ts',
+    ours: 'who-is-handed-it.ts',
+    why: 'the kernel says to whom a member of a room hands on, and Orca goes by the names in its words alone',
+    only: /\/bot-group-mention-handoffs\.ts$/
+  },
+  {
+    theirs: 'src/main/runtime/rpc/methods/orchestration/messaging/bot-chat-address.ts',
+    ours: 'who-gets-the-mail.ts',
+    why: 'the kernel says to which companion a question or a handoff goes, before Orca looks for their conversation',
+    only: /\/messaging\/send-methods\.ts$/
+  },
+  {
+    theirs: 'src/main/runtime/rpc/methods/orchestration/worker/worker-start-method.ts',
+    ours: 'who-does-the-work.ts',
+    why: 'the kernel says whose agent a helper is',
+    adds: ['setHelpers']
+  },
+  {
+    theirs: 'src/main/runtime/orchestration/turn-delivery/send-agent-turn.ts',
+    ours: 'when-a-turn-begins.ts',
+    why: 'the kernel says when a turn begins, and this is the one way in which any but the person begins one'
+  },
+  {
+    theirs: 'src/main/runtime/orchestration/db/messages/message-insert.ts',
+    ours: 'message-insert.ts',
+    why: 'every word from one agent to another is written down there, and whoever listens is to hear it',
+    only: /\/orchestration-db\.ts$/
+  },
+  // A companion's words and memory.
+  {
+    theirs: 'src/main/bots/turns/bot-preamble.ts',
+    ours: 'bot-preamble.ts',
+    why: 'a bot is told that it is a bot in Orca that hands on code, with GitHub and Linear on most lines, and a companion does anything'
+  },
+  {
+    theirs: 'src/shared/bots/create/bot-proposal.ts',
+    ours: 'bot-proposal.ts',
+    why: 'saying what a new one is for forbade it to change anything, with pull requests for an example',
+    adds: ['mustFit', 'isProposalSoul'],
+    tries: 'mustFit'
+  },
+  {
+    theirs: 'src/main/bots/soul-memory/bot-memory-record.ts',
+    ours: 'memory-record.ts',
+    why: 'what is remembered is lyntai\'s to keep, and MEMORY.md is only the page of it that a companion has with her',
+    only: /\/bots\/core\/bot-controller\.ts$/,
+    adds: ['setMemoryHears']
+  },
+  {
+    theirs: 'src/main/bots/soul-memory/bot-memory-tidy-up-format.ts',
+    ours: 'tidy-up.ts',
+    why: 'what a night makes of what is remembered is lyntai\'s to say',
+    adds: ['setNight']
+  },
+  {
+    theirs: 'src/main/bots/soul-memory/bot-memory-tidy-up-home-reads.ts',
+    ours: 'tidy-up-reads.ts',
+    why: 'a night\'s question is made without a word of whose night it is',
+    adds: ['WHOSE']
+  },
+  // What Orca does with the person's own folders, and what it starts.
+  {
+    theirs: 'node:os',
+    ours: 'codex-home.ts',
+    why: 'Orca keeps what all accounts of Codex share in `.codex` in the home folder, counts what Claude took from `.claude` there, and keeps the key its secrets are sealed with in `.orca`, all fixed in its code: it would write into the person\'s own folders, and count what they do outside Daoris',
+    only: /^src\/main\/((codex|codex-accounts|claude-usage|rate-limits\/providers\/codex)\/|credentials\/orca-user-directory\.ts$)/
+  },
+  {
+    theirs: 'src/main/codex-accounts/login/codex-login-session.ts',
+    ours: 'codex-login.ts',
+    why: 'on Windows it signs in to Codex in a console window, where alone the page and the code are to be seen, and holds on to Codex\'s accounts until the person is back from that page',
+    adds: ['CODEX_SIGN_IN_MS', 'signInToCodex', 'handOver', 'undoHandOver']
+  },
+  {
+    theirs: 'src/main/runtime/agent-session/installation/structured-agent-session-runtime.ts',
+    ours: 'chat-host.ts',
+    why: 'the environment of an agent, what goes ahead of the words to it and how a conversation is named are Orca\'s runtime\'s to say, which has no way in for them',
+    only: /\/runtime-structured-agent-session-bootstrap\.ts$/,
+    adds: ['setHostNeeds']
+  },
+  {
+    theirs: 'src/shared/app-lifecycle/app-environment.ts',
+    ours: 'command-name.ts',
+    why: 'an application that is not packaged has its agents told to run `orca-dev`, and being packaged would have Orca fetch rules and updates of its own',
+    only: /\/orchestration-cli-command\.ts$/
+  },
+  {
+    theirs: 'src/main/orcad/daemon/orcad-daemon-supervision.ts',
+    ours: 'no-daemon.ts',
+    why: 'Orca starts a program that keeps its terminals after it was closed, and nothing of Daoris\'s is to go on then'
+  }
+]

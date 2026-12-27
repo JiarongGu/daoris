@@ -1,34 +1,27 @@
 // The person's accounts with the makers that Orca keeps several for: signing in, their order, what is left of each, and
-// moving on when one is used up. Orca does all of it. This puts its parts together the way its own server does, without
-// its terminals, and says where the accounts are.
+// moving on when one is used up. Orca does all of it. This says where the accounts are, and in which order.
 import {
   accountsAfterInOrder,
   codexEnvironmentOverridesLogin,
   configureWindowsShellPathHydration,
-  createHostAccountRecovery,
-  createHostAutomaticSwitchAdapters,
-  createOrcadAccountServices,
   createProfileStateStoreForStartup,
   getObservedAccountUsage,
-  hostCooldownPayer,
   hostSelectionId,
   isCompleteProviderAccountOrder,
   normalizeProviderAccountOrder,
   privateClaudeEnv,
-  prunePayerCooldowns,
   resolveNextHostAccount,
-  RuntimeAccountController,
   runKeyedSerializedOperation,
+  STRUCTURED_AGENT_RUNTIME_METADATA,
   structuredAgentRuntimeMetadata,
-  StructuredAgentAccountHomes,
-  usageLimitAccountSources,
-  usageLimitAutoContinueSwitchDeps,
   usageSignedOutAt,
   type AccountMaker,
-  type Limits
+  type Limits,
+  type Settings
 } from '@daoris/refs/orca'
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import type { Orca } from './orca.ts'
 import { takeShellPath } from './shell-path.ts'
 import { openSignIns, type SignIn } from './sign-in.ts'
 
@@ -57,15 +50,9 @@ const LONGEST = 2 ** 31 - 1
 /** One program under two names, whose account is not a folder that one variable names. */
 const isOpenCode = (agent: string) => agent === 'opencode' || agent === 'opencode2'
 
-type Options = {
-  data: string
-  state: string
-  commands: Readonly<Record<string, string>>
-  /** The makers of one account whose own sign-in on this computer the person lets Daoris use. */
-  computer: readonly string[]
-}
-
-export async function openAccounts({ data, state, commands, computer }: Options) {
+/** Says where the accounts are, before Orca is there to look. `computer` are the makers of one account whose own sign-in on this computer the person
+ *  lets Daoris use. */
+export function placeAccounts({ data, computer }: { data: string; computer: readonly string[] }) {
   const folder = (name: string) => {
     const path = join(data, 'accounts', name)
     mkdirSync(path, { recursive: true })
@@ -80,92 +67,59 @@ export async function openAccounts({ data, state, commands, computer }: Options)
   // that is a folder of the host's own, which nobody signs in to, and never the person's.
   Object.assign(process.env, { CLAUDE_CONFIG_DIR: folder('.claude'), CODEX_HOME: folder('.codex'), DAORIS_CODEX_PARENT: folder('.') })
 
+  /** Where a maker of one account keeps it, as its agent is told of that. */
+  const foldersOf = (agent: string): Record<string, string> => {
+    if (keepsAccounts(agent)) return {}
+    if (isOpenCode(agent)) {
+      // The variables Orca sets for an OpenCode account it keeps itself.
+      return { XDG_DATA_HOME: join(folder('opencode'), 'data'), XDG_STATE_HOME: join(folder('opencode'), 'state'), OPENCODE_DB: 'opencode.db', OPENCODE_AUTH_CONTENT: '' }
+    }
+    const variable = structuredAgentRuntimeMetadata(agent)?.definition.accountHomeVariable
+    return variable ? { [variable]: folder(agent) } : {}
+  }
   /** What an agent gets on top of the host's environment. */
   const environmentOf = (agent: string): Record<string, string> => {
     if (computer.includes(agent)) return keys
     const others = Object.fromEntries(Object.entries(keys).filter(([name]) => !FOLDER.test(name) && !(OWN_KEYS[agent] ?? ANY_KEYS).test(name)))
-    if (keepsAccounts(agent)) return others
-    if (isOpenCode(agent)) {
-      // The variables Orca sets for an OpenCode account it keeps itself.
-      return { ...others, XDG_DATA_HOME: join(folder('opencode'), 'data'), XDG_STATE_HOME: join(folder('opencode'), 'state'), OPENCODE_DB: 'opencode.db', OPENCODE_AUTH_CONTENT: '' }
-    }
-    const variable = structuredAgentRuntimeMetadata(agent)?.definition.accountHomeVariable
-    return variable ? { ...others, [variable]: folder(agent) } : others
+    return { ...others, ...foldersOf(agent) }
   }
+  /** That a folder is trusted Orca writes into the Codex settings of the home folder too, whichever account is used. This is the one it goes
+   *  by, and no agent gets it. */
+  const orcasHome = { HOME: folder('.'), USERPROFILE: folder('.') }
   /** Settles once programs are looked for where the person's shell finds them. Nothing that starts one goes ahead of it. */
   const programs = takeShellPath().catch((error) => console.error('PATH stays as Daoris was given it', error))
 
-  const { store } = await createProfileStateStoreForStartup({
-    dataFile: join(state, 'settings.json'),
-    databaseFile: join(state, 'settings.db'),
-    profileId: 'daoris',
-    runtime: 'orcad',
-    storageAuthority: 'runtime',
-    leaveUsageSharingUnset: true
-  })
-  // Orca's hooks report what agents in its terminals do. There are none here, and they would be written into the folders.
-  const settings = () => store.getSettings()
-  const { sourceControlAi } = settings()
-  store.updateSettings({
-    agentCmdOverrides: commands, agentStatusHooksEnabled: false, agentWorkspaceTrustEnabled: true, automaticAccountSwitching: true,
-    // Orca asks for a title in English and does not say in which language it is to be.
-    sourceControlAi: { ...sourceControlAi, actions: { ...sourceControlAi?.actions, conversationName: { commandInputTemplate: '{basePrompt}\n\nWrite the title in the language of the first request.' } } }
-  })
+  return {
+    programs,
+    /** The folders alone, as Orca writes them down with its settings. A key is given to an agent as it is started, and never kept. */
+    folders: (): Settings['agentDefaultEnv'] => Object.fromEntries(STRUCTURED_AGENT_RUNTIME_METADATA.map(({ definition: { agent } }) => [agent, computer.includes(agent) ? {} : { ...foldersOf(agent), ...(agent === 'codex' ? orcasHome : {}) }])),
+    /** What an agent is started with, where Orca would give it `theirs`. */
+    startedWith(agent: string, theirs: Readonly<Record<string, string>>): Record<string, string> {
+      const kept = agent === 'codex' ? Object.fromEntries(Object.entries(theirs).filter(([name]) => !Object.hasOwn(orcasHome, name))) : theirs
+      return { ...kept, ...environmentOf(agent) }
+    }
+  }
+}
 
-  const controller = new RuntimeAccountController()
-  const cleanups: (() => void)[] = []
-  const services = createOrcadAccountServices({
-    store,
-    setClaudeStatusLineListener: () => {},
-    registerCleanup: (cleanup) => cleanups.push(cleanup),
-    clientCodexHomes: { selectLaunchHome: () => null, readLaunchHome: () => null },
-    isWslHost: () => false
+/** The accounts as Daoris kept them before it had all of Orca, for the first start with it. Their folders are where they were. */
+export async function accountsBefore(state: string): Promise<Partial<Settings>> {
+  if (!existsSync(join(state, 'settings.db'))) return {}
+  const { store } = await createProfileStateStoreForStartup({
+    dataFile: join(state, 'settings.json'), databaseFile: join(state, 'settings.db'), profileId: 'daoris', runtime: 'orcad', storageAuthority: 'runtime', leaveUsageSharingUnset: true
   })
-  services.attachToRuntime({
-    setAccountServices: (made) => controller.setServices(made),
-    setCommitMessageAgentEnvironmentResolvers: () => {},
-    getAutomaticSwitchRuntime: () => ({ adapters })
-  })
+  const settings: Record<string, unknown> = { ...store.getSettings() }
+  await store.freezeWritesAsync()
+  return Object.fromEntries(Object.entries(settings).filter(([name]) => /ManagedAccount|^(providerAccountOrder|pausedAccounts|accountCooldowns|accountFallbackCooldowns)$/.test(name)))
+}
+
+export async function openAccounts({ orca: { runtime, store }, programs }: { orca: Orca; programs: Promise<void> }) {
+  const settings = () => store.getSettings()
+  const { host: { accounts: controller }, chatHost: { structuredAccountHomes: homes } } = runtime.parts
   const limits = controller.usageRateLimits()
   // It would read the person's sign-ins with every other maker too.
   limits.setProviderUsagePolicyResolver((maker) => (keepsAccounts(maker) ? 'enabled' : 'disabled'))
 
-  const homes = new StructuredAgentAccountHomes({
-    getAccounts: () => controller,
-    getCodexLaunchPreparer: () => services.runtimeDeps.prepareCodexStructuredLaunch,
-    getCodexLaunchHomeReader: () => services.runtimeDeps.resolveCodexStructuredLaunchHome,
-    requireStore: () => store,
-    // That a folder is trusted Orca writes into the Codex settings of this home folder too, whichever account is used. No agent gets this.
-    launchEnv: (agent) => (agent === 'codex' ? { ...environmentOf(agent), HOME: folder('.'), USERPROFILE: folder('.') } : environmentOf(agent)),
-    resolveWorktreePath: async (workspace) => workspace
-  })
-
-  const recovery = createHostAccountRecovery(settings, environmentOf, controller)
-  const sources = usageLimitAccountSources({
-    rateLimits: () => limits,
-    settings,
-    shellEnvironment: async () => process.env,
-    shellEnvironmentRevision: () => 0,
-    claudeLaunchEnv: () => environmentOf('claude')
-  })
-  const adapters = createHostAutomaticSwitchAdapters({
-    settings,
-    isAgyHost: () => false,
-    stateKey: (maker, now, extra = '') => `${sources.accountWitness(maker)}:${recovery.activeCooldownKeys(maker, now).join()}${extra}`,
-    hostAccountSelection: (maker) => controller.hostAccountSelection(maker),
-    usageRateLimits: () => limits,
-    hasRecoveredAfter: recovery.hasRecoveredAfter,
-    structuredAgentLaunchEnv: environmentOf,
-    launchHome: (record) => homes.resolveForRecord(record, 'identity'),
-    hostLaunchHome: (agent) => homes.resolve(agent, 'read'),
-    resolveWorkspacePath: async (workspace) => workspace,
-    requireStore: () => store,
-    terminalRuntime: {
-      ptysById: new Map(), handleByPtyId: new Map(), restartedClaudePanes: new Map(), agyTerminalNotes: new Map(),
-      accounts: controller, store: () => store, getClaudeSelectionEpoch: () => 0, claudeAgentTeams: { holdsHandle: () => false },
-      listClaudePanes: () => [], snapshotAgyHostPtys: () => []
-    }
-  })
+  const { adapters } = runtime.getAutomaticSwitchRuntime()
 
   const maker = (agent: string) => {
     if (!keepsAccounts(agent)) throw new Error(`${agent} has one account here`)
@@ -331,24 +285,8 @@ export async function openAccounts({ data, state, commands, computer }: Options)
   })
 
   return {
-    environmentOf,
-    programs,
-    homes,
-    /** Orca's settings. */
-    store,
-    waiting: {
-      ...usageLimitAutoContinueSwitchDeps(settings, () => limits, (change) => store.updateSettings(change), recovery.options),
-      ...sources,
-      isAccountSwitchingEnabled: () => true,
-      subscribe: (changed: () => void) => store.onSettingsChanged(changed),
-      isWorkspaceAsleep: () => false,
-      automaticSwitchAdapters: adapters
-    },
-    bindLimits: (home: string, accountId: string | null) => limits.bindClaudeRateLimits(home, accountId),
-    /** The one its agents are started under now, where a maker has several. */
-    selected: (agent: string) => (keepsAccounts(agent) ? (selected(agent) ?? undefined) : undefined),
-    /** Whose account it is. */
-    emailOf: (agent: string, accountId: string) => (keepsAccounts(agent) ? maker(agent).saved().find(({ id }) => id === accountId)?.email : undefined),
+    /** The makers whose agents can work: those of one account always, and the others once somebody is signed in. */
+    signedIn: () => MAKERS.filter((agent) => maker(agent).saved().length > 0),
 
     list,
     add: ({ agent }: { agent: string }) => enter(agent),
@@ -387,15 +325,6 @@ export async function openAccounts({ data, state, commands, computer }: Options)
       if (signIns.of(name)?.accountId === accountId) await signIns.cancel(name)
       await takeOut({ agent, accountId })
     },
-    /** An agent got through a turn on that one, so it has room, whenever its maker said that it would. Orca goes by that time until it reads of
-     *  a later one, and there is none where the person got themselves more in the meantime. */
-    hasRoom(agent: string, accountId: string): void {
-      if (!keepsAccounts(agent)) return
-      const { accountCooldowns } = settings(), rest = prunePayerCooldowns(agent, accountCooldowns?.[agent], [hostCooldownPayer(agent, accountId)])
-      if (rest) store.updateSettings({ accountCooldowns: { ...accountCooldowns, [agent]: rest } }, { notifyListeners: true })
-    },
-    /** Tells those who show them again. That one was used up Orca notes without a word. */
-    tell: () => viewers.forEach((changed) => changed()),
     /** Limits are read while someone looks, as often as Orca does. */
     subscribe(tell: (makers: Awaited<ReturnType<typeof list>>) => void) {
       // One after the other, so that what is told last is the newest.
@@ -428,12 +357,7 @@ export async function openAccounts({ data, state, commands, computer }: Options)
       await Promise.allSettled([limits.refresh(MAKERS), ...MAKERS.map(readOthers)])
       return list()
     },
-    async close() {
-      await signIns.close()
-      for (const cleanup of cleanups) cleanup()
-      await store.flushFinalOrThrowAsync()
-      await store.freezeWritesAsync()
-    }
+    close: () => signIns.close()
   }
 }
 

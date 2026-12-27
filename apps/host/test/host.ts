@@ -1,6 +1,7 @@
 // Drives the built host as a window would: a separate process, JSON-RPC over its standard input and output.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { delimiter, dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -96,12 +97,12 @@ export async function until<T>(what: string, read: () => T | undefined | false |
 }
 
 /** Whatever a test does, nothing that is the person's own may be changed by it once the host is gone. `test` stops the host if
- *  the test ends without closing it. `more` it may do than the others: `--allow-net`, which
- *  ./watch.mjs keeps to this machine. */
+ *  the test ends without closing it. */
 export async function openHost(test: TestContext, at: (...path: string[]) => string, env: Record<string, string> = {}, ...more: string[]) {
-  // No network, and no writing but in the test's folder. Its workers, and the programs it starts with Node, inherit this.
+  // No writing but in the test's folder. Its workers, and the programs it starts with Node, inherit this.
   const limits = ['--permission', '--allow-fs-read=*', `--allow-fs-write=${at('*')}`]
-  const allowed = ['--allow-child-process', '--allow-worker', '--allow-addons']
+  // Orca serves its command line on a pipe and the loopback address, and ./watch.mjs keeps it there.
+  const allowed = ['--allow-child-process', '--allow-worker', '--allow-addons', '--allow-net']
   const watch = `--import=${pathToFileURL(join(import.meta.dirname, 'watch.mjs')).href}`
   // Whoever runs the tests may have agents of their own on PATH, or be one, signed in.
   const kept = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(PATH$|CLAUDE|ANTHROPIC|CODEX|OPENAI)/i.test(name)))
@@ -110,7 +111,7 @@ export async function openHost(test: TestContext, at: (...path: string[]) => str
     env: {
       ...kept, PATH: [at('programs'), ...PROGRAMS].join(delimiter), USERPROFILE: at('person'), HOME: at('person'), APPDATA: at('person'), LOCALAPPDATA: at('person'),
       // The workspace is no repository, and git is kept from finding the one that all of this is in.
-      ...env, GIT_CEILING_DIRECTORIES: at(), NODE_OPTIONS: watch, WATCH: at('watch.jsonl')
+      ...env, GIT_CEILING_DIRECTORIES: at(), NODE_OPTIONS: watch, NODE_NO_WARNINGS: '1', WATCH: at('watch.jsonl')
     },
     stdio: 'pipe',
     windowsHide: true
@@ -125,10 +126,9 @@ export async function openHost(test: TestContext, at: (...path: string[]) => str
   const waiting = new Map<number, (frame: any) => void>()
   const items = new Map<string, Item>()
   const streamed: string[] = []
-  const asking = new Map<string, { mayChange: string[]; commands: Record<string, string> }>()
   const beside = new Map<string, any>()
   const notices: { method: string; params: any }[] = []
-  const statuses: any[] = []
+  const statuses = new Map<string, any>(), names = new Map<string, string>()
   const accounts: any[] = []
   let ready = false
   let heldUp: string[] | undefined
@@ -136,11 +136,13 @@ export async function openHost(test: TestContext, at: (...path: string[]) => str
     const frame = JSON.parse(line)
     if (frame.method === 'ready') ready = true
     else if (frame.method === 'heldUp') heldUp = frame.params.threads
-    else if (frame.method === 'agentSession.status') statuses.push(frame.params)
     else if (frame.method === 'accounts.event') accounts.push(frame.params.makers)
-    else if (frame.method === 'agentSession.event') {
-      const { sessionId, event, mayChange, commands } = frame.params
-      asking.set(sessionId, { mayChange, commands })
+    else if (frame.method === 'orca.told' && frame.params.id === 'status') {
+      const { event } = frame.params
+      for (const one of event.sessions ?? (event.session ? [event.session] : [])) statuses.set(one.sessionId, one)
+      for (const { sessionId, conversationName } of [...(event.sessions ?? []), ...(event.conversationNames ?? []), ...(event.session ? [event.session] : [])]) if (conversationName) names.set(sessionId, conversationName)
+    } else if (frame.method === 'orca.told' && frame.params.id.startsWith('talk/')) {
+      const { id, event } = frame.params, sessionId = id.slice(5)
       if (event.backgroundTasks !== undefined) beside.set(sessionId, event.backgroundTasks)
       if (event.page) for (const [itemId, item] of items) if (item.sessionId === sessionId) items.delete(itemId)
       for (const gone of event.batch?.removedItemIds ?? []) items.delete(gone)
@@ -166,20 +168,34 @@ export async function openHost(test: TestContext, at: (...path: string[]) => str
     if (child.exitCode !== null) throw new Error(`the host exited with ${child.exitCode}\n${log}`)
     return ready
   })
+  await call('orca.follow', { id: 'status', method: 'agentSession.subscribeStatus' })
   return {
     pid: child.pid!,
     call,
     items,
     /** Every state an answer was shown in, in order. */
     streamed,
-    /** What the host last said of each conversation's open questions. */
-    asking,
     /** What it last said each conversation's agent has going beside its turn. */
     beside,
-    /** What it said of its own accord about rooms and the person, in order. */
+    /** All else that it said of its own accord, in order. */
     notices,
-    /** Every state a conversation was said to be in, in order. */
+    /** How each conversation was last said to stand, and what it is called. */
     statuses,
+    names,
+    /** Asks Orca, by the name it has for it. */
+    orca: (method: string, params?: unknown) => call('orca.call', { method, params }),
+    act: (method: string, sessionId: string, fields?: object) => call('orca.act', { method, sessionId, fields }),
+    /** Hears of a conversation from now on. */
+    follow: (sessionId: string) => call('orca.follow', { id: `talk/${sessionId}`, method: 'agentSession.subscribe', params: { sessionId } }),
+    /** Begins a conversation in that workspace, or in the test's own, and hears of it. */
+    async begin(agent: string, worktree?: string, options: object = {}): Promise<string> {
+      worktree ??= (await call('project.open', { path: at('workspace') })).workspace
+      const sessionId = randomUUID()
+      await call('orca.act', { method: 'agentSession.create', sessionId, fields: { worktree: `id:${worktree}`, agent, options } })
+      await call('orca.follow', { id: `talk/${sessionId}`, method: 'agentSession.subscribe', params: { sessionId } })
+      return sessionId
+    },
+    say: (sessionId: string, text: string, more: object = {}) => call('orca.act', { method: 'agentSession.send', sessionId, fields: { body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] }, ...more } }),
     /** Every state the accounts were said to be in, in order. */
     accounts,
     log: () => log,

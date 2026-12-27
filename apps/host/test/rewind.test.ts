@@ -27,17 +27,16 @@ describe('going back to before a turn, and then deleting it all', { concurrency:
     const open = () => openHost(t, at, { STAND_IN_REPORT: at('report.json'), STAND_IN_PERSON: at('person.txt'), ...(named ? elsewhere(at) : {}) })
     let host = await open()
     await nextAccount('one@example.invalid')
-    const { sessionId } = await host.call('agentSession.create', { agent, workspace })
-    await host.call('agentSession.subscribe', { sessionId })
+    const sessionId = await host.begin(agent, (await host.call('project.open', { path: workspace })).workspace)
 
     const said = () => [...host.items.values()].filter(({ body }) => body.kind === 'message' && body.role === 'user')
     /** Has the agent write these files, and says which message that was. */
     async function turn(writes: Record<string, string>): Promise<string> {
       const text = JSON.stringify({ writes })
-      await host.call('agentSession.send', { sessionId, text })
+      await host.say(sessionId, text)
       const { itemId } = await until('the message', () => said().find((item) => textOf(item) === text))
       await until('the files', () => Object.entries(writes).every(([name, content]) => read(name) === content))
-      await until('the turn to end', () => host.statuses.at(-1).status === 'idle')
+      await until('the turn to end', () => host.statuses.get(sessionId).status === 'idle')
       return itemId
     }
     await turn({ 'a.txt': 'one' })
@@ -46,7 +45,7 @@ describe('going back to before a turn, and then deleting it all', { concurrency:
     writeFileSync(file('notes.txt'), 'the person went on')
     writeFileSync(at('workspace', 'elsewhere.txt'), 'and here')
 
-    const before = await host.call('agentSession.rewindCheckpoint', { sessionId, itemId: second })
+    const before = await host.call('talk.rewindCheckpoint', { sessionId, itemId: second })
     assert.ok(before.canRestoreFiles, `${before.reason}\n${host.log()}`)
     assert.deepEqual(before.files, [
       { path: 'a.txt', change: 'overwritten' },
@@ -54,11 +53,11 @@ describe('going back to before a turn, and then deleting it all', { concurrency:
       { path: 'notes.txt', change: 'overwritten' }
     ])
     writeFileSync(file('notes.txt'), 'the person went on and on')
-    await assert.rejects(host.call('agentSession.rewind', { sessionId, itemId: second, restoreFiles: true, seen: before.seen }), /not as they were/)
+    await assert.rejects(host.call('talk.rewind', { sessionId, itemId: second, restoreFiles: true, seen: before.seen }), /not as they were/)
     assert.equal(read('notes.txt'), 'the person went on and on')
 
-    const { seen } = await host.call('agentSession.rewindCheckpoint', { sessionId, itemId: second })
-    assert.equal((await host.call('agentSession.rewind', { sessionId, itemId: second, restoreFiles: true, seen })).filesRestored, true)
+    const { seen } = await host.call('talk.rewindCheckpoint', { sessionId, itemId: second })
+    assert.equal((await host.call('talk.rewind', { sessionId, itemId: second, restoreFiles: true, seen })).filesRestored, true)
     assert.deepEqual([read('a.txt'), read('b.txt'), read('notes.txt')], ['one', false, 'the person wrote this'])
     await until('the later messages to be gone', () => said().length === 1)
     const points = () => git('for-each-ref', '--format=%(refname)', 'refs/orca').split('\n').filter(Boolean)
@@ -68,17 +67,16 @@ describe('going back to before a turn, and then deleting it all', { concurrency:
 
     await host.close()
     host = await open()
-    await host.call('agentSession.subscribe', { sessionId })
+    await host.follow(sessionId)
     const third = await turn({ 'a.txt': 'three' })
     const { knows, heard } = lines(at('report.json')).at(-1)
     const known = JSON.stringify([knows, heard.at(-1)])
     assert.ok(known.includes('one') && !known.includes('two'), `the agent goes on from there: ${known}`)
-    await host.call('agentSession.rewind', { sessionId, itemId: third, restoreFiles: false })
+    await host.call('talk.rewind', { sessionId, itemId: third, restoreFiles: false })
     await until('the last message to be gone', () => said().length === 1)
     assert.equal(read('a.txt'), 'three', 'the files stay when only the conversation goes back')
 
-    await host.call('agentSession.delete', { sessionId })
-    assert.deepEqual(await host.call('agentSession.list'), [])
+    assert.equal((await host.orca('agentSession.delete', { sessionId })).outcome, 'deleted')
     await until('its points to be gone', () => points().length === 0)
     // Windows may by now have given the numbers of the earlier ones to other programs.
     assert.equal(alive(lines(at('report.json')).at(-1).pid), false, 'its agent is gone')

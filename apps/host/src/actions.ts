@@ -1,13 +1,16 @@
-// All a window can ask of the host, by name, and all the host says by itself. A window takes its types from here, so both sides
-// have one way to say a thing.
-import type { Waiting } from '@daoris/character'
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES as READABLE, openLocalRegularFile, readFileHandleRange, readLocalFileBounded, type ConversationEvent, type ConversationStatus } from '@daoris/refs/orca'
-import { writeFileSync } from 'node:fs'
+// All a window can ask of the host, by name, and all the host says by itself. A window takes its types from here, so both sides have one way to say a
+// thing. What Orca has a name for goes through to it as it is: see orca.call, orca.act and orca.follow.
+import { AGENT_SESSION_ATTACHMENT_MAX_BYTES as READABLE, getAgentSessionAttachmentStore, openLocalRegularFile, readFileHandleRange, readLocalFileBounded } from '@daoris/refs/orca'
+import { readFile } from 'node:fs/promises'
+import { relative } from 'node:path'
 import type { Accounts } from './accounts.ts'
-import { modeWith, onComputer, type Conversations } from './conversations.ts'
-import type { Asking } from './questions.ts'
-import type { Line, openRooms, RoomInList } from './rooms.ts'
-import type { Waiting as Waits, Writing } from './turns.ts'
+import { makers, models, onComputer } from './agents.ts'
+import type { Arranged } from './arranging.ts'
+import type { Companions } from './companions.ts'
+import { conversations, type Orca } from './orca.ts'
+import { previewRewind, rewind } from './rewind.ts'
+import type { openSettings } from './settings.ts'
+import type { openUsage } from './usage.ts'
 
 /** So much of a file that is still being written is read at once. */
 const LATELY = 512 * 1024
@@ -17,36 +20,58 @@ export type Notices = {
   ready: { pid: number }
   /** The last it says, where it could not leave by itself and has to be ended: all is kept, and these threads would not end. */
   heldUp: { threads: string[] }
-  'agentSession.event': { sessionId: string; event: ConversationEvent } & Asking
-  'agentSession.status': ConversationStatus & { accountId: string | null }
+  /** What Orca tells whoever follows, under the name they gave it. */
+  'orca.told': { id: string; event: any }
   'accounts.event': { makers: Awaited<ReturnType<Accounts['list']>> }
-  /** What `makers.list` says is another. */
-  'makers.changed': { makers: ReturnType<Conversations['makers']> }
-  'room.said': { room: number; message: Line }
-  'room.writing': Writing
-  'room.waits': Waits
-  'room.changed': RoomInList
-  'person.waiting': { waiting: Waiting[] }
 }
 export type Notify = <Name extends keyof Notices>(name: Name, params: Notices[Name]) => void
 
 type Parts = {
-  conversations: Conversations
-  rooms: ReturnType<typeof openRooms>
+  orca: Orca
+  accounts: Accounts
+  companions: Companions
+  arranged: Arranged
+  usage: ReturnType<typeof openUsage>
+  settings: ReturnType<typeof openSettings>
   notify: Notify
-  /** What `host.json` says, and where that is. */
-  file: string
-  commands: Readonly<Record<string, string>>
-  computer: string[]
 }
 
-export function actionsOf({ conversations, rooms, notify, file, commands, computer }: Parts) {
-  const { accounts } = conversations
+export function actionsOf({ orca, accounts, companions, arranged, usage, settings, notify }: Parts) {
   const following = new Map<string, () => void>()
+  const leave = (id: string) => {
+    following.get(id)?.()
+    following.delete(id)
+  }
   let accountsFollowed = () => {}
   return {
-    ...rooms.actions,
-    'makers.list': conversations.makers,
+    /** Something Orca's own window can ask, by the name it has there. */
+    'orca.call': ({ method, params }: { method: string; params?: unknown }): Promise<any> => orca.call(method, params),
+    /** Something that changes a conversation. */
+    'orca.act'({ method, sessionId, fields }: { method: string; sessionId: string; fields?: Record<string, unknown> }): Promise<any> {
+      const said = method === 'agentSession.send' ? (fields?.body as { blocks: { text?: string }[] }).blocks.map(({ text }) => text ?? '').join('\n') : undefined
+      // The person's words to somebody alone. It is settled whom they go to, and whoever listens hears them.
+      if (said) arranged.kernel.pass({ kind: 'words', place: sessionId, from: 'person', text: said, named: true, among: [] }, [sessionId])
+      return orca.act(method, sessionId, fields)
+    },
+    /** Tells what Orca does of it, as \`orca.told\` under \`id\`, until \`orca.leave\`. */
+    'orca.follow'({ id, method, params = null }: { id: string; method: string; params?: unknown }): void {
+      leave(id)
+      following.set(id, orca.follow(method, params, (event) => notify('orca.told', { id, event })))
+    },
+    'orca.leave': ({ id }: { id: string }) => leave(id),
+
+    /** Has a folder of the person's to work in, a repository or not, and says which it is there. One that is there already is found again. */
+    async 'project.open'({ path }: { path: string }): Promise<{ project: string; workspace: string }> {
+      const add = async (kind: 'git' | 'folder') => (await orca.call('repo.add', { path, kind })).repo
+      const { rootPath } = await orca.call('repo.enclosingGitRepo', { parentPath: path }), { id: project } = await add(rootPath && relative(rootPath, path) === '' ? 'git' : 'folder')
+      // Orca saves it within a second. A conversation that was begun there meanwhile would not find its folder again.
+      await orca.store.flushPendingOrThrowAsync()
+      const { worktrees } = await orca.call('worktree.list', { repo: `id:${project}` })
+      return { project, workspace: worktrees.find((one: { isMainWorktree: boolean }) => one.isMainWorktree).id }
+    },
+
+    'makers.list': makers,
+    'makers.models': (asked: Parameters<typeof models>[1]) => models(orca, asked),
     /** All of a file that an agent made, for a window to show. */
     async 'file.read'({ path }: { path: string }) {
       const { handle, stats } = await openLocalRegularFile(path)
@@ -67,35 +92,26 @@ export function actionsOf({ conversations, rooms, notify, file, commands, comput
         await handle.close()
       }
     },
-    'file.keep': conversations.keepFile,
-    'agentSession.create': (input: Parameters<Conversations['create']>[0]) => conversations.create({ ...input, permission: input.permission ?? modeWith(input.agent, rooms.everybodyMay()) }),
-    'agentSession.modelCatalog': conversations.models,
-    async 'agentSession.send'(words: Parameters<Conversations['send']>[0]) {
-      await conversations.ready(words.sessionId)
-      return conversations.send(words)
+    /** Keeps a file that is to come with somebody's words: what is in it, or what is in the one at `from` now. */
+    'file.keep': async ({ name, from, base64 = '' }: { name: string; from?: string; base64?: string }) => ({ path: await getAgentSessionAttachmentStore()!.storeFile(name, from ? await readFile(from) : Buffer.from(base64, 'base64')) }),
+
+    'talk.rewindCheckpoint': previewRewind,
+    'talk.rewind': (what: Parameters<typeof rewind>[1]) => rewind(orca, what),
+    /** Whose agent and which model gave each reply in a conversation, how hard it thought and how many tokens that took. */
+    'talk.spent': async ({ sessionId }: { sessionId: string }) => ({ replies: await usage.spent(sessionId, conversations().deps.store.getRecord(sessionId)) }),
+    'usage.read': usage.read,
+
+    'companion.remembers': companions.remembers,
+    'companion.listens': arranged.listen,
+    /** Whoever is removed takes along what they remember. */
+    async 'companion.remove'({ companion: botId }: { companion: string }) {
+      await orca.call('bots.delete', { botId })
+      arranged.listen({ companion: botId, to: [] })
+      await companions.forget(botId)
     },
-    'agentSession.cancel': conversations.cancel,
-    'agentSession.stopTask': conversations.stopTask,
-    'agentSession.options': conversations.options,
-    'agentSession.respondToApproval': (params: Parameters<Conversations['respond']>[1]) => conversations.respond('approval', params),
-    'agentSession.respondToQuestion': (params: Parameters<Conversations['respond']>[1]) => conversations.respond('question', params),
-    'agentSession.history': conversations.history,
-    'agentSession.list': conversations.list,
-    async 'agentSession.subscribe'({ sessionId }: { sessionId: string }) {
-      const end = await conversations.subscribe(sessionId, (event, asking) => notify('agentSession.event', { sessionId, event, ...asking }))
-      following.get(sessionId)?.()
-      following.set(sessionId, end)
-    },
-    'agentSession.unsubscribe'({ sessionId }: { sessionId: string }) {
-      following.get(sessionId)?.()
-      following.delete(sessionId)
-    },
-    'agentSession.rewindCheckpoint': conversations.previewRewind,
-    'agentSession.rewind': conversations.rewind,
-    'agentSession.delete': conversations.remove,
-    'agentSession.keepWaiting': conversations.keepWaiting,
-    'agentSession.spent': conversations.spent,
-    'usage.read': async (params: Parameters<Conversations['usage']>[0]) => ({ makers: await conversations.usage(params) }),
+    'arrangement.read': () => ({ arrangement: arranged.now(), listens: settings.now.listens }),
+    'arrangement.choose': ({ name }: { name: ReturnType<Arranged['now']> }) => arranged.choose(name),
+
     'accounts.list': accounts.list,
     'accounts.refresh': accounts.refresh,
     'accounts.add': accounts.add,
@@ -111,9 +127,8 @@ export function actionsOf({ conversations, rooms, notify, file, commands, comput
     // It holds from the next start.
     'accounts.useComputer'({ agent, use }: { agent: string; use: boolean }) {
       onComputer(agent)
-      const others = computer.filter((one) => one !== agent)
-      computer = use ? [...others, agent] : others
-      writeFileSync(file, `${JSON.stringify({ commands, computerSignIn: computer }, null, 2)}\n`)
+      const others = settings.now.computerSignIn.filter((one) => one !== agent)
+      settings.change({ computerSignIn: use ? [...others, agent] : others })
       return { restart: true }
     },
     'accounts.subscribe'() {

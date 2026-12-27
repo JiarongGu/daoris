@@ -16,9 +16,8 @@ describe('a question with choices is shown, and the choice goes back', { concurr
     const at = place(`question-${agent}`)
     const host = await openHost(t, at, { STAND_IN_REPORT: at('report.json'), STAND_IN_QUESTIONS: JSON.stringify(QUESTIONS) })
     // Full access answers for the person what may be done, never what they would choose.
-    const { sessionId } = await host.call('agentSession.create', { agent, workspace: at('workspace'), permission: 'full-access' })
-    await host.call('agentSession.subscribe', { sessionId })
-    await host.call('agentSession.send', { sessionId, text: 'hello' })
+    const sessionId = await host.begin(agent, undefined, { permissionMode: 'full-access' })
+    await host.say(sessionId, 'hello')
 
     const pending = () => [...host.items.values()].filter(({ body }) => body.kind === 'question' && body.resolution.state === 'pending')
     await until('both questions', () => pending().flatMap(asked).length === 2)
@@ -27,8 +26,7 @@ describe('a question with choices is shown, and the choice goes back', { concurr
       QUESTIONS
     )
     for (const item of pending()) {
-      await host.call('agentSession.respondToQuestion', {
-        sessionId,
+      await host.act('agentSession.respondToQuestion', sessionId, {
         itemId: item.itemId,
         expectedRevision: item.revision,
         answers: asked(item).map(({ id, options }) => ({ questionId: id, optionIds: [options[1].id] }))

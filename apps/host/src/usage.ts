@@ -1,6 +1,6 @@
 // How many tokens the work in Daoris took, and what that would cost at the prices the makers publish. Orca counts it from the files the
 // makers' programs keep of every conversation, and here only from those in the host's own folder: see packages/refs/src/codex-home.ts.
-import { ClaudeUsageStore, CodexUsageStore, parseCodexUsageRecord, readClaudeUsageScanFile, stopUsageScanWorker, structuredSessionRecoveryOptions, type SessionRecord, type UsageRange } from '@daoris/refs/orca'
+import { invokeHostUsageAnalytics, parseCodexUsageRecord, readClaudeUsageScanFile, structuredSessionRecoveryOptions, type SessionRecord, type UsageRange } from '@daoris/refs/orca'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -14,27 +14,21 @@ export type Spent = Reply & { agent: string }
 
 type ClaudeTokens = { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number }
 const ofClaude = ({ inputTokens, outputTokens: output, cacheReadTokens: cached, cacheWriteTokens }: ClaudeTokens): Tokens => ({ input: inputTokens + cacheWriteTokens, cached, output })
+type Counted = ClaudeTokens & CodexTokens
 /** Codex counts what it had kept among what it read. */
 type CodexTokens = { inputTokens: number; outputTokens: number; cachedInputTokens: number }
 const ofCodex = ({ inputTokens, outputTokens: output, cachedInputTokens: cached }: CodexTokens): Tokens => ({ input: inputTokens - cached, cached, output })
 
 export function openUsage(state: string) {
-  const over = new AbortController()
-  const host = {
-    signal: over.signal, userDataPath: state,
-    // Orca tells projects apart by its own list of them. There is none here, so all of it is counted.
-    readCatalog: async () => ({ repoIds: [], worktreesByRepo: [] }),
-    claudeProfileDirs: async () => [], openCodeAccountDataDirs: async () => [],
-    telemetry: { isEnabled: async () => false, capture: async () => false }
-  }
-  const claude = new ClaudeUsageStore(host), codex = new CodexUsageStore(host), stores = [claude, codex]
-
   /** Null for a cost says that no price is known, and `isPart` that the sum lacks some. */
-  type Added<Row> = { summary: { sessions: number; estimatedCostUsd: number | null; hasUnpricedModels: boolean }; daily: ({ day: string } & Row)[]; modelBreakdown: ({ label: string; estimatedCostUsd: number | null } & Row)[] }
-  const told = <Row>(agent: string, store: typeof claude | typeof codex, { summary, daily, modelBreakdown }: Added<Row>, tokens: (row: Row) => Tokens) => {
-    const { lastScanError, lastScanCompletedAt } = store.getScanState()
+  type Added = { summary: { sessions: number; estimatedCostUsd: number | null; hasUnpricedModels: boolean }; daily: ({ day: string } & Counted)[]; modelBreakdown: ({ label: string; estimatedCostUsd: number | null } & Counted)[] }
+  async function counted(agent: 'claude' | 'codex', range: UsageRange, again: boolean) {
+    const ask = (what: string, params?: object): Promise<any> => invokeHostUsageAnalytics({ method: `${agent}Usage:${what}`, params })
+    await ask('setEnabled', { enabled: true })
+    await ask('refresh', { force: again })
+    const { lastScanError, lastScanCompletedAt } = await ask('getScanState'), { summary, daily, modelBreakdown }: Added = await ask('getSnapshot', { scope: 'all', range, limit: 0 }), tokens = agent === 'claude' ? ofClaude : ofCodex
     return {
-      agent, readAt: lastScanCompletedAt, error: lastScanError, conversations: summary.sessions, cost: summary.estimatedCostUsd, isPart: summary.hasUnpricedModels,
+      agent, readAt: lastScanCompletedAt as number | null, error: lastScanError as string | null, conversations: summary.sessions, cost: summary.estimatedCostUsd, isPart: summary.hasUnpricedModels,
       days: daily.map((row) => ({ day: row.day, ...tokens(row) })),
       models: modelBreakdown.map((row) => ({ model: row.label, cost: row.estimatedCostUsd, ...tokens(row) }))
     }
@@ -52,13 +46,7 @@ export function openUsage(state: string) {
 
   return {
     /** Counted from the files anew with `again`, and otherwise where that is more than five minutes ago. */
-    async read({ range = '30d', again = false }: { range?: UsageRange; again?: boolean }) {
-      await Promise.all(stores.map(async (store) => {
-        if (!store.getScanState().enabled) await store.setEnabled(true)
-        await store.refresh(again)
-      }))
-      return [told('claude', claude, claude.getSnapshot('all', range, 0), ofClaude), told('codex', codex, codex.getSnapshot('all', range, 0), ofCodex)]
-    },
+    read: async ({ range = '30d', again = false }: { range?: UsageRange; again?: boolean }) => ({ makers: await Promise.all([counted('claude', range, again), counted('codex', range, again)]) }),
     /** Says how hard a conversation's model is to think about the words it is about to get, and all it gets by itself after those. Null
      *  where nobody chose that. */
     begins(sessionId: string, agent: string, effort: string | null) {
@@ -90,12 +78,6 @@ export function openUsage(state: string) {
         return path ? (await keeps.read(path)).map((one) => ({ ...one, agent, effort: one.effort ?? known.findLast(([at, whose]) => at <= one.at && whose === agent)?.[2] ?? undefined })) : []
       }))
       return replies.flat().sort((one, other) => one.at - other.at)
-    },
-    async close() {
-      for (const store of stores) store.stopScanAdmission()
-      over.abort()
-      await stopUsageScanWorker()
-      await Promise.all(stores.map((store) => store.settleScansForShutdown().then(() => store.flush())))
     }
   }
 }

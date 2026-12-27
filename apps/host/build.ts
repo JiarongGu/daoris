@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 const started = performance.now()
 const { files, bytes, packages } = await buildWithRefs({
-  entry: join(import.meta.dirname, 'src', 'main.ts'),
+  entries: { main: join(import.meta.dirname, 'src', 'main.ts') },
   outdir: join(import.meta.dirname, 'dist')
 }).catch((error) => {
   console.error(error.message)

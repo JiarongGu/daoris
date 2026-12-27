@@ -1,0 +1,94 @@
+// A conversation with one agent: in a folder of pictures, in a repository, and where there is nothing at all.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, test } from 'node:test'
+import { alive, lines, openHost, place, textOf, until } from './host.ts'
+
+const played = (at: (...path: string[]) => string) => ({ STAND_IN_SCRIPT: join(import.meta.dirname, 'acts.mjs'), STAND_IN_LOG: at('acts.jsonl') })
+const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=Somebody', '-c', 'user.email=somebody@example.invalid', ...args], { cwd, encoding: 'utf8', windowsHide: true })
+const said = (host: Awaited<ReturnType<typeof openHost>>, sessionId: string, text: string) => until(`"${text}"`, () => host.find('message', (item) => item.sessionId === sessionId && item.body.role === 'assistant' && textOf(item).includes(text)))
+
+describe('a conversation begins at once, wherever it is to be', { concurrency: true, timeout: 90_000 }, () => {
+  test('in a folder that is no repository, and it is told to write over nothing', async (t) => {
+    const at = place('talk-folder')
+    mkdirSync(at('pictures'))
+    writeFileSync(at('pictures', 'one.jpg'), 'one')
+    const host = await openHost(t, at, played(at)), { workspace } = await host.call('project.open', { path: at('pictures') })
+    const sessionId = await host.begin('claude', workspace)
+    await host.say(sessionId, 'WRITE[one-smaller.jpg: small]')
+    await said(host, sessionId, 'Wrote one-smaller.jpg.')
+    assert.deepEqual(readdirSync(at('pictures')).sort(), ['one-smaller.jpg', 'one.jpg'])
+    await host.say(sessionId, 'and now?')
+    await said(host, sessionId, 'claude heard: and now?')
+    const heard = lines(at('acts.jsonl')).map((one) => one.heard.includes('nothing brings back a file'))
+    assert.deepEqual(heard, [true, false], 'it is told once')
+    // The same folder is the same project.
+    assert.equal((await host.call('project.open', { path: at('pictures') })).workspace, workspace)
+    await until('it to have a name', () => host.names.get(sessionId))
+    await host.close()
+    // Nothing of what Orca keeps goes into the person's own folders.
+    assert.deepEqual(readdirSync(at('person')).filter((name) => !['.claude', '.claude.json', '.codex', 'AppData', 'elsewhere'].includes(name)), [])
+  })
+
+  test('in a repository, where Orca\'s git goes with it', async (t) => {
+    const at = place('talk-git')
+    mkdirSync(at('code'))
+    writeFileSync(at('code', 'a.txt'), 'a\n')
+    for (const args of [['init', '-q', '-b', 'main'], ['add', '.'], ['commit', '-q', '-m', 'begin']]) git(at('code'), ...args)
+    const host = await openHost(t, at, played(at)), { workspace } = await host.call('project.open', { path: at('code') })
+    const sessionId = await host.begin('codex', workspace)
+    await host.say(sessionId, 'WRITE[a.txt: b]')
+    await said(host, sessionId, 'Wrote a.txt.')
+    assert.ok(!lines(at('acts.jsonl')).some((one) => one.heard.includes('nothing brings back a file')))
+    const { itemId } = host.find('message', (item) => item.body.role === 'user')!
+    const point = await host.call('talk.rewindCheckpoint', { sessionId, itemId })
+    assert.deepEqual([point.canRestoreFiles, point.files], [true, [{ path: 'a.txt', change: 'overwritten' }]])
+    await host.call('talk.rewind', { sessionId, itemId, restoreFiles: true, seen: point.seen })
+    assert.equal(readFileSync(at('code', 'a.txt'), 'utf8'), 'a\n')
+    await host.close()
+  })
+
+  test('where there is nothing, and it goes on there after a start', async (t) => {
+    const at = place('talk-nothing')
+    const host = await openHost(t, at, played(at)), { worktrees } = await host.orca('worktree.list', {})
+    const home = worktrees[0]
+    assert.ok(home.path.startsWith(at('data')), home.path)
+    const sessionId = await host.begin('grok', home.id)
+    await host.say(sessionId, 'WRITE[plan.md: go]')
+    await said(host, sessionId, 'Wrote plan.md.')
+    assert.ok(existsSync(join(home.path, 'plan.md')))
+    await host.close()
+    const again = await openHost(t, at, played(at))
+    assert.equal((await until('it to be listed', () => again.statuses.get(sessionId))).workspaceId, home.id)
+    await again.follow(sessionId)
+    await again.say(sessionId, 'still there?')
+    await said(again, sessionId, 'grok heard: still there?')
+    await again.close()
+  })
+})
+
+test('it asks where it is to ask, is stopped, goes on with another maker\'s agent and is deleted', { timeout: 90_000 }, async (t) => {
+  const at = place('talk-asks'), host = await openHost(t, at, played(at)), { workspace } = await host.call('project.open', { path: at('workspace') })
+  const sessionId = await host.begin('claude', workspace, { permissionMode: 'ask' })
+  await host.say(sessionId, 'ASK[del everything]')
+  const question = await until('its question', () => host.find('approval', (item) => item.body.resolution.state === 'pending'))
+  assert.equal(host.statuses.get(sessionId).status, 'attention')
+  await host.act('agentSession.respondToApproval', sessionId, { itemId: question.itemId, expectedRevision: question.revision, optionId: question.body.options.find((one: any) => one.intent === 'reject_once').id })
+  await said(host, sessionId, 'I may not.')
+
+  await host.say(sessionId, 'SLOWLY')
+  await said(host, sessionId, 'I am at it.')
+  const { pid } = lines(at('acts.jsonl')).at(-1)
+  await host.act('agentSession.cancel', sessionId)
+  await until('it to stop', () => host.statuses.get(sessionId).status === 'idle')
+
+  await host.say(sessionId, 'who are you?', { targetSelection: { agent: 'codex' } })
+  await said(host, sessionId, 'codex heard: who are you?')
+  assert.match(lines(at('acts.jsonl')).at(-1).heard, /del everything/, 'it knows what came before')
+
+  assert.equal((await host.orca('agentSession.delete', { sessionId })).outcome, 'deleted')
+  await until('it to be gone', () => !alive(pid))
+  await host.close()
+})

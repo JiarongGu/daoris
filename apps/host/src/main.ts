@@ -1,13 +1,13 @@
 // Daoris's background process. It speaks JSON-RPC over its standard input and output, one line a message,
 // with the names Orca gives the same actions.
-import { DATA, STATE } from './environment.ts'
+import { DATA, OUT, STATE } from './environment.ts'
 import { JsonRpcLineTransport } from '@daoris/refs/deepseek-harness'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Worker } from 'node:worker_threads'
 import type { Notify } from './actions.ts'
-import type { Conversations } from './conversations.ts'
-import type { openRooms as OpenRooms } from './rooms.ts'
+import type { Arranged } from './arranging.ts'
+import type { Orca } from './orca.ts'
 
 /** What it exits with when another host has the folder. */
 const IN_USE = 3
@@ -18,19 +18,24 @@ const LEAVING = 2_000
 async function main(): Promise<void> {
   // Loaded only now, after ./environment.ts has said where things are kept.
   const { endPrograms, FolderInUse, holdFolder } = await import('./folder.ts')
-  const { openConversations } = await import('./conversations.ts')
-  const { openRooms } = await import('./rooms.ts')
+  const { openOrca } = await import('./orca.ts')
+  const { accountsBefore, openAccounts, placeAccounts } = await import('./accounts.ts')
+  const { agentNamed, onComputer, prepareAgents } = await import('./agents.ts')
+  const { openArranging } = await import('./arranging.ts')
+  const { openCompanions } = await import('./companions.ts')
+  const { openSettings } = await import('./settings.ts')
+  const { openUsage } = await import('./usage.ts')
   const { actionsOf } = await import('./actions.ts')
 
-  let conversations: Conversations | undefined
-  let rooms: ReturnType<typeof OpenRooms> | undefined
+  /** What is to be closed, the last that was opened first. */
+  const open: (() => unknown)[] = []
   let release = () => {}
   const threads = new Set<Worker>()
   process.on('worker', (thread) => {
     threads.add(thread)
     thread.once('exit', () => threads.delete(thread))
   })
-  const window = new JsonRpcLineTransport(process.stdin, process.stdout)
+  const window = new JsonRpcLineTransport(process.stdin, OUT)
   const notify: Notify = (name, params) => window.notify(name, params)
   /** Leaving waits for every thread, and nothing ends one that is in the middle of something native. This does not wait. */
   const drop = () => process.kill(process.pid, 'SIGKILL')
@@ -46,8 +51,7 @@ async function main(): Promise<void> {
       console.error(`closing took more than ${SAVING / 1000} seconds, and not all of it may be kept`)
       drop()
     }, SAVING)
-    await rooms?.close()
-    await conversations?.close()
+    for (const close of open.reverse()) await close()
     clearTimeout(late)
     release()
     setTimeout(() => {
@@ -68,18 +72,46 @@ async function main(): Promise<void> {
     process.exit(IN_USE)
   }
 
-  const settings = join(DATA, 'host.json')
-  const { commands = {}, computerSignIn = [], ...unknown } = existsSync(settings) ? JSON.parse(readFileSync(settings, 'utf8')) : {}
-  // Left out in silence, it would look as if it had been done.
-  if (Object.keys(unknown).length) throw new Error(`host.json says ${Object.keys(unknown).join(', ')}, which the host does not know`)
-  conversations = await openConversations({ data: DATA, state: STATE, commands, computer: computerSignIn }).catch((error) => {
-    throw new Error(`with what host.json says, the host cannot start: ${error.message}`, { cause: error })
+  const settings = openSettings(join(DATA, 'host.json')), { commands, computerSignIn: computer } = settings.now
+  Object.keys(commands).forEach(agentNamed)
+  computer.forEach(onComputer)
+  const places = placeAccounts({ data: DATA, computer }), usage = openUsage(STATE)
+  // The first start with all of Orca takes along the accounts there were before it.
+  const before = existsSync(join(STATE, 'orca-profile-index.json')) ? {} : await accountsBefore(STATE)
+  let orca: Orca, arranged: Arranged
+  const bots = () => orca.runtime.parts.bots.bots.list()
+  const companions = openCompanions({ file: join(DATA, 'memory.db'), orca: () => orca })
+  open.push(companions.close)
+  prepareAgents({
+    ...places, bots, begins: usage.begins,
+    // A project's workspace has the project's id ahead of its folder.
+    hasGit: (workspaceId) => (orca.store.getRepo(workspaceId.split('::')[0]!)?.kind ?? 'folder') === 'git',
+    brings: async (bot, words) => [await companions.brings(bot, words), arranged.takeOverheard(bot.id)]
   })
-  rooms = openRooms({ data: DATA, conversations, notify })
-  conversations.onStatus((status) => notify('agentSession.status', status))
-  conversations.onMakers((makers) => notify('makers.changed', { makers }))
+  orca = await openOrca({
+    data: DATA, state: STATE,
+    settle(store) {
+      const { sourceControlAi, telemetry } = store.getSettings()
+      store.updateSettings({
+        ...before,
+        agentDefaultEnv: places.folders(), agentCmdOverrides: commands, agentWorkspaceTrustEnabled: true, automaticAccountSwitching: true,
+        // A helper is a conversation as any other, and nobody has to look for it in a terminal. What Orca's hooks would tell of agents in terminals they
+        // would write into the person's own folders.
+        agentDefaultSurface: 'chat', agentStatusHooksEnabled: false,
+        // Pages drawn by an agent into the conversation are nothing this window can show, and Orca is told nothing of what is done here.
+        nativeChatInlineVisuals: false, telemetry: { ...telemetry, optedIn: false },
+        // Orca asks for a title in English and does not say in which language it is to be.
+        sourceControlAi: { ...sourceControlAi, actions: { ...sourceControlAi?.actions, conversationName: { commandInputTemplate: '{basePrompt}\n\nWrite the title in the language of the first request.' } } }
+      })
+    }
+  })
+  open.push(orca.close)
+  const accounts = await openAccounts({ orca, programs: places.programs })
+  open.push(accounts.close)
+  arranged = openArranging({ orca, settings, makers: accounts.signedIn })
+  open.push(arranged.close)
 
-  const actions: Record<string, (params: any) => unknown> = actionsOf({ conversations, rooms, notify, file: settings, commands, computer: computerSignIn })
+  const actions: Record<string, (params: any) => unknown> = actionsOf({ orca, accounts, companions, arranged, usage, settings, notify })
   window.onRequest(async (method, params) => {
     const action = actions[method]
     if (!action) throw new Error(`no such method: ${method}`)
@@ -88,7 +120,7 @@ async function main(): Promise<void> {
 
   // The window going away closes this too: no second background is left behind.
   process.stdin.on('end', close)
-  process.stdout.on('error', close)
+  OUT.on('error', close)
   process.on('SIGTERM', close)
   process.on('SIGINT', close)
   window.start()

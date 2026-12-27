@@ -1,9 +1,11 @@
 // How a Daoris program is bundled when it uses refs/: their sources, their aliases, their third-party versions.
-import { build, type Plugin } from 'esbuild'
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { build, type BuildOptions, type Plugin } from 'esbuild'
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire, isBuiltin } from 'node:module'
 import { join, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { INSTEAD } from '../instead/list.ts'
+import { insteadOfTheirs } from './instead.ts'
 import { stageNativeAddons } from './native.ts'
 import { assertReady, REPOS, readManifest, wantedVersions, workspaceMembers, type Repo } from './repos.ts'
 
@@ -18,34 +20,23 @@ type OrcaRecipe = {
 }
 const RECIPE = join(orca.dir, 'config/scripts/orcad-distribution/server-bundle/orcad-entry-build.mjs')
 
+/** The `orca` command, which agents run to reach the host. Orca's launcher for a server looks for it, and for its version, under `out`. */
+const COMMAND = 'src/cli/index.ts'
+
 /** Native addons: loaded from node_modules when something asks for them, never bundled. */
 const NATIVE = new Set(['node-pty', '@parcel/watcher', '@vscode/windows-process-tree'])
 /** Packages that only send data out. The build has none of them; loading one says so. */
 const LEFT_OUT = new Set(['posthog-node'])
 
-/** Orca's code for Codex, and what it counts Claude's use from, all of which looks for the person's own in their home folder. */
-const CODEX_CODE = /[\\/]orca[\\/]src[\\/]main[\\/](codex|codex-accounts|claude-usage|rate-limits[\\/]providers[\\/]codex)[\\/]/
-/** What stands in for `node:os` there, so that the host can name another folder. */
-const CODEX_HOME = join(import.meta.dirname, '..', 'src', 'codex-home.ts')
-/** The one place that has the next maker's agent told what came before, and what stands in for that there. */
-const HANDING_OVER = /[\\/]agent-session-wire[\\/]delivery[\\/]structured-agent-session-handover\.ts$/
-const HANDOFF = join(import.meta.dirname, '..', 'src', 'handoff.ts')
-/** What signs in to Codex in place of Orca's, which does it in a console window. */
-const CODEX_LOGIN = join(import.meta.dirname, '..', 'src', 'codex-login.ts')
-
 /** A package may resolve its own name, so its members resolve from their own folder, by their own exports. */
 const RESOLVED = Symbol('resolved')
 
-/** `missing` collects the third-party packages their code asks for and our lists do not have, and `replaced` what stood in for a file. */
-function refs(missing: Set<string>, replaced: Set<string>): Plugin {
+/** `missing` collects the third-party packages their code asks for and our lists do not have. */
+function refs(missing: Set<string>): Plugin {
   const members = new Map(REPOS.map((repo) => [repo, workspaceMembers(repo)]))
   return {
     name: 'refs',
     setup(bundle) {
-      const instead = (path: string) => (replaced.add(path), { path })
-      bundle.onResolve({ filter: /^(node:)?os$/ }, ({ importer }) => (CODEX_CODE.test(importer) ? instead(CODEX_HOME) : undefined))
-      bundle.onResolve({ filter: /[\\/]structured-agent-session-provider-handoff$/ }, ({ importer }) => (HANDING_OVER.test(importer) ? instead(HANDOFF) : undefined))
-      bundle.onResolve({ filter: /[\\/]codex-login-session$/ }, () => instead(CODEX_LOGIN))
       // Aliases a repository declares for itself (Orca's `#shared/*`, their tsconfig paths) esbuild already reads.
       bundle.onResolve({ filter: /^[@a-z]/i }, async (args) => {
         const { path, kind, importer } = args
@@ -82,10 +73,33 @@ const jsoncParser: Plugin = {
   }
 }
 
+/** Bundles one file of ../src by itself, with nothing of ours in the place of theirs: to hold the two against each other. */
+export async function bundleAsTheyAre({ entry, outfile }: { entry: string; outfile: string }): Promise<void> {
+  assertReady()
+  const recipe: OrcaRecipe = await import(pathToFileURL(RECIPE).href), missing = new Set<string>()
+  await build({ ...recipe.ORCAD_COMMONJS_MODULE_OPTIONS, entryPoints: [join(import.meta.dirname, '..', 'src', `${entry}.ts`)], outfile, bundle: true, platform: 'node', target: 'node26', format: 'cjs', conditions: ['orca-source'], plugins: [refs(missing), jsoncParser, ...recipe.ORCAD_BUNDLE_PLUGINS], logLevel: 'error' })
+  if (missing.size) throw new Error([...missing].join('\n'))
+}
+
+/** Has each of ours that puts other words into Orca's look for the place once. Else that would show only when somebody comes to need it. `outfile` ends in
+ *  `.cjs`: in a checkout that was never built nothing beside it says yet that it is CommonJS. */
+async function tryOut(outfile: string, how: BuildOptions): Promise<void> {
+  const tried = INSTEAD.filter(({ tries }) => tries), folder = join(import.meta.dirname, '..', 'instead')
+  const contents = tried.map(({ ours, tries }, at) => `import { ${tries} as try${at} } from ${JSON.stringify(join(folder, ours))}\ntry${at}()`).join('\n')
+  await build({ ...how, stdin: { contents, resolveDir: folder, loader: 'ts' }, outfile, bundle: true, platform: 'node', target: 'node26', format: 'cjs', conditions: ['orca-source'], logLevel: 'error' })
+  try {
+    createRequire(outfile)(outfile)
+  } catch (error) {
+    throw new Error(`packages/refs/instead does not follow refs/orca. See its list.ts:\n${(error as Error).message}`)
+  } finally {
+    rmSync(outfile, { force: true })
+  }
+}
+
 export type Built = { files: number; bytes: number; packages: string[] }
 
-/** Bundles `entry` into `outdir`, with every worker Orca's recipe names, where its code looks for them, and both licences. */
-export async function buildWithRefs({ entry, outdir }: { entry: string; outdir: string }): Promise<Built> {
+/** Bundles `entries` into `outdir`, each under its name, with every worker Orca's recipe names, where its code looks for them, and both licences. */
+export async function buildWithRefs({ entries, outdir }: { entries: Record<string, string>; outdir: string }): Promise<Built> {
   assertReady()
   const recipe: OrcaRecipe = await import(pathToFileURL(RECIPE).href)
   mkdirSync(join(outdir, 'licenses'), { recursive: true })
@@ -93,10 +107,10 @@ export async function buildWithRefs({ entry, outdir }: { entry: string; outdir: 
     in: join(orca.dir, file),
     out: recipe.orcadChildOutputFilename(file).replace(/\.js$/, '')
   }))
-  const missing = new Set<string>(), replaced = new Set<string>()
+  const missing = new Set<string>(), instead = insteadOfTheirs(orca.dir)
   const { metafile } = await build({
     ...recipe.ORCAD_COMMONJS_MODULE_OPTIONS,
-    entryPoints: [{ in: entry, out: 'main' }, ...workers],
+    entryPoints: [...Object.entries(entries).map(([out, file]) => ({ in: file, out })), ...workers, { in: join(orca.dir, COMMAND), out: 'out/cli/index' }],
     outdir,
     bundle: true,
     platform: 'node',
@@ -104,16 +118,18 @@ export async function buildWithRefs({ entry, outdir }: { entry: string; outdir: 
     format: 'cjs',
     conditions: ['orca-source'],
     define: { ...recipe.ORCAD_COMMONJS_MODULE_OPTIONS.define, 'process.env.NODE_ENV': '"production"' },
-    plugins: [refs(missing, replaced), jsoncParser, ...recipe.ORCAD_BUNDLE_PLUGINS],
+    plugins: [instead.plugin, refs(missing), jsoncParser, ...recipe.ORCAD_BUNDLE_PLUGINS],
     legalComments: 'eof',
     metafile: true,
     logLevel: 'error'
   })
   if (missing.size) throw new Error(`packages/refs/deps does not follow refs/:\n${[...missing].join('\n')}`)
-  // Left out in silence, Orca's own would run, and nobody would see it.
-  for (const one of [CODEX_HOME, HANDOFF, CODEX_LOGIN]) if (!replaced.has(one)) throw new Error(`${one} stands in for nothing any more: Orca has moved what it was there for`)
+  await instead.mustStand()
+  await tryOut(join(outdir, 'tried.cjs'), { ...recipe.ORCAD_COMMONJS_MODULE_OPTIONS, plugins: [refs(missing), jsoncParser, ...recipe.ORCAD_BUNDLE_PLUGINS] })
   // The bundle is CommonJS, as Orca builds its own server; the packages around it are not.
-  writeFileSync(join(outdir, 'package.json'), `${JSON.stringify({ private: true, type: 'commonjs' })}\n`)
+  const typed = { private: true, type: 'commonjs' }
+  writeFileSync(join(outdir, 'package.json'), `${JSON.stringify(typed)}\n`)
+  writeFileSync(join(outdir, 'out', 'package.json'), `${JSON.stringify({ ...typed, version: readManifest(orca.dir).version })}\n`)
   for (const { name, dir } of REPOS) copyFileSync(join(dir, 'LICENSE'), join(outdir, 'licenses', `${name}.txt`))
   await stageNativeAddons(outdir)
 

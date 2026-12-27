@@ -73,8 +73,12 @@ const { symlinkSync } = fs
 const { symlink } = fs.promises
 fs.symlinkSync = (...about) => link(symlinkSync, ...about)
 fs.promises.symlink = async (...about) => link(symlink, ...about)
-// It has no fsync either, and Orca wants one before it takes a copied conversation for written.
+// It has no fsync either, and Orca wants one before it takes a file for written. Nothing is cut off here so hard that it would matter.
 const file = await fs.promises.open(process.env.WATCH, 'a')
-Object.getPrototypeOf(file).sync = async () => {}
+for (const name of ['sync', 'datasync']) Object.getPrototypeOf(file)[name] = async () => {}
 await file.close()
+for (const name of ['fsync', 'fdatasync']) {
+  fs[name] = (_, done) => process.nextTick(done, null)
+  fs[`${name}Sync`] = () => {}
+}
 syncBuiltinESMExports()

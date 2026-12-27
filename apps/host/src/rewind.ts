@@ -6,10 +6,10 @@ import {
   checkpointScopeRefPrefix,
   listPopulatedSubmodules,
   rewindCheckpointStorage,
-  runCheckpointGit,
-  type ConversationHost
+  runCheckpointGit
 } from '@daoris/refs/orca'
 import { relative } from 'node:path'
+import { conversations, type Orca } from './orca.ts'
 
 export type FileChange = { path: string; change: 'overwritten' | 'deleted' | 'brought back' }
 const CHANGES: Record<string, FileChange['change']> = { A: 'brought back', D: 'deleted' }
@@ -20,7 +20,8 @@ export type Preview =
   | { canRestoreFiles: true; files: FileChange[]; seen: string }
 
 /** What putting back the files from before the turn that `itemId` opened would change. */
-export async function previewRewind(host: ConversationHost, sessionId: string, itemId: string): Promise<Preview> {
+export async function previewRewind({ sessionId, itemId }: { sessionId: string; itemId: string }): Promise<Preview> {
+  const host = conversations()
   const available = await host.checkRewindCheckpoint(sessionId, itemId)
   if (!available.canRestoreFiles) return available
   const point = await rewindCheckpointStorage(host.deps.journalDatabase).read({ kind: 'lookup', sessionId, itemId })
@@ -43,4 +44,15 @@ export async function previewRewind(host: ConversationHost, sessionId: string, i
     }
   }
   return { canRestoreFiles: true, files, seen: seen.join() }
+}
+
+/** `seen` is what the preview gave, where the files are to go back too. */
+export async function rewind(orca: Orca, { sessionId, itemId, restoreFiles = false, seen }: { sessionId: string; itemId: string; restoreFiles?: boolean; seen?: string }): Promise<{ filesRestored?: boolean }> {
+  if (restoreFiles) {
+    const now = await previewRewind({ sessionId, itemId })
+    if (!now.canRestoreFiles) throw new Error(`the files cannot be put back: ${now.reason}`)
+    if (now.seen !== seen) throw new Error('the files are not as they were when it was shown which of them would change')
+  }
+  const { epoch: expectedEpoch } = (await conversations().history({ sessionId, direction: 'tail', limit: 1 })).page
+  return orca.act('agentSession.rewind', sessionId, { itemId, expectedEpoch, restoreFiles })
 }

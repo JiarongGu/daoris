@@ -22,7 +22,8 @@
     "./build": "./tools/build.ts"
   },
   "scripts": {
-    "typecheck": "tsc"
+    "typecheck": "tsc && node tools/typecheck-instead.ts",
+    "test": "node --test \"tools/*.test.ts\""
   },
   "devDependencies": {
     "@types/node": "22.20.1",
