@@ -51,7 +51,7 @@ export type Choice = { id: string; question: string; /** What it is about, in a 
 export type Question = { kind: 'question'; question: string; questions?: readonly Choice[]; freeTextQuestionId?: string } & Prompt
 /** `steered` is one that was ended only to take the words that came next. `userItemId` is what opened it, and its own row where
  *  the agent went to work without having been told anything. */
-export type TurnState = { state: 'running' | 'completed' | 'interrupted' | 'unverifiable'; outcome?: string; steered?: true; userItemId?: string; startedAt?: number; completedAt?: number; contextUsage?: Filling }
+export type TurnState = { /** By which it is stopped, and no other. */ turnId?: string; state: 'running' | 'completed' | 'interrupted' | 'unverifiable'; outcome?: string; steered?: true; userItemId?: string; startedAt?: number; completedAt?: number; contextUsage?: Filling }
 /** How much of what a model can hold at once is taken, as its maker last said. A maker says one of these, or nothing. */
 export type Filling = {
   window?: { tokens: number }
@@ -99,7 +99,7 @@ export type ItemBody =
       /** The words are a command to the conversation itself, such as `compact`. With `idle` Orca gave it, while nobody was there. */
       command?: { name: string; instructions?: string; idle?: true }
       /** Each of these is there where the words are not the person's own: Orca's, those of a time that was kept, or another agent's. */
-      origin?: string; automationRun?: { automation: { name: string } }; from?: { senders?: readonly { name: string | null }[] }; memorySource?: string }
+      origin?: string; automationRun?: { runId?: string; automation: { name: string } }; from?: { senders?: readonly { name: string | null }[] }; memorySource?: string }
   | { kind: 'tool-call'; name: string; callId?: string; input: unknown; state: 'running' | 'completed' | 'failed'; endedAs?: string; output?: Payload; editPatch?: unknown }
   | Approval
   | Question
@@ -231,14 +231,24 @@ export interface ConversationHost {
     store: {
       getConversation(sessionId: string): { provider: string; location: Location; currentFence: number } | null
       getRecord(sessionId: string): SessionRecord | null
+      listConversations(): SavedConversation[]
+      isSessionTabVisible(sessionId: string): boolean
+      /** The words of a set time that wait in a conversation for the turn before them. Without `runId` it is one of `reuseSendIds`. */
+      cardsQueuedByAutomation(of: { automationId: string; reuseSendIds: readonly string[] }): Promise<{ sessionId: string; messageId: string; runId?: string }[]>
     }
   }
+  /** Tells whoever follows how conversations stood when they were last open. */
+  readonly clientDelivery: { publishSavedStatusGroup(visit: (publish: (one: SavedConversation) => void) => void): void }
   checkRewindCheckpoint(sessionId: string, itemId: string): Promise<{ canRestoreFiles: true } | { canRestoreFiles: false; reason: string }>
   /** Not `ok` when the caller's place in the conversation is gone; the page is the newest either way. */
   history(request: { sessionId: string; direction: 'tail'; limit?: number }): Promise<{ ok: boolean; page: HistoryPage }>
 }
+type SavedConversation = { sessionId: string }
 /** The one that is open. */
 export declare function getStructuredAgentSessionHost(): ConversationHost | null
+export declare function automationRunOperationId(run: Pick<AutomationRun, 'id' | 'createdAt'>, purpose: 'reuse-send'): string
+/** Gives back those that were still waiting, and are not any more. */
+export declare function withdrawUnsettledQueuedMessages(host: ConversationHost, sessionId: string, which: { matches(card: { messageId: string }): boolean }): Promise<{ messageId: string }[]>
 
 /** `given` is called once the agent has it, with whether Orca wrote down that it has what `instructionsKey` stands for. */
 type Ahead = { text: string; instructionsKey?: string; given(receipt: { instructionsRecorded: boolean }): void }
@@ -250,6 +260,8 @@ export type HostNeeds = {
   resolveAgentLaunchEnv(agent: string): Record<string, string>
   /** What tools of somebody else's an agent has, asked as it is started. */
   resolveSessionToolServers?(record: SessionRecord, ...about: readonly never[]): Promise<ToolServers>
+  /** Whether those have changed since, by conversation. */
+  launchTools?: Record<'changed' | 'outdated' | 'hostChanges', (sessionId: string) => unknown>
   turnContext: Record<'plan' | 'launchUpdate', (sessionId: string, message: SendBody, held?: string | null, ...about: readonly never[]) => Promise<Ahead | null>> & {
     /** What goes with one message of the person's, whatever the turn. */
     mentions?(sessionId: string, message: SendBody): Promise<string | null>
@@ -258,6 +270,10 @@ export type HostNeeds = {
   }
 }
 export type ToolServers = { readonly tools: unique symbol }
+/** By which project the companion in a conversation has the tools there are for everybody. Where that is none it goes by their home. */
+export declare function setProjectOf(how: (sessionId: string) => string | undefined): void
+/** Whatever is asked of those tools meanwhile is for this conversation. */
+export declare function inTalk<T>(sessionId: string | undefined, act: () => T): T
 /** With `server` beside them, for an agent of that maker. */
 export declare function withToolServer(theirs: ToolServers | undefined, server?: { name: string; url: string; token: string }, agent?: string): ToolServers
 export declare function setHostNeeds(more: (theirs: HostNeeds) => HostNeeds): void
@@ -402,6 +418,9 @@ export type Automation = {
   /** `runsIn` is where: each time in a conversation of its own, or in the one named by `chat`, or else in the one a bot and the person always have. */
   bot?: { botId: string; runsIn: 'new' | 'chat'; chat?: { sessionId: string; title?: string }; resultsTo: 'chat' | 'none' }
   workspaceId?: string | null
+  /** Each time in a copy of its own, or in `workspaceId`, and there in the conversation from the time before where `reuseSession` is. */
+  workspaceMode?: 'existing' | 'new_per_run'
+  reuseSession?: boolean
   /** Cron, or a recurrence rule. It says nothing where `once` is there, or `on`. */
   rrule: string
   dtstart: number
@@ -446,7 +465,9 @@ export type SignInAttempt = { flowId: string; revision: number } & ({ state: 'wa
 
 
 /** What is not committed in a folder under git, and where its branch stands with the one it was last sent to. */
-export type GitStands = { entries: { path: string; status: string; area: 'staged' | 'unstaged' | 'untracked'; oldPath?: string }[]; branch?: string; readError?: string; upstreamStatus?: { hasUpstream: boolean; ahead: number; behind: number } }
+export type GitStands = { entries: { path: string; status: string; area: 'staged' | 'unstaged' | 'untracked'; oldPath?: string }[]; branch?: string; head?: string; readError?: string; upstreamStatus?: { hasUpstream: boolean; ahead: number; behind: number } }
+/** What is in a copy and nowhere else, and no part of the repository, such as a `.env`. `complete` is false where there was too much to look through. */
+export type AtRisk = { count: number; samplePaths: string[]; complete: boolean }
 /** What a branch has that the one at `baseRef` has not. */
 export type Branched = { summary: { status: string; baseRef: string; baseOid?: string; headOid: string; mergeBase: string; commitsAhead: number; commitsBehind?: number }; entries: { path: string; status: string; oldPath?: string }[] }
 /** A branch as it was put before others to be taken in, and what was checked of it. */
@@ -695,7 +716,10 @@ export declare function rewindCheckpointStorage(database: JournalDatabase): {
 export declare function checkpointScopeRefPrefix(sessionId: string): string
 export declare function captureGitCheckpoint(target: GitTarget, ref: string): Promise<{ commitOid: string }>
 export declare function listPopulatedSubmodules(target: GitTarget): Promise<string[]>
-export declare function runCheckpointGit(target: GitTarget, args: readonly string[]): Promise<{ stdout: string }>
+export declare function buildCheckpointEnv(more?: NodeJS.ProcessEnv): NodeJS.ProcessEnv
+export declare function runCheckpointGit(target: Partial<GitTarget> & Pick<GitTarget, 'cwd'>, args: readonly string[], options?: { env?: NodeJS.ProcessEnv }): Promise<{ stdout: string }>
+/** What git calls all that is in a folder now, committed or not. Nothing is staged for it. */
+export declare function treeNow(target: Partial<GitTarget> & Pick<GitTarget, 'cwd'>): Promise<string>
 
 /** Throws an error whose `code` is `orcad_instance_lock_held` while another process holds the folder. */
 export declare function acquireOrcadInstanceLock(

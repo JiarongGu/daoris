@@ -2,59 +2,70 @@
 // seen here, and stopped here.
 import { useMemo, useState } from "react";
 import { Button, Empty, Section, Stack, useToast } from "@daoris/ui/foundation";
-import { Dialog } from "@daoris/ui/navigation";
+import { Dialog, useConfirm } from "@daoris/ui/navigation";
 import { ScheduleEditor, ScheduleList, UpcomingRuns, type ScheduleData, type ScheduleDraft } from "@daoris/ui/operations";
 import type { Automation } from "@daoris/refs/orca";
+import { branchName } from "../core/copies.ts";
 import { inFolder, useDesk } from "../core/desk.ts";
-import { makerName, usePeople } from "../core/people.ts";
-import { act, orca, readTimes, useStore } from "../core/store.ts";
-import { checkRule, isUnderWay, keptAs, nextOf, outcomeOf, ruleOf } from "../core/times.ts";
-import { useSay } from "../core/words.ts";
+import { useUnsaid } from "../core/kept.ts";
+import { makerName, readyMakers, usePeople } from "../core/people.ts";
+import { call, now, orca, readTimes, useStore, type Project } from "../core/store.ts";
+import { agentKey, AS_IT_IS, checkRule, draftOf, isUnderWay, nextOf, outcomeOf, ruleOf, toldOf } from "../core/times.ts";
+import { useSay, type Say } from "../core/words.ts";
+import { useSignIn } from "../parts/Directory.tsx";
 
-/** Without a companion a maker's agent does it, in the folder itself. */
-const agentKey = (maker: string) => `agent/${maker}`;
+/** Whoever works at home is told of the folder in the words themselves, as when a conversation begins. */
+const told = (prompt: string, project: Project | undefined, say: Say) => project ? `${inFolder(project.folder, say)}\n\n${prompt}` : prompt;
+const split = (prompt: string, projects: readonly Project[], say: Say) => { const project = projects.find(({ folder }) => prompt.startsWith(`${inFolder(folder, say)}\n\n`)); return { project, prompt: project ? prompt.slice(inFolder(project.folder, say).length + 2) : prompt }; };
+
+/** One that is new, or one as it is. What was written and not saved is there again the next time, unless the one it was about has changed since. */
+function Editing({ one, onDone }: { one: Automation | undefined; onDone: () => void }) {
+  const say = useSay(), words = say.times, people = usePeople(), projects = useStore(state => state.projects), home = useStore(state => state.home), companions = useStore(state => state.companions), makers = useStore(state => state.makers), accounts = useStore(state => state.accounts), installed = useStore(state => state.installed);
+  const [draft] = useState(() => one && draftOf(one, { projects, ...split(one.prompt, projects, say) }, say)), from = JSON.stringify(draft), [half, keep] = useUnsaid<{ from: string | undefined; draft: ScheduleDraft } | undefined>(`time/${one?.id ?? "new"}`, undefined), [begun] = useState(half?.from === from ? half?.draft : undefined);
+  // It is Orca's that one of a companion stays one of theirs, and that one that comes round does not become one that is done once, nor the other way.
+  const by = [...one && !one.bot ? [] : companions.map(one => ({ ...people.companion(one), id: one.id })), ...one?.bot ? [] : [...new Set([...one ? [one.agentId] : [], ...readyMakers({ makers, accounts, installed }).map(({ agent }) => agent)])].map(agent => ({ id: agentKey(agent), name: words.agentOf(makerName(makers, agent)) }))];
+  const copy = projects.flatMap(({ workspaces }) => workspaces).find(({ id }) => id === one?.workspaceId);
+  const places = [...draft?.place === AS_IT_IS ? [{ id: AS_IT_IS, kind: "folder" as const, name: one!.workspaceMode === "new_per_run" ? words.ownCopy : words.inCopy(branchName(copy?.branch)) }] : [], { id: "", kind: "folder" as const, name: say.start.nowhere }, ...projects.map(({ id, name }) => ({ id, kind: "folder" as const, name }))];
+  const save = async (next: ScheduleDraft) => {
+    const all = toldOf(next, one && draft && { one, draft }, { companions, projects, home, told: (prompt, project) => told(prompt, project, say) }, say);
+    if ("error" in all) throw new Error(all.error);
+    if (!one) await orca("automation.create", all.updates);
+    else if (Object.keys(all.updates).length) await orca("automation.update", { id: one.id, updates: all.updates });
+    keep(undefined);
+    await readTimes();
+    onDone();
+  };
+  return <ScheduleEditor value={begun ?? draft ?? { place: "" }} agents={by} places={places} overlaps={[]} kinds={one && (one.once ? one.once.by ? ["once"] : [] : ["daily", "interval", "monthly"])} check={(rule, zone) => checkRule(rule, zone, say)} onDraftChange={next => keep({ from, draft: next })} onCancel={() => { keep(undefined); onDone(); }} onSave={save} />;
+}
 
 export function Times() {
-  const say = useSay(), words = say.times, people = usePeople(), { go } = useDesk(), toast = useToast(), times = useStore(state => state.times), ran = useStore(state => state.ran), companions = useStore(state => state.companions), projects = useStore(state => state.projects), home = useStore(state => state.home), makers = useStore(state => state.makers), accounts = useStore(state => state.accounts), rooms = useStore(state => state.rooms);
-  const [writing, write] = useState<Automation | "new">(), signedIn = accounts.filter(({ accounts }) => accounts.some(({ needsSignIn }) => !needsSignIn));
-  /** Whoever works at home is told of the folder in the words themselves, as when a conversation begins. */
-  const split = (prompt: string) => { const project = projects.find(({ folder }) => prompt.startsWith(`${inFolder(folder, say)}\n\n`)); return { project, words: project ? prompt.slice(inFolder(project.folder, say).length + 2) : prompt }; };
+  const say = useSay(), words = say.times, people = usePeople(), { go } = useDesk(), toast = useToast(), times = useStore(state => state.times), ran = useStore(state => state.ran), companions = useStore(state => state.companions), projects = useStore(state => state.projects), rooms = useStore(state => state.rooms), { ready, needs, toNeeds } = useSignIn();
+  const [writing, write] = useState<Automation | "new">(), [ask, asking] = useConfirm();
   const schedules = useMemo(() => times.map((one): ScheduleData => {
     const companion = companions.find(({ id }) => id === one.bot?.botId), runs = ran[one.id] ?? [], failed = one.bot && !companion ? words.nobody : companion?.rests && one.enabled ? words.rests(companion.name) : undefined;
-    return { id: one.id, title: one.name, prompt: split(one.prompt).words, rule: ruleOf(one, say), zone: one.timezone ?? "", on: one.enabled, next: one.enabled ? nextOf(one, 24) : [], who: companion ? people.companion(companion) : people.seat({ name: one.agentId, maker: one.agentId }), running: runs.some(isUnderWay), outcomes: runs.map(outcomeOf).toReversed(), ...failed && { error: failed } };
+    return { id: one.id, title: one.name, prompt: split(one.prompt, projects, say).prompt, rule: ruleOf(one, say), zone: one.timezone ?? "", on: one.enabled, next: one.enabled ? nextOf(one, 24) : [], who: companion ? people.companion(companion) : people.seat({ name: one.agentId, maker: one.agentId }), running: runs.some(isUnderWay), outcomes: runs.map(outcomeOf).toReversed(), ...failed && { error: failed } };
   }), [times, ran, companions, people, say, projects]);
 
-  const find = (id: string) => times.find(one => one.id === id)!, change = async (id: string, updates: object) => { await orca("automation.update", { id, updates }); await readTimes(); };
+  /** It is changed as it is now: a companion can have changed it meanwhile. */
+  const edit = async (id: string) => { await readTimes(); write(now().times.find(one => one.id === id)); };
+  const change = async (id: string, updates: object) => { await orca("automation.update", { id, updates }); await readTimes(); };
   /** A run is a conversation of its own. One that never began has only its reason. */
   const open = (session: string | undefined, text = "") => { const room = rooms.find(({ seats }) => seats.some(one => one.session === session)); if (room) go({ to: "room", room: room.id }); else toast.show({ title: text || words.gone }); };
-  const stop = async (id: string) => { const run = ran[id]?.find(isUnderWay); if (!run) return; await (run.chatSessionId ? act("cancel", run.chatSessionId) : orca("automation.cancelRun", { automationId: id, runId: run.id })); await readTimes(); };
-  const save = async ({ title: name, prompt, rule, zone: timezone, who = "", place, missed }: ScheduleDraft) => {
-    // One that cannot be chosen here stays as it is kept.
-    const was = writing === "new" ? undefined : writing, kept = rule.kind === "other" ? { rrule: was!.rrule, ...was!.once && { once: was!.once } } : keptAs(rule, timezone, say), companion = companions.find(({ id }) => id === who), project = projects.find(({ id }) => id === place), at = project ?? home;
-    if ("error" in kept) throw new Error(kept.error);
-    const said = {
-      name, prompt: companion && project ? `${inFolder(project.folder, say)}\n\n${prompt}` : prompt, timezone, ...kept, missedRunGraceMinutes: missed === "skip" ? 1 : 720,
-      ...companion ? { agentId: companion.maker, bot: { runsIn: "new", resultsTo: "chat", ...was?.bot, botId: companion.id } } : { agentId: who.slice(agentKey("").length), workspace: `id:${at!.workspaces.find(({ isMain }) => isMain)!.id}`, workspaceMode: "existing" },
-    };
-    // Whose it is cannot be changed to nobody's, nor the other way, so it is kept anew then.
-    if (was && !!was.bot === !!companion && !!was.once === !!kept.once) await orca("automation.update", { id: was.id, updates: said });
-    else { await orca("automation.create", { ...said, dtstart: Date.now() }); if (was) await orca("automation.delete", { id: was.id }); }
+  const stop = async (id: string) => {
+    const run = ran[id]?.find(isUnderWay), how = run && await call("time.stop", { automation: id, run: run.id });
+    if (how && how !== "stopped") toast.show({ title: words.unstopped[how] });
     await readTimes();
-    write(undefined);
   };
+  const remove = async (id: string) => { const one = times.find(one => one.id === id)!; if (await ask({ tone: "danger", title: words.askDelete(one.name), description: words.noteDelete, confirmLabel: say.remove.talk })) { await orca("automation.delete", { id }); await readTimes(); } };
 
-  const agents = [...companions.map(people.companion), ...signedIn.map(({ agent }) => ({ id: agentKey(agent), name: words.agentOf(makerName(makers, agent)) }))].map(one => ({ ...one, id: one.id.replace(/^companion\//, "") }));
-  const places = [{ id: "", kind: "folder" as const, name: say.start.nowhere }, ...projects.map(({ id, name }) => ({ id, kind: "folder" as const, name }))];
-  const draftOf = (one: Automation): Partial<ScheduleDraft> => { const { project, words: prompt } = split(one.prompt); return { title: one.name, prompt, rule: ruleOf(one, say), zone: one.timezone, who: one.bot?.botId ?? agentKey(one.agentId), place: project?.id ?? projects.find(({ workspaces }) => !one.bot && workspaces.some(({ id }) => id === one.workspaceId))?.id ?? "", missed: (one.missedRunGraceMinutes ?? 720) > 1 ? "run-once" : "skip" } as Partial<ScheduleDraft>; };
-  const canKeep = agents.length > 0, isSoon = schedules.some(({ on, next = [] }) => on && next[0] !== undefined && Number(next[0]) < Date.now() + 86_400_000);
-  if (!schedules.length && !writing) return <Empty layout="page" title={words.none} description={words.note} actions={canKeep ? <Button variant="solid" icon="plus" onClick={() => write("new")}>{words.add}</Button> : <Button variant="solid" onClick={() => go({ to: "settings", section: "accounts" })}>{say.start.needAccount}</Button>} />;
+  const canKeep = companions.length > 0 || ready, isSoon = schedules.some(({ on, next = [] }) => on && next[0] !== undefined && Number(next[0]) < Date.now() + 86_400_000), done = () => write(undefined);
+  const editor = <Dialog open={!!writing} width="lg" title={writing === "new" ? words.add : words.edit} onOpenChange={done}>{writing && <Editing key={writing === "new" ? "new" : writing.id} one={writing === "new" ? undefined : writing} onDone={done} />}</Dialog>;
+  if (!schedules.length && !writing) return <Empty layout="page" art="inbox" title={words.none} description={words.note} actions={canKeep ? <Button variant="solid" icon="plus" onClick={() => write("new")}>{words.add}</Button> : <Button variant="solid" onClick={toNeeds}>{needs}</Button>} />;
   return <Stack gap={8}>
-    {isSoon && <Section title={words.soon}><UpcomingRuns schedules={schedules} onOpen={id => write(find(id))} /></Section>}
+    {isSoon && <Section title={words.soon}><UpcomingRuns schedules={schedules} onOpen={id => void edit(id)} /></Section>}
     {schedules.length > 0 && <Section title={words.title} description={words.note} actions={canKeep && <Button size="sm" icon="plus" onClick={() => write("new")}>{words.add}</Button>}>
-      <ScheduleList schedules={schedules} onToggle={(id, enabled) => change(id, { enabled })} onRunNow={async id => { await orca("automation.runNow", { id }); await readTimes(); }} onStop={stop} onEdit={id => write(find(id))} onDelete={async id => { await orca("automation.delete", { id }); await readTimes(); }} onOutcome={({ run, text }) => open(run, text)} />
+      <ScheduleList schedules={schedules} onToggle={(id, enabled) => change(id, { enabled })} onRunNow={async id => { await orca("automation.runNow", { id }); await readTimes(); }} onStop={stop} onEdit={edit} onDelete={remove} onOutcome={({ run, text }) => open(run, text)} />
     </Section>}
-    <Dialog open={!!writing} width="lg" title={writing === "new" ? words.add : words.edit} onOpenChange={() => write(undefined)}>
-      {writing && <ScheduleEditor key={writing === "new" ? "new" : writing.id} value={writing === "new" ? { place: "" } : draftOf(writing)} agents={agents} places={places} overlaps={[]} check={(rule, zone) => checkRule(rule, zone, say)} onCancel={() => write(undefined)} onSave={save} />}
-    </Dialog>
+    {editor}{asking}
   </Stack>;
 }

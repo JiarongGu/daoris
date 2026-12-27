@@ -1,6 +1,6 @@
 // The makers and their agents: which there are, what each is started with, what goes ahead of the words to it, and which models it offers.
 import {
-  agentChatPermissionModes, agentSessionInstallCommand, agentSessionInstructionsContext, agentSessionSetupFor, agentSessionSignInCommand, agentSessionSignInEnv, modelName, setHostNeeds, STRUCTURED_AGENT_RUNTIME_METADATA, structuredAgentRuntimeMetadata, tuiAgentDisplayName, WITH_FILES,
+  agentChatPermissionModes, agentSessionInstallCommand, agentSessionInstructionsContext, agentSessionSetupFor, agentSessionSignInCommand, agentSessionSignInEnv, inTalk, modelName, setHostNeeds, STRUCTURED_AGENT_RUNTIME_METADATA, structuredAgentRuntimeMetadata, tuiAgentDisplayName, WITH_FILES,
   type HostNeeds, type Model, type SendBody
 } from '@daoris/refs/orca'
 import { createHash } from 'node:crypto'
@@ -67,6 +67,7 @@ export function prepareAgents({ orca, projects, tools, hasGit, programs, started
       },
       resolveAgentLaunchEnv: (agent) => startedWith(agent, theirs.resolveAgentLaunchEnv(agent)),
       resolveSessionToolServers: tools.equip(theirs.resolveSessionToolServers),
+      ...(theirs.launchTools && { launchTools: Object.fromEntries(Object.entries(theirs.launchTools).map(([name, ask]) => [name, (sessionId: string) => inTalk(sessionId, () => ask(sessionId))])) as HostNeeds['launchTools'] }),
       turnContext: {
         ...theirs.turnContext,
         plan: ahead('plan'),

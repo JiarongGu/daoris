@@ -32,17 +32,20 @@ export interface RuleFieldProps extends RootProps {
   zone: string;
   /** 可以等的事。不给就没有“等一件事”。 */
   events?: readonly { id: string; label: string }[];
+  /** 能选哪几种。不给就都能选。 */
+  kinds?: readonly ScheduleKind[] | undefined;
   disabled?: boolean;
 }
 
-type Kind = Exclude<ScheduleRule["kind"], "manual" | "other">;
+export type ScheduleKind = Exclude<ScheduleRule["kind"], "manual" | "other">;
+type Kind = ScheduleKind;
 
 /** 什么时候跑。换一种方式再换回来，刚才填的还在。 */
-export function RuleField({ value, onChange, zone, events, disabled, className, style, ref }: RuleFieldProps) {
+export function RuleField({ value, onChange, zone, events, kinds: given, disabled, className, style, ref }: RuleFieldProps) {
   const words = useWords(), w = words.schedule, now = useClock(), kept = useRef<Partial<Record<Kind, ScheduleRule>>>({});
   const fresh = (kind: Kind): ScheduleRule => {
     switch (kind) {
-      case "daily": return { kind, times: ["09:00"], weekdays: workdays };
+      case "daily": return { kind, times: ["09:00"] };
       case "interval": return { kind, minutes: 60, from: "09:00", until: "18:00", weekdays: workdays };
       case "monthly": return { kind, days: [1], times: ["09:00"] };
       case "once": return { kind, at: joinDateTime(addDays(todayIn(zone, now), 1), "09:00") };
@@ -53,7 +56,7 @@ export function RuleField({ value, onChange, zone, events, disabled, className, 
     if (value.kind !== "manual" && value.kind !== "other") kept.current[value.kind] = value;
     onChange(kept.current[kind] ?? fresh(kind));
   };
-  const kinds = (["daily", "interval", "monthly", "once", "event"] as const).filter((kind) => kind !== "event" || events?.length);
+  const kinds = (["daily", "interval", "monthly", "once", "event"] as const).filter((kind) => (kind !== "event" || events?.length) && (!given || given.includes(kind)));
   const days = value.kind === "daily" || value.kind === "interval" ? value.weekdays ?? [1, 2, 3, 4, 5, 6, 0] as readonly Weekday[] : [];
   const setDays = (next: readonly Weekday[]) => {
     if (value.kind !== "daily" && value.kind !== "interval") return;
@@ -68,7 +71,7 @@ export function RuleField({ value, onChange, zone, events, disabled, className, 
   };
   return (
     <div style={style} ref={ref} className={cx("du-operations du-operations-rule", className)}>
-      <Segmented<Kind | ""> block aria-label={w.when} value={value.kind === "manual" ? "daily" : value.kind === "other" ? "" : value.kind} disabled={disabled} onChange={(kind) => { if (kind) swap(kind); }} options={kinds.map((kind) => ({ value: kind, label: w.kinds[kind] }))} />
+      {kinds.length > 1 && <Segmented<Kind | ""> block aria-label={w.when} value={value.kind === "manual" ? "daily" : value.kind === "other" ? "" : value.kind} disabled={disabled} onChange={(kind) => { if (kind) swap(kind); }} options={kinds.map((kind) => ({ value: kind, label: w.kinds[kind] }))} />}
       {value.kind === "other" && <div className="du-operations-rule-line"><span>{value.said}</span></div>}
       {value.kind === "interval" && (
         <div className="du-operations-rule-line">
@@ -115,6 +118,8 @@ export interface ScheduleEditorProps extends RootProps<HTMLFormElement> {
   agents?: readonly Participant[];
   places?: readonly PlaceData[];
   events?: readonly { id: string; label: string }[];
+  /** 能选哪几种时间。不给就都能选。 */
+  kinds?: readonly ScheduleKind[] | undefined;
   /** 排在最前面的时区。不给就用常用的几个，本机的和原来的总在里面；其余的可以搜。 */
   zones?: readonly string[];
   /** 这条规则接下来在哪几刻跑、说不说得通。写的时候就会问。 */
@@ -125,21 +130,24 @@ export interface ScheduleEditorProps extends RootProps<HTMLFormElement> {
   onCancel?: () => void;
   /** 内容有没有改过。关掉窗口前要不要问，由外面决定。 */
   onDirtyChange?: (dirty: boolean) => void;
+  /** 每改一处说一次，给宿主留着写了一半的。 */
+  onDraftChange?: (draft: ScheduleDraft) => void;
   /** 保存按钮左边。 */
   footer?: ReactNode;
 }
 
 const usual = ["Asia/Shanghai", "Asia/Tokyo", "Asia/Singapore", "Australia/Sydney", "Europe/London", "Europe/Berlin", "America/New_York", "America/Los_Angeles", "UTC"];
 
-export function ScheduleEditor({ value, agents = [], places = [], events, zones, check, overlaps = ["skip", "queue", "replace"], onSave, onCancel, onDirtyChange, footer, className, style, ref }: ScheduleEditorProps) {
+export function ScheduleEditor({ value, agents = [], places = [], events, kinds, zones, check, overlaps = ["skip", "queue", "replace"], onSave, onCancel, onDirtyChange, onDraftChange, footer, className, style, ref }: ScheduleEditorProps) {
   const { words, zone: here, locale } = useOperationsSettings(), w = words.schedule, act = useAct(), now = useClock(), form = useRef<HTMLFormElement>(null), id = useId();
   const outer = useMergedRef(form, ref);
   const [draft, setDraft] = useState<ScheduleDraft>(() => ({
-    title: "", prompt: "", rule: { kind: "daily", times: ["09:00"], weekdays: workdays }, zone: here, who: agents[0]?.id, place: places.find((one) => !one.blocked)?.id, overlap: "skip", missed: "run-once", ...value,
+    title: "", prompt: "", rule: { kind: "daily", times: ["09:00"] }, zone: here, who: agents[0]?.id, place: places.find((one) => !one.blocked)?.id, overlap: "skip", missed: "run-once", ...value,
   }));
   const [tried, setTried] = useState(false), [dirty, setDirty] = useState(false);
   const set = (change: Partial<ScheduleDraft>) => {
     setDraft((was) => ({ ...was, ...change }));
+    onDraftChange?.({ ...draft, ...change });
     if (!dirty) { setDirty(true); onDirtyChange?.(true); }
   };
   const { rule, zone } = draft, { next = [], error: wrong, warning } = useMemo(() => check?.(rule, zone) ?? {}, [check, rule, zone]);
@@ -160,7 +168,7 @@ export function ScheduleEditor({ value, agents = [], places = [], events, zones,
       <Field label={w.name} required error={tried && !draft.title.trim() ? w.needName : undefined}><TextField value={draft.title} onChange={(title: string) => set({ title })} placeholder={w.nameHint} /></Field>
       <Field label={w.prompt} required error={tried && !draft.prompt.trim() ? w.needPrompt : undefined} help={w.promptDetail}><TextArea value={draft.prompt} onChange={(prompt: string) => set({ prompt })} minRows={3} maxRows={12} placeholder={w.promptHint} /></Field>
       <div data-wrong={wrong ? "" : undefined}>
-        <Field label={w.when} group error={wrong && (tried || dirty) ? wrong : undefined} warning={warning}><RuleField value={rule} zone={zone} onChange={(next) => set({ rule: next })} {...(events ? { events } : {})} /></Field>
+        <Field label={w.when} group error={wrong && (tried || dirty) ? wrong : undefined} warning={warning}><RuleField value={rule} zone={zone} onChange={(next) => set({ rule: next })} {...(events ? { events } : {})} kinds={kinds} /></Field>
       </div>
       {rule.kind !== "event" && rule.kind !== "manual" && (
         <div className="du-operations-next">

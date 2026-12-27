@@ -100,6 +100,23 @@ test("a time that the person chooses is kept as Orca can keep it and read back a
   assert.deepEqual(nextOf({ rrule: "0 9 * * 1-5", timezone: zone }, 2, now).map((at: number) => new Date(at).toISOString()), ["2026-12-29T08:00:00.000Z", "2026-12-30T08:00:00.000Z"]);
   assert.deepEqual(ruleOf({ rrule: "FREQ=WEEKLY;BYDAY=MO,TU;BYHOUR=7;BYMINUTE=5" }, words), { kind: "daily", times: ["07:05"], weekdays: [1, 2] }, "as a companion keeps one");
   assert.deepEqual(ruleOf({ rrule: "0 9 1 6 *" }, words), { kind: "other", said: "0 9 1 6 *" });
+  // One hour is not all day, whichever it is.
+  for (const [rrule, times] of [["*/30 0 * * *", 2], ["*/15 9 * * *", 4], ["*/30 0,1 * * *", 4]] as const) { const rule = ruleOf({ rrule }, words), day = (rrule: string) => nextOf({ rrule, timezone: zone }, 200, now).filter((at: number) => at < now + 86_400_000).length; assert.deepEqual([day(keptAs(rule, zone, words, now).rrule), day(rrule)], [times, times], rrule); }
+});
+
+test("of something that is done at its time only what the person changed is changed, and it stays where it was", async () => {
+  const { AS_IT_IS, draftOf, toldOf } = await load("times"), words = { times: { cannot: {}, waits: "waits" } }, main = { id: "p::D:/shop", folder: "D:/shop", isMain: true }, copy = { id: "p::D:/copy", folder: "D:/copy", isMain: false }, project = { id: "p", folder: "D:/shop", workspaces: [main, copy] };
+  const all = { projects: [project], companions: [{ id: "ann", maker: "claude" }, { id: "kai", maker: "codex" }], home: { workspaces: [{ id: "home", isMain: true }] }, told: (prompt: string, about?: { folder: string }) => about ? `In ${about.folder}\n\n${prompt}` : prompt };
+  const one = (more: object) => ({ id: "t", name: "Sums", prompt: "Add them up.", agentId: "claude", workspaceId: copy.id, workspaceMode: "existing", rrule: "*/30 0 * * *", timezone: "Europe/Zurich", enabled: false, missedRunGraceMinutes: 90, ...more }), told = (kept: object, change: object, project?: object) => { const of = one(kept), draft = draftOf(of, { projects: all.projects, prompt: of.prompt, project }, words); return [draft.place, toldOf({ ...draft, ...change }, { one: of, draft }, all, words).updates]; };
+  assert.deepEqual(told({}, { title: "Totals" }), [AS_IT_IS, { name: "Totals" }], "neither when nor where, nor that it is off");
+  assert.deepEqual(told({ workspaceMode: "new_per_run", workspaceId: null }, { title: "Totals" }), [AS_IT_IS, { name: "Totals" }]);
+  assert.deepEqual(told({}, { place: "p" })[1], { workspace: "id:p::D:/shop", workspaceMode: "existing" });
+  const bot = { botId: "ann", runsIn: "chat", resultsTo: "none" };
+  assert.deepEqual(told({ bot, workspaceId: "folder:ann" }, { place: "p" }), ["", { prompt: "In D:/shop\n\nAdd them up." }]);
+  assert.deepEqual(told({ bot, workspaceId: "folder:ann" }, { who: "kai" })[1], { agentId: "codex", bot: { ...bot, botId: "kai" } });
+  const { updates: { dtstart, ...anew } } = toldOf({ title: "Sums", prompt: "Add them up.", rule: { kind: "daily", times: ["09:00"] }, zone: "Europe/Zurich", who: "agent/codex", place: "", missed: "run-once" }, undefined, all, words);
+  assert.ok(dtstart);
+  assert.deepEqual(anew, { name: "Sums", prompt: "Add them up.", missedRunGraceMinutes: 720, rrule: "0 9 * * *", timezone: "Europe/Zurich", agentId: "codex", workspace: "id:home", workspaceMode: "existing" });
 });
 
 test("what is otherwise in a copy is told of each file once, from where it began to how it is now, and nothing of one that came and went", async () => {
@@ -111,10 +128,30 @@ test("what is otherwise in a copy is told of each file once, from where it began
     "git.branchDiff": ({ filePath }) => filePath === "a.txt" ? blob("one\n", "two\n") : blob("", "x\n"), "git.diff": ({ filePath }) => filePath === "a.txt" ? blob("two\n", "three\n") : filePath === "new.txt" ? blob("", "n\n") : blob("x\n", ""),
   };
   host.call = async (_, { method, params }) => answers[method]!(params);
-  const stands = await standsOf({ id: "p" }, { id: "p::copy" }), files = await changesIn({ id: "p::copy" }, stands);
+  const stands = await standsOf({ id: "p" }, { id: "p::copy" }), { files } = await changesIn({ id: "p::copy" }, stands);
   host.call = before;
   assert.deepEqual([stands.unsent, stands.isSent], [1, false], "nobody else has it yet");
   assert.deepEqual(files.map(({ path, status, before, after }: any) => [path, status, before, after]), [["a.txt", "modified", ["one"], ["three"]], ["new.txt", "added", [], ["n"]]]);
+  const many = await (async () => { host.call = async () => ({ kind: "text" }); const names = (of: string) => Array.from({ length: 300 }, (_, n) => ({ path: `${of}${n}`, status: "modified" })); return changesIn({ id: "p::copy" }, { uncommitted: names("now"), branched: { ...branched, entries: names("before") } }).finally(() => { host.call = before; }); })();
+  assert.deepEqual([many.files.every(({ path }: any) => path.startsWith("now")), many.rest.length], [true, 300], "what is to be committed is shown first, and the rest is named");
+});
+
+test("a copy goes with what the person was told goes with it, and stays where that is not all of it any more", async () => {
+  const { lossOf, removeCopy } = await load("copies"), before = host.call, project = { id: "p" }, tree = { id: "p::copy" }, removed: object[] = [];
+  let entries: object[] = [], apart = { count: 1, samplePaths: [".env"], complete: true };
+  host.call = async (_, { method, params }) => method === "git.status" ? { entries } : method === "git.atRiskLocalFiles" ? apart : method === "repo.baseRefDefault" ? { defaultBaseRef: null, remoteCount: 0 } : (removed.push(params), {});
+  const told = await lossOf(project, tree);
+  assert.deepEqual([told.files, told.apart], [[], [".env"]]);
+  entries = [{ path: "late.txt", status: "untracked", area: "untracked" }];
+  const more = await removeCopy(project, tree, told);
+  assert.deepEqual([more.files, removed], [["late.txt"], []]);
+  assert.equal(await removeCopy(project, tree, more), undefined);
+  entries = [];
+  await removeCopy(project, tree, await lossOf(project, tree));
+  // Where nobody could tell, the person was told that.
+  await removeCopy(project, tree, undefined);
+  host.call = before;
+  assert.deepEqual(removed.map(({ force }: any) => force), [true, false, true], "Orca looks once more by itself where nothing was to be lost");
 });
 
 test("that a limit is nearly used up is said only where no other account could take over", async () => {

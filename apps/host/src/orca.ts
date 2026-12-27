@@ -61,6 +61,9 @@ export async function openOrca({ data, state, settle }: Options) {
   })
   const { runtime, store } = await made.promise
   await runtime.ensureStructuredAgentSessionHost()
+  // After a start Orca tells of the conversations that have a tab in its window. Those of set times and of helpers have none, and are here to be read as well.
+  const { clientDelivery, deps: { store: known } } = conversations()
+  clientDelivery.publishSavedStatusGroup((publish) => { for (const one of known.listConversations()) if (!known.isSessionTabVisible(one.sessionId)) publish(one) })
 
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   const closing = new AbortController()

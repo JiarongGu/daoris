@@ -86,6 +86,29 @@ describe('a companion', { concurrency: true, timeout: 90_000 }, () => {
     await again.close()
   })
 
+  test('has a tool there is for everybody wherever the person has it on, by the project a conversation is about', async (t) => {
+    const at = place('companion-tools'), host = await openHost(t, at, played(at)), about: string[] = []
+    for (const name of ['kitchen', 'ledger']) {
+      mkdirSync(at(name))
+      about.push((await host.call('project.open', { path: at(name) })).project)
+    }
+    const { id } = await host.call('companion.add', { name: 'Ann', maker: 'claude' }), [kitchen, ledger] = about
+    const { server: { id: maps } } = await host.orca('mcpServers.add', { source: 'npx -y @example/maps', name: 'maps' })
+    /** Whether her agent was started with it, in a new conversation about that. */
+    const has = async (project: string | undefined, words: string) => {
+      const { sessionId } = await host.orca('bots.session.start', { botId: id })
+      await host.call('project.about', { id: sessionId, project })
+      await host.follow(sessionId)
+      await host.say(sessionId, words)
+      return (await until(words, () => lines(at('acts.jsonl')).find((one) => one.heard?.includes(words)))).tools.includes('maps')
+    }
+    await host.orca('mcpServers.setWorkspaces', { id: maps, workspaces: { later: true, on: [], off: [ledger] } })
+    assert.deepEqual([await has(ledger, 'the books'), await has(kitchen, 'the soup'), await has(undefined, 'the weather')], [false, true, true])
+    await host.orca('mcpServers.setWorkspaces', { id: maps, workspaces: { later: false, on: [kitchen], off: [] } })
+    assert.deepEqual([await has(kitchen, 'the bread'), await has(undefined, 'the news')], [true, false])
+    await host.close()
+  })
+
   test('goes over the day at night, and it can be taken back', async (t) => {
     const at = place('companion-night')
     const host = await openHost(t, at, played(at, { STAND_IN_NIGHT: JSON.stringify({ keep: [{ text: 'Lives in Basel', replaces: [1] }], end: [], page: [2] }) }))

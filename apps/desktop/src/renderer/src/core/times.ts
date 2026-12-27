@@ -1,8 +1,9 @@
 // What is done when its time comes. Orca keeps the times and has them kept. Here they are put as the person reads and chooses them, and put back.
 import { timeFrom, toInstant, toWall, localZone, minutesOf } from "@daoris/ui/calendar";
-import type { RuleCheck, ScheduleOutcome, ScheduleRule } from "@daoris/ui/operations";
+import type { RuleCheck, ScheduleDraft, ScheduleOutcome, ScheduleRule } from "@daoris/ui/operations";
 import type { Automation, AutomationRun } from "@daoris/refs/orca";
 import { nextAutomationOccurrenceAfter, parseSchedule } from "@daoris/refs/orca-tools";
+import type { Project, State } from "./store.ts";
 import type { Say } from "./words.ts";
 
 type Weekday = NonNullable<Extract<ScheduleRule, { kind: "daily" }>["weekdays"]>[number];
@@ -19,12 +20,38 @@ export function ruleOf({ once, on, rrule, timezone = localZone() }: Pick<Automat
   try {
     const rule = parseSchedule(rrule);
     if (rule.kind === "rrule") return rule.freq === "HOURLY" ? rule.byMinute ? { kind: "other", said: say.times.hourly(rule.byMinute) } : { kind: "interval", minutes: 60 } : { kind: "daily", times: [clock(rule.byHour, rule.byMinute)], ...rule.freq === "WEEKLY" && onDays(sorted(rule.byDay.map(day => codes.indexOf(day)))) };
-    const minutes = sorted(rule.minutes), hours = sorted(rule.hours), days = onDays(sorted(rule.daysOfWeek)), [first = 0] = minutes, last = hours.at(-1)!, step = hours.length > 1 ? hours[1]! - hours[0]! : 24, allDay = hours[0] === 0 && last + step >= 24;
+    const minutes = sorted(rule.minutes), hours = sorted(rule.hours), days = onDays(sorted(rule.daysOfWeek)), [first = 0] = minutes, last = hours.at(-1)!, step = hours.length > 1 ? hours[1]! - hours[0]! : 24;
     if (rule.months.size < 12 || rule.dayOfMonthRestricted && rule.dayOfWeekRestricted) return { kind: "other", said: rrule };
     if (rule.dayOfMonthRestricted) return minutes.length > 1 ? { kind: "other", said: rrule } : { kind: "monthly", days: sorted(rule.daysOfMonth), times: hours.map(hour => clock(hour, first)) };
-    if (minutes.length > 1) return first === 0 && isEven(minutes, 60 / minutes.length) && isEven(hours, 1) ? { kind: "interval", minutes: 60 / minutes.length, ...!allDay && { from: clock(hours[0]!), until: last === 23 ? "24:00" : clock(last + 1) }, ...days } : { kind: "other", said: rrule };
-    return first === 0 && hours.length > 3 && isEven(hours, step) ? { kind: "interval", minutes: step * 60, ...!allDay && { from: clock(hours[0]!), until: clock(last) }, ...days } : { kind: "daily", times: hours.map(hour => clock(hour, first)), ...days };
+    if (minutes.length > 1) return first === 0 && isEven(minutes, 60 / minutes.length) && isEven(hours, 1) ? { kind: "interval", minutes: 60 / minutes.length, ...hours.length < 24 && { from: clock(hours[0]!), until: last === 23 ? "24:00" : clock(last + 1) }, ...days } : { kind: "other", said: rrule };
+    return first === 0 && hours.length > 3 && isEven(hours, step) ? { kind: "interval", minutes: step * 60, ...(hours[0] !== 0 || last + step < 24) && { from: clock(hours[0]!), until: clock(last) }, ...days } : { kind: "daily", times: hours.map(hour => clock(hour, first)), ...days };
   } catch { return { kind: "other", said: rrule }; }
+}
+
+/** Without a companion a maker's agent does it, in the folder itself. */
+export const agentKey = (maker: string) => `agent/${maker}`;
+/** Where one is done that is not simply in the folder of its project: in a copy of it, or each time in one of its own. It can stay there, and cannot be chosen. */
+export const AS_IT_IS = "as-it-is";
+/** One as the person changes it. */
+export function draftOf(one: Automation, { projects, prompt, project }: { projects: readonly Project[]; /** What it is to do, without the folder it is told of, and the project that is. */ prompt: string; project: Project | undefined }, say: Say): ScheduleDraft {
+  const at = !one.bot && projects.flatMap(project => project.workspaces.map(place => ({ project, place }))).find(({ place }) => place.id === one.workspaceId);
+  return { title: one.name, prompt, rule: ruleOf(one, say), zone: one.timezone ?? localZone(), who: one.bot?.botId ?? agentKey(one.agentId), place: one.workspaceMode === "new_per_run" || at && !at.place.isMain ? AS_IT_IS : (project ?? (at || undefined)?.project)?.id ?? "", missed: (one.missedRunGraceMinutes ?? 720) > 1 ? "run-once" : "skip" };
+}
+/** What is to be told to Orca of one: all of a new one, and of one that is there what the person changed and nothing else. The rest stays as it is kept, also what
+ *  is not shown here. */
+export function toldOf(next: ScheduleDraft, was: { one: Automation; draft: ScheduleDraft } | undefined, { companions, projects, home, told }: Pick<State, "companions" | "projects" | "home"> & { /** The words with the folder they are about. */ told: (prompt: string, project: Project | undefined) => string }, say: Say): { updates: Record<string, unknown> } | { error: string } {
+  const { title: name, rule, zone: timezone, who = "", place, missed } = next, isNew = (what: keyof ScheduleDraft) => !was || JSON.stringify(was.draft[what]) !== JSON.stringify(next[what]);
+  const companion = companions.find(({ id }) => id === who), project = projects.find(({ id }) => id === place), at = project ?? home;
+  const updates: Record<string, unknown> = { ...isNew("title") && { name }, ...isNew("missed") && { missedRunGraceMinutes: missed === "skip" ? 1 : 720 } };
+  if (isNew("prompt") || companion && isNew("place")) updates.prompt = companion ? told(next.prompt, project) : next.prompt;
+  if (isNew("rule") || isNew("zone")) {
+    const kept = rule.kind === "other" ? undefined : keptAs(rule, timezone, say);
+    if (kept && "error" in kept) return kept;
+    Object.assign(updates, kept, { timezone }, kept && { dtstart: Date.now() });
+  }
+  if (isNew("who")) Object.assign(updates, companion ? { agentId: companion.maker, bot: { runsIn: "new", resultsTo: "chat", ...was?.one.bot, botId: companion.id } } : { agentId: who.slice(agentKey("").length) });
+  if (!companion && isNew("place") && place !== AS_IT_IS) Object.assign(updates, { workspace: `id:${at!.workspaces.find(({ isMain }) => isMain)!.id}`, workspaceMode: "existing" });
+  return { updates };
 }
 
 type Kept = Pick<Automation, "rrule" | "once">;

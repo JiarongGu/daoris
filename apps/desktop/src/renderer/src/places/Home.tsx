@@ -57,7 +57,7 @@ function Greeting({ alone }: { alone: boolean }) {
 export function Home({ fresh }: { fresh: boolean }) {
   const say = useSay(), people = usePeople(), { start, go, openFolder } = useDesk(), { place = {} } = start, projects = useStore(state => state.projects), companions = useStore(state => state.companions), everybody = useStore(state => state.settings!.permissions), [marks] = useKept("marks"), rooms = useStore(state => state.rooms), waiting = useStore(state => state.waiting), hasIdeas = useStore(state => state.ideas.length > 0);
   const [drafts] = useKept("drafts"), draft = drafts.start ?? blank, editor = useRef<PromptEditorHandle>(null), [browsing, browse] = useState(false), [example, another] = useState(0);
-  const { offers, ready } = useSignIn(), shown = useMemo(() => rooms.filter(({ id, last }) => !marks[id]?.archived && last).sort((a, b) => b.last!.at - a.last!.at), [rooms, marks]);
+  const { offers, ready, needs } = useSignIn(), shown = useMemo(() => rooms.filter(({ id, last }) => !marks[id]?.archived && last).sort((a, b) => b.last!.at - a.last!.at), [rooms, marks]);
   const active = shown.filter(room => room.seats.some(({ since }) => since !== undefined) && !waitsIn(room, waiting).length), back = shown.filter(room => !active.includes(room) && !waitsIn(room, waiting).length);
   const alone = fresh || !shown.length && !waiting.length && !hasIdeas, focus = () => editor.current?.focus("end");
   // Signed in just now, one can go on to say what it is about.
@@ -65,19 +65,19 @@ export function Home({ fresh }: { fresh: boolean }) {
   const chosen = start.people.flatMap(id => { const one = companions.find(one => one.id === id); return one ? { who: people.companion(one) } : []; });
   const calls = useMemo(() => start.people.length > 1 ? callable(start.people.flatMap(id => { const one = companions.find(one => one.id === id); return one ? { id, who: people.companion(one) } : []; }), say) : [], [start.people, companions, people, say]), files = useMemo(() => filesFor(projects.find(({ id }) => id === place.project), start.people.length > 0, say), [projects, place.project, start.people, say]);
   // An agent alone is of the maker that was chosen last, or of the first there is an account with. A companion has theirs.
-  const makers = useStore(state => state.makers), maker = start.choice?.maker ?? usualMaker(), can = ready || makers.some(({ agent, accounts }) => agent === maker && !accounts), run = can && !chosen.length ? runsOf({ maker }, start.choice, everybody) : undefined;
+  const makers = useStore(state => state.makers), maker = start.choice?.maker ?? usualMaker(), can = ready, run = can && !chosen.length ? runsOf({ maker }, start.choice, everybody) : undefined;
   // A companion has a memory of their own, and can go without what is known in the project.
   const known = chosen.length > 0 && projects.some(({ id, memory }) => id === place.project && memory !== "none");
   const folders = [{ id: "", name: say.start.nowhere, description: say.start.nowhereNote, ask: say.start.place }, ...projects.map(({ id, name, folder }) => ({ id, name, path: folder })), ...place.folder ? [{ id: "folder", name: baseName(place.folder), path: place.folder }] : []];
   return <div className="page">
     <div className="home" data-alone={alone || undefined}>
       <Greeting alone={alone} />
-      <Box draftId="start" variant="hero" autoFocus editorRef={editor} run={run} choice={start.choice} who={chosen[0]?.who.name ?? makerName(makers, maker)} onRun={choice => startWith({ choice })} placeholder={say.start.placeholder} blocked={can || chosen.length ? undefined : say.start.needAccount} sources={[...calls, ...files]}
+      <Box draftId="start" variant="hero" autoFocus editorRef={editor} run={run} choice={start.choice} who={chosen[0]?.who.name ?? makerName(makers, maker)} onRun={choice => startWith({ choice })} placeholder={say.start.placeholder} blocked={can || chosen.length ? undefined : needs} sources={[...calls, ...files]}
         end={<RecipientPicker people={chosen} value={chosen.map(({ who }) => who.id)} everyone={say.start.people} browse={() => browse(true)} />}
         footer={<><PlacePicker side="bottom" label={say.start.place} folders={folders} folder={place.folder ? "folder" : place.project ?? ""} onFolder={id => { if (id !== "folder") startWith({ place: id ? { project: id } : undefined }); focus(); }} onOtherFolder={openFolder} />
           {known && <PromptChip icon="bulb" folds aria-pressed={!start.alone} hint={say.start.knownNote} onClick={() => { startWith({ alone: !start.alone }); focus(); }}>{start.alone ? say.start.without : say.start.known}</PromptChip>}</>}
         onSend={async (text, files, _, draft) => { const room = await begin(text, files, start, say, pickedIn(draft, start.people)); startWith({ people: [], place: undefined, choice: undefined, alone: undefined }); go({ to: "room", room }); }} />
-      {(can ? undefined : offers) ?? (alone && !draft.length && !start.people.length && <div className="tries">
+      {offers ?? (alone && !draft.length && !start.people.length && <div className="tries">
         <Button variant="ghost" icon="arrowRight" onClick={() => { setDraft("start", [say.start.tries[example]!]); focus(); }}>{say.start.tries[example]}</Button>
         <IconButton icon="refresh" label={say.start.another} onClick={() => another((example + 1) % say.start.tries.length)} />
         {!companions.length && <Button variant="ghost" icon="heart" onClick={() => go({ to: "settings", section: "companions", id: "new" })}>{say.start.firstOne}</Button>}

@@ -7,7 +7,7 @@ import { structuredAgentSessionSendBody } from "@daoris/refs/orca-tools";
 import { imageType } from "@daoris/documents";
 import { wantOf, whole as inPlace } from "./calls.ts";
 import { keep, kept, type Marks } from "./kept.ts";
-import type { People } from "./people.ts";
+import { readyMakers, type People } from "./people.ts";
 import { paceAs } from "./running.ts";
 import type { SlashCommand } from "@daoris/refs/orca";
 import { act, call, now, orca, readCompanions, readGroups, readProjects, readSettings, roomIn, type Choice, type Project, type Room, type Run, type Seat, type State, type Waiting } from "./store.ts";
@@ -230,10 +230,10 @@ export async function begin(text: string, files: readonly string[], { people, pl
   return group.id;
 }
 async function bringSkills(people: readonly string[], project: string) {
-  const without = now().companions.filter(({ id, skills }) => people.includes(id) && !skills.includes(project));
+  const without = now().companions.filter(({ id, skills }) => people.includes(id) && !skills.includes(project) && !kept("unlearned")[id]?.includes(project));
   if (!without.length) return;
   const { projects: [scanned] } = await orca<{ projects: { skills: object[] }[] }>("bots.skillProjects.scan", { repoIds: [project] });
   if (scanned?.skills.length) await Promise.all(without.map(({ id, skills }) => orca("bots.update", { botId: id, updates: { skillProjects: [...skills, project] } })));
 }
-/** The one that was chosen for new work, or the first maker somebody is signed in with. */
-export const usualMaker = () => kept("start").choice?.maker ?? now().accounts.find(({ accounts }) => accounts.some(({ needsSignIn }) => !needsSignIn))?.agent ?? "claude";
+/** The one that was chosen for new work, or the first whose agent can be put to work. */
+export const usualMaker = () => kept("start").choice?.maker ?? readyMakers(now())[0]?.agent ?? "claude";

@@ -115,7 +115,12 @@ export { captureGitCheckpoint } from '../../../refs/orca/src/main/native-chat/ch
 /** The submodules a point includes. */
 export { listPopulatedSubmodules } from '../../../refs/orca/src/main/native-chat/checkpoints/git-checkpoint-restore-inspect'
 /** Git, run as it runs it for these points. */
-export { runCheckpointGit } from '../../../refs/orca/src/main/native-chat/checkpoints/git-checkpoint-env'
+export { buildCheckpointEnv, runCheckpointGit } from '../../../refs/orca/src/main/native-chat/checkpoints/git-checkpoint-env'
+export { treeNow } from './tree-now'
+export { inTalk, setProjectOf } from './whose-tools'
+/** What a run of something that is done at its time is known by in its conversation, and taking back words that wait there. */
+export { automationRunOperationId } from '../../../refs/orca/src/main/automations/launch/automation-run-operation'
+export { withdrawUnsettledQueuedMessages } from '../../../refs/orca/src/main/native-chat/agent-session-wire/delivery/structured-agent-session-queued-stop'
 /** One host for a data folder. */
 export { acquireOrcadInstanceLock } from '../../../refs/orca/src/main/orcad/instance-lock/orcad-instance-lock'
 /** On Windows, nothing the host starts outlives it. */

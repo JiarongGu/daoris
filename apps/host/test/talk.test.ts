@@ -108,6 +108,38 @@ describe('a conversation begins at once, wherever it is to be', { concurrency: t
     await host.close()
   })
 
+  test('only what the person was shown is committed and sent, and what they staged themselves stays as it is until then', async (t) => {
+    const at = place('talk-commit'), code = at('code'), write = (name: string, text: string) => writeFileSync(join(code, name), text), shown = () => git(code, 'log', '-1', '--name-only', '--format=%s').split('\n').filter(Boolean)
+    mkdirSync(code)
+    write('a.txt', 'one\ntwo\n')
+    for (const args of [['init', '-q', '-b', 'main'], ['config', 'user.useConfigOnly', 'true'], ['config', 'core.autocrlf', 'false'], ['add', '.'], ['commit', '-q', '-m', 'begin'], ['branch', 'other'], ['init', '-q', '--bare', at('far')], ['remote', 'add', 'origin', at('far')]]) git(code, ...args)
+    const host = await openHost(t, at, played(at)), { workspace } = await host.call('project.open', { path: code }), see = () => host.call('tree.see', { workspace }), commit = (seen: object) => host.call('tree.commit', { workspace, message: 'change a', seen })
+    // One line of it was picked out by hand, and another one goes on being written.
+    write('a.txt', 'one\n2\n')
+    git(code, 'add', 'a.txt')
+    write('a.txt', 'ONE\n2\n')
+    const staged = git(code, 'diff', '--cached')
+    // Nobody here can put it into words, and is asked all the same.
+    await host.orca('git.generateCommitMessage', { worktree: `id:${workspace}` })
+    const before = await see()
+    assert.equal(git(code, 'diff', '--cached'), staged)
+    write('b.txt', 'late\n')
+    assert.equal(await commit(before), 'moved')
+    assert.deepEqual([shown(), git(code, 'diff', '--cached')], [['begin', 'a.txt'], staged])
+    assert.equal(await commit(await see()), 'nobody')
+    await host.call('tree.sign', { workspace, name: 'Somebody', email: 'somebody@example.invalid' })
+    assert.equal(await commit(await see()), 'committed')
+    assert.deepEqual([shown(), git(code, 'status', '--short')], [['change a', 'a.txt', 'b.txt'], ''])
+
+    const main = await see(), send = (seen: object) => host.call('tree.send', { workspace, publish: true, seen })
+    git(code, 'checkout', '-q', 'other')
+    assert.deepEqual([await send(main), await commit(main), git(at('far'), 'branch', '--list')], ['moved', 'moved', ''])
+    git(code, 'checkout', '-q', 'main')
+    // Git sends to a folder with a shell, and there is none here: that it began to is what counts.
+    await assert.rejects(send(main), /push .*origin HEAD/)
+    await host.close()
+  })
+
   test('where there is nothing, and it goes on there after a start', async (t) => {
     const at = place('talk-nothing')
     const host = await openHost(t, at, played(at)), { worktrees } = await host.orca('worktree.list', {})

@@ -63,6 +63,9 @@ html, body, #root { height: 100%; overflow: hidden; }
 .changes > footer:empty { display: none; }
 .changes form { display: flex; align-items: center; gap: var(--du-space-2); }
 .changes form > :first-child { flex: 1; min-width: 0; }
+.changes form.signs { flex-direction: column; align-items: stretch; }
+/* Names of files, a line each. However many there are, what stands below them stays in sight. */
+.rest { max-height: 160px; overflow: auto; }
 /* The copies stand under the name of their list, as all else in the entry does. */
 .copies { margin-inline: calc(var(--du-space-5) * -1); }
 .copy-read { height: min(72vh, 720px); }

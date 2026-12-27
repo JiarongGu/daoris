@@ -6,27 +6,28 @@ import { Avatar, Button, Row, Stack, Text, TextButton } from "@daoris/ui/foundat
 import { Dialog } from "@daoris/ui/navigation";
 import { RecipientSeats, type Recipient } from "@daoris/ui/prompt";
 import { startWith, useDesk, usualMaker } from "../core/desk.ts";
-import { agentOf, makerName, usePeople } from "../core/people.ts";
+import { agentOf, makerName, readyMakers, usePeople } from "../core/people.ts";
 import { bridge, call, readCompanions, useStore } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
 import { useInstalled } from "../places/Programs.tsx";
 
-/** What stands under the box until there is an account, and whether anybody can be given anything. */
-export function useSignIn(): { offers: ReactNode; ready: boolean } {
+/** What stands under the box until there is an account, whether anybody can be given anything, and what is to be done first where nobody can. */
+export function useSignIn(): { offers: ReactNode; ready: boolean; needs: string; toNeeds: () => void } {
   const say = useSay(), { go } = useDesk(), accounts = useStore(state => state.accounts), makers = useStore(state => state.makers), installed = useInstalled(), isHere = (agent: string) => !installed || installed.includes(agent), show = () => go({ to: "settings", section: "accounts" });
-  if (accounts.some(({ accounts }) => accounts.some(({ needsSignIn }) => !needsSignIn))) return { offers: undefined, ready: true };
+  const isAny = readyMakers({ makers, accounts, installed }).length > 0, programs = () => go({ to: "settings", section: "programs" }), needs = accounts.some(({ agent }) => isHere(agent)) ? { needs: say.start.needAccount, toNeeds: show } : { needs: say.start.needProgram, toNeeds: programs };
+  if (accounts.some(({ accounts }) => accounts.some(({ needsSignIn }) => !needsSignIn))) return { offers: undefined, ready: true, ...needs };
   // It is gone through where the account will be, so that nobody has to look for it afterwards.
   const begin = (agent: string) => { show(); void call("accounts.add", { agent }); };
   // A sign-in is gone through by its maker's program, so that has to be there first. Any other that is there can be put to work as it is.
-  const ready = accounts.filter(({ agent }) => isHere(agent)), away = accounts.filter(({ agent }) => !isHere(agent)), others = makers.filter(({ agent, accounts }) => !accounts && installed?.includes(agent)).slice(0, 3), mark = (agent: string) => <Avatar name={makerName(makers, agent)} size="xs" kind="agent" decorative />;
-  return { ready: false, offers: <Stack gap={3} align="center">
+  const ready = accounts.filter(({ agent }) => isHere(agent)), away = accounts.filter(({ agent }) => !isHere(agent)), others = makers.filter(({ agent, accounts }) => !accounts && installed?.includes(agent)), mark = (agent: string) => <Avatar name={makerName(makers, agent)} size="xs" kind="agent" decorative />;
+  return { ready: isAny, ...needs, offers: <Stack gap={3} align="center">
     {ready.length > 0 && <Row justify="center" wrap><Text tone="subtle">{say.start.connect}</Text>
       {ready.map(({ agent, signIn }) => <Button key={agent} icon={mark(agent)} onClick={() => signIn ? show() : begin(agent)}>{makerName(makers, agent)}</Button>)}
       <TextButton onClick={show}>{say.start.manage}</TextButton></Row>}
     {others.length > 0 && <Row justify="center" wrap><Text tone="subtle">{say.start.orUse}</Text>{others.map(({ agent, name }) => <Button key={agent} variant="ghost" icon={mark(agent)} onClick={() => startWith({ choice: { maker: agent } })}>{name}</Button>)}</Row>}
     {!ready.length && <Row justify="center" wrap><Text tone="subtle">{others.length ? say.start.orGet : say.start.getOne}</Text>
       {away.map(({ agent }) => <Button key={agent} icon="download" action={() => bridge.runFor(agent, "install")}>{say.programs.get(makerName(makers, agent))}</Button>)}
-      <TextButton onClick={() => go({ to: "settings", section: "programs" })}>{say.programs.title}</TextButton></Row>}
+      <TextButton onClick={programs}>{say.programs.title}</TextButton></Row>}
   </Stack> };
 }
 
@@ -42,7 +43,7 @@ export function Directory({ open, onClose }: { open: boolean; onClose: () => voi
     footer={<Button variant="solid" onClick={onClose}>{say.done}</Button>}>
     <Stack gap={4}>
       <SearchField block autoFocus label={say.search} value={query} onChange={seek} onKeyDown={keyed} />
-      {shown.length ? <RecipientSeats grid label={say.title} people={shown} value={chosen} onChange={choose} /> : <Text tone="subtle">{say.none}</Text>}
+      {shown.length ? <RecipientSeats grid label={say.title} people={shown} value={chosen} onChange={choose} /> : <Text tone="subtle">{all.length ? say.none : say.nobodyYet}</Text>}
       {isNew && <Row><Button size="sm" icon="heart" action={create}>{say.create(wanted)}</Button></Row>}
       <Row><TextButton icon="plus" onClick={() => manage("new")}>{say.addCompanion}</TextButton><TextButton icon="sliders" onClick={() => manage()}>{say.manage}</TextButton></Row>
     </Stack>

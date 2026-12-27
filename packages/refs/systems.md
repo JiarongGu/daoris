@@ -30,7 +30,7 @@ Orca 的后台整个打包进来，用它自己的 `backend/core-runtime.ts` 起
 | 额度 | `rate-limits/service/rate-limit-service.ts` | 用账号去各家查还剩多少、什么时候恢复，正在用的约 15 分钟一次。它还会查别的十几家，道衍只开这两家。DeepSeek harness 没有 | 在用 |
 | 用完了换账号、等恢复 | `runtime/agent-session/installation/automatic-switch-host-adapters.ts`、`runtime/agent-session/installation/usage-limit-account-usage.ts` | 照人排的先后换，同一段对话接着做；都用完就等到恢复，后台重开也还在等。下一个是谁直接问它的 `providers/accounts/next-account-resolution.ts`，停用、拿掉和卡上写的都用这一个答案。DeepSeek harness 没有 | 在用 |
 | 用量统计 | `usage/host-usage-analytics.ts` | 从各家程序的对话文件里数令牌，照公开标价估费用，另起一个线程数。它读的是主目录，道衍打包时让它改读自己的，[见这里](README.md#换掉它们的某个文件)。DeepSeek harness 没有 | 在用 |
-| 文件夹和 git | `runtime/repositories/`、`git/` | 一个文件夹就是一个项目，加的时候说明是仓库还是普通文件夹，两种都能开对话。仓库里改了什么问它的 `git.status`，和要合回去的分支比用 `git.branchCompare`，副本用 `worktree.list`、`worktree.rm`，合入请求问 `hostedReview.forBranch`（要 `gh`）。它的“副本开好先跑一条命令”只在终端里跑，我们没有终端，用不上。普通文件夹里改了什么它不说，道衍自己看文件的时间（`apps/host/src/changed.ts`）。DeepSeek harness 的要先备好六个 Cordis 服务 | 在用 |
+| 文件夹和 git | `runtime/repositories/`、`git/` | 一个文件夹就是一个项目，加的时候说明是仓库还是普通文件夹，两种都能开对话。仓库里改了什么问它的 `git.status`，和要合回去的分支比用 `git.branchCompare`，副本用 `worktree.list`、`worktree.rm`，删之前问 `git.atRiskLocalFiles` 有没有别处没有的文件，合入请求问 `hostedReview.forBranch`（要 `gh`）。它的“副本开好先跑一条命令”只在终端里跑，我们没有终端，用不上。普通文件夹里改了什么它不说，道衍自己看文件的时间（`apps/host/src/changed.ts`）。DeepSeek harness 的要先备好六个 Cordis 服务 | 在用 |
 | 终端 | `providers/local-pty/local-pty-provider.ts` | 能在我们的进程里直接跑，不必起守护进程，代价是后台重启后终端不在了。DeepSeek harness 的也用 `node-pty`，但要 Cordis | 能打包 |
 | 人的 shell 里才有的 PATH | `startup/shell-environment/hydrate-shell-path.ts` | 启动时运行一次人的 shell，只并进 PATH。它还能把整份环境带进来，道衍不用那一半，配置里的变量会把账号的目录指到别处。DeepSeek harness 在 Windows 上不读，在别处取整份环境 | 在用 |
 | 设置 | `persistence/profile-state/startup/profile-state-startup-authority.ts` | 随后台一起来，在 `state/profiles`。道衍自己的设置另放 | 在用 |
@@ -44,7 +44,7 @@ Orca 的后台整个打包进来，用它自己的 `backend/core-runtime.ts` 起
 | 四处看看、夜里整理 | `bots/look-around/`、`bots/soul-memory/` | `bots.update` 的 `lookAround`、`tidyUp`，想到的在 `bots.activity` 的 `upNext` | 在用 |
 | 搜说过的话 | 不用它的 `ai-vault-search/` | 按空格切词，认不出中文；备索引时扫主目录里各家的全部对话。改在它的账本里直接找（`apps/host/src/search.ts`） | 在用 |
 | 让 agent 点别的软件 | `computer/` | 命令在，伙伴一调就答“这里用不了”：我们的包没有带 `computer-use-windows/runtime.ps1`。实测过 | 没有接 |
-| 定时 | `automations/automation-service.ts` | 随后台一起来，伙伴用 `orca` 命令能给自己约时间，窗口的“定时”一页看、停、改、删、现在就跑。下一次在几点也问它的 `nextAutomationOccurrenceAfter`，不另算。它认 cron 和几种重复规则，一天几个时刻的分钟得一样。DeepSeek harness 的要先备好四个 Cordis 服务 | 在用 |
+| 定时 | `automations/automation-service.ts` | 随后台一起来，伙伴用 `orca` 命令能给自己约时间，窗口的“定时”一页看、停、改、删、现在就跑。下一次在几点也问它的 `nextAutomationOccurrenceAfter`，不另算。停一次没有现成的：`automation.cancelRun` 只把记录写成结束，`agentSession.cancel` 停的是整段对话，道衍认出那一次是哪一轮，再停那一轮（`apps/host/src/times.ts`）。它认 cron 和几种重复规则，一天几个时刻的分钟得一样。DeepSeek harness 的要先备好四个 Cordis 服务 | 在用 |
 | 搜索对话 | `ai-vault-search/session-search-in-process-service.ts` | 能搜各家 agent 留下的对话。DeepSeek harness 的搜索还在实验，是给 agent 用的工具 | 能打包 |
 | 给对话起名字 | `runtime/agent-session/naming/` | 照会话的账号另外启动一次那一家的程序，只为起名。道衍只多说一句：用第一句话的语言 | 在用 |
 | 换模型、力度、许可 | 随会话主机；提示在 `../shared/native-chat/transcript/notices/agent-permission-next-message-notice.ts` | 会话开着就能换，不用重开。正在做的一轮照原来的做完，它在会话里留一条提示，道衍的窗口认出来照着显示。DeepSeek harness 的只管它自己的 agent | 在用 |

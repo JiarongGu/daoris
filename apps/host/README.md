@@ -38,6 +38,11 @@ Orca 有的，照它自己的窗口问它的名字和参数，原样转过去，
 | `companion.list`、`add`、`change`、`remove` | 见类型 | 伙伴。拿掉一位，记得的一起没有，文件夹留着 |
 | `companion.remembers`、`keep`、`takeBack` | `companion`；加 `text`，可省的 `why`、`replaces`；加 `id`，可省的 `why` | 记得的每一条，和不再算数的；让它记一条，或者改掉 `replaces` 那条；撤回一条 |
 | `companion.listens` | `companion`、`to` | 旁听哪几处，写 `all` 是哪里的都听 |
+| `tree.see` | `workspace` | 一个仓库文件夹现在的样子，起一个名字：里面全部内容的指纹（`tree`），加上分支和最后一次提交。只看，不动人暂存的 |
+| `tree.commit` | `workspace`、`message`、`seen` | 把 `seen` 那一刻的全部提交。答 `committed`；从那以后有改动、换了分支就答 `moved`，什么都不做；git 不知道是谁在提交就答 `nobody` |
+| `tree.send` | `workspace`、`seen`，可省的 `publish` | 推送 `seen` 那条分支。答 `sent`，换了分支或者又有提交就答 `moved` |
+| `tree.sign` | `workspace`、`name`、`email` | 谁在这个仓库里提交。只写在这个仓库自己的设置里 |
+| `time.stop` | `automation`、`run` | 停下定时的这一次，同一段对话里别的都不动：排着队的撤回来，正在做的停那一轮。答 `stopped`，还没开始答 `waiting`，已经不在做了答 `over` |
 | `makers.command` | `agent`，`what`：`install`、`signIn` 或 `update` | 装那一家的程序、登录、更新，要在命令行里跑的一行（`line`）和它要的环境变量（`env`）。没有的答空。Claude 和 Codex 的登录不在这里 |
 | `makers.change` | `agent`，可省的 `program`、`usesComputer` | 用哪个程序启动那一家，`null` 是命令行里找得到的那一个；许不许用这台电脑上本来的登录，从它下次启动起。Claude 和 Codex 不行，见[下面](#账号和登录) |
 | `settings.read`、`change` | 无；可省的 `permissions`、`arrangement`、`proxy` | 大家默认能做什么，没点名时谁来做，和经过哪个代理连各家，空的照系统的。答的还有谁旁听哪里，每段对话做的是哪个项目，和升级时没带过来的（`left`） |
@@ -113,6 +118,8 @@ Orca 里要定这件事的几处，打包时都换成先问一声内核，[清�
 换一家的模型，家、性子和记得的都不变。
 
 **有两样开头和 Orca 不一样。** Orca 让新的一位每天自己四处看看几次，又不给它用人加的外接工具；道衍反过来：四处看看先关着，工具先给。每位只在头一次见到时设一次，别的伙伴提议、人点头请进来的也一样，之后人怎么改就怎么算。
+
+**共用的外接工具跟着对话做的项目走。** Orca 按伙伴自己的家给工具，而道衍的伙伴在哪个项目里都干活，只对项目关掉就管不到它们。这里换成看这段对话做的是哪个项目（`project.about`），启动时给哪些、中途连不连得上都照它；不归项目的对话照“别处”那一个开关。
 
 ## 项目里记得的
 

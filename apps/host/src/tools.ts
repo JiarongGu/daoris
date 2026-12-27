@@ -1,7 +1,7 @@
 // The tools an agent has of Daoris's own where it works in a project whose memory is kept here: to look through that, and to keep something for whoever works
 // there next. They are lyntai's. Here is only the way to them: an MCP server in this process, on the loopback address. Orca hands its address and a token to
 // each maker's program.
-import { withToolServer, type Approval, type HostNeeds } from '@daoris/refs/orca'
+import { inTalk, withToolServer, type Approval, type HostNeeds } from '@daoris/refs/orca'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
@@ -51,7 +51,7 @@ export function openTools(projects: Projects) {
   return {
     /** Beside the tools that Orca gives a conversation, asked as its agent is started. */
     equip: (theirs: HostNeeds['resolveSessionToolServers']): HostNeeds['resolveSessionToolServers'] => async (record, ...about) => {
-      const has = await theirs?.(record, ...about)
+      const has = await inTalk(record.sessionId, () => theirs?.(record, ...about))
       if (!projects.toolsIn(record.sessionId).length) return withToolServer(has)
       const token = randomUUID()
       tokens.set(token, record.sessionId)

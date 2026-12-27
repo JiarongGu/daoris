@@ -2,7 +2,7 @@
 // companion's: whoever works there is told of it, and whoever never did has nothing of it. Where it is kept is the person's to say, each time for one
 // project: by Daoris on this computer, by the agents in the project's own documents, or nowhere.
 import type { Memories, Tool } from '@daoris/character'
-import { setDay, tuiAgentDisplayName } from '@daoris/refs/orca'
+import { setDay, setProjectOf, tuiAgentDisplayName } from '@daoris/refs/orca'
 import { resolve } from 'node:path'
 import { companionIn, conversation, isInRoom, roomOf, type Orca } from './orca.ts'
 import type { openSettings } from './settings.ts'
@@ -64,6 +64,9 @@ export function openProjects({ data, orca, settings, memories }: Parts) {
     if (isGone || (about && saysOf(about.folder).memory === 'none')) return undefined
     return about ? `${title ?? 'A conversation'}, at work on the project "${nameOf(about)}"` : title
   })
+
+  // What the person has turned off for a project is off for whoever works on it, though a companion works from their own home.
+  setProjectOf((sessionId) => aboutOf(sessionId)?.project)
 
   return {
     saysOf, isHome, folderOf,

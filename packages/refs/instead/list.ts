@@ -126,7 +126,11 @@ export const INSTEAD: readonly Instead[] = [
     why: 'Orca keeps what all accounts of Codex share in `.codex` in the home folder, counts what Claude took from `.claude` there, and keeps the key its secrets are sealed with in `.orca`, all fixed in its code: it would write into the person\'s own folders, and count what they do outside Daoris',
     only: /^src\/main\/((codex|codex-accounts|claude-usage|rate-limits\/providers\/codex)\/|credentials\/orca-user-directory\.ts$)/
   },
-
+  {
+    theirs: 'src/main/git/source-control/mutations/staged-commit-context.ts',
+    ours: 'commit-context.ts',
+    why: 'an agent is only ever given what is staged to put into words, and staging everything for that undoes what the person picked out by hand'
+  },
   {
     theirs: 'src/main/codex-accounts/login/codex-login-session.ts',
     ours: 'codex-login.ts',
@@ -139,6 +143,16 @@ export const INSTEAD: readonly Instead[] = [
     why: 'the environment of an agent, what goes ahead of the words to it and how a conversation is named are Orca\'s runtime\'s to say, which has no way in for them',
     only: /\/runtime-structured-agent-session-bootstrap\.ts$/,
     adds: ['setHostNeeds']
+  },
+  {
+    theirs: 'src/main/bots/workspaces/bot-project-session-context.ts',
+    ours: 'tools-by-project.ts',
+    why: 'a bot has the tools there are for everybody by its own home, also where the conversation is about a project that the person has turned them off for'
+  },
+  {
+    theirs: 'src/main/mcp-servers/mcp-server-connection.ts',
+    ours: 'tool-connection.ts',
+    why: 'whether an agent may connect to such a tool is told by the bot alone, and not by the conversation it is in'
   },
   {
     theirs: 'src/shared/app-lifecycle/app-environment.ts',

@@ -37,6 +37,10 @@ export interface Kept {
   remarks: Readonly<Record<string, readonly Remark[]>>;
   /** What sends the words. The other way of pressing Enter begins a line. */
   sendKey: "enter" | "mod+enter";
+  /** What the person has written somewhere and not handed in, by where that is. */
+  unsaid: Readonly<Record<string, unknown>>;
+  /** The projects whose skills the person has taken from a companion, who does not learn them again by working there. */
+  unlearned: Readonly<Record<string, readonly string[]>>;
   /** Answers that were begun, by the id of what they answer. */
   replies: Readonly<Record<string, QuestionAnswer>>;
   /** What is to go with them. */
@@ -53,7 +57,7 @@ export interface Kept {
 }
 
 const first: Kept = {
-  language: "system", marks: {}, since: Date.now(), next: {}, tells: { needs: true, done: true }, awake: true, stays: false, near: "", drafts: {}, before: { done: [] }, start: { people: [] }, quotes: {}, remarks: {}, sendKey: "enter", replies: {}, files: {}, places: {}, list: { groupBy: "time", sort: "recent", show: "all", projects: [] }, folded: {}, sidebar: true, beside: false, rail: {}, layout: null,
+  language: "system", marks: {}, since: Date.now(), next: {}, tells: { needs: true, done: true }, awake: true, stays: false, near: "", drafts: {}, before: { done: [] }, start: { people: [] }, quotes: {}, remarks: {}, sendKey: "enter", unsaid: {}, unlearned: {}, replies: {}, files: {}, places: {}, list: { groupBy: "time", sort: "recent", show: "all", projects: [] }, folded: {}, sidebar: true, beside: false, rail: {}, layout: null,
 };
 const held = new Map<keyof Kept, unknown>(), readers = new Set<() => void>();
 
@@ -80,4 +84,9 @@ if (kept("start").people.some(one => typeof one !== "string")) keep("start", fir
 export function useKept<Name extends keyof Kept>(name: Name): [Kept[Name], (value: Kept[Name]) => void] {
   const value = useSyncExternalStore(read => { readers.add(read); return () => { readers.delete(read); }; }, () => kept(name));
   return [value, useCallback(next => keep(name, next), [name])];
+}
+/** Something that is being written, there again however the person left it. Once it is what it was at first, nothing is kept of it. */
+export function useUnsaid<What>(id: string, first: What): [What, (value: What) => void] {
+  const [all] = useKept("unsaid");
+  return [id in all ? all[id] as What : first, useCallback(value => { const { [id]: _, ...rest } = kept("unsaid"); if (id in kept("unsaid") || value !== first) keep("unsaid", value === first ? rest : { ...rest, [id]: value }); }, [id, first])];
 }

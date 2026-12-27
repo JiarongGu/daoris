@@ -4,7 +4,7 @@ import type { Filling, Item } from "@daoris/refs/orca";
 import type { ContextUsage } from "@daoris/ui/context";
 import type { EffortOption, ModelMaker, ModelOption, TierOption } from "@daoris/ui/prompt";
 import { KNOWN_EFFORT_LEVELS, modelName, orderEffortLevels } from "@daoris/refs/orca-tools";
-import { makerName } from "./people.ts";
+import { makerName, readyMakers } from "./people.ts";
 import { readModels, useStore, type Choice, type Maker, type Model, type Run, type State } from "./store.ts";
 import type { Say } from "./words.ts";
 
@@ -66,12 +66,12 @@ export function levelOf(run: Runs | undefined, choice: Choice | undefined, model
   return model.defaultEffort ?? (maker === working && standing !== undefined && model.efforts.includes(standing) ? standing : undefined);
 }
 
-/** Every model there is to choose from, of the makers that are signed in, the one already at work and those the person has a companion with. What is
+/** Every model there is to choose from, of the makers whose agents can be put to work, the one already at work and those the person has a companion with. What is
  *  chosen is among them, and so is what the turn at hand runs on `still`. */
 export function useModels(run: Runs | undefined, say: Say, still?: Runs) {
-  const makers = useStore(state => state.makers), accounts = useStore(state => state.accounts), models = useStore(state => state.models), readings = useStore(state => state.readings), looks = useStore(state => state.looks), companions = useStore(state => state.companions), key = [run?.maker, still?.maker, ...companions.map(({ maker }) => maker)].join();
+  const makers = useStore(state => state.makers), accounts = useStore(state => state.accounts), models = useStore(state => state.models), readings = useStore(state => state.readings), looks = useStore(state => state.looks), installed = useStore(state => state.installed), companions = useStore(state => state.companions), key = [run?.maker, still?.maker, ...companions.map(({ maker }) => maker)].join();
   const { maker: own, model: chosen } = run ?? {}, { maker: before, model: used } = still ?? {};
-  const offered = useMemo(() => [...new Set([...key.split(",").filter(Boolean), ...accounts.filter(({ accounts }) => accounts.some(({ needsSignIn }) => !needsSignIn)).map(({ agent }) => agent)])], [key, accounts]);
+  const offered = useMemo(() => [...new Set([...key.split(",").filter(Boolean), ...readyMakers({ makers, accounts, installed }).map(({ agent }) => agent)])], [key, makers, accounts, installed]);
   return useMemo(() => {
     // One that no model has now can still be asked for, and is lower or higher than those there are.
     const efforts = new Map<string, EffortOption>(KNOWN_EFFORT_LEVELS.map(id => [id, { id, name: say.run.efforts[id] ?? id }]));

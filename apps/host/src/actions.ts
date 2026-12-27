@@ -1,6 +1,6 @@
 // All a window can ask of the host, by name, and all the host says by itself. A window takes its types from here, so both sides have one way to say a
 // thing. What Orca has a name for goes through to it as it is: see orca.call, orca.act and orca.follow.
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES as READABLE, getAgentSessionAttachmentStore, normalizeProxyUrl, openLocalRegularFile, readFileHandleRange, readLocalFileBounded, sendTo, type PermissionMode, type Room } from '@daoris/refs/orca'
+import { AGENT_SESSION_ATTACHMENT_MAX_BYTES as READABLE, getAgentSessionAttachmentStore, inTalk, normalizeProxyUrl, openLocalRegularFile, readFileHandleRange, readLocalFileBounded, sendTo, type PermissionMode, type Room } from '@daoris/refs/orca'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
@@ -8,12 +8,14 @@ import type { Accounts, placeAccounts } from './accounts.ts'
 import { agentNamed, commandFor, makers, models, onComputer } from './agents.ts'
 import type { Arranged } from './arranging.ts'
 import { changedIn, madeAtHome } from './changed.ts'
+import { openCommits } from './commits.ts'
 import type { Companions } from './companions.ts'
 import { conversations, type Orca } from './orca.ts'
 import type { Projects, ProjectSays } from './projects.ts'
 import { previewRewind, rewind } from './rewind.ts'
 import { searchSaid } from './search.ts'
 import type { openSettings } from './settings.ts'
+import { stopRun } from './times.ts'
 import type { openUsage } from './usage.ts'
 
 /** So much of a file that is still being written is read at once. */
@@ -49,10 +51,11 @@ export function actionsOf({ orca, places, accounts, companions, projects, arrang
     following.delete(id)
   }
   let accountsFollowed = () => {}
+  const commits = openCommits(orca)
   return {
     /** Something Orca's own window can ask, by the name it has there. */
     async 'orca.call'({ method, params }: { method: string; params?: unknown }): Promise<any> {
-      const answer = await orca.call(method, params)
+      const answer = await inTalk((params as { sessionId?: string } | null)?.sessionId, () => orca.call(method, params))
       if (method === 'bots.create') await companions.welcomed()
       return answer
     },
@@ -109,6 +112,10 @@ export function actionsOf({ orca, places, accounts, companions, projects, arrang
       // This one also tells whoever has the projects open.
       await orca.call('repo.update', { repo: `id:${project}`, updates: { displayName: name || repo.displayName } })
     },
+    'tree.see': commits.see,
+    'tree.commit': commits.commit,
+    'tree.send': commits.send,
+    'tree.sign': commits.sign,
     'project.remembers': projects.remembers,
     'project.keep': projects.keep,
     'project.takeBack': projects.takeBack,
@@ -124,6 +131,7 @@ export function actionsOf({ orca, places, accounts, companions, projects, arrang
       return [...(await changedIn(path, since, known && [...new Set<string>(known)])), ...atHome]
     },
 
+    'time.stop': (which: Parameters<typeof stopRun>[1]) => stopRun(orca, which),
     'makers.list': () => makers(orca, { places, settings }),
     /** What is to be run in a command line for a maker's program, and with what. */
     'makers.command': (asked: Parameters<typeof commandFor>[2]) => commandFor(orca, { places, settings }, asked),
