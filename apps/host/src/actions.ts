@@ -1,11 +1,11 @@
 // All a window can ask of the host, by name, and all the host says by itself. A window takes its types from here, so both sides have one way to say a
 // thing. What Orca has a name for goes through to it as it is: see orca.call, orca.act and orca.follow.
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES as READABLE, getAgentSessionAttachmentStore, openLocalRegularFile, readFileHandleRange, readLocalFileBounded, sendTo, type PermissionMode, type Room } from '@daoris/refs/orca'
+import { AGENT_SESSION_ATTACHMENT_MAX_BYTES as READABLE, getAgentSessionAttachmentStore, normalizeProxyUrl, openLocalRegularFile, readFileHandleRange, readLocalFileBounded, sendTo, type PermissionMode, type Room } from '@daoris/refs/orca'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
-import type { Accounts } from './accounts.ts'
-import { makers, models, onComputer } from './agents.ts'
+import type { Accounts, placeAccounts } from './accounts.ts'
+import { agentNamed, commandFor, makers, models, onComputer } from './agents.ts'
 import type { Arranged } from './arranging.ts'
 import { changedIn, madeAtHome } from './changed.ts'
 import type { Companions } from './companions.ts'
@@ -32,6 +32,7 @@ export type Notify = <Name extends keyof Notices>(name: Name, params: Notices[Na
 
 type Parts = {
   orca: Orca
+  places: ReturnType<typeof placeAccounts>
   accounts: Accounts
   companions: Companions
   projects: Projects
@@ -41,7 +42,7 @@ type Parts = {
   notify: Notify
 }
 
-export function actionsOf({ orca, accounts, companions, projects, arranged, usage, settings, notify }: Parts) {
+export function actionsOf({ orca, places, accounts, companions, projects, arranged, usage, settings, notify }: Parts) {
   const following = new Map<string, () => void>()
   const leave = (id: string) => {
     following.get(id)?.()
@@ -119,7 +120,25 @@ export function actionsOf({ orca, accounts, companions, projects, arranged, usag
       return [...(await changedIn(path, since, known && [...new Set<string>(known)])), ...atHome]
     },
 
-    'makers.list': makers,
+    'makers.list': () => makers(orca, { places, settings }),
+    /** What is to be run in a command line for a maker's program, and with what. */
+    'makers.command': (asked: Parameters<typeof commandFor>[2]) => commandFor(orca, { places, settings }, asked),
+    /** Which program is a maker's, where it is not simply on PATH, and whether the sign-in that it has on this computer may be used. It holds from the next
+     *  time that its program is started. */
+    async 'makers.change'({ agent, program, usesComputer }: { agent: string; program?: string | null; usesComputer?: boolean }): Promise<void> {
+      agentNamed(agent)
+      if (usesComputer !== undefined) {
+        onComputer(agent)
+        const others = settings.now.computerSignIn.filter((one) => one !== agent)
+        settings.change({ computerSignIn: usesComputer ? [...others, agent] : others })
+      }
+      if (program !== undefined) {
+        const { [agent]: _, ...others } = settings.now.commands
+        settings.change({ commands: program ? { ...others, [agent]: program } : others })
+      }
+      orca.store.updateSettings({ agentCmdOverrides: settings.now.commands, agentDefaultEnv: places.folders() }, { notifyListeners: true })
+      await orca.store.flushPendingOrThrowAsync()
+    },
     'makers.models': (asked: Parameters<typeof models>[1]) => models(orca, asked),
     /** All of a file that an agent made, for a window to show. */
     async 'file.read'({ path }: { path: string }) {
@@ -166,15 +185,18 @@ export function actionsOf({ orca, accounts, companions, projects, arranged, usag
       await companions.forget(botId)
     },
     'settings.read'() {
-      const { nativeChatPermissionMode: permissions = 'full-access' } = orca.store.getSettings()
+      const { nativeChatPermissionMode: permissions = 'full-access', httpProxyUrl: proxy = '' } = orca.store.getSettings()
       const { listens, about, before: { left } } = settings.now
-      return { permissions, arrangement: arranged.now(), listens, about, left }
+      return { permissions, arrangement: arranged.now(), listens, about, left, proxy }
     },
-    /** What everybody may do, of whatever maker, where nothing else is said of a conversation or a companion, and how it is said who does what. */
-    async 'settings.change'({ permissions, arrangement }: { permissions?: PermissionMode; arrangement?: ReturnType<Arranged['now']> }): Promise<void> {
+    /** What everybody may do, of whatever maker, where nothing else is said of a conversation or a companion, how it is said who does what, and through which
+     *  proxy the makers are reached. An empty one is the system's. */
+    async 'settings.change'({ permissions, arrangement, proxy }: { permissions?: PermissionMode; arrangement?: ReturnType<Arranged['now']>; proxy?: string }): Promise<void> {
       if (arrangement) arranged.choose(arrangement)
-      if (!permissions) return
-      orca.store.updateSettings({ nativeChatPermissionMode: permissions, agentPermissionDefault: permissions }, { notifyListeners: true })
+      const through = proxy === undefined ? undefined : normalizeProxyUrl(proxy)
+      if (through && !through.ok) throw new Error(through.message)
+      if (!permissions && !through) return
+      orca.store.updateSettings({ ...(permissions && { nativeChatPermissionMode: permissions, agentPermissionDefault: permissions }), ...(through && { httpProxyUrl: through.value }) }, { notifyListeners: true })
       await orca.store.flushPendingOrThrowAsync()
     },
 
@@ -190,13 +212,7 @@ export function actionsOf({ orca, accounts, companions, projects, arranged, usag
     'accounts.enable': accounts.enable,
     'accounts.select': accounts.select,
     'accounts.remove': accounts.remove,
-    // It holds from the next start.
-    'accounts.useComputer'({ agent, use }: { agent: string; use: boolean }) {
-      onComputer(agent)
-      const others = settings.now.computerSignIn.filter((one) => one !== agent)
-      settings.change({ computerSignIn: use ? [...others, agent] : others })
-      return { restart: true }
-    },
+    'accounts.reset': accounts.reset,
     'accounts.subscribe'() {
       accountsFollowed()
       accountsFollowed = accounts.subscribe((makers) => notify('accounts.event', { makers }))

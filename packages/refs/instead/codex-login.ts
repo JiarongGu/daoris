@@ -15,6 +15,8 @@ import { runCodexAppServerSession } from '../../../refs/orca/src/main/codex/app-
 import { readRecord, readString } from '../../../refs/orca/src/main/codex/app-server/codex-item-field-readers'
 import { CodexManagedHomeLifecycle } from '../../../refs/orca/src/main/codex-accounts/managed-homes/codex-managed-home-lifecycle'
 import { CodexManagedHomePath } from '../../../refs/orca/src/main/codex-accounts/managed-homes/codex-managed-home-path'
+import { readNetworkProxySettings } from '../../../refs/orca/src/main/browser/network/execution-routes/browser-network-proxy-settings-source'
+import { buildConfiguredProxyEnv } from '../../../refs/orca/src/shared/network/network-proxy'
 
 export * from '../../../refs/orca/src/main/codex-accounts/login/codex-login-session'
 
@@ -28,7 +30,7 @@ export async function signInToCodex(home: string, { way, signal, onPage }: Asked
   const over = Promise.withResolvers<Record<string, unknown>>(), byCode = way === 'code'
   const command = await resolveCodexCommandAsync()
   await runCodexAppServerSession({
-    command, args: [...CODEX_DISABLE_PLUGINS_ARGS, 'app-server'], cliPath: command, env: { CODEX_HOME: home }, timeoutMs: CODEX_SIGN_IN_MS[way], signal, experimentalApi: true,
+    command, args: [...CODEX_DISABLE_PLUGINS_ARGS, 'app-server'], cliPath: command, env: { ...buildConfiguredProxyEnv(readNetworkProxySettings()), CODEX_HOME: home }, timeoutMs: CODEX_SIGN_IN_MS[way], signal, experimentalApi: true,
     onNotification: (method, params) => void (method === 'account/login/completed' && over.resolve(readRecord(params)))
   }, async (codex) => {
     const begun = readRecord(await codex.request('account/login/start', { type: byCode ? 'chatgptDeviceCode' : 'chatgpt' }))

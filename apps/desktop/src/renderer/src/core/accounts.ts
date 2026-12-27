@@ -47,6 +47,14 @@ export function standOf(account: Account, say: Say["accounts"]): { text: string;
   return { text: [window.label, say.taken(share), back].filter(Boolean).join(" · "), short: [`${share}%`, tone && back].filter(Boolean).join(" · "), tone };
 }
 
+/** What will soon stop whoever works with this maker, where none of its other accounts could take over. `id` is of this limit until it begins anew. */
+export function nearOf({ agent, accounts }: MakerAccounts, makers: Parameters<typeof makerName>[0], say: Say["accounts"]): { id: string; text: string } | undefined {
+  const using = accounts.find(({ selected }) => selected);
+  if (!using || using.usedUp || accounts.some(one => one !== using && canWork(one) && !one.usedUp)) return undefined;
+  const window = firstOf(using, say);
+  return window?.level === "close" ? { id: [using.accountId, window.id, window.resetsAt].join("/"), text: say.near(makerName(makers, agent), String(window.label), Math.round(window.used! * 100), window.resetsAt ? when(Number(window.resetsAt)) : "") } : undefined;
+}
+
 /** Why nothing is known of what is left, as far as that is. */
 export function unread({ limits }: Pick<Account, "limits">, say: Say["accounts"]): string {
   if (!limits || limits.status === "idle") return say.notYet;

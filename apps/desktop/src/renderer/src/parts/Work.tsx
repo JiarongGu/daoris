@@ -1,6 +1,6 @@
 // What the companions have under way: how each thing stands, what was said about it, and what the person can do about it without going to the
 // conversation it came up in.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { BotItem, BotItemEvent, ItemStatus } from "@daoris/refs/orca";
 import { ConversationStateMark, ParticipantMark, type RunState } from "@daoris/ui/conversation";
 import { TextArea } from "@daoris/ui/forms";
@@ -9,7 +9,7 @@ import { Dialog, List, Menu } from "@daoris/ui/navigation";
 import { when } from "../core/accounts.ts";
 import { useDesk } from "../core/desk.ts";
 import { usePeople } from "../core/people.ts";
-import { orca, readItems, useStore } from "../core/store.ts";
+import { orca, readItems, useStore, type Room } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
 
 const marks: Record<ItemStatus, RunState> = { planned: "queued", working: "running", waiting: "waiting", needs_you: "needs-you", done: "done", canceled: "stopped" };
@@ -57,6 +57,17 @@ function Item({ item, close }: { item: BotItem; close: () => void }) {
   </Stack>;
 }
 
+/** One of them, over whatever place it was looked at from. */
+export function ItemDialog({ item, onClose }: { item: BotItem | undefined; onClose: () => void }) {
+  return <Dialog open={!!item} width="md" title={item?.title ?? ""} onOpenChange={onClose}>{item && <Item key={item.uid} item={item} close={onClose} />}</Dialog>;
+}
+/** What came up in a conversation and is not done with, for the side of it. */
+export function useItemsOf(room: Room) {
+  const items = useStore(state => state.items);
+  return useMemo(() => { const here = new Set(room.seats.map(({ session }) => session)); return items.filter(one => !isOver(one) && here.has(one.chat.id)); }, [items, room.seats]);
+}
+export const markOf = ({ status }: BotItem) => marks[status];
+
 export function Work() {
   const say = useSay().work, people = usePeople(), items = useStore(state => state.items), companions = useStore(state => state.companions), [view, show] = useState<"under" | "over">("under"), [open, look] = useState<string>(), at = items.find(({ uid }) => uid === open), shown = items.filter(one => isOver(one) === (view === "over"));
   return <Section title={say.title} description={say.note} actions={<Segments size="sm" label={say.title} value={view} onChange={show} options={[{ value: "under", label: say.under }, { value: "over", label: say.over }]} />}>
@@ -67,6 +78,6 @@ export function Work() {
         <List label={one.name} activateOnPress onOpen={({ id }) => look(id)} items={own.map(item => ({ id: item.uid, label: item.title, start: <ConversationStateMark state={marks[item.status]} />, meta: <Timestamp at={item.lastActivityAt} />, description: [say.states[item.status], (item.snoozedUntil ?? 0) > Date.now() ? say.sleeps(when(item.snoozedUntil!)) : item.closeNote ?? item.wait?.note].filter(Boolean).join(" · ") }))} />
       </Stack>] : [];
     })}</Stack> : <Text as="p" tone="subtle">{!companions.length ? say.nobody : view === "over" ? say.noneOver : say.none}</Text>}
-    <Dialog open={!!at} width="md" title={at?.title ?? ""} onOpenChange={() => look(undefined)}>{at && <Item key={at.uid} item={at} close={() => look(undefined)} />}</Dialog>
+    <ItemDialog item={at} onClose={() => look(undefined)} />
   </Section>;
 }

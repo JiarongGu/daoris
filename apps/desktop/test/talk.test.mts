@@ -101,6 +101,13 @@ test("what is otherwise in a copy is told of each file once, from where it began
   assert.deepEqual(files.map(({ path, status, before, after }: any) => [path, status, before, after]), [["a.txt", "modified", ["one"], ["three"]], ["new.txt", "added", [], ["n"]]]);
 });
 
+test("that a limit is nearly used up is said only where no other account could take over", async () => {
+  const { nearOf } = await load("accounts"), say = { windows: { weekly: "A week" }, near: (...of: unknown[]) => of.join(" ") };
+  const one = (used: number, more = {}) => ({ accountId: `at ${used}`, limits: { weekly: { usedPercent: used, windowMinutes: 10_080, resetsAt: null } }, ...more }), near = (...accounts: unknown[]) => nearOf({ agent: "claude", accounts }, [{ agent: "claude", name: "Claude" }], say)?.text;
+  assert.deepEqual([near(one(90, { selected: true })), near(one(50, { selected: true }))], ["Claude A week 90 ", undefined]);
+  assert.deepEqual([near(one(90, { selected: true }), one(10)), near(one(90, { selected: true }), one(10, { off: true }), one(100, { usedUp: {} }))], [undefined, "Claude A week 90 "], "one that is kept out or used up takes over from nobody");
+});
+
 test("while more is written, what stands above it stays the very same", () => {
   // Made again, all of a long conversation is drawn again for every few letters.
   const rows = [turn("a", 110), row("a", 111, asked("One?")), row("a", 150, words("One.")), turn("b", 310, "running"), row("b", 311, asked("Two?"))], now = (text: string) => read([...rows, row("b", 320, words(text))], { since: 310 });

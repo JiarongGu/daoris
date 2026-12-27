@@ -6,7 +6,7 @@ import { Button, Center, Empty, ErrorState, IconButton, Loading, Row, Shortcut, 
 import { CommandPalette, Dialog, floating, HistoryButtons, Menu, TitleBar, useCommands, useWorkspace, Workspace, type Command, type MenuEntryList, type PaletteSource, type WorkspaceView } from "@daoris/ui/navigation";
 import { joinOutputs, OutputsProvider, withReplyOutputs, type OutputItem, type OutputsView } from "@daoris/ui/outputs";
 import { whole, within } from "./core/calls.ts";
-import { DeskContext, startWith, titleOf, useDesk, type Desk, type Start, type Stop } from "./core/desk.ts";
+import { DeskContext, findFiles, startWith, titleOf, useDesk, type Desk, type Start, type Stop } from "./core/desk.ts";
 import { keep, kept, useKept } from "./core/kept.ts";
 import { usePeople } from "./core/people.ts";
 import { madeIn, readResult } from "./core/results.ts";
@@ -62,17 +62,20 @@ function Bar({ trail, step, help }: { trail: { stops: Stop[]; at: number }; step
 }
 
 function Finder({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const say = useSay(), { go } = useDesk(), rooms = useStore(state => state.rooms), projects = useStore(state => state.projects), companions = useStore(state => state.companions), [marks] = useKept("marks");
+  const say = useSay(), { at, go, start } = useDesk(), rooms = useStore(state => state.rooms), projects = useStore(state => state.projects), companions = useStore(state => state.companions), [marks] = useKept("marks");
+  // The files of what is at hand: what the conversation on screen is about, or what new work is to be.
+  const here = at.to === "room" ? rooms.find(({ id }) => id === at.room)?.project : start.place?.project, project = projects.find(({ id }) => id === here);
   const sources = useMemo((): PaletteSource[] => {
     const holds = (query: string, ...texts: (string | undefined)[]) => { const all = texts.join("\n").toLowerCase(); return query.toLowerCase().split(/\s+/).every(word => all.includes(word)); };
     return [
       { id: "talks", label: say.find.talks, always: true, search: query => rooms.filter(room => room.last && holds(query, titleOf(room), room.first, room.last.text)).sort((a, b) => Number(!!marks[a.id]?.archived) - Number(!!marks[b.id]?.archived) || b.last!.at - a.last!.at).slice(0, 20)
         .map((room): Command => ({ id: `room/${room.id}`, title: titleOf(room), icon: "chat", description: projects.find(({ id }) => id === room.project)?.name, run: () => go({ to: "room", room: room.id }) })) },
       { id: "said", label: say.find.said, delay: 250, search: async query => query.trim().length < 2 ? [] : (await searchSaid(query.trim())).slice(0, 12).map(({ room, said }): Command => ({ id: `said/${room.id}`, title: said || titleOf(room), icon: "quote", description: titleOf(room), run: () => go({ to: "room", room: room.id }) })) },
+      ...project ? [{ id: "files", label: say.find.files(project.name), delay: 200, search: async (query: string) => query.trim().length < 2 ? [] : (await findFiles(project, query.trim())).map(({ relativePath, basename }): Command => ({ id: `file/${relativePath}`, title: basename, icon: "file", description: relativePath, run: () => void bridge.open(whole(relativePath, project.folder)) })) }] : [],
       { id: "projects", label: say.find.projects, search: query => projects.filter(({ name, folder }) => holds(query, name, folder)).map((one): Command => ({ id: `project/${one.id}`, title: one.name, icon: "folder", description: one.folder, run: () => { startWith({ people: [], place: { project: one.id } }); go({ to: "start" }); } })) },
       { id: "members", label: say.find.members, search: query => companions.filter(({ name, nature }) => holds(query, name, nature)).map((one): Command => ({ id: `companion/${one.id}`, title: one.name, icon: "heart", description: one.nature, run: () => go({ to: "settings", section: "companions", id: one.id }) })) },
     ];
-  }, [say, rooms, projects, companions, marks, go]);
+  }, [say, rooms, projects, companions, marks, go, project]);
   return <CommandPalette open={open} onOpenChange={onOpenChange} shortcut="" placeholder={say.find.placeholder} sources={sources} />;
 }
 

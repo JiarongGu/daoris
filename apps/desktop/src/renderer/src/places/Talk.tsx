@@ -18,7 +18,7 @@ import { useSay } from "../core/words.ts";
 import { stop } from "../parts/Beside.tsx";
 import { Box } from "../parts/Box.tsx";
 import { GoBack } from "../parts/GoBack.tsx";
-import { Held } from "../parts/Held.tsx";
+import { Held, Near } from "../parts/Held.tsx";
 import { Teach, type Lesson } from "../parts/Learned.tsx";
 import { Next, setNext } from "../parts/Next.tsx";
 import { Told } from "../parts/Told.tsx";
@@ -136,7 +136,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
         {isOver ? <Callout icon="archive" title={room.isGone ? say.copies.gone : say.before.readOnly} actions={<Button size="sm" variant="outline" onClick={() => { goOnFrom(room, unsent); go({ to: "start" }); }}>{say.before.goOn}</Button>}>{unsent.some(({ sessions }) => sessions.includes(id)) ? say.before.withWords : undefined}</Callout> : <Box key={id} draftId={draftId} editorRef={editor} placeholder={say.talk.placeholder} run={runs} still={still} now={alone?.maker} choice={next ?? alone} who={alone?.name} filling={filling}
           onRun={choice => { void runOn(choice).catch(failed); }}
           activity={working.length ? "running" : "idle"} send={{ ways: ["queue", "steer"] }} onStop={() => stop(room)}
-          notice={!first && working.map(seat => seat.waits && <Held key={seat.id} seat={seat} waits={seat.waits} />)}
+          notice={!first && (working.some(({ waits }) => waits) ? working.map(seat => seat.waits && <Held key={seat.id} seat={seat} waits={seat.waits} />) : <Near seats={room.seats} />)}
           queue={queue && { items: queue, paused: queued!.some(({ queuePaused }) => queuePaused), onPausedChange: paused => { if (!paused) act("queuedMessagesResume", id).catch(failed); }, onReorder: ids => { reorder(ids).catch(failed); }, onEdit: takeBack, onRemove: messageId => act("queuedMessageDelete", id, { messageId }), onSendNow: messageId => act("queuedMessageSend", id, { messageId }) }}
           request={first && <WaitingCard key={first.id} wait={first} more={later.length} drafted={!!draft} overComposer />} requestKey={first?.id}
           sources={sources} history={history} ghost={hint && !draft?.length && isIdle ? hint : undefined} onCompact={run?.conversationCommands?.includes("compact") ? async () => { await tellTalk(id, "compact"); } : undefined}

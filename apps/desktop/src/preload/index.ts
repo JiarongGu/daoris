@@ -33,6 +33,7 @@ const bridge: Bridge = {
   reveal: path => ipcRenderer.send("path.reveal", path),
   programs: () => ipcRenderer.invoke("programs"),
   openWith: (program, folder) => ipcRenderer.invoke("folder.open", program, folder),
+  runFor: (agent, what) => ipcRenderer.invoke("maker.run", agent, what),
 };
 
 contextBridge.exposeInMainWorld("daoris", bridge);

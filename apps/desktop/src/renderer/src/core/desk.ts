@@ -140,12 +140,15 @@ export function commandsFor(commands: readonly SlashCommand[] = [], run: Run | u
   const items = [...own, ...commands.filter(({ name }) => !taken.has(name)).map(({ name, displayName, description, argumentHint, kind, path, unavailableReason }) => ({ id: `${kind}/${path ?? name}`, label: displayName ?? `/${name}`, keywords: [name], icon: kind === "skill" ? "sparkle" as const : "terminal" as const, ...description && { description }, ...argumentHint && { args: argumentHint }, ...unavailableReason && { unavailable: unavailableReason }, token: { label: `/${name}`, text: `${kind === "skill" && maker === "codex" ? "$" : "/"}${name}` } }))];
   return items.length ? [{ id: "commands", trigger: "/", aliases: ["、"], where: "start", title: say.box.does, items }] : [];
 }
+/** The files of a project whose names have these letters in them. */
+export async function findFiles({ workspaces }: Project, query: string) {
+  const { files } = await orca<{ files: { relativePath: string; basename: string }[] }>("files.searchPaths", { worktree: `id:${workspaces.find(({ isMain }) => isMain)!.id}`, query, limit: 12 });
+  return files;
+}
 /** The files of the folder that all of this is about. An agent that works there knows them from there, and a companion by the whole of their path. */
 export const filesFor = (project: Project | undefined, whole: boolean, say: Say): readonly PromptSource[] => {
-  const worktree = project?.workspaces.find(({ isMain }) => isMain)?.id;
-  return worktree === undefined ? [] : [{ id: "files", trigger: "@", title: say.box.files(project!.name), empty: say.box.noFile, items: async ({ text }) => {
-    const { files } = await orca<{ files: { relativePath: string; basename: string }[] }>("files.searchPaths", { worktree: `id:${worktree}`, query: text, limit: 12 });
-    return files.map(({ relativePath, basename }) => ({ id: relativePath, label: basename, icon: "file" as const, description: relativePath === basename ? undefined : relativePath.slice(0, -basename.length - 1), token: { text: `@${whole ? inPlace(relativePath, project!.folder) : relativePath}` } }));
+  return !project?.workspaces.some(({ isMain }) => isMain) ? [] : [{ id: "files", trigger: "@", title: say.box.files(project.name), empty: say.box.noFile, items: async ({ text }) => {
+    return (await findFiles(project, text)).map(({ relativePath, basename }) => ({ id: relativePath, label: basename, icon: "file" as const, description: relativePath === basename ? undefined : relativePath.slice(0, -basename.length - 1), token: { text: `@${whole ? inPlace(relativePath, project.folder) : relativePath}` } }));
   } }];
 };
 /** Goes on from one of the answers there in a conversation of its own. What was there stays as it was. */
@@ -223,5 +226,5 @@ async function bringSkills(people: readonly string[], project: string) {
   const { projects: [scanned] } = await orca<{ projects: { skills: object[] }[] }>("bots.skillProjects.scan", { repoIds: [project] });
   if (scanned?.skills.length) await Promise.all(without.map(({ id, skills }) => orca("bots.update", { botId: id, updates: { skillProjects: [...skills, project] } })));
 }
-/** The first maker somebody is signed in with. */
-export const usualMaker = () => now().accounts.find(({ accounts }) => accounts.some(({ needsSignIn }) => !needsSignIn))?.agent ?? "claude";
+/** The one that was chosen for new work, or the first maker somebody is signed in with. */
+export const usualMaker = () => kept("start").choice?.maker ?? now().accounts.find(({ accounts }) => accounts.some(({ needsSignIn }) => !needsSignIn))?.agent ?? "claude";

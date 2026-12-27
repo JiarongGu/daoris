@@ -38,7 +38,9 @@ Orca 有的，照它自己的窗口问它的名字和参数，原样转过去，
 | `companion.list`、`add`、`change`、`remove` | 见类型 | 伙伴。拿掉一位，记得的一起没有，文件夹留着 |
 | `companion.remembers`、`keep`、`takeBack` | `companion`；加 `text`，可省的 `why`、`replaces`；加 `id`，可省的 `why` | 记得的每一条，和不再算数的；让它记一条，或者改掉 `replaces` 那条；撤回一条 |
 | `companion.listens` | `companion`、`to` | 旁听哪几处，写 `all` 是哪里的都听 |
-| `settings.read`、`change` | 无；可省的 `permissions`、`arrangement` | 大家默认能做什么，和没点名时谁来做。答的还有谁旁听哪里，每段对话做的是哪个项目，和升级时没带过来的（`left`） |
+| `makers.command` | `agent`，`what`：`install`、`signIn` 或 `update` | 装那一家的程序、登录、更新，要在命令行里跑的一行（`line`）和它要的环境变量（`env`）。没有的答空。Claude 和 Codex 的登录不在这里 |
+| `makers.change` | `agent`，可省的 `program`、`usesComputer` | 用哪个程序启动那一家，`null` 是命令行里找得到的那一个；许不许用这台电脑上本来的登录，从它下次启动起。Claude 和 Codex 不行，见[下面](#账号和登录) |
+| `settings.read`、`change` | 无；可省的 `permissions`、`arrangement`、`proxy` | 大家默认能做什么，没点名时谁来做，和经过哪个代理连各家，空的照系统的。答的还有谁旁听哪里，每段对话做的是哪个项目，和升级时没带过来的（`left`） |
 
 ### 账号
 
@@ -59,7 +61,7 @@ Claude 和 Codex 可以各有几个账号。`agent` 写 `claude` 或 `codex`，`
 | `accounts.select` | `agent`、`accountId` | 现在就用这一个。停用着的也就开了 |
 | `accounts.enable` | `agent`、`accountId`、`on` | 参不参加。停用的不会自己换过去；正用着的停用时，换到写着 `next` 的那个。都没有余量时换到后面第一个登录着的，在那里等；一个都没有就不许停。同一家的改动一件一件做，所以几个一起停用时，后一件看得到前一件的结果 |
 | `accounts.remove` | `agent`、`accountId` | 拿掉，连它的登录一起删。正用着它时，照停用那样先换到下一个。正给它重新登录的，那次登录也取消 |
-| `accounts.useComputer` | `agent`、`use` | 许不许用这台电脑上本来的登录，下次打开后台才生效。Claude 和 Codex 不行，见[下面](#账号和登录) |
+| `accounts.reset` | `agent`、`accountId`、`id` | 用掉一次那一家送的“提前恢复”，`id` 在账号的 `resets` 里。答那一家怎么说：`reset` 是恢复了。Codex 只给正在用的那个账号 |
 
 `accounts.list` 按家答，每家的 `accounts` 照人排的先后，正在登录时还有 `signIn`。一个账号有 `email`、`name`、`workspace`、`needsSignIn`、`selected`、`off`（停用着）、`next`（在用的用完就轮到它，由 Orca 说，真用完时换的也是它）、`limits`，用完了的还有 `usedUp.until`（什么时候恢复，说不准时是 `null`）。`sameAs` 是它和排在前面的哪一个其实是同一个账号，`was` 是重新登录时换了人、原来是谁，后台重开以后不再提。`limits` 是上一次读到的，没读过时没有：`session` 是 5 小时的，`weekly` 是一周的，各有 `usedPercent` 和 `resetsAt`；`status` 不是 `ok` 时 `why` 说是哪一种原因，`error` 是原话。
 
@@ -172,7 +174,9 @@ $env:GROK_HOME = '<数据目录>\accounts\grok'; grok login
 $env:XDG_DATA_HOME = '<数据目录>\accounts\opencode\data'; opencode auth login
 ```
 
-- `accounts.useComputer` 选了，那一家就改用本机的目录，也拿得到环境变量里的密钥。只是换个地方，不搬也不链接什么。
+- `makers.change` 选了 `usesComputer`，那一家就改用本机的目录，也拿得到环境变量里的密钥。只是换个地方，不搬也不链接什么。
+- 别家的登录是在命令行里跑它自己的程序，`makers.command` 给出那一行，窗口替人打开。登录存在道衍给它的目录里，和人自己的分开；说不出目录在哪的几家，本来就是共用的。
+- 代理由 Orca 交给它启动的一切：登录、各家的 agent、读额度。git 照它自己的设置。
 - OpenCode 的两个名字共用 `accounts/opencode`，它自己的设置文件仍然读本机的。
 - **Antigravity 不听这个目录。** 没选用时，它也用这个人自己的 `~/.gemini` 和那里的登录，Orca 还把每段对话的目录链接到那里。
 - Kiro、Muse 和 Copilot 的登录，照 Orca 的代码看，不全在这个目录里，没选用时也可能用上本机的。

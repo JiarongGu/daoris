@@ -27,6 +27,7 @@ async function main(): Promise<void> {
   const { openProjects } = await import('./projects.ts')
   const { openSettings } = await import('./settings.ts')
   const { openTools } = await import('./tools.ts')
+  const { setNetworkProxySettingsSource } = await import('@daoris/refs/orca')
   const { openUsage } = await import('./usage.ts')
   const { actionsOf } = await import('./actions.ts')
 
@@ -75,10 +76,10 @@ async function main(): Promise<void> {
     process.exit(IN_USE)
   }
 
-  const settings = openSettings(join(DATA, 'host.json')), { commands, computerSignIn: computer } = settings.now
+  const settings = openSettings(join(DATA, 'host.json')), { commands, computerSignIn } = settings.now
   Object.keys(commands).forEach(agentNamed)
-  computer.forEach(onComputer)
-  const places = placeAccounts({ data: DATA, computer }), usage = openUsage(STATE)
+  computerSignIn.forEach(onComputer)
+  const places = placeAccounts({ data: DATA, computer: () => settings.now.computerSignIn }), usage = openUsage(STATE)
   const { providerAccountOrder, ...before } = accountsBefore(DATA, STATE, settings.now.before)
   let orca: Orca, arranged: Arranged
   await copyMemory(DATA)
@@ -95,6 +96,7 @@ async function main(): Promise<void> {
   orca = await openOrca({
     data: DATA, state: STATE,
     settle(store) {
+      setNetworkProxySettingsSource(() => store.getSettings())
       const { sourceControlAi, telemetry } = store.getSettings()
       store.updateSettings({
         ...before,
@@ -124,7 +126,7 @@ async function main(): Promise<void> {
   arranged = openArranging({ orca, settings, makers: accounts.signedIn })
   open.push(arranged.close, tools.answerFor(orca), await companions.welcome())
 
-  const own = actionsOf({ orca, accounts, companions, projects, arranged, usage, settings, notify }), actions: Record<string, (params: any) => unknown> = own
+  const own = actionsOf({ orca, places, accounts, companions, projects, arranged, usage, settings, notify }), actions: Record<string, (params: any) => unknown> = own
   // What cannot be brought along now stays where it is, and is tried again at the next start.
   await bringAlong({ data: DATA, settings, memories, companions, projects, actions: own, save: () => orca.store.flushPendingOrThrowAsync() }).catch((error) => console.error('not all of what was here before could be brought along', error))
   window.onRequest(async (method, params) => {

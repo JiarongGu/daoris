@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { previewText } from "@daoris/documents";
 import { ContextRail, RailRow, RailRows, RailSection } from "@daoris/ui/context";
-import { ConversationStateMark, PlanList, TeamPanel } from "@daoris/ui/conversation";
+import { ConversationStateMark, PlanList, TeamPanel, type RunState } from "@daoris/ui/conversation";
 import { Duration, IconButton, Segments, useToast } from "@daoris/ui/foundation";
 import { MenuButton, useWorkspace } from "@daoris/ui/navigation";
 import { OutputDesk, useOutputs } from "@daoris/ui/outputs";
@@ -17,9 +17,20 @@ import { branchName, placeOf, treeOf } from "../core/copies.ts";
 import { Changes, useWays } from "./Changes.tsx";
 import { Folder } from "./Folder.tsx";
 import { Invite } from "./Invite.tsx";
+import { ItemDialog, markOf, useItemsOf } from "./Work.tsx";
 
 /** Has one of them stop, or in a room all of them. */
 export const stop = (room: Room, seat?: Seat) => room.group ? orca("bots.groups.stop", { ...roomIn(room), ...seat?.companion && { botId: seat.companion } }) : act("cancel", room.id);
+
+type Tool = { name: string; status: "connected" | "pending" | "needs-auth" | "failed" | "disabled" | "not-started" | "unreported"; toolCount: number | null; error: string | null };
+const stands: Record<Tool["status"], RunState> = { connected: "done", pending: "running", "needs-auth": "needs-you", failed: "failed", disabled: "stopped", "not-started": "queued", unreported: "idle" };
+/** The tools from elsewhere that its agent has, and whether it reaches them. Daoris's own are none of them. It is asked again once a turn is over. */
+function useToolsIn(room: Room): readonly Tool[] {
+  const session = room.group || room.isBefore || room.isGone ? undefined : room.seats[0]?.session, isIdle = room.seats[0]?.since === undefined, [found, tell] = useState<{ of: string; tools: readonly Tool[] }>();
+  useEffect(() => { if (!session || !isIdle) return; let gone = false; void orca<{ servers?: Tool[] }>("agentSession.mcp", { sessionId: session, operation: { action: "status" } }).then(({ servers = [] }) => { if (!gone) tell({ of: session, tools: servers.filter(({ name }) => name !== "daoris") }); }, () => {}); return () => { gone = true; }; }, [session, isIdle]);
+  return found && found.of === session ? found.tools : none;
+}
+const none: readonly Tool[] = [];
 
 function Overview({ room }: { room: Room }) {
   const say = useSay().overview, people = usePeople(), { go } = useDesk(), toast = useToast(), [inviting, invite] = useState(false), [closed, fold] = useKept("rail"), { items, made, open } = useOutputs(), sessions = useStore(state => state.sessions), statuses = useStore(state => state.statuses), project = useStore(state => state.projects.find(({ id }) => id === room.project)), tree = useStore(state => treeOf(room, state, project)), ways = useWays(room.folder), who = new Map(room.seats.map(seat => [seat.id, people.seat(seat)]));
@@ -30,9 +41,13 @@ function Overview({ room }: { room: Room }) {
   // Whoever was sent off from here, by what the conversation says of it. Where they stand is told by the conversation they work in.
   const helpers = useStore(state => state.helpers), rooms = useStore(state => state.rooms), from = new Set(room.seats.flatMap(({ session }) => (sessions[session] ?? []).flatMap(({ body }) => body.kind === "agent-start" ? body.dispatchId ?? [] : []))), sent = helpers.filter(({ id }) => from.has(id)).toReversed();
 
+  const under = useItemsOf(room), [item, look] = useState<string>(), tools = useToolsIn(room), words = useSay();
   const tasks = items.filter(({ background }) => background).toReversed(), seatOf = (id: string) => room.seats.find(seat => seat.id === id);
   return <ContextRail label={say.title} closed={closed} onClosedChange={fold}>
     {plans.map(({ id, plan }) => <RailSection key={id} id={`plan/${id}`} title={plans.length > 1 ? `${say.steps} · ${who.get(id)!.name}` : say.steps} count={`${plan.filter(({ state }) => state === "done").length}/${plan.length}`}><PlanList className="beside-plan" plan={plan} size="sm" /></RailSection>)}
+    {under.length > 0 && <RailSection id="under" title={say.under} count={under.length} needed={under.some(({ status }) => status === "needs_you")}><RailRows most={4}>
+      {under.map(one => <RailRow key={one.uid} mark={<ConversationStateMark state={markOf(one)} />} label={one.title} detail={words.work.states[one.status]} tone={one.status === "needs_you" ? "warning" : "neutral"} onOpen={() => look(one.uid)} />)}
+    </RailRows><ItemDialog item={under.find(({ uid }) => uid === item)} onClose={() => look(undefined)} /></RailSection>}
     {tasks.length > 0 && <RailSection id="tasks" title={say.tasks} count={tasks.length}><RailRows most={4}>
       {tasks.map(({ id, title, now, state, startedAt, endedAt }) => <RailRow key={id} mark={<ConversationStateMark state={state === "gone" ? "failed" : state} />} label={title} detail={state === "running" ? now : undefined} figure={startedAt !== undefined && <Duration since={startedAt} until={endedAt} />} onOpen={() => open(id)} />)}
     </RailRows></RailSection>}
@@ -49,6 +64,9 @@ function Overview({ room }: { room: Room }) {
         menu={({ id }) => seatOf(id)?.companion !== undefined ? [{ id: "remembers", label: say.remembers, icon: "bulb", onSelect: () => go({ to: "settings", section: "companions", id: seatOf(id)!.companion }) }, !!room.group && there.length > 1 && { id: "leaves", label: say.leaves, icon: "logout", onSelect: () => leaves(seatOf(id)!.companion!) }] : []} />
       {room.group && <Invite open={inviting} there={there} onClose={() => invite(false)} onInvite={have} />}
     </RailSection>
+    {tools.length > 0 && <RailSection id="tools" title={words.tools.title} count={tools.length} needed={tools.some(({ status }) => status === "needs-auth" || status === "failed")}><RailRows most={4}>
+      {tools.map(({ name, status, toolCount, error }) => <RailRow key={name} mark={<ConversationStateMark state={stands[status]} />} label={name} detail={status === "connected" && toolCount ? say.toolCount(toolCount) : say.reach[status]} hint={error ?? undefined} onOpen={() => go({ to: "settings", section: "tools" })} />)}
+    </RailRows></RailSection>}
     {!!room.folder && !room.isGone && <RailSection id="place" title={say.place} actions={<MenuButton label={say.ways} entries={ways} />}><RailRows>
       <RailRow icon="folder" label={project?.name ?? say.ownFolder} detail={project && (tree && !tree.isMain ? say.copy(branchName(tree.branch)) : project.kind === "git" ? say.git : say.plain)} hint={room.folder} onOpen={() => void bridge.open(room.folder)} />
     </RailRows></RailSection>}

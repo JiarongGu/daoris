@@ -2,8 +2,10 @@
 // moving on when one is used up. Orca does all of it. This says where the accounts are, and in which order.
 import {
   accountsAfterInOrder,
+  buildCodexResetCreditExpectedScope,
   codexEnvironmentOverridesLogin,
   configureWindowsShellPathHydration,
+  getClaudeResetOffers,
   getObservedAccountUsage,
   hostSelectionId,
   isCompleteProviderAccountOrder,
@@ -18,6 +20,7 @@ import {
   type Limits,
   type Settings
 } from '@daoris/refs/orca'
+import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Orca } from './orca.ts'
@@ -49,9 +52,9 @@ const LONGEST = 2 ** 31 - 1
 /** One program under two names, whose account is not a folder that one variable names. */
 const isOpenCode = (agent: string) => agent === 'opencode' || agent === 'opencode2'
 
-/** Says where the accounts are, before Orca is there to look. `computer` are the makers of one account whose own sign-in on this computer the person
- *  lets Daoris use. */
-export function placeAccounts({ data, computer }: { data: string; computer: readonly string[] }) {
+/** Says where the accounts are, before Orca is there to look. `computer` gives the makers of one account whose own sign-in on this computer the person
+ *  lets Daoris use now. */
+export function placeAccounts({ data, computer }: { data: string; computer(): readonly string[] }) {
   const folder = (name: string) => {
     const path = join(data, 'accounts', name)
     mkdirSync(path, { recursive: true })
@@ -78,7 +81,7 @@ export function placeAccounts({ data, computer }: { data: string; computer: read
   }
   /** What an agent gets on top of the host's environment. */
   const environmentOf = (agent: string): Record<string, string> => {
-    if (computer.includes(agent)) return keys
+    if (computer().includes(agent)) return keys
     const others = Object.fromEntries(Object.entries(keys).filter(([name]) => !FOLDER.test(name) && !(OWN_KEYS[agent] ?? ANY_KEYS).test(name)))
     return { ...others, ...foldersOf(agent) }
   }
@@ -90,8 +93,12 @@ export function placeAccounts({ data, computer }: { data: string; computer: read
 
   return {
     programs,
+    /** Where the program of a maker of one account finds its sign-in, and nothing where that is this computer's. */
+    signInPlace: (agent: string): Record<string, string> => (computer().includes(agent) ? {} : foldersOf(agent)),
+    /** Whether that is apart from the one its program has on this computer. */
+    isApart: (agent: string): boolean => Object.keys(foldersOf(agent)).length > 0,
     /** The folders alone, as Orca writes them down with its settings. A key is given to an agent as it is started, and never kept. */
-    folders: (): Settings['agentDefaultEnv'] => Object.fromEntries(STRUCTURED_AGENT_RUNTIME_METADATA.map(({ definition: { agent } }) => [agent, computer.includes(agent) ? {} : { ...foldersOf(agent), ...(agent === 'codex' ? orcasHome : {}) }])),
+    folders: (): Settings['agentDefaultEnv'] => Object.fromEntries(STRUCTURED_AGENT_RUNTIME_METADATA.map(({ definition: { agent } }) => [agent, computer().includes(agent) ? {} : { ...foldersOf(agent), ...(agent === 'codex' ? orcasHome : {}) }])),
     /** What an agent is started with, where Orca would give it `theirs`. */
     startedWith(agent: string, theirs: Readonly<Record<string, string>>): Record<string, string> {
       const kept = agent === 'codex' ? Object.fromEntries(Object.entries(theirs).filter(([name]) => !Object.hasOwn(orcasHome, name))) : theirs
@@ -100,7 +107,17 @@ export function placeAccounts({ data, computer }: { data: string; computer: read
   }
 }
 
-export async function openAccounts({ orca: { runtime, store }, programs }: { orca: Orca; programs: Promise<void> }) {
+/** What its maker gives to have back at once what is used up: how often still, and until when. `id` is what to ask for. */
+type Reset = { id: string; left: number; until: number | null; kind: 'session' | 'weekly' | 'fable' | 'full' }
+function resetsOf(agent: AccountMaker, isUsed: boolean, known: Limits | null | undefined): Reset[] {
+  // Codex gives it only to the account in use, and Claude says itself for whom it is.
+  if (agent === 'claude') return known ? getClaudeResetOffers(known).map(({ grantId: id, resetsLeft: left, endsAt: until, kind }) => ({ id, left, until, kind })) : []
+  const { availableCount: left = 0, nextExpiresAt: until = null } = known?.rateLimitResetCredits ?? {}
+  return isUsed && left > 0 ? [{ id: 'codex', left, until, kind: 'full' }] : []
+}
+
+export async function openAccounts({ orca, programs }: { orca: Orca; programs: Promise<void> }) {
+  const { runtime, store } = orca
   const settings = () => store.getSettings()
   const { host: { accounts: controller }, chatHost: { structuredAccountHomes: homes } } = runtime.parts
   const limits = controller.usageRateLimits()
@@ -222,6 +239,7 @@ export async function openAccounts({ orca: { runtime, store }, programs }: { orc
             ...(same && { sameAs: same.id }),
             ...(was.has(id) && { was: was.get(id) }),
             ...(until === undefined ? {} : { usedUp: { until } }),
+            resets: resetsOf(agent, id === activeAccountId, known),
             limits: known && { status, updatedAt, error, why: usageMetadata?.failureKind, planType, session, weekly, monthly, fableWeekly }
           }
         })
@@ -313,6 +331,15 @@ export async function openAccounts({ orca: { runtime, store }, programs }: { orc
       if (signIns.of(name)?.accountId === accountId) await signIns.cancel(name)
       await takeOut({ agent, accountId })
     },
+    /** Has what is used up back at once, which can be had only so often. Gives back what its maker said to that. */
+    reset: saving(async ({ agent, accountId, id }: { agent: string; accountId: string; id: string }): Promise<{ outcome: string }> => {
+      const { agent: name } = maker(agent)
+      if (name === 'claude') return { outcome: (await orca.call('accounts.useClaudeResetGrant', { accountId, grantId: id, requestId: randomUUID() })).outcome }
+      const account = (await controller.getSnapshot()).codex.accounts.find((one) => one.id === accountId) ?? null
+      const expectedScope = buildCodexResetCreditExpectedScope({ target: { runtime: 'host', wslDistro: null }, account, limits: getObservedAccountUsage(limits.cachedAccountUsage('codex', true), { accountId, runtime: 'host', wslDistro: null }) })
+      if (!expectedScope) return { outcome: 'noCredit' }
+      return { outcome: (await orca.call('accounts.consumeCodexResetCredit', { idempotencyKey: randomUUID(), expectedScope })).outcome }
+    }),
     /** Limits are read while someone looks, as often as Orca does. */
     subscribe(tell: (makers: Awaited<ReturnType<typeof list>>) => void) {
       // One after the other, so that what is told last is the newest.

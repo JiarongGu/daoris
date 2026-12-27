@@ -480,6 +480,18 @@ export declare function getProfileUserDataPath(): string
 /** Keeps the bytes under this name and says where. */
 export declare function getAgentSessionAttachmentStore(): { storeFile(name: string, bytes: Buffer): Promise<string> } | null
 export declare function modelName(agent: string, model: string): string
+/** One line. Null where its maker gives none for that system. */
+export declare function agentSessionInstallCommand(agent: string, platform: string): string | null
+/** `slashCommand` is what it wants to be told once it runs. */
+export declare function agentSessionSetupFor(agent: string): { slashCommand?: string } | undefined
+/** One line, for the program that `commandOverride` names or its own. `system` is the sign-in that its program has on this computer. */
+export declare function agentSessionSignInCommand(agent: string, how: { remote: boolean; account?: 'system'; shell?: 'cmd' | 'posix'; commandOverride?: string; platform?: NodeJS.Platform }): string | null
+export declare function agentSessionSignInEnv(agent: string): Record<string, string> | undefined
+export declare function normalizeProxyUrl(value: string): { ok: true; value: string } | { ok: false; message: string; code: ProxyTrouble }
+type ProxySettings = Pick<Settings, 'httpProxyUrl'>
+export declare function setNetworkProxySettingsSource(read: () => ProxySettings): void
+export declare function readNetworkProxySettings(): ProxySettings | null
+export type ProxyTrouble = 'tooLong' | 'invalid' | 'unsupportedProtocol' | 'missingHost'
 /** Throws for a folder, or anything else that is no file. */
 export declare function openLocalRegularFile(path: string): Promise<{ handle: FileHandle; stats: Stats }>
 /** Throws once there is more than `limit` bytes. */
@@ -514,7 +526,13 @@ export type Limits = {
   fableWeekly?: LimitWindow | null
   /** What kept them from being read, in one of Orca's own words for it, such as `network` or `rate-limited`. */
   usageMetadata?: { failureKind?: string }
+  /** How often Codex gives back at once what is used up. */
+  rateLimitResetCredits?: { availableCount: number; nextExpiresAt?: number | null } | null
 }
+/** What Claude gives, once something is used up. */
+export declare function getClaudeResetOffers(limits: Limits, now?: number): { kind: 'session' | 'weekly' | 'fable' | 'full'; grantId: string; resetsLeft: number; endsAt: number | null }[]
+/** Null where there is nothing to be had. */
+export declare function buildCodexResetCreditExpectedScope(of: { target: { runtime: 'host'; wslDistro: null }; account: SavedAccount | null; limits: Limits | null }): object | null
 type ReadLimits = { readonly read: unique symbol }
 export declare function getObservedAccountUsage(read: ReadLimits, account: { accountId: string; runtime: 'host'; wslDistro: null }): Limits | null
 export declare function usageSignedOutAt(reading: Limits): number | undefined
@@ -523,7 +541,7 @@ export declare function usageSignedOutAt(reading: Limits): number | undefined
 type SignInChannel = { signal: AbortSignal; onPrompt(prompt: { url: string; userCode: string | null; needsCode: boolean }): void; nextCode(): Promise<string> }
 /** Where the program keeps what it signs in to. Another system's folder has the last two, and Windows's has null for them. */
 type SignInFolder = { windowsPath: string; linuxPath: string | null; wslDistro: string | null }
-type RunProgram = (args: string[], folder: SignInFolder, timeoutMs: number, options?: { browser?: string }) => Promise<string>
+type RunProgram = (args: string[], folder: SignInFolder, timeoutMs: number, options?: { browser?: string; networkProxySettings?: ProxySettings }) => Promise<string>
 export declare const runClaudeCommandProcess: RunProgram
 /** Rejects where the program ends without having let anybody in, and once the channel is aborted. */
 export declare function runClaudePastedCodeLogin(folder: SignInFolder, run: RunProgram, channel: SignInChannel, setCancel: () => void): Promise<void>
@@ -571,6 +589,8 @@ export type Settings = {
 
   nativeChatPermissionMode?: PermissionMode
   telemetry?: { optedIn?: boolean }
+  /** What everything that Orca starts, and what it asks of the web itself, goes through. Empty for the system's. */
+  httpProxyUrl?: string
   /** `{basePrompt}` stands for what Orca asks by itself. */
   sourceControlAi?: { actions?: { conversationName?: { commandInputTemplate: string } } }
   /** Until when each account is used up, and what a limit stopped before these times is left alone. */

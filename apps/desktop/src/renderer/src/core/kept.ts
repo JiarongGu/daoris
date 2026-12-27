@@ -24,6 +24,8 @@ export interface Kept {
   /** The computer stays awake while somebody is at work, and the window goes on beside the clock once it is closed. */
   awake: boolean;
   stays: boolean;
+  /** The limit that is close to used up and that the person has put away the notice of, until it has begun anew. */
+  near: string;
   drafts: Readonly<Record<string, PromptDraft>>;
   /** What the person has seen or done with of what came from before Orca kept the rooms: the notice of it, and words that nobody had heard yet. */
   before: { seen?: true | undefined; done: readonly string[] };
@@ -51,7 +53,7 @@ export interface Kept {
 }
 
 const first: Kept = {
-  language: "system", marks: {}, since: Date.now(), next: {}, tells: { needs: true, done: true }, awake: true, stays: false, drafts: {}, before: { done: [] }, start: { people: [] }, quotes: {}, remarks: {}, sendKey: "enter", replies: {}, files: {}, places: {}, list: { groupBy: "time", sort: "recent", show: "all", projects: [] }, folded: {}, sidebar: true, beside: false, rail: {}, layout: null,
+  language: "system", marks: {}, since: Date.now(), next: {}, tells: { needs: true, done: true }, awake: true, stays: false, near: "", drafts: {}, before: { done: [] }, start: { people: [] }, quotes: {}, remarks: {}, sendKey: "enter", replies: {}, files: {}, places: {}, list: { groupBy: "time", sort: "recent", show: "all", projects: [] }, folded: {}, sidebar: true, beside: false, rail: {}, layout: null,
 };
 const held = new Map<keyof Kept, unknown>(), readers = new Set<() => void>();
 

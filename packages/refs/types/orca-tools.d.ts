@@ -62,4 +62,5 @@ export declare function parseSchedule(schedule: string):
 /** Hours and days are those of `timezone`. Throws where there is none within a few years. */
 export declare function nextAutomationOccurrenceAfter(schedule: string, from: number, after: number, timezone?: string): number
 
+export { normalizeProxyUrl } from './orca.js'
 export declare function modelName(agent: string, model: string): string

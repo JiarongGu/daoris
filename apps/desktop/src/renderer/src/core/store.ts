@@ -236,6 +236,7 @@ export async function readTimes() {
 }
 export const readTools = async () => set({ tools: (await orca<{ servers: SharedTool[] }>("mcpServers.list", {})).servers });
 export const readProjects = async () => set(await call("project.list"));
+export const readMakers = async () => set({ makers: await call("makers.list") });
 /** Which programs are on this computer. One can be installed while the window is open. */
 export const readInstalled = async () => { const { agents } = await orca<{ agents: string[] }>("preflight.installedAgents", {}); set({ installed: agents }); };
 /** A room as Orca wants it named. */
@@ -427,7 +428,7 @@ export const onStatus = (hear: Heard) => { others.add(hear); return () => { othe
 async function begin() {
   for (const known of [followed, stood, counted]) known.clear();
   set({ statuses: {} });
-  await Promise.all([readSettings(), readCompanions(), readProjects(), readGroups(), readTimes(), call("makers.list").then(makers => set({ makers })), call("accounts.subscribe").then(accounts => hearAccounts(accounts, true))]);
+  await Promise.all([readSettings(), readCompanions(), readProjects(), readGroups(), readTimes(), readMakers(), call("accounts.subscribe").then(accounts => hearAccounts(accounts, true))]);
   void Promise.all([readInstalled(), readTools()]).catch(() => {});
   await Promise.all([call("orca.follow", { id: "status", method: "agentSession.subscribeStatus" }), call("orca.follow", { id: "orca", method: "runtime.clientEvents.subscribe", params: {} })]);
   showRoom(shown);

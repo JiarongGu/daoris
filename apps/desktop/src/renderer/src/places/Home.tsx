@@ -5,7 +5,7 @@ import { ConversationStateMark, ParticipantMark, ParticipantStack } from "@daori
 import { Button, Heading, IconButton, Section, Text, Timestamp } from "@daoris/ui/foundation";
 import { List } from "@daoris/ui/navigation";
 import { PlacePicker, PromptChip, RecipientPicker, type PromptEditorHandle } from "@daoris/ui/prompt";
-import { baseName, begin, callable, filesFor, itemOf, pickedIn, setDraft, startWith, useDesk, usualMaker, waitsIn } from "../core/desk.ts";
+import { baseName, begin, callable, filesFor, isUnread, itemOf, mark, pickedIn, setDraft, startWith, useDesk, usualMaker, waitsIn } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
 import { makerName, usePeople } from "../core/people.ts";
 import { runsOf } from "../core/running.ts";
@@ -20,11 +20,14 @@ import { Unasked } from "../parts/Unasked.tsx";
 
 const few = 5, blank: readonly [] = [];
 
-function Rooms({ title, rooms }: { title: string; rooms: readonly Room[] }) {
-  const say = useSay(), people = usePeople(), { go } = useDesk(), [all, show] = useState(false), state = useStore(state => state), [marks] = useKept("marks"), [drafts] = useKept("drafts");
+/** With `fresh` they can be gone through: those that the person has not looked at yet by themselves, and all of them as looked at. */
+function Rooms({ title, rooms: every, fresh = false }: { title: string; rooms: readonly Room[]; fresh?: boolean }) {
+  const say = useSay(), people = usePeople(), { go } = useDesk(), [all, show] = useState(false), [isNarrow, narrow] = useState(false), state = useStore(state => state), [marks] = useKept("marks"), [drafts] = useKept("drafts"), unread = fresh ? every.filter(room => isUnread(room, marks)) : [], rooms = isNarrow && unread.length ? unread : every;
   if (!rooms.length) return null;
   const items = (all ? rooms : rooms.slice(0, few)).map(room => itemOf(room, state, marks, people, drafts, say));
-  return <Section title={title} actions={<Text tone="faint">{rooms.length}</Text>}>
+  return <Section title={title} actions={<>
+    {unread.length > 0 && <><Button size="xs" variant="ghost" aria-pressed={isNarrow} onClick={() => narrow(!isNarrow)}>{say.start.unread(unread.length)}</Button><Button size="xs" variant="ghost" icon="check" onClick={() => mark(unread.map(({ id }) => id), { read: Date.now() })}>{say.start.seen}</Button></>}
+    <Text tone="faint">{rooms.length}</Text></>}>
     <List label={title} items={items.map(item => ({ id: item.id, label: item.title, description: item.now ?? item.preview?.slice(0, 200), start: <ConversationStateMark state={item.unread ? "done" : item.state ?? "idle"} />, meta: item.at && <Timestamp at={item.at} /> }))} activateOnPress onOpen={({ id }) => go({ to: "room", room: id })} />
     {rooms.length > few && <Button size="sm" variant="ghost" aria-expanded={all} onClick={() => show(!all)}>{all ? say.start.less : say.start.all(rooms.length)}</Button>}
   </Section>;
@@ -77,6 +80,7 @@ export function Home({ fresh }: { fresh: boolean }) {
       {(can ? undefined : offers) ?? (alone && !draft.length && !start.people.length && <div className="tries">
         <Button variant="ghost" icon="arrowRight" onClick={() => { setDraft("start", [say.start.tries[example]!]); focus(); }}>{say.start.tries[example]}</Button>
         <IconButton icon="refresh" label={say.start.another} onClick={() => another((example + 1) % say.start.tries.length)} />
+        {!companions.length && <Button variant="ghost" icon="heart" onClick={() => go({ to: "settings", section: "companions", id: "new" })}>{say.start.firstOne}</Button>}
       </div>)}
       <BeforeNotice />
       {!rooms.some(({ last }) => last) && <Unasked />}
@@ -84,7 +88,7 @@ export function Home({ fresh }: { fresh: boolean }) {
         <Inbox inline />
         <Rooms title={say.start.active} rooms={active} />
         <Ideas onTake={focus} />
-        <Rooms title={say.start.results} rooms={back} />
+        <Rooms title={say.start.results} rooms={back} fresh />
       </>}
     </div>
     <Directory open={browsing} onClose={() => { browse(false); requestAnimationFrame(focus); }} />

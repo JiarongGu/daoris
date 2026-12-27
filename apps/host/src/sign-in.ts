@@ -2,7 +2,7 @@
 // says which sign-in it takes. On Windows it has the maker's program do it in a console window, where the page and the code are only for
 // whoever looks there. Here the window of Daoris shows them, so the program is started without one and what it says is passed on.
 import {
-  CODEX_SIGN_IN_MS, handOver, isClaudeLocalSignInLink, removeClaudeReauthStagingFolder, resolveClaudeCommandAsync, runClaudeCommandProcess, runClaudePastedCodeLogin, runKeyedSerializedOperation, signInToCodex, undoHandOver,
+  CODEX_SIGN_IN_MS, handOver, isClaudeLocalSignInLink, readNetworkProxySettings, removeClaudeReauthStagingFolder, resolveClaudeCommandAsync, runClaudeCommandProcess, runClaudePastedCodeLogin, runKeyedSerializedOperation, signInToCodex, undoHandOver,
   type AccountMaker, type RuntimeAccountController
 } from '@daoris/refs/orca'
 import { randomUUID } from 'node:crypto'
@@ -130,7 +130,7 @@ export async function openSignIns(controller: RuntimeAccountController, programs
       await runClaudePastedCodeLogin({ windowsPath: begun.configDir, linuxPath: '', wslDistro: '' }, (args, folder, ms, options) => {
         say({ until: Date.now() + ms })
         void handedOver(file, AbortSignal.any([signal, over.signal])).then((page) => page && isClaudeLocalSignInLink(page) && give({ page }))
-        return lending({ DAORIS_PAGE: file, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import=${BROWSER}` }, () => runClaudeCommandProcess(args, folder, ms, { ...options, browser: process.execPath }))
+        return lending({ DAORIS_PAGE: file, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import=${BROWSER}` }, () => runClaudeCommandProcess(args, folder, ms, { ...options, browser: process.execPath, networkProxySettings: readNetworkProxySettings() ?? {} }))
       }, { signal, onPrompt: ({ url }) => void setTimeout(give, HANDED, { code: url }), nextCode: () => pasted.promise }, () => {})
       say({ phase: 'checking' })
       await enter(() => controller.finishClaudeSignIn(begun))

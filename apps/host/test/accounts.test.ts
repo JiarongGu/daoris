@@ -308,6 +308,36 @@ test('what is left of each account of Codex, and when it has room again, is said
   await host.close()
 })
 
+test('what is used up can be had back at once, as often as its maker gives it and by the account in use alone', { timeout: 60_000 }, async (t) => {
+  const at = place('reset'), one = { [ONE]: Date.now() + HOUR, [`${ONE} has`]: 1, [`${TWO} has`]: 1 }
+  limit(at, {})
+  const host = await openHost(t, at, env(at)), agent = 'codex'
+  const accountId = await add(host, at, agent, ONE)
+  await add(host, at, agent, TWO)
+  await host.call('accounts.enable', { agent, accountId: (await makerOf(host, agent)).accounts[1].accountId, on: false })
+  limit(at, one)
+  const { accounts } = (await host.call('accounts.refresh')).find((maker: any) => maker.agent === agent)
+  assert.deepEqual(accounts.map(({ resets, limits }: any) => [resets.map(({ left }: any) => left), limits.session.usedPercent]), [[[1], 100], [[], 20]])
+  assert.deepEqual(await host.call('accounts.reset', { agent, accountId, id: 'codex' }), { outcome: 'reset' })
+  const [now] = (await makerOf(host, agent)).accounts
+  assert.deepEqual([now.limits.session.usedPercent, now.resets, now.usedUp], [20, [], undefined])
+  assert.deepEqual(await host.call('accounts.reset', { agent, accountId, id: 'codex' }), { outcome: 'noCredit' })
+  await host.close()
+})
+
+test('a proxy is given to a sign-in and to every agent, and one that is none is not taken', { timeout: 60_000 }, async (t) => {
+  const at = place('proxy'), proxy = 'http://127.0.0.1:9'
+  const host = await openHost(t, at, { ...env(at), STAND_IN_LIMITS: '' })
+  await assert.rejects(host.call('settings.change', { proxy: 'nowhere' }), /valid proxy URL/)
+  await host.call('settings.change', { proxy })
+  assert.equal((await host.call('settings.read')).proxy, proxy)
+  for (const agent of MAKERS) await add(host, at, agent, ONE)
+  for (const agent of AGENTS) await host.say(await host.begin(agent), JSON.stringify({ writes: {} }))
+  const told = await until('all of them to be told', () => { const all = lines(at('report.json')), told = all.filter(({ heard }) => heard.length); return told.length >= AGENTS.length && all })
+  assert.deepEqual(told.filter((one) => one.proxy !== proxy), [])
+  await host.close()
+})
+
 describe('nothing signs an agent in but what was chosen', { concurrency: true, timeout: 90_000 }, () => {
   const plant = (...names: string[]) => Object.fromEntries(names.map((name) => [name, 'planted']))
   const KEYS = plant('ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'XAI_API_KEY')
@@ -336,14 +366,16 @@ describe('nothing signs an agent in but what was chosen', { concurrency: true, t
       const [file, trusted] = { claude: ['.claude.json', /"hasTrustDialogAccepted": ?true/], codex: ['config.toml', /trust_level = "trusted"/] }[agent] as [string, RegExp] ?? []
       if (file) assert.match(readFileSync(join(account, file), 'utf8'), trusted)
     }
-    for (const agent of MAKERS) await assert.rejects(host.call('accounts.useComputer', { agent, use: true }), /cannot use the sign-in this computer has[^]*accounts\.add/)
-    // A maker of one account gets the person's folder and keys, once they say so.
-    for (const agent of ['grok', 'opencode']) await host.call('accounts.useComputer', { agent, use: true })
+    for (const agent of MAKERS) await assert.rejects(host.call('makers.change', { agent, usesComputer: true }), /cannot use the sign-in this computer has[^]*accounts\.add/)
+    // A maker of one account gets the person's folder and keys, once they say so, and from then on.
+    const signsIn = async (host: Host) => (await host.call('makers.command', { agent: 'grok', what: 'signIn' })).env.GROK_HOME
+    assert.ok((await signsIn(host)).startsWith(at('data')))
+    for (const agent of ['grok', 'opencode']) await host.call('makers.change', { agent, usesComputer: true })
+    const theirs = async (host: Host) => { const { planted, account } = await startedAs(host, at, await host.begin('grok')); return [Object.keys(KEYS).every((name) => planted.includes(name)), account, await signsIn(host)] }
+    assert.deepEqual(await theirs(host), [true, at('person', '.grok'), undefined])
     await host.close()
     const second = await openHost(t, at, { ...env(at), ...KEYS, STAND_IN_LIMITS: '' })
-    const sessionId = await second.begin('grok')
-    const { planted, account } = await startedAs(second, at, sessionId)
-    assert.deepEqual([planted.sort(), account], [Object.keys(KEYS), at('person', '.grok')])
+    assert.deepEqual(await theirs(second), [true, at('person', '.grok'), undefined])
     await second.close()
   })
 

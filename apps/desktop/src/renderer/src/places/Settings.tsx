@@ -6,11 +6,11 @@ import { ParticipantMark } from "@daoris/ui/conversation";
 import { ConfirmDialog } from "@daoris/ui/navigation";
 import { SettingsDraft, SettingsEntry, SettingsPart, SettingsRow, SettingsRows, SettingsShell } from "@daoris/ui/preferences";
 import { lapsedIn } from "../core/accounts.ts";
-import { useDesk } from "../core/desk.ts";
+import { startWith, useDesk, usualMaker } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
 import { agentOf, usePeople } from "../core/people.ts";
 import { choicesOf, mayOf, modesOf, readingOf } from "../core/running.ts";
-import { bridge, call, changeSettings, letRest, orca, readCompanions, readInstalled, readModels, readProjects, readSettings, setCompanion, useStore, type Companion, type Project } from "../core/store.ts";
+import { bridge, call, changeSettings, letRest, now, orca, readCompanions, readInstalled, readModels, readProjects, readSettings, setCompanion, useStore, type Companion, type Project } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
 import { useUnsent } from "../core/before.ts";
 import { Before } from "../parts/Before.tsx";
@@ -20,11 +20,20 @@ import { Fresh } from "../parts/Fresh.tsx";
 import { Habits } from "../parts/Habits.tsx";
 import { Learned } from "../parts/Learned.tsx";
 import { FacePicker } from "../parts/Somebody.tsx";
+import { normalizeProxyUrl } from "@daoris/refs/orca-tools";
 import { Accounts } from "./Accounts.tsx";
+import { Programs } from "./Programs.tsx";
 import { Tools } from "./Tools.tsx";
 import { Usage } from "./Usage.tsx";
 
 const modes = ["ask", "accept-edits", "auto", "full-access"] as const, arrangements = ["usual", "free", "turns"] as const;
+
+/** Whoever cannot reach the makers directly says through what. */
+function Proxy() {
+  const say = useSay(), words = say.settings, proxy = useStore(state => state.settings!.proxy), [written, write] = useState(proxy), [error, fail] = useState<string>(), [busy, work] = useState(false), isNew = written.trim() !== proxy;
+  const save = async () => { const checked = normalizeProxyUrl(written); if (!checked.ok) return fail(words.proxyTroubles[checked.code]); work(true); fail(undefined); try { await changeSettings({ proxy: checked.value }); write(checked.value); } catch (why) { fail((why as Error).message); } finally { work(false); } };
+  return <SettingsRow title={words.proxy} description={<>{words.proxyNote}{error && <div><InlineMessage tone="danger">{error}</InlineMessage></div>}</>} control={<form onSubmit={event => { event.preventDefault(); if (isNew) void save(); }}><Row gap={2}><TextField size="sm" aria-label={words.proxy} placeholder="http://127.0.0.1:7890" value={written} onChange={write} />{isNew && <Button size="sm" type="submit" busy={busy}>{say.programs.keep}</Button>}</Row></form>} />;
+}
 
 function General() {
   const all = useSay(), say = all.settings, { permissions, arrangement } = useStore(state => state.settings!), { mode, density, textSize, set } = useTheme(), [language, speak] = useKept("language"), [tells, tell] = useKept("tells"), [awake, stayAwake] = useKept("awake"), [stays, stay] = useKept("stays"), [sendKey, sendBy] = useKept("sendKey");
@@ -42,6 +51,7 @@ function General() {
     <SettingsPart title={say.writing}><SettingsRows label={say.writing}>
       <SettingsRow title={all.box.sendKey} description={all.box.sendKeyNote} control={<Segmented size="sm" aria-label={all.box.sendKey} value={sendKey} onChange={sendBy} options={(["enter", "mod+enter"] as const).map(value => ({ value, label: all.box.sendKeys[value] }))} />} />
     </SettingsRows></SettingsPart>
+    <SettingsPart title={say.reach}><SettingsRows label={say.reach}><Proxy /></SettingsRows></SettingsPart>
     <SettingsPart title={say.away}><SettingsRows label={say.away}>
       <SettingsRow title={say.awake} control={<Switch aria-label={say.awake} checked={awake} onChange={stayAwake} />} />
       <SettingsRow title={say.stays} description={say.staysNote} control={<Switch aria-label={say.stays} checked={stays} onChange={stay} />} />
@@ -58,7 +68,7 @@ const partOf = ({ name, nature, maker, model, effort, permissions, face }: Draft
 
 /** One of them while it is written, saved whole. Beside that stands what is theirs already. */
 function CompanionForm({ was, done }: { was?: Companion | undefined; done: () => void }) {
-  const all = useSay(), say = all.cast, everybody = useStore(state => state.settings!.permissions), makers = useStore(state => state.makers), models = useStore(state => state.models), readings = useStore(state => state.readings), [before] = useState<Draft>(() => was ? partOf(was) : { name: "", nature: "", maker: "claude", model: undefined, effort: undefined, permissions: undefined, face: undefined });
+  const all = useSay(), say = all.cast, { go } = useDesk(), everybody = useStore(state => state.settings!.permissions), makers = useStore(state => state.makers), models = useStore(state => state.models), readings = useStore(state => state.readings), [before] = useState<Draft>(() => was ? partOf(was) : { name: "", nature: "", maker: usualMaker(), model: undefined, effort: undefined, permissions: undefined, face: undefined });
   const [draft, change] = useState(before), set = (next: Partial<Draft>) => change(draft => ({ ...draft, ...next })), [busy, work] = useState(false), [error, fail] = useState<string>(), [removing, ask] = useState(false);
   const dirty = JSON.stringify(draft) !== JSON.stringify(before), maker = makers.find(({ agent }) => agent === draft.maker), isNever = !!maker && !maker.permissions.length, read = readingOf(draft.maker, { models, readings }, all);
   useEffect(() => readModels(draft.maker, true), [draft.maker]);
@@ -69,7 +79,14 @@ function CompanionForm({ was, done }: { was?: Companion | undefined; done: () =>
     work(true);
     fail(undefined);
     const { name, nature, maker, model = null, effort = null, permissions = null, face } = draft, said = { nature, maker, model, effort, permissions, ...face !== before.face && face !== undefined && { face } };
-    try { if (was) await call("companion.change", { id: was.id, ...said, ...name !== before.name && { name: name.trim() } }); else await call("companion.add", { ...said, name: name.trim() }); await readCompanions(); done(); } catch (why) { fail((why as Error).message); } finally { work(false); }
+    try {
+      if (was) await call("companion.change", { id: was.id, ...said, ...name !== before.name && { name: name.trim() } });
+      const added = was ? undefined : await call("companion.add", { ...said, name: name.trim() }), isFirst = !!added && !now().companions.length;
+      await readCompanions();
+      done();
+      // With the first of all what comes next is to say something to them.
+      if (isFirst) { startWith({ people: [added.id] }); go({ to: "start" }); }
+    } catch (why) { fail((why as Error).message); } finally { work(false); }
   };
   return <Stack gap={5}>
     <SettingsDraft dirty={dirty} busy={busy} blocked={!draft.name.trim() ? say.name : !dirty && was ? "" : undefined} onSave={() => void save()} onDiscard={done}><Stack gap={4}>
@@ -158,7 +175,7 @@ function Projects({ open }: { open: string | undefined }) {
 export function Settings({ section = "general", id, account }: { section?: string; id?: string; account?: string }) {
   const say = useSay(), words = say.settings, { go, back } = useDesk(), accounts = useStore(state => state.accounts), lapsed = lapsedIn(accounts).length, unsent = useUnsent().length, hasBefore = useStore(state => !!state.settings?.left) || unsent > 0;
   const pages = [
-    { id: "general", title: words.general, description: words.generalNote, icon: "sliders" as const }, { id: "accounts", title: words.accounts, description: words.accountsNote, icon: "key" as const, waiting: lapsed, waitingLabel: say.accounts.needsSignIn }, { id: "usage", title: words.usage, description: words.usageNote, icon: "chart" as const },
+    { id: "general", title: words.general, description: words.generalNote, icon: "sliders" as const }, { id: "accounts", title: words.accounts, description: words.accountsNote, icon: "key" as const, waiting: lapsed, waitingLabel: say.accounts.needsSignIn }, { id: "programs", title: say.programs.title, description: say.programs.note, icon: "terminal" as const }, { id: "usage", title: words.usage, description: words.usageNote, icon: "chart" as const },
     { id: "companions", title: words.companions, description: words.companionsNote, icon: "heart" as const, group: "cast" }, { id: "projects", title: words.projects, description: words.projectsNote, icon: "folder" as const, group: "cast" }, { id: "tools", title: say.tools.title, description: say.tools.note, icon: "plug" as const, group: "cast" },
     ...hasBefore ? [{ id: "before", title: say.before.kind, description: say.before.pageNote, icon: "archive" as const, group: "cast", waiting: unsent, waitingLabel: say.before.unsent }] : [],
   ];
@@ -167,6 +184,6 @@ export function Settings({ section = "general", id, account }: { section?: strin
   useEffect(() => { if (!account) shell.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus({ preventScroll: true }); }, []);
   useEffect(() => { if (!account) shell.current?.scrollIntoView(); }, [section]);
   return <SettingsShell ref={shell} title={words.title} back={{ label: words.back, onBack: () => back ? back() : go({ to: "home" }), keys: "Escape" }} pages={pages} page={section} onPageChange={section => go({ to: "settings", section })}>
-    {section === "general" ? <General /> : section === "accounts" ? <Accounts account={account} /> : section === "usage" ? <Usage /> : section === "companions" ? <Companions open={id} /> : section === "tools" ? <Tools /> : section === "before" ? <Before /> : <Projects open={id} />}
+    {section === "general" ? <General /> : section === "accounts" ? <Accounts account={account} /> : section === "programs" ? <Programs /> : section === "usage" ? <Usage /> : section === "companions" ? <Companions open={id} /> : section === "tools" ? <Tools /> : section === "before" ? <Before /> : <Projects open={id} />}
   </SettingsShell>;
 }

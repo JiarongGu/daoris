@@ -56,4 +56,6 @@ export interface Bridge {
   /** Which programs there are to go on with in a folder, and opening one of them there. */
   programs(): Promise<readonly Program[]>;
   openWith(program: Program, folder: string): Promise<void>;
+  /** A command line in which a maker's program is installed, signed in to or brought up to date. What is run there the host says, and not the page. */
+  runFor(agent: string, what: "install" | "signIn" | "update"): Promise<void>;
 }

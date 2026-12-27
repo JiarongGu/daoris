@@ -1,13 +1,14 @@
 // The makers and their agents: which there are, what each is started with, what goes ahead of the words to it, and which models it offers.
 import {
-  agentChatPermissionModes, agentSessionInstructionsContext, modelName, setHostNeeds, STRUCTURED_AGENT_RUNTIME_METADATA, structuredAgentRuntimeMetadata, tuiAgentDisplayName, WITH_FILES,
+  agentChatPermissionModes, agentSessionInstallCommand, agentSessionInstructionsContext, agentSessionSetupFor, agentSessionSignInCommand, agentSessionSignInEnv, modelName, setHostNeeds, STRUCTURED_AGENT_RUNTIME_METADATA, structuredAgentRuntimeMetadata, tuiAgentDisplayName, WITH_FILES,
   type HostNeeds, type Model, type SendBody
 } from '@daoris/refs/orca'
 import { createHash } from 'node:crypto'
-import { keepsAccounts } from './accounts.ts'
+import { keepsAccounts, type placeAccounts } from './accounts.ts'
 import type { Companions } from './companions.ts'
 import { companionIn, conversations, type Orca } from './orca.ts'
 import type { Projects } from './projects.ts'
+import type { Settings } from './settings.ts'
 import type { openTools } from './tools.ts'
 
 export function agentNamed(agent: string): void {
@@ -79,12 +80,32 @@ export function prepareAgents({ orca, projects, tools, hasGit, programs, started
   })
 }
 
+type Placed = { places: ReturnType<typeof placeAccounts>; settings: { readonly now: Settings } }
+/** One line that installs a maker's program, that signs the person in to it, or that brings it up to date, as it is written in a command line, and what goes
+ *  into its environment. Claude and Codex are signed in to in the window. */
+export async function commandFor(orca: Orca, { places, settings }: Placed, { agent, what }: { agent: string; what: 'install' | 'signIn' | 'update' }): Promise<{ line: string; env: Record<string, string> } | undefined> {
+  agentNamed(agent)
+  if (what === 'install') return lineOf(agentSessionInstallCommand(agent, process.platform))
+  if (what === 'update') {
+    const { updates } = await orca.call('agentCliUpdate.check', { agents: [agent] }), one = (updates as { command: string; message?: string }[])[0]
+    return one && !one.message && !/^https?:/.test(one.command) ? lineOf(one.command) : undefined
+  }
+  if (keepsAccounts(agent)) return undefined
+  const commandOverride = settings.now.commands[agent], isWindows = process.platform === 'win32'
+  // Antigravity has no sign-in but the one that its program has on this computer.
+  return lineOf(agentSessionSignInCommand(agent, { remote: false, shell: isWindows ? 'cmd' : 'posix', platform: process.platform, ...(agent === 'antigravity' && { account: 'system' }), ...(commandOverride && { commandOverride }) }), { ...agentSessionSignInEnv(agent), ...places.signInPlace(agent) })
+}
+const lineOf = (line: string | null, env: Record<string, string> = {}) => (line ? { line, env } : undefined)
+
 /** Every maker whose agent can be used here. `permissions` is empty for one that never asks before it acts, and `pictures` says whether it can be
- *  shown any. */
-export const makers = () =>
-  STRUCTURED_AGENT_RUNTIME_METADATA.map(({ definition: { agent } }) => ({
-    agent, name: tuiAgentDisplayName(agent) ?? agent, permissions: agentChatPermissionModes(agent)?.modes ?? [], accounts: keepsAccounts(agent), pictures: conversations().deps.agents.capabilities(agent)?.imagePrompts ?? false
-  }))
+ *  shown any. `signIn` is there where that is done in a command line: with what its program is to be told then, and whether it is apart from the one that
+ *  the person has there. */
+export const makers = async (orca: Orca, placed: Placed) =>
+  Promise.all(STRUCTURED_AGENT_RUNTIME_METADATA.map(async ({ definition: { agent } }) => ({
+    agent, name: tuiAgentDisplayName(agent) ?? agent, permissions: agentChatPermissionModes(agent)?.modes ?? [], accounts: keepsAccounts(agent), pictures: conversations().deps.agents.capabilities(agent)?.imagePrompts ?? false,
+    install: (await commandFor(orca, placed, { agent, what: 'install' }))?.line, program: placed.settings.now.commands[agent],
+    signIn: keepsAccounts(agent) ? undefined : { line: (await commandFor(orca, placed, { agent, what: 'signIn' }))?.line, then: agentSessionSetupFor(agent)?.slashCommand, isApart: placed.places.isApart(agent), usesComputer: placed.settings.now.computerSignIn.includes(agent) }
+  })))
 
 /** The models a maker offers under the account its conversations use now, as far as they are known at once, and whether they are being read, or
  *  nothing came of it. How hard `model` can think is asked as well, where its maker says that of one at a time. */

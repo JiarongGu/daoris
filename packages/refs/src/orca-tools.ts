@@ -47,5 +47,7 @@ export { readCodexAutoReviewDenialFrame } from '../../../refs/orca/src/shared/ag
 /** When a time that is kept comes round, read from what it is kept as, and the next one after some moment. */
 export { parseSchedule } from '../../../refs/orca/src/shared/automations/scheduling/automation-schedule-parsing'
 export { nextAutomationOccurrenceAfter } from '../../../refs/orca/src/shared/automations/scheduling/automation-schedule-occurrences'
+/** A proxy as everything Orca starts is given it, or what is wrong with it. */
+export { normalizeProxyUrl } from '../../../refs/orca/src/shared/network/network-proxy'
 /** A model by the name people know it by, out of what its maker's program calls it. */
 export { unlistedModelLabel as modelName } from '../../../refs/orca/src/shared/agent-session/options/model-catalog/model-id-label'

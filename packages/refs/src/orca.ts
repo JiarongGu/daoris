@@ -41,6 +41,11 @@ export { setHostNeeds } from '../instead/chat-host'
 export { withToolServer } from './tool-server'
 /** A model by the name people know it by, out of what its maker's program calls it. */
 export { unlistedModelLabel as modelName } from '../../../refs/orca/src/shared/agent-session/options/model-catalog/model-id-label'
+/** How each maker's program is installed and signed in to in a command line, and what it wants in its environment for that. */
+export { agentSessionInstallCommand, agentSessionSetupFor, agentSessionSignInCommand, agentSessionSignInEnv } from '../../../refs/orca/src/shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+/** A proxy as everything Orca starts is given it. Nothing is wrong with none. Its own window tells the rest of it where to look for that. */
+export { normalizeProxyUrl } from '../../../refs/orca/src/shared/network/network-proxy'
+export { readNetworkProxySettings, setNetworkProxySettingsSource } from '../../../refs/orca/src/main/browser/network/execution-routes/browser-network-proxy-settings-source'
 /** What each agent is called. */
 export { tuiAgentDisplayName } from '../../../refs/orca/src/shared/agent-launch/catalog/tui-agent-display-names'
 /** Which agents there are, and which variable names each one's account folder. */
@@ -68,6 +73,9 @@ export { agentChatPermissionModes } from '../../../refs/orca/src/shared/agent-la
 export { hostSelectionId } from '../../../refs/orca/src/main/providers/accounts/host-account-mutation-queue'
 /** The limits read for one account, out of all that were read. */
 export { getObservedAccountUsage } from '../../../refs/orca/src/shared/agent-usage/rate-limits/account-usage-observations'
+/** What a maker gives to have back at once what is used up, and what Codex wants to be sure of before it does. */
+export { getClaudeResetOffers } from '../../../refs/orca/src/shared/agent-usage/rate-limits/claude-reset-grants'
+export { buildCodexResetCreditExpectedScope } from '../../../refs/orca/src/shared/agent-accounts/codex/codex-reset-credit-scope'
 /** When such a reading said that the maker does not take the sign-in any more. */
 export { usageSignedOutAt } from '../../../refs/orca/src/shared/agent-usage/rate-limits/usage-sign-out'
 /** Signing in to Claude with its page shown elsewhere, the program that does it, and which of its pages comes back by itself. */

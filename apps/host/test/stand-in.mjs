@@ -9,6 +9,7 @@
 //
 // Two messages it works on, and is done with. { writes: { file: text } } writes those. { job } begins the job in job.txt
 // and finishes it there. STAND_IN_LIMITS is a file that says until when which account is used up, { email: milliseconds }.
+// `${email} has` in there is how often that account can have back at once what is used up, which Codex does when it is asked to.
 // One that is stops between the two, and any other message finishes what was begun. One that is 'signed out' there does
 // nothing at all. Asked to sign in, it does so at once, as whoever the file STAND_IN_PERSON names. With STAND_IN_PAGE it gives
 // the pages its maker's gives and waits: for a browser to come back from the one, for the code 'right' of the other, or for the code
@@ -90,7 +91,7 @@ const SIGN_IN = {
 const planted = Object.keys(process.env).filter((name) => process.env[name] === 'planted')
 function letIn() {
   SIGN_IN.write(readFileSync(process.env.STAND_IN_PERSON, 'utf8').trim())
-  if (process.env.STAND_IN_REPORT) appendFileSync(process.env.STAND_IN_REPORT, `${JSON.stringify({ planted, heard: [] })}\n`)
+  if (process.env.STAND_IN_REPORT) appendFileSync(process.env.STAND_IN_REPORT, `${JSON.stringify({ planted, proxy: process.env.HTTPS_PROXY, heard: [] })}\n`)
 }
 /** A page on the maker's site that sends the browser back to this program, and what settles once it has come. */
 async function pageThatReturns(page, path) {
@@ -121,9 +122,16 @@ if (agent === 'claude' && args.includes('login')) {
 const email = SIGN_IN && existsSync(SIGN_IN.file) ? SIGN_IN.email() : undefined
 const standing = () => process.env.STAND_IN_LIMITS && JSON.parse(readFileSync(process.env.STAND_IN_LIMITS, 'utf8'))[email]
 const usedUpUntil = () => Number(standing()) || 0
+/** How often it can have that back, and once more is said, having it back. */
+const resets = () => (process.env.STAND_IN_LIMITS ? JSON.parse(readFileSync(process.env.STAND_IN_LIMITS, 'utf8'))[`${email} has`] : undefined)
+function reset() {
+  const all = JSON.parse(readFileSync(process.env.STAND_IN_LIMITS, 'utf8')), left = resets()
+  if (left) writeFileSync(process.env.STAND_IN_LIMITS, JSON.stringify({ ...all, [email]: 0, [`${email} has`]: left - 1 }))
+  return { outcome: left ? 'reset' : 'noCredit' }
+}
 
 const questions = JSON.parse(process.env.STAND_IN_QUESTIONS ?? 'null')
-const report = { pid: process.pid, account, email, planted, path: process.env.PATH, model: undefined, effort: undefined, knows: [], resumed: false, heard: [], answer: null, stopped: false }
+const report = { pid: process.pid, account, email, planted, path: process.env.PATH, proxy: process.env.HTTPS_PROXY, model: undefined, effort: undefined, knows: [], resumed: false, heard: [], answer: null, stopped: false }
 function told(what) {
   Object.assign(report, what)
   // Orca also starts an agent to list its models or commands; that one is in no conversation.
@@ -355,12 +363,13 @@ const codex = {
       'thread/backgroundTerminals/list': { data: [], nextCursor: null },
       'thread/turns/list': { data: turns.toReversed().map(({ id }) => ({ id })), nextCursor: null },
       'thread/read': { thread: { id: threadId, status: { type: 'idle' }, historyMode: 'paginated' } },
-      'account/rateLimits/read': { rateLimits: { limitId: 'codex', planType: 'plus', primary: window(usedUpUntil()), secondary: null } },
+      'account/rateLimits/read': { rateLimits: { limitId: 'codex', planType: 'plus', primary: window(usedUpUntil()), secondary: null }, ...(resets() !== undefined && { rateLimitResetCredits: { availableCount: resets(), credits: [] } }) },
       initialize: {},
       'skills/extraRoots/set': {}
     }
     if (method in LISTS) return reply(LISTS[method])
     if (method === 'account/login/start') return void signInToCodex(params.type, reply)
+    if (method === 'account/rateLimitResetCredit/consume') return reply(reset())
     if (method === 'thread/start' || method === 'thread/resume') {
       report.told = params.developerInstructions
       threadId = params.threadId ?? randomUUID()

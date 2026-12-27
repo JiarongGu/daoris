@@ -118,11 +118,23 @@ ipcMain.handle("folder.open", async (_, program: Program, path: string) => {
   const folder = resolve(path);
   if (!statSync(folder).isDirectory()) throw new Error(folder);
   if (program === "code") return shell.openExternal(pathToFileURL(folder).href.replace(/^file:\/\/\//, "vscode://file/"));
-  // The system opens a command line in the one the person has chosen for it, and it goes on after this window.
-  const [command, ...given] = process.platform === "darwin" ? ["open", "-a", "Terminal", folder] : [process.env.ComSpec ?? "cmd.exe", "/d", "/c", "start", "", "/D", folder, "cmd.exe"];
-  const begun = spawn(command!, given, { cwd: folder, detached: true, stdio: "ignore", windowsHide: true });
+  await commandLine(folder);
+});
+/** The system opens a command line in the one the person has chosen for it, and it goes on after this window. With a line to run, that runs first, out of a
+ *  file: on its way there a line would be read by two others, each with marks of its own. */
+async function commandLine(folder: string, first?: { line: string; env: Record<string, string> }) {
+  const isMac = process.platform === "darwin", file = join(folder, isMac ? "run.command" : "run.cmd");
+  if (first && isMac) writeFileSync(file, ["#!/bin/sh", ...Object.entries(first.env).map(([name, value]) => `export ${name}='${value.replaceAll("'", "'\\''")}'`), first.line, ""].join("\n"), { mode: 0o755 });
+  else if (first) writeFileSync(file, `${first.line}\r\n`);
+  const [command, ...given] = isMac ? ["open", "-a", "Terminal", first ? file : folder] : [process.env.ComSpec ?? "cmd.exe", "/d", "/c", "start", "", "/D", folder, "cmd.exe", ...first ? ["/d", "/k", "run.cmd"] : []];
+  const begun = spawn(command!, given, { cwd: folder, detached: true, stdio: "ignore", windowsHide: true, env: { ...process.env, ...first?.env } });
   await new Promise<void>((done, fail) => { begun.once("spawn", done); begun.once("error", fail); });
   begun.unref();
+}
+ipcMain.handle("maker.run", async (_, agent: string, what: string) => {
+  const first = await host!.call("makers.command", { agent, what }) as Partial<{ line: string; env: Record<string, string> }>;
+  if (!first.line) throw new Error(`there is no line to ${what} ${agent}`);
+  await commandLine(kept, { line: first.line, env: first.env ?? {} });
 });
 
 if (!app.requestSingleInstanceLock()) app.quit();
