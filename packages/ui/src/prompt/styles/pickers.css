@@ -1,5 +1,4 @@
 .du-prompt-link.du-foundation-text-button { font-size: var(--du-text-xs); }
-.du-prompt-model-mark { display: grid; flex: none; place-items: center; }
 
 /* ---- 运行设置 ---- */
 .du-prompt-panel-title b { color: var(--du-accent-ink); font-weight: var(--du-weight-medium); }
@@ -158,6 +157,9 @@ button.du-prompt-seat-also:hover { background-color: var(--du-active); color: va
 .du-prompt-run-switch > .du-prompt-chip { height: var(--du-control-sm); font-size: var(--du-text-sm); }
 .du-prompt-run-switch > .du-prompt-chip[data-tone="neutral"][data-part="model"] { color: var(--du-ink); }
 .du-prompt-run-switch > .du-prompt-chip[data-part="model"] { min-width: 5em; }
+/* 是哪一家的要看得清，挤的时候收的是模型的名字 */
+.du-prompt-run-switch > [data-part="model"] > .du-prompt-chip-extra { max-width: 9em; overflow: hidden; padding-block: var(--du-space-half); text-overflow: ellipsis; }
+.du-prompt-run-switch > [data-part="model"][data-tone="neutral"] > .du-prompt-chip-extra { color: var(--du-subtle); }
 .du-prompt-run-switch > .du-prompt-chip[data-part="effort"] { flex: 0 1 auto; max-width: 10em; }
 .du-prompt-run-switch > .du-prompt-chip + .du-prompt-chip { margin-inline-start: 1px; }
 .du-prompt-run-switch > .du-prompt-chip[data-part="people"] { flex: 0 0 auto; padding-inline: var(--du-space-1h); }

@@ -7,16 +7,16 @@ import { Badge } from "../../foundation/Status.tsx";
 import { Empty } from "../../foundation/Empty.tsx";
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { SearchField } from "../../forms/inputs/Text.tsx";
+import { Avatar } from "../../foundation/Avatar.tsx";
 import { Button, IconButton, TextButton } from "../../foundation/Button.tsx";
 import { isTyping } from "../../foundation/focus.ts";
 import { useLatest, usePointed, useRoving, type PointedRow } from "../../foundation/hooks.ts";
-import { Icon } from "../../foundation/Icon.tsx";
+import { Icon, renderIcon } from "../../foundation/Icon.tsx";
 import { Shortcut } from "../../foundation/Shortcut.tsx";
 import { Spinner } from "../../foundation/Spinner.tsx";
 import { isComposing } from "../../foundation/utils.ts";
 import { Dialog, DialogClose } from "../../navigation/overlay/Dialog.tsx";
 import { Marked, useVisibleRow } from "../core/Options.tsx";
-import { MakerMark } from "../parts/MakerMark.tsx";
 import type { AccountOption, EffortOption, Handled, ModelMaker, ModelOption, RunChoice, TierOption } from "../types.ts";
 import { usePromptWords } from "../words.tsx";
 import { AccountOptions, accountSummary } from "./AccountPicker.tsx";
@@ -86,7 +86,10 @@ const rich = ({ description, context, maxContext, accepts, features, cost }: Mod
 const codeOf = ({ code, id }: ModelOption) => code ?? id;
 const same = (a: RunChoice, b: RunChoice) => a.model === b.model && a.effort === b.effort && (a.account ?? null) === (b.account ?? null) && a.tier === b.tier;
 
-const Mark = ({ maker, makers, size }: { maker: string; makers: readonly ModelMaker[]; size: "xs" | "sm" }) => <MakerMark maker={makers.find(({ name }) => name === maker) ?? { name: maker }} size={size} />;
+const Mark = ({ maker, makers, size }: { maker: string; makers: readonly ModelMaker[]; size: "xs" | "sm" }) => {
+  const icon = makers.find(({ name }) => name === maker)?.icon;
+  return <span className="du-prompt-model-mark">{icon ? renderIcon(icon, size) : <Avatar name={maker} size={size} shape="square" decorative />}</span>;
+};
 
 function Catalogue({
   open, onOpenChange, models, makers: given, recent, value, wanted, onChange, onName, onLook, resettable, efforts: levels, tiers = none, accounts = none, onSignIn, onRefreshAccount, onManageAccounts, end, title, note, start = "", returnFocus,

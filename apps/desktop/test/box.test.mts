@@ -137,6 +137,9 @@ test("under the box it is said whose model it is, where two makers have one of t
   const lists = { claude: [{ id: "shared", label: "Shared" }], codex: [{ id: "shared", label: "Shared" }] };
   for (const maker of ["claude", "codex"]) {
     const { page } = await open({ lists, maker, model: "shared" });
-    await page.getByRole("button", { name: `模型：Shared · ${maker}` }).waitFor();
+    const chip = page.getByRole("button", { name: `模型：Shared · ${maker}` });
+    await chip.waitFor();
+    // In words, for the eye too: several makers begin with the same letter, and not everybody tells colours apart.
+    assert.equal((await chip.innerText()).replace(/\s+/g, " "), `Shared ${maker}`);
   }
 });

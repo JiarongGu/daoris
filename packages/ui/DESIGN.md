@@ -167,7 +167,6 @@ Storybook 按这四层排。原子和分子各有一张总页，把所有种类�
 |拖动、列表调先后、拖分隔线、只画看得见的行|`foundation` 的 `drag.ts` `reorder.ts` `virtual.ts`，`navigation` 的 `ResizeEdge`|
 |按下、等结果、说清楚失败|`foundation` 的 `act.ts`|
 |选单里指着哪一行：鼠标、方向键、回车、点一下，名单自己变了怎么办|`foundation` 的 `usePointed`。亮着的标记和鼠标、点是一整份，铺在行上才亮，自己写一个亮不了|
-|厂家的记号：有标志用标志，没有就是方形的首字|`prompt` 的 `MakerMark`，名字写在旁边，或者读屏念得出|
 |人、时刻、用时、增减几行、命中的字、名字与值|`foundation` 的 `Person` `Timestamp` `Duration` `ChangeCount` `Highlight` `Facts`|
 |等人决定的一件事：许可、提问、网站上的操作|`prompt` 的 `RequestCard` `PermissionRequest` `QuestionRequest`|
 |外面的图|`documents` 的 `OutsidePicture`，正文写 `pictures="ask"`|

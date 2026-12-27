@@ -48,7 +48,7 @@ export function Box({ draftId, run, team, still, now: working, choice, who = "",
   // and where nobody knows which that is there is no going back once the agent is at work. As with Orca.
   const levelFor = (key: string, effort: string | undefined) => { const { maker } = fromKey(key); return effort ?? ((maker === run?.maker ? run.effort !== undefined : maker === working) ? models.find(({ id }) => id === key)?.defaultEffort : undefined); };
   const canReset = ({ id, defaultEffort }: ModelOption) => defaultEffort !== undefined || fromKey(id).maker !== working;
-  const nameOf = ({ maker, model = usual(maker) }: Runs) => ({ name: models.find(({ id }) => id === modelKey(maker, model ?? ""))?.name ?? (model ? modelName(maker, model) : say.usual), maker: { name: makerName(known, maker) } });
+  const nameOf = ({ maker, model = usual(maker) }: Runs) => ({ name: models.find(({ id }) => id === modelKey(maker, model ?? ""))?.name ?? (model ? modelName(maker, model) : say.usual), maker: makerName(known, maker) });
   const each = (team ?? (run ? [run] : [])).map(one => ({ ...one, maker: known.find(({ agent }) => agent === one.maker) })), isNever = !!maker && !maker.permissions.length && !team, may = new Set(each.map(one => mayOf(one.maker, one.permissions)));
   const nameOfMode = (id: string) => all.cast.permissions[id]?.[0] ?? id, modes = Object.keys(all.cast.permissions).filter(id => each.some(one => modesOf(one.maker).includes(id))).map((id): PermissionMode => ({ id, name: nameOfMode(id), description: isNever ? all.cast.never : all.cast.permissions[id]?.[1] ?? "", ...id === "full-access" && { tone: "warning" } }));
   // How full the model is and what is left of the account are asked about in one breath.

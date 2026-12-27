@@ -7,11 +7,8 @@
 import { cx } from "../../foundation/utils.ts";
 import type { RootProps } from "../../foundation/utils.ts";
 import type { ReactNode } from "react";
-import { Icon } from "../../foundation/Icon.tsx";
 import { Spinner } from "../../foundation/Spinner.tsx";
 import { PromptChip } from "../parts/Chip.tsx";
-import { MakerMark } from "../parts/MakerMark.tsx";
-import type { ModelMaker } from "../types.ts";
 import { usePromptWords } from "../words.tsx";
 import { EffortPicker, effortName, type EffortChipProps, type EffortPickerProps } from "./EffortPicker.tsx";
 import "../styles/pickers.css";
@@ -21,10 +18,10 @@ export interface RunSwitchProps extends RootProps<HTMLSpanElement> {
   label: string;
   /** 正在用的模型叫什么。 */
   name: string;
-  /** 是哪一家的。给了就画它的记号，读屏也说：两家可以有同名的模型。 */
-  maker?: Pick<ModelMaker, "name" | "icon"> | undefined;
+  /** 是哪一家的，写在名字后面：两家可以有同名的模型。用字写，几家的记号是同一个字母，不能只靠颜色分。 */
+  maker?: string | undefined;
   /** 已经选定、还没换上的模型。只换强度时名字和现在的一样。 */
-  next?: { name: string; maker?: Pick<ModelMaker, "name" | "icon"> | undefined; /** 已经在换，不再是等着。 */ arriving?: boolean | undefined } | undefined;
+  next?: { name: string; maker?: string | undefined; /** 已经在换，不再是等着。 */ arriving?: boolean | undefined } | undefined;
   /** 停在模型那一枚上时说明它能做什么。 */
   hint?: ReactNode;
   /** 应用的目录正开着。 */
@@ -37,15 +34,15 @@ export interface RunSwitchProps extends RootProps<HTMLSpanElement> {
 }
 
 export function RunSwitch({ label, name, maker, next, hint, open = false, onOpen, effort, start, className, style, ref }: RunSwitchProps) {
-  const words = usePromptWords(), moving = !!next && (next.name !== name || next.maker?.name !== maker?.name), shown = moving ? next : { name, maker };
-  const whole = (one: { name: string; maker?: { name: string } | undefined }) => [one.name, one.maker?.name].filter(Boolean).join(" · ");
+  const words = usePromptWords(), moving = !!next && (next.name !== name || next.maker !== maker), shown = moving ? next : { name, maker };
+  const whole = (one: { name: string; maker?: string | undefined }) => [one.name, one.maker].filter(Boolean).join(" · ");
   const { now, strayed, ...level } = effort ?? {}, waits = !!next && !!effort && (moving || now !== effort.value), off = waits || now !== undefined && now !== effort?.value ? undefined : strayed;
-  const mark = next?.arriving ? <Spinner size="sm" /> : <Icon name="clock" size="md" />;
+  const mark = next?.arriving ? <Spinner size="sm" /> : "clock" as const;
   const named = (id: string | undefined) => effortName(words, effort?.efforts ?? [], id);
   return (
     <span style={style} ref={ref} role="group" aria-label={label} className={cx("du-prompt-run-switch", className)}>
       {start}
-      <PromptChip data-part="model" opens icon={<>{moving && mark}{shown.maker && <MakerMark maker={shown.maker} size="xs" />}</>} tone={moving ? "accent" : "neutral"} hint={hint ?? (shown.maker ? whole(shown) : words.model.title)} aria-haspopup="dialog" aria-expanded={open}
+      <PromptChip data-part="model" opens icon={moving ? mark : undefined} end={shown.maker} tone={moving ? "accent" : "neutral"} hint={hint ?? (shown.maker ? whole(shown) : words.model.title)} aria-haspopup="dialog" aria-expanded={open}
         aria-label={words.list([words.model.current(whole({ name, maker })), ...moving ? [words.model.next(whole(next))] : []])} onClick={onOpen}
         onKeyDown={event => { if (event.key === "ArrowUp" || event.key === "ArrowDown") { event.preventDefault(); onOpen(); } }}>
         {shown.name}
