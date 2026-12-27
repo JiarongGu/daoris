@@ -3,18 +3,20 @@ import { useMemo } from "react";
 import type { Filling, Item } from "@daoris/refs/orca";
 import type { ContextUsage } from "@daoris/ui/context";
 import type { EffortOption, ModelMaker, ModelOption } from "@daoris/ui/prompt";
+import { modelName } from "@daoris/refs/orca-tools";
 import { makerName, type Role } from "./people.ts";
-import { readModels, useStore, type Choice, type Maker, type Reading, type Run, type Seat, type State } from "./store.ts";
+import { readModels, useStore, type Choice, type Maker, type Model, type Run, type Seat, type State } from "./store.ts";
 import type { Say } from "./words.ts";
 
 /** What is known of it. What is missing nobody has said yet. */
 export interface Runs { maker: string; model?: string | undefined; effort?: string | undefined; permissions?: string | undefined }
 
 /** As the person chose it for this conversation, or as its role says, or as its maker does by itself. What it may do is as they said it for
- *  this conversation, or for the role, or for everybody, whoever's agent it is. */
-export function runsOf(role: Pick<Role, "maker" | "model" | "permissions"> | undefined, choice: Choice | undefined, everybody?: string, run?: Run): Runs {
-  const maker = choice?.maker ?? role?.maker ?? "claude", as = role?.maker === maker ? role : undefined;
-  return { maker, model: choice?.model ?? as?.model ?? run?.model, effort: choice?.effort ?? run?.effort, permissions: (choice?.permissions ?? role?.permissions ?? everybody) as string | undefined };
+ *  this conversation, or for the role, or for everybody, whoever's agent it is. `run` is what the agent `at` work there runs on, which says
+ *  nothing of another maker's. */
+export function runsOf(role: Pick<Role, "maker" | "model" | "permissions"> | undefined, choice: Choice | undefined, everybody?: string, run?: Run, at?: string): Runs {
+  const maker = choice?.maker ?? role?.maker ?? "claude", as = role?.maker === maker ? role : undefined, now = at === undefined || at === maker ? run : undefined;
+  return { maker, model: choice?.model ?? as?.model ?? now?.model, effort: choice?.effort ?? now?.effort, permissions: (choice?.permissions ?? role?.permissions ?? everybody) as string | undefined };
 }
 
 /** What is chosen for several goes for the first of them. The others may do the same, and run on what is theirs. */
@@ -36,24 +38,32 @@ export function nextAt({ maker, role: id, choice, session = "", stays }: Seat, r
 export const modelKey = (maker: string, model: string) => `${maker}/${model}`;
 export const fromKey = (key: string) => { const at = key.indexOf("/"); return { maker: key.slice(0, at), model: key.slice(at + 1) }; };
 
-/** What stands where a maker's models would as long as there are none. */
-export const noModels = (agent: string, how: Reading = "reading", say: Say) => how === "reading" ? { note: say.run.reading, reading: true } : { note: say.run.unread[how], onRetry: () => readModels(agent, true) };
+/** A maker's models to choose from, with the one that is chosen, also where its maker does not list it. */
+export function choicesOf(agent: string, models: readonly Model[] = [], chosen: string | undefined, say: Say): readonly (Partial<Model> & Pick<Model, "id" | "label">)[] {
+  return chosen === undefined || models.some(({ id }) => id === chosen) ? models : [...models, { id: chosen, label: modelName(agent, chosen), description: models.length ? say.run.unlisted : undefined }];
+}
+/** How it went when a maker's models were last read, and how to have that done again. What was read before is there meanwhile. */
+export function readingOf(agent: string, { models, readings }: Pick<State, "models" | "readings">, say: Say) {
+  const how = readings?.[agent] ?? (models[agent] ? undefined : "reading"), has = !!models[agent]?.length, reading = how === "reading";
+  return { reading, note: reading ? has ? undefined : say.run.reading : how && (has ? say.run.before(say.run.unread[how]) : say.run.unread[how]), onRetry: () => readModels(agent, true, true) };
+}
 
-/** Every model there is to choose from, of the makers that are signed in, those already at work and those the person has a role with. */
-export function useModels(own: readonly string[], say: Say) {
-  const makers = useStore(state => state.makers), accounts = useStore(state => state.accounts), models = useStore(state => state.models), readings = useStore(state => state.readings), roles = useStore(state => state.cast?.roles), key = [...own, ...roles?.map(({ maker }) => maker) ?? []].join();
+/** Every model there is to choose from, of the makers that are signed in, the one already at work and those the person has a role with. */
+export function useModels(run: Runs | undefined, say: Say) {
+  const makers = useStore(state => state.makers), accounts = useStore(state => state.accounts), models = useStore(state => state.models), readings = useStore(state => state.readings), roles = useStore(state => state.cast?.roles), key = [run?.maker, ...roles?.map(({ maker }) => maker) ?? []].join();
+  const { maker: own, model: chosen } = run ?? {};
   const offered = useMemo(() => [...new Set([...key.split(",").filter(Boolean), ...accounts.filter(({ accounts }) => accounts.some(({ needsSignIn }) => !needsSignIn)).map(({ agent }) => agent)])], [key, accounts]);
   return useMemo(() => {
-    const efforts = new Map<string, EffortOption>();
+    const efforts = new Map<string, EffortOption>(), choices = (agent: string) => choicesOf(agent, models[agent], agent === own ? chosen : undefined, say);
     for (const agent of offered) for (const model of models[agent] ?? []) for (const { id, label, description } of model.efforts ?? []) efforts.set(id, { id, name: say.run.efforts[id] ?? label, description });
     return {
       offered, efforts: [...efforts.values()],
-      models: offered.flatMap(agent => (models[agent] ?? []).map(({ id, label, description, efforts, defaultEffort }): ModelOption => ({ id: modelKey(agent, id), code: id, name: label, maker: makerName(makers, agent), description, efforts: efforts?.map(({ id }) => id), defaultEffort }))),
-      makers: offered.map((agent): ModelMaker => ({ name: makerName(makers, agent), ...!models[agent]?.length && noModels(agent, readings?.[agent], say) })),
+      models: offered.flatMap(agent => choices(agent).map(({ id, label, description, efforts, defaultEffort }): ModelOption => ({ id: modelKey(agent, id), code: id, name: label, maker: makerName(makers, agent), description, efforts: efforts?.map(({ id }) => id), defaultEffort }))),
+      makers: offered.map((agent): ModelMaker => ({ name: makerName(makers, agent), ...readingOf(agent, { models, readings }, say) })),
       /** What a maker takes where nobody names one. */
       usual: (agent: string) => models[agent]?.find(({ isDefault }) => isDefault)?.id,
     };
-  }, [offered, models, readings, makers, say]);
+  }, [offered, models, readings, makers, own, chosen, say]);
 }
 
 /** As the newest turn that was told of it says, or as it was when the conversation was opened. */

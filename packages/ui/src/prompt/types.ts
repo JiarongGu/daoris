@@ -162,18 +162,18 @@ export interface ModelOption extends ModelFacts {
   caution?: string;
 }
 
-/** 一家厂商。模型还没有报告时也列出来，说明为什么空着。 */
+/** 一家厂商。模型还没有报告时也列出来，说明为什么空着。上次的单子还在时，也能说这次读得怎样。 */
 export interface ModelMaker {
   /** 与 `ModelOption.maker` 相同。 */
   name: string;
   /** 不写就用名字画一枚。 */
   icon?: IconSource;
-  /** 没有列出模型的原因，写在名单上面。 */
-  note?: string;
+  /** 为什么没有列出模型，或者列出来的不是新的，写在名单上面。 */
+  note?: string | undefined;
   /** 还在读它有哪些模型。 */
-  reading?: boolean;
-  /** 给了就能让它再读一次。 */
-  onRetry?: () => void;
+  reading?: boolean | undefined;
+  /** 让它再读一次。给了就随时能按，不只是没读到的时候。 */
+  onRetry?: (() => void) | undefined;
   /** 没有列出来的模型，可以照着写它的名字。 */
   named?: boolean;
 }

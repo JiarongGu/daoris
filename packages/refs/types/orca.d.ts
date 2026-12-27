@@ -164,8 +164,8 @@ export type SessionOptions = {
   current: { model?: string; fallbackModel?: string; effort?: string; permissionMode?: string }
 }
 /** `listingInProgress` is there as long as it is still being read, also beside what was read before. `unavailable` says why its agent cannot
- *  work here at all, where that is known. */
-export type ModelList = ({ origin: 'unknown' } | { origin: 'live-session' | 'probe'; models: readonly Model[] }) & { listingInProgress?: true; unavailable?: { reason: 'notSignedIn' | 'cliMissing' | 'agentCommandNotRunnable' } }
+ *  work here at all, where that is known. That its program was asked and gave nothing is not said: `fetchedAt` is then as it was before. */
+export type ModelList = ({ origin: 'unknown' } | { origin: 'live-session' | 'probe'; models: readonly Model[]; fetchedAt: number }) & { listingInProgress?: true; unavailable?: { reason: 'notSignedIn' | 'cliMissing' | 'agentCommandNotRunnable' } }
 
 /** What is said in the middle of a turn joins it, or the agent takes it only once Orca has cancelled the turn. */
 type Steering = 'inject' | 'queue'

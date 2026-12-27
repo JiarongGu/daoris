@@ -28,5 +28,7 @@ export { nativeChatTaskListTool, normalizeNativeChatTaskList } from '../../../re
 export { normalizeToolInput, toolFilePath, toolInputCommand } from '../../../refs/orca/src/shared/native-chat/tools/native-chat-tool-summary'
 /** Waits for a list of models for as long as it is still being read, however many times it has to be asked for. One waits for all. */
 export { joinHostModelListingWait } from '../../../refs/orca/src/shared/agent-session/options/model-catalog/host-model-listing-waits'
+/** Which makers' models can change without a file on this computer doing so, and for how long what was read of them holds. */
+export { expiresAgentModelListing, EXPIRING_AGENT_MODEL_LISTING_TTL_MS } from '../../../refs/orca/src/shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 /** A model by the name people know it by, out of what its maker's program calls it. */
 export { unlistedModelLabel as modelName } from '../../../refs/orca/src/shared/agent-session/options/model-catalog/model-id-label'

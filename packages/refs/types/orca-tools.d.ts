@@ -31,7 +31,10 @@ export declare function normalizeToolInput(input: unknown): unknown
 export declare function toolFilePath(input: unknown): string | null
 export declare function toolInputCommand(input: unknown): string | null
 
-/** `onSettled` hears every answer, null where one failed, until one no longer has `listingInProgress`. Gives back how to leave. */
+/** `onSettled` hears every answer, null where one failed, until one no longer has `listingInProgress`. Gives back how to leave: nothing is
+ *  heard after that, also of what is on its way. Whoever joins under the same `key` meanwhile waits for that same one. */
 export declare function joinHostModelListingWait<List extends { listingInProgress?: true | undefined }>(key: string, read: () => Promise<List>, onSettled: (list: List | null) => void): () => void
+export declare function expiresAgentModelListing(agent: string): boolean
+export declare const EXPIRING_AGENT_MODEL_LISTING_TTL_MS: number
 
 export declare function modelName(agent: string, model: string): string

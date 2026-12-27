@@ -75,7 +75,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
   const spoken = talk?.said.findLast(line => line.from === person)?.to, [chosen, choose] = useState<number[]>(), to = chosen ?? spoken?.filter(id => room.seats.some(seat => seat.id === id)) ?? [];
   const recipients = useMemo(() => room.seats.map(seat => ({ who: people.seat(seat), seat: seat.id })), [room.seats, people]);
   const aims = to.length ? room.seats.filter(({ id }) => to.includes(id)) : room.seats, aim = aims.length === 1 ? aims[0] : undefined;
-  const run = useStore(state => state.runs[aim?.session ?? ""]), rows = useStore(state => state.sessions[aim?.session ?? ""]), runs = aim && runsOf(roles?.find(({ id }) => id === aim.role), aim.stays ? { ...aim.choice, maker: aim.maker, model: undefined } : aim.choice, everybody, run), filling = useMemo(() => fillingOf(rows, run, say), [rows, run, say]);
+  const run = useStore(state => state.runs[aim?.session ?? ""]), rows = useStore(state => state.sessions[aim?.session ?? ""]), runs = aim && runsOf(roles?.find(({ id }) => id === aim.role), aim.stays ? { ...aim.choice, maker: aim.maker, model: undefined } : aim.choice, everybody, run, aim.maker), filling = useMemo(() => fillingOf(rows, run, say), [rows, run, say]);
   /** What one runs on until its turn is over, where something else was chosen in the middle of it. */
   const [was, note] = useState<{ seat: number; since: number; runs: Runs }>(), still = aim && was?.seat === aim.id && was.since === aim.since ? was.runs : undefined;
   const runOn = (seat: Seat, choice: Choice) => { if (seat.since !== undefined && !still) note({ seat: seat.id, since: seat.since, runs: runs! }); return call("room.choose", { ...choice, seat: seat.id }); };

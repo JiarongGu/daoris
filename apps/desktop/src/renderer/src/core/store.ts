@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import type { Actions, Bridge, HostState, Notices, Params, Result } from "../../../bridge.ts";
 import type { Beside, Item } from "@daoris/refs/orca";
 import type { Coming } from "./files.ts";
-import { joinHostModelListingWait } from "@daoris/refs/orca-tools";
+import { expiresAgentModelListing, EXPIRING_AGENT_MODEL_LISTING_TTL_MS, joinHostModelListingWait } from "@daoris/refs/orca-tools";
 
 declare global { interface Window { daoris: Bridge } }
 export const bridge = window.daoris;
@@ -24,7 +24,7 @@ export type Run = Result<"agentSession.options">;
 export type Spent = Result<"agentSession.spent">["replies"][number];
 type Models = Result<"agentSession.modelCatalog">;
 export type Model = Models["models"][number];
-/** That a maker's models are being read, or why there are none. */
+/** That a maker's models are being read, or why nothing came of it when they last were. */
 export type Reading = "reading" | "unread" | NonNullable<Models["unavailable"]>;
 
 export interface State {
@@ -45,9 +45,9 @@ export interface State {
   runs: Readonly<Record<string, Run>>;
   /** What each reply in them took, as the makers' programs wrote it down. */
   spent: Readonly<Record<string, readonly Spent[]>>;
-  /** The models of each maker that was asked for them. */
+  /** The models of each maker that was asked for them, as the account it uses now has them. */
   models: Readonly<Record<string, readonly Model[]>>;
-  /** Where they are being read, or nothing came of it. */
+  /** How that went last, also where there are some from before. */
   readings?: Readonly<Record<string, Reading | undefined>>;
   /** The files on their way into a draft. */
   coming: Readonly<Record<string, readonly Coming[]>>;
@@ -87,21 +87,37 @@ export async function letAll(permissions: Cast["permissions"]) {
   await readCast();
 }
 
-/** Asks a maker for its models, which can start its program and take a while. What is known already is there meanwhile. With `again` the
- *  person is looking for one: they are asked for anew, and read anew where nothing came of it before. */
-export function readModels(agent: string, again = false) {
-  const was = state.readings?.[agent], says = (how: Reading | undefined) => ({ readings: { ...state.readings, [agent]: how } });
-  if (was === "reading" || !again && (was || state.models[agent]?.length)) return;
-  const hear = (answer: Models | null) => {
-    const { models = [], listingInProgress, unavailable } = answer ?? {}, now = models.length || answer && !listingInProgress ? models : state.models[agent] ?? [];
-    set({ models: { ...state.models, [agent]: now }, ...says(listingInProgress ? "reading" : now.length ? undefined : unavailable ?? "unread") });
-  };
-  set(says("reading"));
-  // What is read anew is waited for: without that the answer is as it was before.
-  void call("agentSession.modelCatalog", { agent, ...was && { relist: true, waitForListing: true } }).then(answer => {
-    hear(answer);
-    if (answer.listingInProgress) joinHostModelListingWait(agent, () => call("agentSession.modelCatalog", { agent, waitForListing: true }), hear);
-  }, () => hear(null));
+/** The makers whose models somebody asked for, each with how to hear no more of what was asked last. */
+const asked = new Map<string, () => void>();
+let times = 0;
+
+/** Asks a maker for its models, which can start its program and take a while. What was read before is there meanwhile. With `again` the
+ *  person is looking for one. With `anew` the program is asked whatever is known, as the person wants it, or since nothing came of it last. */
+export function readModels(agent: string, again = false, anew = !!state.readings?.[agent]) {
+  if (state.readings?.[agent] !== "reading" && (again || !asked.has(agent))) ask(agent, anew);
+}
+function ask(agent: string, anew = false) {
+  asked.get(agent)?.();
+  const began = Date.now(), told = (how: Reading | undefined) => ({ readings: { ...state.readings, [agent]: how } });
+  let how: { relist?: true; waitForListing?: true } = anew ? { relist: true, waitForListing: true } : {};
+  set(told("reading"));
+  // The first answer is what is known, and those after it wait for more. Each time has a name of its own: under the same one Orca would go on
+  // with what was asked before, for another account maybe.
+  asked.set(agent, joinHostModelListingWait(`${agent} ${++times}`, () => { const params = { agent, ...how }; how = { waitForListing: true }; return call("agentSession.modelCatalog", params); }, answer => {
+    const { models = [], readAt = began, listingInProgress, unavailable }: Partial<Models> = answer ?? {};
+    // Where the program was asked and gave nothing, the host has what it had, and only its age tells.
+    const isOld = anew ? readAt < began : expiresAgentModelListing(agent) && Date.now() - readAt > EXPIRING_AGENT_MODEL_LISTING_TTL_MS;
+    set({ ...models.length && { models: { ...state.models, [agent]: models } }, ...told(listingInProgress ? "reading" : unavailable ?? (!models.length || isOld ? "unread" : undefined)) });
+  }));
+}
+
+/** Whose models a maker has: another account, or another person in the same one, has others. */
+const whose = (agent: string, makers: readonly MakerAccounts[]) => { const one = makers.find(maker => maker.agent === agent)?.accounts.find(({ selected }) => selected); return one && [one.accountId, one.email, one.workspace].join("\n"); };
+/** What was read for another account is no longer there to choose from, and is read for this one. After the host began anew `all` are asked for again. */
+function hearAccounts(accounts: readonly MakerAccounts[], all = false) {
+  const others = [...asked.keys()].filter(agent => whose(agent, accounts) !== whose(agent, state.accounts));
+  set({ accounts, ...others.length && { models: Object.fromEntries(Object.entries(state.models).filter(([agent]) => !others.includes(agent))) } });
+  for (const agent of all ? [...asked.keys()] : others) ask(agent);
 }
 
 /** How each conversation stood when it was last asked what it runs on. */
@@ -163,7 +179,7 @@ const hears: { [Name in keyof Notices]?: (params: Notices[Name]) => void } = {
     const { sessionId, event } = params, rows = rowsAfter(params), beside = "backgroundTasks" in event ? event.backgroundTasks : undefined;
     set({ ...rows && { sessions: { ...state.sessions, [sessionId]: rows } }, ...beside !== undefined && { besides: { ...state.besides, [sessionId]: beside } } });
   },
-  "accounts.event": ({ makers }) => set({ accounts: makers }),
+  "accounts.event": ({ makers }) => hearAccounts(makers),
   "makers.changed": ({ makers }) => set({ makers }),
   "person.waiting": ({ waiting }) => set({ waiting }),
   "room.writing": ({ seat, text }) => set({ writing: { ...state.writing, [seat]: text } }),
@@ -186,7 +202,8 @@ async function begin() {
   stood.clear();
   counted.clear();
   const [, makers, accounts, { waiting }] = await Promise.all([readCast(), call("makers.list"), call("accounts.subscribe"), call("person.waiting")]);
-  set({ makers, accounts, waiting });
+  set({ makers, waiting });
+  hearAccounts(accounts, true);
   showRoom(shown);
 }
 

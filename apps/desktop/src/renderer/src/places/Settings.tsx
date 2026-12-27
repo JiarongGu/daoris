@@ -5,12 +5,11 @@ import { Badge, Button, Empty, InlineMessage, Row, Stack, Text, useTheme } from 
 import { ParticipantMark } from "@daoris/ui/conversation";
 import { ConfirmDialog } from "@daoris/ui/navigation";
 import { SettingsDraft, SettingsEntry, SettingsPart, SettingsRow, SettingsRows, SettingsShell } from "@daoris/ui/preferences";
-import { modelName } from "@daoris/refs/orca-tools";
 import { lapsedIn } from "../core/accounts.ts";
 import { useDesk } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
 import { agentOf, usePeople, type Companion, type Project, type Role } from "../core/people.ts";
-import { mayOf, modesOf, noModels } from "../core/running.ts";
+import { choicesOf, mayOf, modesOf, readingOf } from "../core/running.ts";
 import { bridge, call, letAll, readCast, readModels, useStore } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
 import { Learned } from "../parts/Learned.tsx";
@@ -72,14 +71,14 @@ function CompanionForm({ was, done }: Kind<Companion>) {
 
 function RoleForm({ was, done }: Kind<Role>) {
   const all = useSay(), say = all.cast, cast = useStore(state => state.cast)!, makers = useStore(state => state.makers), of = useDraft<Omit<Role, "id">>(plain(was), { name: "", work: "", maker: "claude" }), { draft, set } = of;
-  const maker = makers.find(({ agent }) => agent === draft.maker), models = useStore(state => state.models[draft.maker]) ?? [], how = useStore(state => state.readings?.[draft.maker]), none = models.length ? undefined : noModels(draft.maker, how, all);
+  const maker = makers.find(({ agent }) => agent === draft.maker), models = useStore(state => state.models), readings = useStore(state => state.readings), read = readingOf(draft.maker, { models, readings }, all);
   useEffect(() => readModels(draft.maker, true), [draft.maker]);
   const isNever = !!maker && !maker.permissions.length, everybody = cast.permissions, others = [...cast.roles.filter(({ id }) => id !== was?.id), ...cast.companions];
   return <Editor of={of} blocked={!draft.name.trim() && say.name} done={done} save={draft => was ? call("role.change", whole(was, draft)) : call("role.add", draft)} remove={was && { name: was.name, note: all.remove.note, run: () => call("role.remove", { id: was.id }) }}>
     <Field label={say.name}><TextField value={draft.name} onChange={name => set({ name })} /></Field>
     <Field label={say.work} description={say.workHelp}><TextArea minRows={5} maxRows={20} value={draft.work} onChange={work => set({ work })} /></Field>
     <Field label={say.maker}><Select value={draft.maker} onChange={maker => { if (maker) set({ maker, model: undefined }); }} options={makers.map(({ agent, name }) => ({ value: agent, label: name }))} /></Field>
-    <Field label={say.model} {...none && (none.onRetry ? { warning: none.note, actions: <Button size="xs" variant="ghost" icon="refresh" onClick={none.onRetry}>{all.run.again}</Button> } : { help: none.note })}><Select clearable placeholder={say.modelDefault} value={draft.model ?? null} onChange={model => set({ model: model ?? undefined })} options={models.map(({ id, label, description }) => ({ value: id, label, description }))} selected={draft.model ? { value: draft.model, label: modelName(draft.maker, draft.model) } : undefined} /></Field>
+    <Field label={say.model} {...{ [read.reading ? "help" : "warning"]: read.note }} actions={<Button size="xs" variant="ghost" icon="refresh" busy={read.reading} onClick={read.onRetry}>{all.run.again}</Button>}><Select clearable placeholder={say.modelDefault} value={draft.model ?? null} onChange={model => set({ model: model ?? undefined })} options={choicesOf(draft.maker, models[draft.maker], draft.model, all).map(({ id, label, description }) => ({ value: id, label, description }))} /></Field>
     <Field label={say.permission} help={isNever ? say.never : undefined}><Select clearable={!isNever} disabled={isNever} placeholder={say.asEverybody(say.permissions[everybody]?.[0] ?? everybody)} value={isNever || draft.permissions !== undefined ? mayOf(maker, draft.permissions as string | undefined) : null} onChange={permissions => set({ permissions: permissions ?? undefined })} options={modesOf(maker).map(id => ({ value: id, label: say.permissions[id]?.[0] ?? id, description: say.permissions[id]?.[1] }))} /></Field>
     <Field label={say.askFirst} description={say.askFirstHelp}><Select clearable placeholder={say.nobody} value={draft.askFirst === undefined ? null : String(draft.askFirst)} onChange={id => set({ askFirst: id ? Number(id) : undefined })} options={others.map(({ id, name }) => ({ value: String(id), label: name }))} /></Field>
   </Editor>;

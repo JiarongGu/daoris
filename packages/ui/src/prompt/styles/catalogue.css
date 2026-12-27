@@ -5,7 +5,8 @@
 .du-prompt-catalogue > .du-navigation-dialog-foot { border-color: var(--du-line); }
 
 .du-prompt-model-page { display: flex; flex: 0 1 auto; flex-direction: column; min-height: 0; }
-.du-prompt-model-search { flex: none; padding: var(--du-space-half) var(--du-space-4) var(--du-space-3); border-bottom: 1px solid var(--du-line); }
+.du-prompt-model-search { display: flex; flex: none; align-items: center; gap: var(--du-space-2); padding: var(--du-space-half) var(--du-space-4) var(--du-space-3); border-bottom: 1px solid var(--du-line); }
+.du-prompt-model-search > .du-forms-search { flex: 1; min-width: 0; }
 .du-prompt-model-columns { display: flex; flex: 0 1 auto; min-height: 0; }
 
 /* ---- 厂商 ---- */
@@ -21,7 +22,11 @@
 
 /* ---- 名单 ---- */
 .du-prompt-model-names { display: flex; flex: 1; flex-direction: column; min-width: 0; }
-.du-prompt-model-silence { display: flex; flex: none; flex-direction: column; gap: var(--du-space-1); padding: var(--du-space-3) var(--du-space-4) var(--du-space-1); }
+/* 几家一起没读到时，说明自己滚动，名单总还露着几行 */
+.du-prompt-model-silence { display: flex; flex: 0 1 auto; flex-direction: column; gap: var(--du-space-1); min-height: 0; padding: var(--du-space-3) var(--du-space-4) var(--du-space-1); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.du-prompt-model-silence > * { flex: none; }
+.du-prompt-model-silence:has(+ .du-prompt-model-list [role="option"]) { max-height: 160px; }
+.du-prompt-model-silence + .du-prompt-model-list:has([role="option"]) { min-height: 72px; }
 .du-prompt-model-list { flex: 1; min-height: 0; padding: 0 var(--du-space-2) var(--du-space-2); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .du-prompt-model-head { position: sticky; z-index: 1; top: 0; display: flex; align-items: center; gap: var(--du-space-2); box-sizing: border-box; height: var(--du-row-md); padding: var(--du-space-1h) var(--du-space-2) 0; background-color: var(--du-raised); color: var(--du-subtle); font-size: var(--du-text-xs); font-weight: var(--du-weight-medium); }
 .du-prompt-model-head > small { color: var(--du-faint); font-size: inherit; font-weight: var(--du-weight-normal); font-variant-numeric: tabular-nums; }

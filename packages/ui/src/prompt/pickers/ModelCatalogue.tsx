@@ -8,11 +8,12 @@ import { Empty } from "../../foundation/Empty.tsx";
 import { memo, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { SearchField } from "../../forms/inputs/Text.tsx";
 import { Avatar } from "../../foundation/Avatar.tsx";
-import { Button, TextButton } from "../../foundation/Button.tsx";
+import { Button, IconButton, TextButton } from "../../foundation/Button.tsx";
 import { isTyping, stride } from "../../foundation/focus.ts";
 import { useLatest, useRoving } from "../../foundation/hooks.ts";
 import { Icon, renderIcon } from "../../foundation/Icon.tsx";
 import { Shortcut } from "../../foundation/Shortcut.tsx";
+import { Spinner } from "../../foundation/Spinner.tsx";
 import { isComposing } from "../../foundation/utils.ts";
 import { Dialog, DialogClose } from "../../navigation/overlay/Dialog.tsx";
 import { Marked, useVisibleRow } from "../core/Options.tsx";
@@ -34,7 +35,7 @@ export interface ModelCatalogueProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   models: readonly ModelOption[];
-  /** 厂商的次序、标志，以及没有模型时为什么。不写就从模型里认。 */
+  /** 厂商的次序、标志，以及各家的单子读得怎样。不写就从模型里认。 */
   makers?: readonly ModelMaker[] | undefined;
   /** 最近用过的几个，近的在前。名单长的时候放在最上面。 */
   recent?: readonly string[] | undefined;
@@ -94,7 +95,7 @@ function Catalogue({
   const [query, setQuery] = useState(start), [maker, setMaker] = useState<string>();
   // 单子可能打开以后才读到，所以现在的选择每次都从单子里认。
   const now = models.find(item => item.id === chosen.model), [pointed, setPicked] = useState<CatalogueRow>(), picked = pointed ?? (now && { key: "", model: now });
-  const [aimed, setAimed] = useState<{ query: string; key: string }>();
+  const [aimed, setAimed] = useState<{ query: string; key: string; model: string | undefined }>();
   // 要的力度和账号一直记着：看过一个调不了的模型，再看别的，还是原来要的那一档。各家记各家的，看别家时从那一家的默认开始。
   const [wished, setWishes] = useState<Readonly<Record<string, Pick<RunChoice, "effort" | "account">>>>({}), wishes = { [now?.maker ?? ""]: chosen, ...wished };
   const [pace, setPace] = useState(chosen.tier), [stepped, setStepped] = useState(false);
@@ -112,10 +113,14 @@ function Catalogue({
   }, [models]);
 
   // 搜索时最前面的一个就是眼下这个，直到自己挪开。没在搜，看中的一直是它，哪怕正翻着别家。
+  // 名单随时会更新：自己指过的那个没了，就谁也不是眼下这个，等人重新指，回车不会定下别的。
   const held = picked?.model ? models.find(({ id }) => id === picked.model!.id) : undefined;
   let at = -1;
-  if (typed) at = Math.max(rows.length ? 0 : -1, aimed?.query === typed ? rows.findIndex(({ key }) => key === aimed.key) : -1);
-  else if (picked) {
+  if (typed) {
+    const aim = aimed?.query === typed ? aimed : undefined;
+    if (aim) at = rows.findIndex(({ key }) => key === aim.key);
+    if (at < 0 && rows.length && (!aim || models.some(({ id }) => id === aim.model))) at = 0;
+  } else if (picked) {
     at = rows.findIndex(({ key }) => key === picked.key);
     if (at < 0 && held) at = rows.findIndex(({ model }) => model?.id === held.id);
   }
@@ -133,7 +138,7 @@ function Catalogue({
 
   const go = useLatest((row: CatalogueRow) => {
     setPicked(row);
-    setAimed({ query: typed, key: row.key });
+    setAimed({ query: typed, key: row.key, model: row.model?.id });
     // 看中了它，写的那一档就算数，清掉搜索框也还在。
     if (written !== undefined) setWishes({ ...wished, [owner(row)]: wishOf(row) });
   });
@@ -148,6 +153,8 @@ function Catalogue({
   useLayoutEffect(() => { if (list.current) list.current.scrollTop = 0; }, [typed, maker]);
   useVisibleRow(list, at, rows);
 
+  // 能调的那一页说的是眼下这一个，它没了就回到名单。
+  if (page !== "models" && !current) setPage("models");
   // 换页后焦点跟过去：往里走落在返回上，回来落在刚才离开的地方。
   const before = useRef(page);
   useLayoutEffect(() => {
@@ -188,8 +195,8 @@ function Catalogue({
   };
 
   const roving = useRoving({ selector: "[role=radio]", orientation: "both", onMove: node => setMaker(node.dataset.maker) });
-  /** 一个也没有列出来的几家：还在读，或者为什么没有。 */
-  const silent = makers.filter(one => one.note && (maker === undefined || one.name === maker) && !models.some(model => model.maker === one.name));
+  /** 正看着的几家里，单子还在读，或者没读到、没读到新的。 */
+  const seenMakers = makers.filter(one => maker === undefined || one.name === maker), silent = seenMakers.filter(one => one.note), readable = seenMakers.filter(one => one.onRetry), reading = readable.length > 0 && readable.every(one => one.reading);
   const several = makers.length > 1, two = models.some(({ description, accepts, cost }) => description || accepts?.length || cost);
   const adjustable = !!levels || tiers.length > 0 || accounts.length > 0 || !!end, beside = adjustable || models.some(rich);
   const effort = draft?.effort === undefined ? undefined : effortName(words, efforts, draft.effort), tier = tiers.find(item => item.id === (draft?.tier ?? tiers[0]?.id)), account = accounts.find(item => item.id === draft?.account);
@@ -210,10 +217,10 @@ function Catalogue({
     if (section.kind === "minor") return several && section.maker ? `${section.maker} · ${words.model.more}` : words.model.more;
     return several ? section.maker : undefined;
   };
-  const tab = (key: string | undefined, label: string, count: number, mark?: ReactNode) => (
-    <button key={key ?? ""} type="button" role="radio" aria-checked={maker === key} tabIndex={maker === key ? 0 : -1} data-maker={key} data-empty={count === 0 || undefined}
+  const tab = (key: string | undefined, label: string, count: number, mark?: ReactNode, busy?: boolean) => (
+    <button key={key ?? ""} type="button" role="radio" aria-checked={maker === key} aria-busy={busy || undefined} tabIndex={maker === key ? 0 : -1} data-maker={key} data-empty={count === 0 || undefined}
       className="du-prompt-model-maker" onMouseDown={event => event.preventDefault()} onClick={() => setMaker(key)}>
-      {mark}<span>{label}</span><small>{count || "–"}</small>
+      {mark}<span>{label}</span><small>{busy ? <Spinner size="xs" /> : count || "–"}</small>
     </button>
   );
 
@@ -289,13 +296,14 @@ function Catalogue({
           <div className="du-prompt-model-search">
             <SearchField ref={search} value={query} onChange={setQuery} label={words.model.search} aria-controls={id} aria-autocomplete="list" spellCheck={false} autoComplete="off"
               aria-activedescendant={at >= 0 ? `${id}-${at}` : undefined} onKeyDown={keys} />
+            {readable.length > 0 && <IconButton icon="refresh" label={reading ? words.model.reading : words.model.again} busy={reading} onMouseDown={event => event.preventDefault()} onClick={() => { for (const one of readable) if (!one.reading) one.onRetry!(); }} />}
             <span role="status" className="du-foundation-hidden">{typed ? words.model.found(found) : ""}</span>
             <span role="status" className="du-foundation-hidden">{stepped ? words.effort.current(effortName(words, efforts, draft?.effort)) : ""}</span>
           </div>
           <div className="du-prompt-model-columns" style={{ flexBasis: tall }}>
             {several && <div role="radiogroup" aria-label={words.model.makers} className="du-prompt-model-makers" onKeyDown={roving}>
               {tab(undefined, words.model.all, total)}
-              {makers.map(one => tab(one.name, one.name, counts.get(one.name) ?? 0, <Mark maker={one.name} makers={makers} size="xs" />))}
+              {makers.map(one => tab(one.name, one.name, counts.get(one.name) ?? 0, <Mark maker={one.name} makers={makers} size="xs" />, one.reading))}
             </div>}
             {names}
             {beside && <div ref={side} className="du-prompt-model-side">

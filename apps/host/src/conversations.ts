@@ -219,7 +219,8 @@ export async function openConversations({ data, state, commands, computer }: Ope
   async function models({ agent, workspace, waitForListing = false, relist }: { agent: string; workspace?: string; waitForListing?: boolean; relist?: true }) {
     agentNamed(agent)
     const { listingInProgress, unavailable, ...list } = await host.readModelCatalog({ agent: optionCatalogAgent(agent), waitForListing, ...(relist ? { relist } : {}), ...(workspace ? { workspacePath: workspace } : {}) })
-    return { models: list.origin === 'unknown' ? [] : list.models.map((model) => offer(agent, model)), listingInProgress, unavailable: unavailable?.reason }
+    const known = list.origin === 'unknown' ? undefined : list
+    return { models: known?.models.map((model) => offer(agent, model)) ?? [], readAt: known?.fetchedAt, listingInProgress, unavailable: unavailable?.reason }
   }
   const naming = structuredChatNamingDeps(() => accounts.store, {
     resolveWorkspace: async (path) => ({ path, executionHostId: LOCAL }),

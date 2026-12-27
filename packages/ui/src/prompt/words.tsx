@@ -48,7 +48,7 @@ export const zh = {
   model: {
     title: "模型", search: "搜索模型", more: "更多模型", context: (n: number) => `可用上下文 ${n.toLocaleString("zh-CN")}`, contextFrom: (n: number) => `可用上下文至少 ${n.toLocaleString("zh-CN")}`, ceiling: (n: number) => `模型上限 ${n.toLocaleString("zh-CN")}`, accepts: { image: "看图", audio: "听声音", video: "看视频", file: "读文件" },
     textOnly: "只收文字", contextUnknown: "未报告上下文", silent: "没有报告上下文和能力", perAccount: "各账号的说法不同，选定账号后显示它自己的",
-    none: "还没有可用的模型", current: (name: string) => `模型：${name}`, next: (name: string) => `之后换成${gap(name)}`, choose: "选择模型", missing: "所选模型已不可用",
+    none: "还没有可用的模型", again: "重新读取有哪些模型", reading: "正在读取有哪些模型", current: (name: string) => `模型：${name}`, next: (name: string) => `之后换成${gap(name)}`, choose: "选择模型", missing: "所选模型已不可用",
     makers: "厂商", all: "全部", recent: "最近用过", inUse: "正在用", id: "编号", settings: "调整", use: "使用", useOne: (name: string) => `使用 ${name}`, clear: "不指定模型",
     count: (n: number) => `${n} 个模型`, found: (n: number) => `找到 ${n} 个`, nowhere: (text: string) => `没有找到“${text}”`, elsewhere: (n: number) => `在全部厂商里有 ${n} 个`,
     own: "照着写的名字", ownDetail: "没有核对过这个名字", unlisted: "还没有报告有哪些模型", nameIt: "在上面写下模型的名字就能用",
@@ -136,7 +136,7 @@ export const en: PromptWords = {
   model: {
     title: "Model", search: "Search models", more: "More models", context: n => `Usable context ${n.toLocaleString("en")}`, contextFrom: n => `At least ${n.toLocaleString("en")} usable`, ceiling: n => `Model limit ${n.toLocaleString("en")}`, accepts: { image: "Images", audio: "Audio", video: "Video", file: "Files" },
     textOnly: "Text only", contextUnknown: "Context not reported", silent: "Context and abilities not reported", perAccount: "Accounts report this differently. Choose one to see its own",
-    none: "No models available yet", current: name => `Model: ${name}`, next: name => `then ${name}`, choose: "Choose a model", missing: "The selected model is no longer available",
+    none: "No models available yet", again: "Read the models again", reading: "Reading the models", current: name => `Model: ${name}`, next: name => `then ${name}`, choose: "Choose a model", missing: "The selected model is no longer available",
     makers: "Makers", all: "All", recent: "Recently used", inUse: "In use", id: "ID", settings: "Adjust", use: "Use", useOne: name => `Use ${name}`, clear: "No model",
     count: n => n === 1 ? "1 model" : `${n} models`, found: n => `${n} found`, nowhere: text => `Nothing found for “${text}”`, elsewhere: n => `${n} across all makers`,
     own: "A name of your own", ownDetail: "This name has not been checked", unlisted: "No models reported yet", nameIt: "Type a model’s name above to use it",

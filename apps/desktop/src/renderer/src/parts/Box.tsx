@@ -37,7 +37,7 @@ export function Box({ draftId, run, team, still, now = run?.maker, choice, who =
   const all = useSay(), say = all.run, [drafts] = useKept("drafts"), known = useStore(state => state.makers), maker = known.find(({ agent }) => agent === run?.maker), [looking, look] = useState(false), root = useRef<HTMLDivElement>(null);
   /** Once the model is chosen the next thing is to write. */
   const words = useMemo((): RefObject<HTMLElement | null> => ({ get current() { return root.current?.querySelector<HTMLElement>("[contenteditable='true']") ?? null; } }), []);
-  const files = useFiles(draftId, { tooLarge: say.tooLarge(LARGEST / 1024 / 1024), blind: maker && !maker.pictures ? say.blind : undefined }), { models, makers, efforts, offered, usual } = useModels(run ? [run.maker] : [], all), wanted = looking ? offered.join() : run?.maker ?? "";
+  const files = useFiles(draftId, { tooLarge: say.tooLarge(LARGEST / 1024 / 1024), blind: maker && !maker.pictures ? say.blind : undefined }), { models, makers, efforts, offered, usual } = useModels(run, all), wanted = looking ? offered.join() : run?.maker ?? "";
   useEffect(() => { for (const agent of wanted.split(",").filter(Boolean)) readModels(agent, looking); }, [wanted, looking]);
 
   const at = run && (run.model ?? usual(run.maker)), option = at === undefined ? undefined : models.find(({ id }) => id === modelKey(run!.maker, at)), change = (next: Choice) => onRun({ ...choice, maker: run!.maker, ...next });

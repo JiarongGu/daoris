@@ -8,7 +8,8 @@ import type { Item, ItemBody } from "@daoris/refs/orca";
 const vite = await createServer({ root: `${import.meta.dirname}/..`, configFile: false, logLevel: "error", server: { middlewareMode: true, watch: null, hmr: false }, appType: "custom", optimizeDeps: { noDiscovery: true }, esbuild: { tsconfigRaw: "{}" } });
 after(() => vite.close());
 // The page's store listens to the host as soon as it is loaded.
-const host = { onNotice() {}, onState() {}, state: () => new Promise(() => {}), call: async (_name: string, _params?: any): Promise<any> => ({}) }, stored: Record<string, string> = {};
+let notify: (name: string, params: object) => void, stands: (state: object) => void;
+const host = { onNotice(hear: typeof notify) { notify = hear; }, onState(hear: typeof stands) { stands = hear; }, state: () => new Promise(() => {}), call: async (_name: string, _params?: any): Promise<any> => ({}) }, stored: Record<string, string> = {};
 Object.assign(globalThis, { document: { documentElement: { lang: "en" } }, window: { daoris: { host } }, localStorage: { getItem: (name: string) => stored[name] ?? null, setItem: (name: string, value: string) => { stored[name] = value; } } });
 const load = (name: string) => vite.ssrLoadModule(`/src/renderer/src/core/${name}.ts`);
 const { entriesOf } = await load("talk"), { madeIn } = await load("results"), { stepsIn } = await load("steps"), { givenTo } = await load("calls"), { runsOf } = await load("running");
@@ -116,6 +117,7 @@ test("a file written and then changed counts by what is different in the end", (
 test("what somebody may do is what the person said last: for this conversation, or else the role, or else everybody, and with every maker", () => {
   const role = { maker: "one", model: "large", permissions: "auto" }, may = (...how: unknown[]) => runsOf(...how).permissions;
   assert.deepEqual([may(role, { maker: "two", permissions: "ask" }, "full-access"), may(role, { maker: "two" }, "full-access"), may({ maker: "one" }, undefined, "full-access")], ["ask", "auto", "full-access"]);
+  assert.deepEqual(["one", "two"].map(at => runsOf({ maker: "two" }, undefined, "ask", { model: "large" }, at).model), [undefined, "large"], "what runs there now is no model of the next maker's");
 });
 
 test("what was chosen for new work stays until it has begun, whatever else is changed about it, and everybody it begins with may do that", async () => {
@@ -143,7 +145,7 @@ test("models that take long to be read are waited for, and where nothing came of
   readModels("claude");
   readModels("claude", true);
   assert.equal(now().readings.claude, "reading");
-  assert.deepEqual(await settled(), [[], "unread"]);
+  assert.deepEqual(await settled(), [undefined, "unread"]);
   readModels("claude");
   assert.equal(asked.length, 3, "nobody looks for one");
   readModels("claude", true);
@@ -151,6 +153,39 @@ test("models that take long to be read are waited for, and where nothing came of
   readModels("claude", true);
   await settled();
   assert.deepEqual(asked, [{ agent: "claude" }, ...Array(2).fill({ agent: "claude", waitForListing: true }), { agent: "claude", relist: true, waitForListing: true }, { agent: "claude", waitForListing: true }, { agent: "claude" }]);
+});
+
+test("models are those of the account in use, whatever is still on its way, and what was read before goes on beside why nothing came of it since", async () => {
+  const { readModels, now } = await load("store"), { choicesOf, readingOf } = await load("running"), asked: { params: object; answer(list: object): void }[] = [], old = Date.now() - 60_000;
+  const list = (id: string, more = {}) => ({ models: [{ id, label: id, isDefault: true }], readAt: Date.now(), ...more }), use = (accountId: string) => notify("accounts.event", { makers: [{ agent: "claude", accounts: [{ accountId, email: accountId, selected: true }] }] });
+  host.call = (name, params) => name === "agentSession.modelCatalog" ? new Promise(answer => asked.push({ params, answer })) : Promise.resolve(name === "cast.list" ? { companions: [], roles: [], projects: [], rooms: [] } : name === "accounts.subscribe" ? now().accounts : name === "person.waiting" ? { waiting: [] } : []);
+  const said = async (answer: object) => { asked.at(-1)!.answer(answer); await new Promise(next => setTimeout(next, 0)); return [now().models.claude?.map(({ id }: { id: string }) => id), now().readings.claude]; };
+  use("first");
+  readModels("claude", true);
+  assert.deepEqual(await said(list("alpha")), [["alpha"], undefined]);
+  readModels("claude", true);
+  use("second");
+  const late = asked.at(-2)!, both = asked.length;
+  assert.deepEqual([now().models.claude, now().readings.claude], [undefined, "reading"]);
+  assert.deepEqual(await said(list("beta")), [["beta"], undefined]);
+  late.answer(list("alpha"));
+  use("second");
+  await new Promise(next => setTimeout(next, 0));
+  assert.deepEqual([now().models.claude[0].id, asked.length], ["beta", both], "nor is it asked for again as long as it is the same account");
+
+  readModels("claude", true, true);
+  assert.deepEqual([asked.at(-1)!.params, now().models.claude[0].id], [{ agent: "claude", relist: true, waitForListing: true }, "beta"]);
+  assert.deepEqual(await said(list("beta", { unavailable: "notSignedIn" })), [["beta"], "notSignedIn"]);
+  readModels("claude", true);
+  assert.deepEqual(await said(list("beta", { readAt: old })), [["beta"], "unread"], "its program gave nothing, and what is told is what was known");
+  const words = { run: { unread: { unread: "Not read" }, before: (why: string) => `${why}, but before`, unlisted: "Not listed" } }, { note, reading } = readingOf("claude", now(), words);
+  assert.deepEqual([note, reading], ["Not read, but before", false]);
+
+  stands({ phase: "ready" });
+  while (now().readings.claude !== "reading") await new Promise(next => setTimeout(next, 0));
+  assert.deepEqual(await said(list("beta", { listingInProgress: undefined })), [["beta"], undefined], "a host that began anew is asked again");
+  const chosen = (id: string, models = [{ id: "opus", label: "Opus" }]) => choicesOf("claude", models, id, words).map(({ label, description }: { label: string; description?: string }) => [label, description]);
+  assert.deepEqual([chosen("opus"), chosen("claude-old-4"), chosen("claude-old-4", [])], [[["Opus", undefined]], [["Opus", undefined], ["Old 4", "Not listed"]], [["Old 4", undefined]]]);
 });
 
 test("steps are read whole, or one by one as Claude's newer programs tell them, and go when something else is asked", () => {
