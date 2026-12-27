@@ -49,7 +49,8 @@
 .du-prompt-model-side { flex: none; box-sizing: border-box; width: 296px; overflow-y: auto; border-inline-start: 1px solid var(--du-line); overscroll-behavior: contain; scrollbar-width: thin; }
 .du-prompt-model-side > .du-prompt-panel-section { border-top: 1px solid var(--du-line); }
 .du-prompt-model-blank { margin: 0; padding: var(--du-space-8) var(--du-space-5); color: var(--du-faint); font-size: var(--du-text-sm); text-align: center; }
-.du-prompt-model-back { display: none; }
+/* 比 back.css 里的那句重，打包时谁排在后面都一样 */
+.du-prompt-back.du-prompt-model-back { display: none; }
 .du-prompt-model-about { display: flex; flex-direction: column; gap: var(--du-space-2); padding: var(--du-space-4) var(--du-space-3h); font-size: var(--du-text-sm); }
 .du-prompt-model-about > h3 { display: flex; align-items: center; gap: var(--du-space-2); margin: 0; font-size: var(--du-text-md); font-weight: var(--du-weight-strong); line-height: var(--du-leading-dense); }
 .du-prompt-model-about > h3 > span:last-child { min-width: 0; overflow-wrap: anywhere; }
@@ -79,7 +80,7 @@
   [data-page="models"] .du-prompt-model-side { display: none; }
   [data-beside]:not([data-page="models"]) :is(.du-prompt-model-search, .du-prompt-model-makers, .du-prompt-model-names) { display: none; }
   .du-prompt-model-side { flex: 1; width: auto; border-inline-start: 0; border-top: 1px solid var(--du-line); }
-  .du-prompt-model-back { display: flex; }
+  .du-prompt-back.du-prompt-model-back { display: flex; }
 }
 
 /* 再窄，厂商横着排在名单上面 */
