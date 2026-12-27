@@ -57,9 +57,9 @@ export function actionsOf({ orca, accounts, companions, projects, arranged, usag
       if (said) void done.then(() => arranged.said(sessionId, said), () => {})
       return done
     },
-    /** Says something in a room of several, to those of `to`, or to whomever it goes to where that is empty. */
-    'room.say': ({ to, ...said }: { groupId: string; text: string; to: readonly string[]; images?: readonly string[]; followUps?: 'steer' | 'queue' }): Promise<any> =>
-      sendTo(to, async () => {
+    /** Says something in a room of several, to those of `to` and to those who were `picked` by name in it, or to whomever it goes to where that is nobody. */
+    'room.say': ({ to, picked, ...said }: { groupId: string; text: string; to: readonly string[]; picked?: readonly string[]; images?: readonly string[]; followUps?: 'steer' | 'queue' }): Promise<any> =>
+      sendTo({ to, picked }, async () => {
         const { groups } = await orca.call('bots.groups.list'), { revision } = (groups as Room[]).find(({ id }) => id === said.groupId)!
         return orca.call('bots.groups.send', { ...said, revision, messageId: randomUUID() })
       }),

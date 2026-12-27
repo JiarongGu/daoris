@@ -1,7 +1,7 @@
 // Where the person is in the window, where they have been, and what can be done from every place.
 import { createContext, use } from "react";
 import type { ConversationListItem, ReadingPlace } from "@daoris/ui/conversation";
-import { draftText, isBlank, type PromptDraft, type PromptSource, type Recipient } from "@daoris/ui/prompt";
+import { draftText, isBlank, tokensIn, type PromptDraft, type PromptSource, type Recipient } from "@daoris/ui/prompt";
 import { structuredAgentSessionSendBody } from "@daoris/refs/orca-tools";
 import { imageType } from "@daoris/documents";
 import { wantOf } from "./calls.ts";
@@ -88,25 +88,40 @@ export const rename = async ({ id, group }: Room, name: string) => { await (grou
 
 /** Who answers in a room what names nobody. Orca keeps it with the room. */
 export type Answering = NonNullable<NonNullable<Room["group"]>["replyMode"]>;
-export async function letAnswer(groupId: string, replyMode: Answering) {
-  await orca("bots.groups.update", { groupId, revision: now().groups.find(({ id }) => id === groupId)!.revision, replyMode });
-  await readGroups();
+const choosing = new Map<string, Promise<void>>();
+/** One choice after the other, so that the last holds. What is said there next waits for it, and is not sent where nothing came of it. */
+export function letAnswer(groupId: string, replyMode: Answering, say: Say): Promise<void> {
+  const done = (choosing.get(groupId) ?? Promise.resolve()).catch(() => {}).then(async () => {
+    try {
+      await readGroups();
+      await orca("bots.groups.update", { groupId, revision: now().groups.find(({ id }) => id === groupId)!.revision, replyMode });
+      await readGroups();
+    } catch (cause) { throw new Error(say.talk.unchanged((cause as Error).message), { cause }); }
+  });
+  choosing.set(groupId, done);
+  return done;
 }
-/** Those who can be called by name while writing, and all of them at once by the word Orca knows for it. */
-export const callable = (people: readonly Recipient[], say: Say): readonly PromptSource[] => people.length < 2 ? [] : [{ id: "people", trigger: "@", title: say.talk.here, items: [...people.map(({ who }) => ({ id: who.id, label: who.name, icon: "person" as const, ...who.maker && { description: who.maker } })), { id: "everyone", label: "everyone", icon: "people" as const, description: say.talk.everyone, keywords: say.talk.everyoneToo }] }];
+/** Those who can be called by name while writing, by their companion's id, and all of them at once by the word Orca knows for it. */
+export const callable = (people: readonly { id: string; who: Recipient["who"] }[], say: Say): readonly PromptSource[] => [{ id: CALLED, trigger: "@", title: say.talk.here, items: [...people.map(({ id, who }) => ({ id, label: who.name, icon: "person" as const, ...who.maker && { description: who.maker } })), { id: EVERYONE, label: EVERYONE, icon: "people" as const, description: say.talk.everyone, keywords: say.talk.everyoneToo }] }];
+const CALLED = "people", EVERYONE = "everyone";
+/** Those who were picked from there, of all these. */
+export const pickedIn = (draft: PromptDraft, people: readonly string[]) => [...new Set(tokensIn(draft).flatMap(({ kind, id }) => kind !== CALLED ? [] : id === EVERYONE ? people : id))];
 
 /** Pictures are shown to an agent, and any other file it is told of by where it is. */
 const parted = (files: readonly string[]) => ({ pictures: files.filter(path => imageType(path)), rest: files.filter(path => !imageType(path)) });
-/** Says something there. `to` are the companions it is for where there are several, and `queue` has it wait until the turn at hand is over. */
-export async function speak(room: Pick<Room, "id" | "group" | "seats">, text: string, files: readonly string[], { to = [], queue = false, next }: { to?: readonly string[]; queue?: boolean; /** Another maker's agent is to take over with these words. */ next?: Choice | undefined } = {}) {
+/** Says something there. `to` are the companions it is for where there are several, `picked` those who were called by name in it, and `queue` has it wait until the turn at hand is over. */
+export async function speak(room: Pick<Room, "id" | "group" | "seats">, text: string, files: readonly string[], { to = [], picked = [], queue = false, next }: { to?: readonly string[]; picked?: readonly string[]; queue?: boolean; /** Another maker's agent is to take over with these words. */ next?: Choice | undefined } = {}) {
   const { pictures, rest } = parted(files), words = withFiles(text, rest);
   if (!room.group) return act("send", room.id, { body: structuredAgentSessionSendBody(words, pictures.map(path => ({ path }))), ...queue && { delivery: "queue-if-active" }, ...next && { targetSelection: { agent: next.maker, options: optionsOf(next, false), ...next.permissions && { permissionMode: next.permissions } } } });
-  return call("room.say", { groupId: room.id, text: words, to, followUps: queue ? "queue" : "steer", ...pictures.length && { images: pictures } });
+  const chosen = choosing.get(room.id);
+  choosing.delete(room.id);
+  await chosen;
+  return call("room.say", { groupId: room.id, text: words, to, picked, followUps: queue ? "queue" : "steer", ...pictures.length && { images: pictures } });
 }
 export const optionsOf = ({ model, effort, permissions }: Choice, withPermissions = true) => ({ ...model && { model }, ...effort && { effort }, ...withPermissions && permissions && { permissionMode: permissions } });
 
 /** Begins it, and says the first words there. With several companions it is a room of theirs, and with one a new conversation with them. */
-export async function begin(text: string, files: readonly string[], { people, place: { project, folder } = {}, choice = {}, alone = false }: Start, say: Say): Promise<string> {
+export async function begin(text: string, files: readonly string[], { people, place: { project, folder } = {}, choice = {}, alone = false }: Start, say: Say, picked: readonly string[] = []): Promise<string> {
   const opened = folder ? await call("project.open", { path: folder }) : undefined, { projects, home } = now(), at = opened ? undefined : projects.find(({ id }) => id === project), workspace = opened?.workspace ?? (at ?? home)!.workspaces.find(({ isMain }) => isMain)!.id;
   if (opened) await readProjects();
   if (!people.length) {
@@ -128,7 +143,7 @@ export async function begin(text: string, files: readonly string[], { people, pl
   // Orca has the first of them answer alone. Here everybody does, until the person says otherwise.
   await orca("bots.groups.update", { groupId: group.id, revision: group.revision, replyMode: { kind: "all" } satisfies Answering });
   await about(group.id);
-  await speak({ id: group.id, group, seats: [] }, words, files);
+  await speak({ id: group.id, group, seats: [] }, words, files, { picked });
   return group.id;
 }
 /** The first maker somebody is signed in with. */

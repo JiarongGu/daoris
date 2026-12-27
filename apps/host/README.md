@@ -23,7 +23,7 @@ Orca 有的，照它自己的窗口问它的名字和参数，原样转过去，
 | `orca.call` | `method`、`params` | 问 Orca 一件事，例如 `bots.groups.create`、`agentSession.history` |
 | `orca.act` | `method`、`sessionId`、`fields` | 改一段对话，例如 `agentSession.create`、`send`、`cancel`、`setOption`。防重复的记号由后台补上 |
 | `orca.follow`、`orca.leave` | `id`、`method`、`params`；`id` | 一直听一件事，说什么都以 `orca.told` 发来，带着这个 `id` |
-| `room.say` | `groupId`、`text`、`to`，可省的 `images`、`followUps` | 在会议室里说一句。`to` 是人选的那几位，话里写了谁的名字都不改；空着就照排法 |
+| `room.say` | `groupId`、`text`、`to`，可省的 `picked`、`images`、`followUps` | 在会议室里说一句。`to` 是人选的那几位，话里写了谁的名字都不改；`picked` 是写的时候从单子里点的几位，名字写在哪里都交到。都空着就看话里写的名字，再照排法 |
 | `project.open` | `path` | 用一个文件夹，是不是仓库都行，答 `project` 和 `workspace`。用过的还是原来那一个 |
 | `project.list` | 无 | 有哪些项目 `projects`，和给不归项目的事用的那一个 `home` |
 | `project.change` | `project`，可省的 `name`、`rules`、`memory` | 起名，写规矩，定学到的存在哪：`daoris`、`documents` 或 `none`，见[下面](#项目里记得的) |

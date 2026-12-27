@@ -54,6 +54,25 @@ describe('a room', { concurrency: true, timeout: 90_000 }, () => {
     await host.close()
   })
 
+  test('whoever was picked while the words were written has them, wherever in them that was, and whoever answers there otherwise', async (t) => {
+    const at = place('room-picked'), host = await openHost(t, at, played(at)), room = await openRoom(host, ['Ann', 'claude'], ['Kai', 'codex'])
+    const answering = (replyMode: object) => host.orca('bots.groups.list').then(({ groups: [{ revision }] }) => host.orca('bots.groups.update', { groupId: room.group.id, revision, replyMode }))
+    for (const [n, replyMode] of [{ kind: 'all' }, { kind: 'bot', botId: room.bots.Ann.id }, { kind: 'mentions' }].entries()) {
+      await answering(replyMode)
+      // Orca takes no name that follows right upon another word.
+      await host.call('room.say', { groupId: room.group.id, text: `请@Kai 看一下 ${n}`, to: [], picked: [room.bots.Kai.id] })
+      const [message] = (await room.read()).slice(-1)
+      assert.deepEqual(message.turns.map(({ botName }: any) => botName), ['Kai'], replyMode.kind)
+      await room.answers(n + 1)
+    }
+    // A name that was only written goes with them, and one beside a choice that was made for all words does not.
+    const taken = async (say: object) => { await host.call('room.say', { groupId: room.group.id, ...say }); return (await room.read()).at(-1).turns.map(({ botName }: any) => botName).toSorted() }
+    assert.deepEqual(await taken({ text: '@Ann 和@Kai', to: [], picked: [room.bots.Kai.id] }), ['Ann', 'Kai'])
+    assert.deepEqual(await taken({ text: '"@Ann" 和@Kai', to: [room.bots.Kai.id], picked: [] }), ['Kai'])
+    assert.deepEqual(await taken({ text: '也问问@Kai', to: [room.bots.Ann.id], picked: [room.bots.Kai.id] }), ['Ann', 'Kai'])
+    await host.close()
+  })
+
   test('whoever listens everywhere hears a mail between two others once, and what is said to them only from whoever says it', async (t) => {
     const at = place('room-listens'), host = await openHost(t, at, played(at)), room = await openRoom(host, ['Ann', 'claude'], ['Kai', 'codex'])
     const { bot: lou } = await host.orca('bots.create', { name: 'Lou', agent: 'claude', takingOver: true })

@@ -17,7 +17,7 @@ const { entriesOf } = await load("talk"), { madeIn } = await load("results"), { 
 
 const seat = { id: "w", session: "w", name: "Writer", maker: "one", folder: "D:/work" }, checker = { id: "c", session: "c", companion: "c", name: "Checker", maker: "two", folder: "D:/work" };
 const people = { me: { id: "me", name: "You", kind: "person" }, seat: ({ name, maker, companion }: { name: string; maker?: string; companion?: string }) => (known[`${name}/${maker}`] ??= { id: companion ? `companion/${companion}` : name, name, maker }) }, known: Record<string, object> = {};
-const say = { cast: { permissions: { ask: ["Asks every time"] } }, talk: { notes: [], failed: "It came to nothing.", helper: "A helper", cameFrom: (who: string) => `From ${who}`, came: "By itself", inFolder: (path: string) => `In ${path}`, room: "A room", switched: (from: string, to: string) => `${from} -> ${to}`, facts: { input: "in", cached: "cached", output: "out" }, fromNext: (mode: string) => `From your next words: ${mode}`, noAuto: (maker: string) => `${maker} asks every time` }, run: { efforts: { high: "High" } }, leave: { line: { command: (what: string) => `Run ${what}`, edit: (what: string) => `Change ${what}`, read: (what: string) => `Read ${what}` }, answers: { Allow: "Yes" } } };
+const say = { cast: { permissions: { ask: ["Asks every time"] } }, talk: { notes: [], failed: "It came to nothing.", helper: "A helper", cameFrom: (who: string) => `From ${who}`, came: "By itself", inFolder: (path: string) => `In ${path}`, room: "A room", unchanged: (why: string) => `Nobody chosen: ${why}`, switched: (from: string, to: string) => `${from} -> ${to}`, facts: { input: "in", cached: "cached", output: "out" }, fromNext: (mode: string) => `From your next words: ${mode}`, noAuto: (maker: string) => `${maker} asks every time` }, run: { efforts: { high: "High" } }, leave: { line: { command: (what: string) => `Run ${what}`, edit: (what: string) => `Change ${what}`, read: (what: string) => `Read ${what}` }, answers: { Allow: "Yes" } } };
 
 let sequence = 0;
 /** A row in a turn of the agent's, and the row of the turn itself. */
@@ -145,6 +145,36 @@ test("what was chosen for new work stays until it has begun, and it begins with 
   const [several, withTwo] = await began({ people: ["ann", "kai"] }, "Dinner on Friday\nfor six");
   assert.deepEqual([several, withTwo.map(([method, { name, botIds, text, to, id }]) => [method, name ?? text ?? id, botIds ?? to])], ["g", [["bots.groups.create", "Dinner on Friday", ["ann", "kai"]], ["bots.groups.update", undefined, undefined], ["project.about", "g", undefined], ["room.say", "Dinner on Friday\nfor six", []]]]);
   assert.deepEqual(withTwo[1]![1], { groupId: "g", revision: 1, replyMode: { kind: "all" } }, "all of them answer there");
+});
+
+test("whoever was picked by name goes along with the words, and those wait for who is to answer there, and stay where nothing came of that", async () => {
+  const { begin, callable, letAnswer, pickedIn, speak } = await load("desk"), group = { id: "g", revision: 1 }, room = { id: "g", group, seats: [] }, done: [string, Record<string, any>][] = [], who = (name: string) => ({ id: name, who: { id: `companion/${name}`, name } });
+  const [source] = callable([who("ann"), who("kai")], say), pick = (at: number) => { const { id, label } = source!.items[at]; return { kind: source!.id, id, label, text: `@${label}` }; };
+  assert.deepEqual([["Ask", pick(1), " to"], [pick(0), pick(2), "!"], ["@kai"]].map(draft => pickedIn(draft, ["ann", "kai"])), [["kai"], ["ann", "kai"], []]);
+  assert.equal(callable([who("kai")], say)[0]!.items[0].id, "kai", "whoever is left alone in a room can be called too");
+
+  let revision = 4, update = async () => {};
+  host.call = async (name, params) => {
+    if (name !== "orca.call") return done.push([name, params]), {};
+    if (params.method === "bots.groups.list") return { groups: [{ ...group, revision, members: [], createdAt: 1 }] };
+    done.push([params.method, params.params]);
+    if (params.method === "bots.groups.update") { await update(); revision++; }
+    return { group };
+  };
+  const changes = [letAnswer("g", { kind: "mentions" }, say), letAnswer("g", { kind: "all" }, say)];
+  await speak(room, "Ask@kai", [], { picked: ["kai"] });
+  await Promise.all(changes);
+  assert.deepEqual(done.map(([name, { revision, replyMode, picked }]) => [name, revision ?? picked, replyMode?.kind]), [["bots.groups.update", 4, "mentions"], ["bots.groups.update", 5, "all"], ["room.say", ["kai"], undefined]]);
+  done.length = 0;
+  update = async () => { throw new Error("Somebody else changed it"); };
+  await assert.rejects(letAnswer("g", { kind: "mentions" }, say), /Somebody else changed it/);
+  await assert.rejects(speak(room, "For whoever is named", []), /Somebody else changed it/);
+  assert.deepEqual(done.map(([name]) => name), ["bots.groups.update"], "it was not sent as it was before");
+  await speak(room, "Then as it is", []);
+  assert.equal(done.at(-1)![0], "room.say");
+  update = async () => {};
+  await begin("Ask@kai", [], { people: ["ann", "kai"] }, say, ["kai"]);
+  assert.deepEqual(done.at(-1)![1].picked, ["kai"]);
 });
 
 test("models that take long to be read are waited for, and where nothing came of it the person has them read again by looking for one", async () => {

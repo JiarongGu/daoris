@@ -2,7 +2,7 @@
 // they are for runs on. All of that is changed here and holds for this conversation alone.
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ContextGauge, type ContextUsage } from "@daoris/ui/context";
-import { ModelCatalogue, PromptComposer, RunSwitch, type ModelOption, type PermissionMode, type PromptComposerProps, type SendHow } from "@daoris/ui/prompt";
+import { ModelCatalogue, PromptComposer, RunSwitch, type ModelOption, type PermissionMode, type PromptComposerProps, type PromptDraft, type SendHow } from "@daoris/ui/prompt";
 import { useLimitLines } from "@daoris/ui/operations";
 import { modelName } from "@daoris/refs/orca-tools";
 import { nameOf as accountName, unread, windowsOf } from "../core/accounts.ts";
@@ -28,7 +28,8 @@ export interface BoxProps extends Omit<PromptComposerProps, "draft" | "onDraftCh
   who?: string | undefined;
   filling?: ContextUsage | undefined;
   onRun: (choice: Choice) => void;
-  onSend: (text: string, files: readonly string[], how: SendHow) => Promise<unknown>;
+  /** `draft` is the same words with whom and what was picked from a list in them. */
+  onSend: (text: string, files: readonly string[], how: SendHow, draft: PromptDraft) => Promise<unknown>;
 }
 
 export function Box({ draftId, run, still, now: working, choice, who = "", filling, onRun, onSend, ...composer }: BoxProps) {
@@ -59,5 +60,5 @@ export function Box({ draftId, run, still, now: working, choice, who = "", filli
     attachments={files.items} onFiles={files.add} attach={{ onRemove: files.remove, onRetry: files.retry, onOpen: id => { const path = files.pathOf(id); if (path) void bridge.open(path); } }}
     // Whoever's agent it is, and not only this one's.
     permission={maker ? { modes, value: mayOf(maker, run?.permissions), onChange: permissions => onRun({ ...choice, permissions }) } : undefined} footEnd={foot}
-    onSubmit={async ({ text, how }) => { await onSend(text, files.paths, how); setDraft(draftId, []); files.clear(); }} />;
+    onSubmit={async ({ text, how, draft }) => { await onSend(text, files.paths, how, draft); setDraft(draftId, []); files.clear(); }} />;
 }

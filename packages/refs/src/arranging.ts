@@ -24,7 +24,9 @@ export const arranging: Arranging = {
   begin: (turn) => ours.begin(turn)
 }
 
-/** Whom the person chose for what is being sent, by their ids. Orca only takes words, so it goes along beside them. */
-const chosen = new AsyncLocalStorage<readonly string[]>()
-export const chosenHere = (): readonly string[] => chosen.getStore() ?? []
-export const sendTo = <T>(to: readonly string[], send: () => T): T => chosen.run(to, send)
+/** Whom the person chose for what is being sent, by their ids: `to` before it was written, and `picked` by name in the middle of it. Orca only takes
+ *  words, so it goes along beside them. */
+export type Chosen = { to: readonly string[]; picked?: readonly string[] | undefined }
+const chosen = new AsyncLocalStorage<Chosen>()
+export const chosenHere = (): Chosen => chosen.getStore() ?? { to: [] }
+export const sendTo = <T>(whom: Chosen, send: () => T): T => chosen.run(whom, send)

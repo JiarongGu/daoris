@@ -281,7 +281,7 @@ export declare function setArranging(how: {
   begin(turn: { session: string; from: string }): Promise<void>
 }): void
 /** Whatever is sent to a room meanwhile is for these, whoever its words name. */
-export declare function sendTo<T>(to: readonly string[], send: () => T): T
+export declare function sendTo<T>(whom: { to: readonly string[]; picked?: readonly string[] | undefined }, send: () => T): T
 /** The makers whose agents a helper can be. */
 export declare function setHelpers(makers: () => readonly string[]): void
 
