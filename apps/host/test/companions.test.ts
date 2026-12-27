@@ -55,6 +55,23 @@ describe('a companion', { concurrency: true, timeout: 90_000 }, () => {
     await third.close()
   })
 
+  test('what was said here is found by any word of it, whoever it was said to, and nothing that was said outside Daoris', async (t) => {
+    const at = place('companion-search')
+
+    const host = await openHost(t, at, { STAND_IN_SCRIPT: join(import.meta.dirname, 'acts.mjs') }), { workspace } = await host.call('project.open', { path: at('workspace') })
+    const { id } = await host.call('companion.add', { name: 'Ann', maker: 'claude' }), { sessionId: hers } = await host.orca('bots.session.start', { botId: id }), alone = await host.begin('codex', workspace)
+    await host.follow(hers)
+    await host.say(hers, 'Marmalade for the hall, 周五带橘子酱')
+    await host.say(alone, 'and "marmalade" for the 100% boat')
+    const find = async (query: string) => (await host.call('talk.search', { query })).map(({ session }: { session: string }) => session).toSorted()
+    await Promise.all([hers, alone].map((sessionId) => until('it to be in the book', () => host.find('message', (item) => item.sessionId === sessionId && item.body.role === 'user'))))
+    // The person said it to their own Claude too.
+    assert.deepEqual(await find('marmalade'), [hers, alone].toSorted())
+    assert.deepEqual([await find('private'), await find('橘子'), await find('"marm'), await find('0% BOAT'), await find('hall boat'), await find('blocks')], [[], [hers], [alone], [alone], [], []])
+    assert.match((await host.call('talk.search', { query: '橘子' }))[0]!.said, /周五带橘子酱/)
+    await host.close()
+  })
+
   test('looks around only once the person wants it, has the tools there are for everybody, and stays as the person has it', async (t) => {
     const at = place('companion-begins'), host = await openHost(t, at, played(at)), { id } = await host.call('companion.add', { name: 'Ann', maker: 'claude' });
     const begins = async (of: Host) => (await of.call('companion.list')).map(({ lookAround, tools }: any) => [lookAround?.on, tools])

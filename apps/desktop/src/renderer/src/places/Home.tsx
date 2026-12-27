@@ -9,7 +9,7 @@ import { baseName, begin, callable, filesFor, itemOf, pickedIn, setDraft, startW
 import { useKept } from "../core/kept.ts";
 import { makerName, usePeople } from "../core/people.ts";
 import { runsOf } from "../core/running.ts";
-import { useStore, type Room } from "../core/store.ts";
+import { orca, readHelpers, useStore, type Idea, type Room } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
 import { BeforeNotice } from "../parts/Before.tsx";
 import { Box } from "../parts/Box.tsx";
@@ -30,6 +30,17 @@ function Rooms({ title, rooms }: { title: string; rooms: readonly Room[] }) {
   </Section>;
 }
 
+/** What the companions thought could be done next, as they looked around. Taken up it is in the box, to be read and said by the person. */
+function Ideas({ onTake }: { onTake: () => void }) {
+  const say = useSay().start, people = usePeople(), ideas = useStore(state => state.ideas), companions = useStore(state => state.companions);
+  if (!ideas.length) return null;
+  const answer = async ({ companion, id }: Idea, how: "start" | "dismiss") => { await orca(`bots.suggestions.${how}`, { botId: companion, suggestionId: id }); await readHelpers(); };
+  return <Section title={say.ideas} description={say.ideasNote}>
+    <List label={say.ideas} activateOnPress items={ideas.map(one => { const who = companions.find(({ id }) => id === one.companion); return { id: `${one.companion}/${one.id}`, label: one.title, description: one.why, start: who && <ParticipantMark who={people.companion(who)} size="sm" />, data: one }; })}
+      onOpen={({ data }) => { startWith({ people: [data!.companion], place: undefined }); setDraft("start", [data!.ask]); void answer(data!, "start"); onTake(); }} actions={({ data }) => <IconButton size="sm" icon="close" label={say.noIdea} action={() => answer(data!, "dismiss")} />} />
+  </Section>;
+}
+
 function Greeting({ alone }: { alone: boolean }) {
   const say = useSay(), people = usePeople(), { start } = useDesk(), companions = useStore(state => state.companions), projects = useStore(state => state.projects);
   const who = start.people.flatMap(id => { const one = companions.find(one => one.id === id); return one ? people.companion(one) : []; });
@@ -41,11 +52,11 @@ function Greeting({ alone }: { alone: boolean }) {
 }
 
 export function Home({ fresh }: { fresh: boolean }) {
-  const say = useSay(), people = usePeople(), { start, go, openFolder } = useDesk(), { place = {} } = start, projects = useStore(state => state.projects), companions = useStore(state => state.companions), everybody = useStore(state => state.settings!.permissions), [marks] = useKept("marks"), rooms = useStore(state => state.rooms), waiting = useStore(state => state.waiting);
+  const say = useSay(), people = usePeople(), { start, go, openFolder } = useDesk(), { place = {} } = start, projects = useStore(state => state.projects), companions = useStore(state => state.companions), everybody = useStore(state => state.settings!.permissions), [marks] = useKept("marks"), rooms = useStore(state => state.rooms), waiting = useStore(state => state.waiting), hasIdeas = useStore(state => state.ideas.length > 0);
   const [drafts] = useKept("drafts"), draft = drafts.start ?? blank, editor = useRef<PromptEditorHandle>(null), [browsing, browse] = useState(false), [example, another] = useState(0);
   const { offers, ready } = useSignIn(), shown = useMemo(() => rooms.filter(({ id, last }) => !marks[id]?.archived && last).sort((a, b) => b.last!.at - a.last!.at), [rooms, marks]);
   const active = shown.filter(room => room.seats.some(({ since }) => since !== undefined) && !waitsIn(room, waiting).length), back = shown.filter(room => !active.includes(room) && !waitsIn(room, waiting).length);
-  const alone = fresh || !shown.length && !waiting.length, focus = () => editor.current?.focus("end");
+  const alone = fresh || !shown.length && !waiting.length && !hasIdeas, focus = () => editor.current?.focus("end");
   // Signed in just now, one can go on to say what it is about.
   useEffect(() => { if (ready) editor.current?.focus("end"); }, [ready]);
   const chosen = start.people.flatMap(id => { const one = companions.find(one => one.id === id); return one ? { who: people.companion(one) } : []; });
@@ -72,6 +83,7 @@ export function Home({ fresh }: { fresh: boolean }) {
       {!alone && <>
         <Inbox inline />
         <Rooms title={say.start.active} rooms={active} />
+        <Ideas onTake={focus} />
         <Rooms title={say.start.results} rooms={back} />
       </>}
     </div>

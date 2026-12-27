@@ -46,6 +46,12 @@ html, body, #root { height: 100%; overflow: hidden; }
 .beside-team { padding-inline: var(--du-space-2); }
 .beside-plan { padding-inline: var(--du-space-4); }
 
+/* What a companion does by themselves: a word that is written there takes the whole line, and a long address gives way to what can be done with it. */
+.talks { margin: var(--du-space-1) 0 var(--du-space-4) var(--du-space-12); }
+.written { display: block; }
+.halves > * { flex: 1; min-width: 0; }
+.tool-line > :first-child { min-width: 0; }
+
 /* The files of the folder keep their distance from the edge as every list does. */
 .beside-tree { padding: var(--du-space-2); }
 .beside-none { padding: var(--du-space-4); }

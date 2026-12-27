@@ -427,6 +427,20 @@ export type AutomationRun = {
   createdAt: number
 }
 
+/** A next step that a bot thought of as it looked around. `ask` is what the person would say to have it done. */
+export type Suggestion = { id: string; title: string; why: string; ask: string; link?: string; createdAt: number }
+/** What a night changed of what is remembered. `rowId` is what takes it back, and null where there is nothing to. */
+export type Tidied = { at: number; rowId: string | null; learned: string[]; replaced: string[]; filed: { topic: string; count: number }[]; moved: number; merged: number; undone: boolean }
+export type Skill = { name: string; description: string | null; folder: string }
+/** Something from elsewhere that an agent can use: by its address, or by the command that starts it. */
+export type OwnTool = { name: string; detail: string }
+type SignInProblem = 'unsupported' | 'unreachable'
+/** One that every agent can. It is on for all makers but those of `agentsOff`. A project that is neither `on` nor `off` goes by `later`. */
+export type SharedTool = OwnTool & { id: string; signIn?: { state: 'signed-in' | 'signed-out' | 'lost'; problem?: SignInProblem }; keyMissing?: true; agentsOff: string[]; workspaces: { later: boolean; on: string[]; off: string[] } }
+/** How signing in to one goes on. It is waited for with the `revision` that was told last. */
+export type SignInAttempt = { flowId: string; revision: number } & ({ state: 'waiting'; authorizationUrl: string } | { state: 'finishing' | 'done' } | { state: 'failed'; code: string })
+
+
 /** What is not committed in a folder under git, and where its branch stands with the one it was last sent to. */
 export type GitStands = { entries: { path: string; status: string; area: 'staged' | 'unstaged' | 'untracked'; oldPath?: string }[]; branch?: string; readError?: string; upstreamStatus?: { hasUpstream: boolean; ahead: number; behind: number } }
 /** What a branch has that the one at `baseRef` has not. */
@@ -460,6 +474,9 @@ export declare function createStructuredAgentSessionOperationId(randomUuid: () =
 
 /** As large as a file may be that comes with somebody's words. */
 export declare const AGENT_SESSION_ATTACHMENT_MAX_BYTES: number
+/** The file in which every conversation stands, from the folder of the one who uses Orca. */
+export declare function journalDomainDatabasePath(folder: string): string
+export declare function getProfileUserDataPath(): string
 /** Keeps the bytes under this name and says where. */
 export declare function getAgentSessionAttachmentStore(): { storeFile(name: string, bytes: Buffer): Promise<string> } | null
 export declare function modelName(agent: string, model: string): string
@@ -551,6 +568,7 @@ export type Settings = {
   /** Whether what was said in a copy of a repository goes with that copy: Orca's record of it, and the one the maker's program keeps. */
   deleteOrcaChatsWithWorkspace?: boolean
   deleteAgentTranscriptsWithWorkspace?: boolean
+
   nativeChatPermissionMode?: PermissionMode
   telemetry?: { optedIn?: boolean }
   /** `{basePrompt}` stands for what Orca asks by itself. */

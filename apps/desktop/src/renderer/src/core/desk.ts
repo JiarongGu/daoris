@@ -82,7 +82,7 @@ function standsAt({ seats, last }: Room, asked: boolean) {
 
 /** A room as a line of the list. */
 export function itemOf(room: Room, { waiting, companions, ran }: Pick<State, "waiting" | "companions" | "ran">, marks: Readonly<Record<string, Marks>>, people: People, drafts: Readonly<Record<string, PromptDraft>>, say: Say): ConversationListItem {
-  const [asks] = waitsIn(room, waiting), draft = drafts[roomDraft(room.id)], { state, held } = standsAt(room, !!asks || room.seats.some(({ asks }) => asks)), { pinned, archived } = marks[room.id] ?? {};
+  const [asks] = waitsIn(room, waiting), draft = drafts[roomDraft(room.id)], { state, held } = standsAt(room, !!asks || room.seats.some(({ asks }) => asks)), { pinned = room.isAlways, archived } = marks[room.id] ?? {};
   return {
     ...room.helps !== undefined ? { origin: say.talk.sentBy(companions.find(({ id }) => id === room.helps)?.name ?? "") } : Object.values(ran).some(runs => runs.some(({ chatSessionId }) => chatSessionId === room.id)) && { origin: say.talk.timed },
     id: room.id, title: titleOf(room), at: room.last?.at, project: room.project, pinned, archived,
@@ -199,6 +199,8 @@ export async function begin(text: string, files: readonly string[], { people, pl
     await speak({ id, seats: [] }, text, files);
     return id;
   }
+  // What a project has taught its agents they learn as well, though they work from their own home.
+  if (at) await bringSkills(people, at.id).catch(() => {});
   // A companion works from their own home, so they are told where this is to be done.
   const path = folder ?? at?.folder, about = async (id: string) => { const its = opened?.project ?? at?.id; await call("project.about", { id, ...its !== undefined && { project: its, ...alone && { alone } } }); await readSettings(); }, words = path ? `${say.talk.inFolder(path)}\n\n${text}` : text;
   if (people.length === 1) {
@@ -214,6 +216,12 @@ export async function begin(text: string, files: readonly string[], { people, pl
   await about(group.id);
   await speak({ id: group.id, group, seats: [] }, words, files, { picked });
   return group.id;
+}
+async function bringSkills(people: readonly string[], project: string) {
+  const without = now().companions.filter(({ id, skills }) => people.includes(id) && !skills.includes(project));
+  if (!without.length) return;
+  const { projects: [scanned] } = await orca<{ projects: { skills: object[] }[] }>("bots.skillProjects.scan", { repoIds: [project] });
+  if (scanned?.skills.length) await Promise.all(without.map(({ id, skills }) => orca("bots.update", { botId: id, updates: { skillProjects: [...skills, project] } })));
 }
 /** The first maker somebody is signed in with. */
 export const usualMaker = () => now().accounts.find(({ accounts }) => accounts.some(({ needsSignIn }) => !needsSignIn))?.agent ?? "claude";

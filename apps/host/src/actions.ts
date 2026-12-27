@@ -12,6 +12,7 @@ import type { Companions } from './companions.ts'
 import { conversations, type Orca } from './orca.ts'
 import type { Projects, ProjectSays } from './projects.ts'
 import { previewRewind, rewind } from './rewind.ts'
+import { searchSaid } from './search.ts'
 import type { openSettings } from './settings.ts'
 import type { openUsage } from './usage.ts'
 
@@ -143,6 +144,8 @@ export function actionsOf({ orca, accounts, companions, projects, arranged, usag
     /** Keeps a file that is to come with somebody's words: what is in it, or what is in the one at `from` now. */
     'file.keep': async ({ name, from, base64 = '' }: { name: string; from?: string; base64?: string }) => ({ path: await getAgentSessionAttachmentStore()!.storeFile(name, from ? await readFile(from) : Buffer.from(base64, 'base64')) }),
 
+    /** The conversations in which all of these words were said, by the last that has them. */
+    'talk.search': ({ query }: { query: string }) => searchSaid(query),
     'talk.rewindCheckpoint': previewRewind,
     'talk.rewind': (what: Parameters<typeof rewind>[1]) => rewind(orca, what),
     /** Whose agent and which model gave each reply in a conversation, how hard it thought and how many tokens that took. */

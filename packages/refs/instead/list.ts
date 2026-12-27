@@ -126,6 +126,7 @@ export const INSTEAD: readonly Instead[] = [
     why: 'Orca keeps what all accounts of Codex share in `.codex` in the home folder, counts what Claude took from `.claude` there, and keeps the key its secrets are sealed with in `.orca`, all fixed in its code: it would write into the person\'s own folders, and count what they do outside Daoris',
     only: /^src\/main\/((codex|codex-accounts|claude-usage|rate-limits\/providers\/codex)\/|credentials\/orca-user-directory\.ts$)/
   },
+
   {
     theirs: 'src/main/codex-accounts/login/codex-login-session.ts',
     ours: 'codex-login.ts',

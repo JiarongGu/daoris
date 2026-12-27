@@ -50,6 +50,8 @@ export { computeAgentSessionPayloadFingerprint } from '../../../refs/orca/src/sh
 /** The id a request to a conversation carries, so that a repeat is not done again. */
 export { createStructuredAgentSessionOperationId } from '../../../refs/orca/src/shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 /** Where files that come with a message are kept, each under a folder of its own that the agents may read. */
+export { journalDomainDatabasePath } from '../../../refs/orca/src/main/native-chat/agent-session-journal/database/journal-host-database'
+export { getProfileUserDataPath } from '../../../refs/orca/src/main/orca-profiles/profile-storage-paths'
 export { getAgentSessionAttachmentStore } from '../../../refs/orca/src/main/native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 export { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../refs/orca/src/shared/agent-session/agent-session-attachments'
 /** What an agent has heard is known by this: another maker's agent, one that went back, and one whose conversation was cleared are each in another. */

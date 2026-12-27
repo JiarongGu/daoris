@@ -21,8 +21,8 @@ export type Item = { sessionId: string; itemId: string; revision: number; body: 
 type At = (...path: string[]) => string
 
 /** What a person who works with Claude and Codex has of their own, in the home folder and in the folders below. The conversations have
- *  taken tokens, none of which are Daoris's to count. */
-const TOOK = { timestamp: '2026-12-20T12:00:00.000Z', sessionId: 'own', type: 'assistant', message: { id: 'own', model: 'claude-opus-5-6', usage: { input_tokens: 9_000_000, output_tokens: 9_000_000 } } }
+ *  taken tokens, none of which are Daoris's to count, and have words that are not Daoris's to find. */
+const TOOK = { timestamp: '2026-12-20T12:00:00.000Z', sessionId: 'own', type: 'assistant', message: { id: 'own', role: 'assistant', model: 'claude-opus-5-6', content: [{ type: 'text', text: 'the marmalade is private' }], usage: { input_tokens: 9_000_000, output_tokens: 9_000_000 } } }
 const TOTAL = { input_tokens: 9_000_000, cached_input_tokens: 0, output_tokens: 9_000_000, reasoning_output_tokens: 0, total_tokens: 18_000_000 }
 const OWN = {
   '.claude.json': '{"oauthAccount":{"emailAddress":"person@example.invalid"}}',

@@ -11,7 +11,7 @@ import { keep, kept, useKept } from "./core/kept.ts";
 import { usePeople } from "./core/people.ts";
 import { madeIn, readResult } from "./core/results.ts";
 import { stopTask, tasksIn } from "./core/tasks.tsx";
-import { bridge, call, helperStands, now, onStatus, showRoom, useStore, type Changed, type Room, type State } from "./core/store.ts";
+import { bridge, call, helperStands, now, onStatus, searchSaid, showRoom, useStore, type Changed, type Room, type State } from "./core/store.ts";
 import { entriesOf, type Stands } from "./core/talk.ts";
 import { useSay } from "./core/words.ts";
 import { Beside } from "./parts/Beside.tsx";
@@ -68,6 +68,7 @@ function Finder({ open, onOpenChange }: { open: boolean; onOpenChange: (open: bo
     return [
       { id: "talks", label: say.find.talks, always: true, search: query => rooms.filter(room => room.last && holds(query, titleOf(room), room.first, room.last.text)).sort((a, b) => Number(!!marks[a.id]?.archived) - Number(!!marks[b.id]?.archived) || b.last!.at - a.last!.at).slice(0, 20)
         .map((room): Command => ({ id: `room/${room.id}`, title: titleOf(room), icon: "chat", description: projects.find(({ id }) => id === room.project)?.name, run: () => go({ to: "room", room: room.id }) })) },
+      { id: "said", label: say.find.said, delay: 250, search: async query => query.trim().length < 2 ? [] : (await searchSaid(query.trim())).slice(0, 12).map(({ room, said }): Command => ({ id: `said/${room.id}`, title: said || titleOf(room), icon: "quote", description: titleOf(room), run: () => go({ to: "room", room: room.id }) })) },
       { id: "projects", label: say.find.projects, search: query => projects.filter(({ name, folder }) => holds(query, name, folder)).map((one): Command => ({ id: `project/${one.id}`, title: one.name, icon: "folder", description: one.folder, run: () => { startWith({ people: [], place: { project: one.id } }); go({ to: "start" }); } })) },
       { id: "members", label: say.find.members, search: query => companions.filter(({ name, nature }) => holds(query, name, nature)).map((one): Command => ({ id: `companion/${one.id}`, title: one.name, icon: "heart", description: one.nature, run: () => go({ to: "settings", section: "companions", id: one.id }) })) },
     ];

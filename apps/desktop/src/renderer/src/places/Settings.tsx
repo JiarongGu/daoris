@@ -17,9 +17,11 @@ import { Before } from "../parts/Before.tsx";
 import { branchName } from "../core/copies.ts";
 import { Copies } from "../parts/Copies.tsx";
 import { Fresh } from "../parts/Fresh.tsx";
+import { Habits } from "../parts/Habits.tsx";
 import { Learned } from "../parts/Learned.tsx";
 import { FacePicker } from "../parts/Somebody.tsx";
 import { Accounts } from "./Accounts.tsx";
+import { Tools } from "./Tools.tsx";
 import { Usage } from "./Usage.tsx";
 
 const modes = ["ask", "accept-edits", "auto", "full-access"] as const, arrangements = ["usual", "free", "turns"] as const;
@@ -80,10 +82,11 @@ function CompanionForm({ was, done }: { was?: Companion | undefined; done: () =>
       {error && <InlineMessage tone="danger">{error}</InlineMessage>}
     </Stack></SettingsDraft>
     {was && <Stack className="below" gap={5}>
-      <Field label={say.rests} group><Stack gap={2}>
+      <Stack gap={5}>
         <Switch side label={say.rests} description={say.restsHelp} checked={was.rests} onChange={on => letRest(was.id, on)} />
         <Switch side label={say.quiet} description={say.quietHelp} checked={was.isQuiet} onChange={on => setCompanion(was.id, { notifications: { needsPermission: !on, taskComplete: !on, couldNotFinish: !on } })} />
-      </Stack></Field>
+      </Stack>
+      <Habits of={was} />
       <Listens whose={was.id} />
       <Learned whose={{ is: "companion", id: was.id, name: was.name }} />
       <Row justify="end"><Button size="sm" variant="ghost" tone="danger" icon="trash" onClick={() => ask(true)}>{all.remove.action}</Button></Row>
@@ -156,7 +159,7 @@ export function Settings({ section = "general", id, account }: { section?: strin
   const say = useSay(), words = say.settings, { go, back } = useDesk(), accounts = useStore(state => state.accounts), lapsed = lapsedIn(accounts).length, unsent = useUnsent().length, hasBefore = useStore(state => !!state.settings?.left) || unsent > 0;
   const pages = [
     { id: "general", title: words.general, description: words.generalNote, icon: "sliders" as const }, { id: "accounts", title: words.accounts, description: words.accountsNote, icon: "key" as const, waiting: lapsed, waitingLabel: say.accounts.needsSignIn }, { id: "usage", title: words.usage, description: words.usageNote, icon: "chart" as const },
-    { id: "companions", title: words.companions, description: words.companionsNote, icon: "heart" as const, group: "cast" }, { id: "projects", title: words.projects, description: words.projectsNote, icon: "folder" as const, group: "cast" },
+    { id: "companions", title: words.companions, description: words.companionsNote, icon: "heart" as const, group: "cast" }, { id: "projects", title: words.projects, description: words.projectsNote, icon: "folder" as const, group: "cast" }, { id: "tools", title: say.tools.title, description: say.tools.note, icon: "plug" as const, group: "cast" },
     ...hasBefore ? [{ id: "before", title: say.before.kind, description: say.before.pageNote, icon: "archive" as const, group: "cast", waiting: unsent, waitingLabel: say.before.unsent }] : [],
   ];
   // The keys begin at the page that is open, and each is read from its top, unless the person came for something on it.
@@ -164,6 +167,6 @@ export function Settings({ section = "general", id, account }: { section?: strin
   useEffect(() => { if (!account) shell.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus({ preventScroll: true }); }, []);
   useEffect(() => { if (!account) shell.current?.scrollIntoView(); }, [section]);
   return <SettingsShell ref={shell} title={words.title} back={{ label: words.back, onBack: () => back ? back() : go({ to: "home" }), keys: "Escape" }} pages={pages} page={section} onPageChange={section => go({ to: "settings", section })}>
-    {section === "general" ? <General /> : section === "accounts" ? <Accounts account={account} /> : section === "usage" ? <Usage /> : section === "companions" ? <Companions open={id} /> : section === "before" ? <Before /> : <Projects open={id} />}
+    {section === "general" ? <General /> : section === "accounts" ? <Accounts account={account} /> : section === "usage" ? <Usage /> : section === "companions" ? <Companions open={id} /> : section === "tools" ? <Tools /> : section === "before" ? <Before /> : <Projects open={id} />}
   </SettingsShell>;
 }

@@ -110,6 +110,7 @@ async function main(): Promise<void> {
         artifactSharingEnabled: false,
         // What was said is kept when the copy of a repository goes that it was said in.
         deleteOrcaChatsWithWorkspace: false, deleteAgentTranscriptsWithWorkspace: false,
+
         // Orca asks for a title in English and does not say in which language it is to be.
         sourceControlAi: { ...sourceControlAi, actions: { ...sourceControlAi?.actions, conversationName: { commandInputTemplate: '{basePrompt}\n\nWrite the title in the language of the first request.' } } }
       })

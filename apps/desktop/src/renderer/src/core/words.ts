@@ -11,7 +11,7 @@ const zh = {
   start: {
     ask: "今天想一起做什么？", askIn: (project: string) => `在 ${project} 里做什么？`, withWho: (who: string) => `想和${who}聊什么？`, withWhoIn: (who: string, project: string) => `想和${who}在 ${project} 里做什么？`,
     placeholder: "想聊点什么，或交代一件事…", people: "伙伴", place: "选择项目或文件夹", nowhere: "不归项目", nowhereNote: "文件放在道衍自己的目录里", known: "带上项目的记忆", without: "不带项目的记忆", knownNote: "大家在这个项目里学到的。伙伴自己记得的总带着",
-    connect: "登录一个账号就可以开始", manage: "管理账号", needAccount: "先登录一个账号", active: "进行中", results: "结果", all: (n: number) => `全部 ${n} 个`, less: "收起",
+    connect: "登录一个账号就可以开始", manage: "管理账号", needAccount: "先登录一个账号", active: "进行中", ideas: "可以做的", ideasNote: "伙伴自己四处看看时想到的。点一下放进输入框，你看过再发。", noIdea: "不用了", results: "结果", all: (n: number) => `全部 ${n} 个`, less: "收起",
     tries: ["帮我把周末要做的事排一下", "写一份给邻居的停水通知", "看看这个项目现在做到哪一步了"], another: "换一个",
   },
   /** That agents act without asking. */
@@ -67,6 +67,19 @@ const zh = {
     remove: "删掉这份副本", ask: (name: string) => `删掉副本“${name}”？`, stops: (who: string) => `${who}还在里面做，会停下。`, loses: (n: number) => `有 ${n} 个文件没提交，删了就没有了。`, keeps: (n: number) => `还没合的 ${n} 次提交留在这条分支上。`, stays: "说过的话都留着。", cleaned: (names: string) => `自己收走了：${names}`,
     base: "副本从哪条分支开", baseNote: "做完也合回这一条。", usual: (name: string) => name ? `照平常：${name}` : "照平常", gone: "它做事的那份副本已经收走了，这段只能看",
   },
+  /** What a companion does by themselves, and what they have to do it with. */
+  habits: {
+    looks: "自己四处看看", looksNote: "隔一阵看一遍有什么在等你、接下来能做什么，列几条建议放在首页。只看，不动手。每看一次都用你的额度，所以平常关着。", cannot: (maker: string) => `只有 Claude 和 Codex 的伙伴会，${maker} 不会。`, when: "多久一次", days: "哪几天", every: { "every-4h": "每 4 小时，8 点到 20 点", "every-2h": "每 2 小时，8 点到 20 点", "twice-daily": "8 点和 13 点", mornings: "每天早上 8 点" }, workdays: "工作日", allDays: "每天", focus: "重点看什么", focusHint: "重点看什么，例如“谁的生日快到了”。不写就看有什么在等你", looking: "正在看…", lastLooked: "上次看是", neverLooked: "还没有看过", lookNow: "现在就看",
+    nights: "整理记得的", nightsNote: "把一天里说过的理一遍：新知道的记下来，过时的换掉，重复的并起来。用一点额度。", nightly: "每天夜里", weekly: "一周一次", from: "几点以后", fromAt: (at: string) => `${at} 以后`, tidying: "正在整理…", tidied: (n: number) => `整理过，改了 ${n} 处`, undone: "整理过，后来撤回了", neverTidied: "还没有整理出什么", undo: "撤回这次", tidyNow: "现在整理", turnedOff: "连着几次没整理成，它自己停了。再打开就接着试。",
+    skills: "会的本事", skillsNote: "它自己写下来的做法，和从项目里学的。选了项目开始做事时，那个项目教的会自己带上。", noSkills: "还没有自己写下来的。跟它说“把这个做法记成一项技能”，它就会写。", skillFolder: "打开文件夹", fromProject: (name: string) => `带上“${name}”教的`, comma: "、",
+    tools: "外接工具", toolsNote: "地图、日历、数据库这些别处的东西。它也会听你的话给自己加，加了就在这里。", shared: "用大家共用的", noShared: "现在还没有。加一次，每一位都能用。", dropTool: (name: string) => `去掉 ${name}`,
+  },
+  tools: {
+    title: "外接工具", note: "加一次，每一家的 agent 都能用，登录也只登一次。", manage: "加共用的工具", here: "已经加了的", none: "还没有外接工具", noneNote: "比如地图、日历、文档。很多服务的说明里写着它的 MCP 地址，或者一行命令。",
+    add: "加一个", addNote: "把说明里给的那一段贴过来：网址、命令，或者一段配置都行。命令会在这台电脑上运行，只加信得过的。", source: "网址、命令或配置", sourceHint: "https://…\n或 npx -y …", name: "名字", nameNote: "不写就用它自己的。只能用字母、数字、- 和 _。", addIt: "加上",
+    whose: "给哪几家用", everybody: "每一家", some: "其中几家", where: "在哪几个项目里用", allProjects: "所有项目", someProjects: (n: number) => `${n} 个项目`, more: "更多", test: "试试连不连得上", works: "连得上", signIn: "登录", signOut: "退出登录", signedOut: "还没有登录", waiting: "在打开的网页里点同意，这里会自己接上。", keyMissing: "它要的密钥没有了，去掉再加一次。", removes: "每一位都用不到它了。登录也一起去掉。",
+    troubles: { "sign-in": "要先登录", failed: "连不上", unconfirmed: "没有回音，不确定连没连上" } as Record<string, string>, failures: { unsupported: "它的登录方式这里还不支持。", unavailable: "连不上它，看看地址对不对。", denied: "网页上没有同意。", expired: "等得太久，这次登录失效了。", "no-keyring": "这台电脑没有地方安全地存登录。", other: "没有登录成功，再试一次。" } as Record<string, string>,
+  },
   folder: { title: "文件夹里的", none: "这个文件夹是空的。", reveal: "在文件夹里指给我看" },
   fresh: { menu: "拿一个仓库，或新建项目…", title: "新的项目", ways: { web: "从网址拿一个", new: "空文件夹", git: "空仓库" }, url: "仓库的网址", urlNote: "照网页上“Clone”给的那一行贴过来。", where: "放在哪", choose: "选一个文件夹", there: (path: string) => `会放在 ${path}`, begin: "建好就开始", fetching: "正在拿…", leave: "算了" },
   /** At the box to speak in. */
@@ -108,7 +121,7 @@ const zh = {
   },
   remove: { action: "移除", talk: "删除", askTalk: "删掉这段对话？", noteTalk: "说过的都没有了，正在做的也停下。做出来的文件留着。", askRoom: "删掉这间会议室？", noteRoom: "说过的都没有了，另起的话头也一起。在座的伙伴都还在，做出来的文件留着。",
     thread: "另起的话头不能单独删，可以归档。删掉那间会议室，它就一起没有了。", home: (who: string) => `这是${who}一直在的那段，定时的结果都写在这里，不能删。可以归档。`, helpers: "它派出去的帮手还没收工，等做完再删。", busy: "现在删不了，等它停下再试。", ask: (name: string) => `移除“${name}”？`, note: "以后挑不到它了，它记得的也一起没有了。它的文件夹留着。", project: "以后不再列出来。文件夹和里面的文件一个也不动，对话和记得的都还在，再加回来就又看得到。" },
-  members: { title: "成员", companions: "伙伴", rests: "歇着", rest: "让它歇着", wake: "别歇了", resting: "没有在做的事", none: "还没有伙伴。伙伴有自己的名字和性子，记得自己的经历，在哪个项目里都是同一位。" },
+  members: { title: "成员", companions: "伙伴", rests: "歇着", rest: "让它歇着", wake: "别歇了", resting: "没有在做的事", talks: (who: string) => `和${who}的对话`, find: "搜这些对话里说过的", noTalks: "还没有说过话。", notFound: "没有找到。", none: "还没有伙伴。伙伴有自己的名字和性子，记得自己的经历，在哪个项目里都是同一位。" },
   settings: {
     title: "设置", back: "返回",
     general: "常规", generalNote: "语言、外观和提醒，只管你自己的窗口。", look: "语言与外观", language: "语言", theme: "外观", system: "跟随系统", light: "浅色", dark: "深色", density: "疏密", comfortable: "宽松", compact: "紧凑", textSize: "字号", small: "小", medium: "中", large: "大", writing: "写字", away: "你不在的时候", awake: "有人在做事时，电脑不睡", stays: "关上窗口也接着做", staysNote: "窗口收到任务栏右边的小图标里，要停下就在那里退出。关着时，关窗就停，下次打开接着做。", alerts: "提醒", alertsNote: "只在窗口不在眼前时。哪位伙伴、哪段对话不想听，可以单独关。", tellsNeeds: "有事等你决定", tellsDone: "做完了", tryIt: "试一下", tried: "提醒会这样出现",
@@ -138,7 +151,7 @@ const zh = {
     name: "名字", nature: "性子", natureHelp: "是谁、做什么、说话和做事的样子。写给它自己看，它自己也会改。", maker: "由谁来做", model: "模型", modelDefault: "用那一家默认的", permission: "能做什么", notHere: "这台电脑上没有装", rests: "歇着", restsHelp: "不做定时的事，也不自己四处看看、不整理记忆。你跟它说话，它照样答。", quiet: "不提醒", quietHelp: "它等你、做完了，都不从窗口外面叫你。待办里照样有。", listens: "旁听", listensHelp: "不在场的会议室和别人之间说的话，它也听得到，下次说话时知道。", listensAll: "哪里的都听", rules: "规矩", rulesHelp: "在这个项目里干活都要遵守的。", memory: "学到的存在哪", memories: { daoris: "这台电脑上", documents: "项目自己的文档里", none: "不存" }, memoryHelp: { daoris: "只在道衍里，不动项目的文件。下面是记着的。", documents: "写在项目文件夹的 AGENTS.md 和 docs 里，跟着文件夹走。", none: "什么都不记。原来记着的留着，改回来就又用上。" }, folder: "文件夹", face: "头像", facePick: "选一张图",
     permissions: { ask: ["每次都问", "可以看，改文件、运行命令之前先问"], "accept-edits": ["可以改文件", "改文件不问，运行命令之前先问"], auto: ["自己判断", "多半不问，要不要问由那一家的程序判断"], "full-access": ["完全放行", "哪里的文件都能改，什么命令都能运行，都不问"] } as Record<string, [string, string]>, never: "这一家做事之前从来不问，所以总是完全放行", asEverybody: (what: string) => `照大家的：${what}`,
   },
-  find: { placeholder: "搜索对话、项目、成员和设置", talks: "对话", projects: "项目", members: "成员", places: "去往" },
+  find: { placeholder: "搜索对话、说过的话、项目、成员和设置", talks: "对话", said: "说过的", projects: "项目", members: "成员", places: "去往" },
 };
 
 const en: typeof zh = {
@@ -151,7 +164,7 @@ const en: typeof zh = {
   start: {
     ask: "What would you like done?", askIn: project => `What would you like done in ${project}?`, withWho: who => `What would you like to say to ${who}?`, withWhoIn: (who, project) => `What would you like done with ${who} in ${project}?`,
     placeholder: "Ask a question or describe a task…", people: "Companions", place: "Choose a project or folder", nowhere: "No project", nowhereNote: "Files go to a folder of Daoris's own", known: "With the project's memory", without: "Without the project's memory", knownNote: "What was learned in this project by whoever worked in it. What a companion remembers of their own always comes along",
-    connect: "Sign in to an account to begin", manage: "Manage accounts", needAccount: "Sign in to an account first", active: "Under way", results: "Results", all: n => `All ${n}`, less: "Show less",
+    connect: "Sign in to an account to begin", manage: "Manage accounts", needAccount: "Sign in to an account first", active: "Under way", ideas: "What could be done", ideasNote: "What companions thought of as they looked around. Press one to have it in the box, and send it once you have read it.", noIdea: "No need", results: "Results", all: n => `All ${n}`, less: "Show less",
     tries: ["Help me plan the weekend", "Write the neighbours a notice about the water being off", "Tell me how far this project has got"], another: "Another one",
   },
   unasked: {
@@ -193,6 +206,18 @@ const en: typeof zh = {
     remove: "Delete this copy", ask: name => `Delete the copy “${name}”?`, stops: who => `${who} is still at work in it, and stops.`, loses: n => n === 1 ? "1 file is not committed and will be gone." : `${n} files are not committed and will be gone.`, keeps: n => n === 1 ? "1 commit that was not taken in stays on the branch." : `${n} commits that were not taken in stay on the branch.`, stays: "All that was said stays.", cleaned: names => `Gone by themselves: ${names}`,
     base: "The branch copies begin from", baseNote: "They are taken back into the same one.", usual: name => name ? `The usual one: ${name}` : "The usual one", gone: "The copy it worked in is gone, and this can only be read",
   },
+  habits: {
+    looks: "Looks around", looksNote: "Now and then they look what waits for you and what could be done next, and put a few suggestions on the first page. They only look. Each time takes some of your limit, so it is off by itself.", cannot: maker => `Only companions with Claude or Codex can, not with ${maker}.`, when: "How often", days: "On which days", every: { "every-4h": "Every 4 hours, 8 to 20", "every-2h": "Every 2 hours, 8 to 20", "twice-daily": "At 8 and at 13", mornings: "Each morning at 8" }, workdays: "Weekdays", allDays: "Every day", focus: "What to look for", focusHint: "What to look for, such as “whose birthday is near”. Else whatever waits for you", looking: "Looking around…", lastLooked: "Last looked", neverLooked: "Has not looked yet", lookNow: "Look now",
+    nights: "Tidies up what they remember", nightsNote: "They go over what was said in the day: what is new is kept, what no longer holds is replaced, and what is there twice is put together. It takes a little of your limit.", nightly: "Each night", weekly: "Once a week", from: "From when on", fromAt: at => `from ${at} on`, tidying: "Tidying up…", tidied: n => n === 1 ? "tidied up, 1 change" : `tidied up, ${n} changes`, undone: "tidied up, and taken back since", neverTidied: "Nothing was tidied up yet", undo: "Take it back", tidyNow: "Tidy up now", turnedOff: "It failed several times and has stopped by itself. Turned on again, it goes on trying.",
+    skills: "What they know how to do", skillsNote: "What they wrote down for themselves, and what projects have taught them. What a project teaches comes along when work begins there.", noSkills: "They have written nothing down yet. Tell them to “write this down as a skill”.", skillFolder: "Open the folder", fromProject: name => `What “${name}” teaches`, comma: ", ",
+    tools: "Tools from elsewhere", toolsNote: "Maps, calendars, databases and the like. They also add their own when you ask them to, and those stand here.", shared: "Those everybody shares", noShared: "There are none yet. Added once, everybody can use them.", dropTool: name => `Take away ${name}`,
+  },
+  tools: {
+    title: "Tools", note: "Added once, the agents of every maker can use them, and you sign in once.", manage: "Add shared tools", here: "What is here", none: "No tools from elsewhere yet", noneNote: "Such as maps, calendars and documents. Many services give an MCP address or a command in their help.",
+    add: "Add one", addNote: "Paste what its help gives you: an address, a command or a piece of configuration. A command runs on this computer, so add only what you trust.", source: "Address, command or configuration", sourceHint: "https://…\nor npx -y …", name: "Name", nameNote: "Its own where this is empty. Letters, digits, - and _ only.", addIt: "Add it",
+    whose: "Whose agents have it", everybody: "Every maker", some: "Some makers", where: "In which projects", allProjects: "All projects", someProjects: n => n === 1 ? "1 project" : `${n} projects`, more: "More", test: "Try to reach it", works: "It can be reached", signIn: "Sign in", signOut: "Sign out", signedOut: "Not signed in yet", waiting: "Agree on the page that opened. It goes on here by itself.", keyMissing: "The key it needs is gone. Remove it and add it again.", removes: "Nobody can use it any more, and its sign-in goes too.",
+    troubles: { "sign-in": "It wants you to sign in first", failed: "It could not be reached", unconfirmed: "No answer, so it is not certain" }, failures: { unsupported: "Its way of signing in is not supported here yet.", unavailable: "It could not be reached. Check the address.", denied: "The page was not agreed to.", expired: "This took too long and the sign-in has expired.", "no-keyring": "This computer has no safe place for a sign-in.", other: "Nobody was signed in. Try again." },
+  },
   folder: { title: "In the folder", none: "This folder is empty.", reveal: "Show it in its folder" },
   fresh: { menu: "Get a repository, or begin a project…", title: "Another project", ways: { web: "From an address", new: "An empty folder", git: "An empty repository" }, url: "Address of the repository", urlNote: "The line that its page gives under “Clone”.", where: "Where to put it", choose: "Choose a folder", there: path => `It will be ${path}`, begin: "Make it and begin", fetching: "Getting it…", leave: "Never mind" },
   box: {
@@ -225,7 +250,7 @@ const en: typeof zh = {
   },
   remove: { action: "Remove", talk: "Delete", askTalk: "Delete this conversation?", noteTalk: "All that was said is gone, and what is under way stops. The files that were made stay.", askRoom: "Delete this room?", noteRoom: "All that was said is gone, also where it was begun anew. The companions stay, and so do the files that were made.",
     thread: "What was begun anew in a room cannot be deleted alone. It can be archived, and goes once the room is deleted.", home: who => `${who} always has this one: what comes of their set times is written here. It cannot be deleted, but archived.`, helpers: "The helpers they sent off are not done yet. Delete it once they are.", busy: "It cannot be deleted now. Try again once it has stopped.", ask: name => `Remove “${name}”?`, note: "They cannot be chosen any more, and what they remember goes with them. Their folder stays.", project: "It is not listed any more. Its folder and the files in it are not touched. The conversations and what was learned stay, and are there again once it is added again." },
-  members: { title: "Members", companions: "Companions", rests: "Resting", rest: "Have them rest", wake: "No more rest", resting: "Nothing to do", none: "There are no companions yet. A companion has a name and a nature, keeps its own experience and is the same one in every project." },
+  members: { title: "Members", companions: "Companions", rests: "Resting", rest: "Have them rest", wake: "No more rest", resting: "Nothing to do", talks: who => `Conversations with ${who}`, find: "Search what was said in them", noTalks: "Nothing was said yet.", notFound: "Nothing found.", none: "There are no companions yet. A companion has a name and a nature, keeps its own experience and is the same one in every project." },
   settings: {
     title: "Settings", back: "Back",
     general: "General", generalNote: "Language, appearance and alerts, for your own window.", look: "Language and appearance", language: "Language", theme: "Appearance", system: "System", light: "Light", dark: "Dark", density: "Spacing", comfortable: "Comfortable", compact: "Compact", textSize: "Text size", small: "Small", medium: "Medium", large: "Large", writing: "Writing", away: "While you are away", awake: "The computer stays awake while somebody is at work", stays: "Go on once the window is closed", staysNote: "The window goes to the small icon beside the clock, and it is quit from there. Without this, closing it stops all work, and that goes on when it is opened again.", alerts: "Alerts", alertsNote: "Only while the window is not in front. A companion or a conversation can be kept out of it.", tellsNeeds: "Something waits for you", tellsDone: "Something is done", tryIt: "Try it", tried: "This is how you will be told",
@@ -255,7 +280,7 @@ const en: typeof zh = {
     name: "Name", nature: "Nature", natureHelp: "Who they are, what they do, how they speak and go about things. They read this themselves, and change it too.", maker: "Whose agent", model: "Model", modelDefault: "The maker's default", permission: "What it may do", notHere: "Not installed on this computer", rests: "At rest", restsHelp: "They keep no times, look around at nothing and tidy nothing up. Speak to them, and they answer.", quiet: "No alerts", quietHelp: "You are not told outside the window when they wait for you or are done. It is in the inbox all the same.", listens: "Listens in", listensHelp: "They also hear what is said in rooms they are not in and between others, and know of it when you next speak to them.", listensAll: "Everywhere", rules: "Rules", rulesHelp: "What everybody who works in this project keeps to.", memory: "Where what is learned is kept", memories: { daoris: "On this computer", documents: "In the project's documents", none: "Nowhere" }, memoryHelp: { daoris: "In Daoris alone. The project's files are not touched. What is kept stands below.", documents: "In AGENTS.md and docs of the project folder, and it travels with the folder.", none: "Nothing is kept. What was kept before stays, and is used again once this is changed back." }, folder: "Folder", face: "Face", facePick: "Choose a picture",
     permissions: { ask: ["Asks every time", "May look. Asks before it edits a file or runs a command"], "accept-edits": ["May edit files", "Edits files without asking, asks before it runs a command"], auto: ["Judges for itself", "Hardly asks. The maker's program judges when to"], "full-access": ["Full access", "May edit any file and run any command, and never asks"] }, never: "This maker's agent never asks before it acts, so it always has full access", asEverybody: what => `As for everybody: ${what}`,
   },
-  find: { placeholder: "Search conversations, projects, members and settings", talks: "Conversations", projects: "Projects", members: "Members", places: "Go to" },
+  find: { placeholder: "Search conversations and what was said, projects, members and settings", talks: "Conversations", said: "What was said", projects: "Projects", members: "Members", places: "Go to" },
 };
 
 const table = defineWords("window", zh, en);
