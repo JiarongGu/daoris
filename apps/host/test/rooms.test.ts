@@ -106,17 +106,23 @@ describe('a room', { concurrency: true, timeout: 90_000 }, () => {
 
   test('another arrangement has another one do it, at once and after a start, and whoever is named still does it', async (t) => {
     const at = place('room-arranged'), host = await openHost(t, at, played(at)), room = await openRoom(host, ['Ann', 'claude'], ['Kai', 'codex'])
+    // As the window has it for a new one.
+    const answering = (replyMode: object) => host.orca('bots.groups.list').then(({ groups: [{ revision }] }) => host.orca('bots.groups.update', { groupId: room.group.id, revision, replyMode }))
+    await answering({ kind: 'all' })
     await room.say('one')
-    const [usual] = await room.answers(1)
+    assert.deepEqual((await room.answers(2)).toSorted(), ['Ann: claude heard: one', 'Kai: codex heard: one'])
     await host.call('settings.change', { arrangement: 'turns' })
     for (const [n, words] of ['two', 'three', 'four'].entries()) {
       await room.say(words)
-      await room.answers(n + 2)
+      await room.answers(n + 3)
     }
     await room.say('@Ann five')
-    const all = await room.answers(5)
-    assert.equal(usual, 'Ann: claude heard: one')
-    assert.deepEqual(all.slice(1), ['Ann: claude heard: two', 'Kai: codex heard: three', 'Ann: claude heard: four', 'Ann: claude heard: @Ann five'])
+    await room.answers(6)
+    // Among those who are to answer there, and nobody else.
+    await answering({ kind: 'bot', botId: room.bots.Kai.id })
+    await room.say('six')
+    const all = await room.answers(7)
+    assert.deepEqual(all.slice(2), ['Ann: claude heard: two', 'Kai: codex heard: three', 'Ann: claude heard: four', 'Ann: claude heard: @Ann five', 'Kai: codex heard: six'])
     await host.close()
     const again = await openHost(t, at, played(at))
     assert.equal((await again.call('settings.read')).arrangement, 'turns')

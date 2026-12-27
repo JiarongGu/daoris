@@ -143,7 +143,8 @@ test("what was chosen for new work stays until it has begun, and it begins with 
   assert.deepEqual((await began({ people: ["ann"], place: { project: "photos" }, alone: true }))[1][1]![1], { id: "s", project: "photos", alone: true });
   assert.deepEqual((await began({ people: ["ann"] }))[1][1]![1], { id: "s" }, "a conversation that was begun before and never spoken in is about nothing now");
   const [several, withTwo] = await began({ people: ["ann", "kai"] }, "Dinner on Friday\nfor six");
-  assert.deepEqual([several, withTwo.map(([method, { name, botIds, text, to, id }]) => [method, name ?? text ?? id, botIds ?? to])], ["g", [["bots.groups.create", "Dinner on Friday", ["ann", "kai"]], ["project.about", "g", undefined], ["room.say", "Dinner on Friday\nfor six", []]]]);
+  assert.deepEqual([several, withTwo.map(([method, { name, botIds, text, to, id }]) => [method, name ?? text ?? id, botIds ?? to])], ["g", [["bots.groups.create", "Dinner on Friday", ["ann", "kai"]], ["bots.groups.update", undefined, undefined], ["project.about", "g", undefined], ["room.say", "Dinner on Friday\nfor six", []]]]);
+  assert.deepEqual(withTwo[1]![1], { groupId: "g", revision: 1, replyMode: { kind: "all" } }, "all of them answer there");
 });
 
 test("models that take long to be read are waited for, and where nothing came of it the person has them read again by looking for one", async () => {

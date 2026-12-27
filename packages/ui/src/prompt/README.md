@@ -125,7 +125,7 @@ import { PromptComposer } from "./prompt/index.ts";
 | `RunReadout` | 想要的与实际的，不同时说明原因 |
 | `PermissionPicker` | 权限模式与另外的开关。带 `confirm` 的模式先再问一次。醒目的颜色只用在选单里 |
 | `PlacePicker` `OptionPicker` | 项目、分支、副本等单选。选项给了 `group` 就分组，`path` 写在名字右边，`ask` 是没选时按钮上请人来选的话，`entry` 让搜索框也接受新名字或路径。放在 `footer`，后果写在 `footNote` |
-| `RecipientPicker` | 交给谁：不指定、一位或几位。放在 `end`。点名字是只和这一位；行尾的加号，或 Ctrl+回车，是几位一起。`alone` 的那些只能单独选，例如角色 |
+| `RecipientPicker` | 交给谁：不指定、一位或几位。放在 `end`。不指定时有几种说法的，写在 `others`。点名字是只和这一位；行尾的加号，或 Ctrl+回车，是几位一起。`alone` 的那些只能单独选，例如角色 |
 | `RecipientParts` | 各位以什么角色来。一位时直接列角色，几位时先选是谁的。列表里没有的可以照着写 |
 | `RecipientSeats` | 输入框下面的几个位子：脸、名字、负责什么。点一下选中，再点放开，已经有人时加号是一起聊 |
 | `RecipientLine` | 发给几位，写在文字上面 |

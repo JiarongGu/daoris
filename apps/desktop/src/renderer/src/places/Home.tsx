@@ -5,7 +5,7 @@ import { ConversationStateMark, ParticipantMark, ParticipantStack } from "@daori
 import { Button, Heading, IconButton, Section, Text, Timestamp } from "@daoris/ui/foundation";
 import { List } from "@daoris/ui/navigation";
 import { PlacePicker, PromptChip, RecipientPicker, type PromptEditorHandle } from "@daoris/ui/prompt";
-import { baseName, begin, itemOf, setDraft, startWith, useDesk, usualMaker, waitsIn } from "../core/desk.ts";
+import { baseName, begin, callable, itemOf, setDraft, startWith, useDesk, usualMaker, waitsIn } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
 import { makerName, usePeople } from "../core/people.ts";
 import { runsOf } from "../core/running.ts";
@@ -49,6 +49,7 @@ export function Home({ fresh }: { fresh: boolean }) {
   // Signed in just now, one can go on to say what it is about.
   useEffect(() => { if (ready) editor.current?.focus("end"); }, [ready]);
   const chosen = start.people.flatMap(id => { const one = companions.find(one => one.id === id); return one ? { who: people.companion(one) } : []; });
+  const calls = useMemo(() => callable(start.people.flatMap(id => { const one = companions.find(one => one.id === id); return one ? { who: people.companion(one) } : []; }), say), [start.people, companions, people, say]);
   // An agent alone is of the maker that was chosen last, or of the first there is an account with. A companion has theirs.
   const makers = useStore(state => state.makers), maker = start.choice?.maker ?? usualMaker(), can = ready || makers.some(({ agent, accounts }) => agent === maker && !accounts), run = can && !chosen.length ? runsOf({ maker }, start.choice, everybody) : undefined;
   // A companion has a memory of their own, and can go without what is known in the project.
@@ -57,7 +58,7 @@ export function Home({ fresh }: { fresh: boolean }) {
   return <div className="page">
     <div className="home" data-alone={alone || undefined}>
       <Greeting alone={alone} />
-      <Box draftId="start" variant="hero" autoFocus editorRef={editor} run={run} choice={start.choice} who={chosen[0]?.who.name ?? makerName(makers, maker)} onRun={choice => startWith({ choice })} placeholder={say.start.placeholder} blocked={can || chosen.length ? undefined : say.start.needAccount}
+      <Box draftId="start" variant="hero" autoFocus editorRef={editor} run={run} choice={start.choice} who={chosen[0]?.who.name ?? makerName(makers, maker)} onRun={choice => startWith({ choice })} placeholder={say.start.placeholder} blocked={can || chosen.length ? undefined : say.start.needAccount} sources={calls}
         end={<RecipientPicker people={chosen} value={chosen.map(({ who }) => who.id)} everyone={say.start.people} browse={() => browse(true)} />}
         footer={<><PlacePicker side="bottom" label={say.start.place} folders={folders} folder={place.folder ? "folder" : place.project ?? ""} onFolder={id => { if (id !== "folder") startWith({ place: id ? { project: id } : undefined }); focus(); }} onOtherFolder={openFolder} />
           {known && <PromptChip icon="bulb" folds aria-pressed={!start.alone} hint={say.start.knownNote} onClick={() => { startWith({ alone: !start.alone }); focus(); }}>{start.alone ? say.start.without : say.start.known}</PromptChip>}</>}

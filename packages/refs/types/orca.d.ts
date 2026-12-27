@@ -330,7 +330,7 @@ export type RoomTurn = { operationId: string; botId: string; botName: string; ag
 /** One line in a room: the person's, or a member's that woke others. */
 export type RoomMessage = { id: string; groupId: string; sequence: number; author: { kind: 'owner' } | { kind: 'bot'; id: string; name: string }; text: string; images?: { path: string; name: string }[]; createdAt: number; mentioned?: true; requester?: { id: string; name: string; told?: true }; answeredBy?: { id: string; name: string }; turns: RoomTurn[] }
 /** A room of bots and the person. */
-export type Room = { id: string; name: string; revision: number; folderWorkspaceId: string; members: { botId: string; sessionId: string }[]; formerSessionIds?: string[]; createdAt: number; replyMode?: { kind: 'bot'; botId: string } | { kind: string }; latest?: { text?: string; at?: number } }
+export type Room = { id: string; name: string; revision: number; folderWorkspaceId: string; members: { botId: string; sessionId: string }[]; formerSessionIds?: string[]; createdAt: number; /** Who answers what names nobody there. */ replyMode?: { kind: 'all' | 'mentions' } | { kind: 'bot'; botId: string }; latest?: { text?: string; at?: number } }
 
 type AgentMetadata = {
   /** The variable is missing for OpenCode, whose account is not one folder. */

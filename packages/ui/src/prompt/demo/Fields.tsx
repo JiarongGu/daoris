@@ -16,7 +16,7 @@ export function Fields() {
   const [model, setModel] = useState<string | undefined>("yuan-l"), [effort, setEffort] = useState<string | undefined>("high"), [answer, setAnswer] = useState<string>();
   return (
     <div style={{ display: "grid", gap: "var(--du-space-8)", maxWidth: 560 }}>
-      <Piece title="发给谁"><RecipientPicker people={candidates} value={to} onChange={setTo} align="start" everyoneDetail="谁合适谁来答" /></Piece>
+      <Piece title="发给谁"><RecipientPicker people={candidates} value={to} onChange={setTo} align="start" everyoneDetail="谁合适谁来答" others={[{ id: "named", label: "点了名的", detail: "没点名时谁也不答", icon: "person" }]} /></Piece>
       <Piece title="坐成一排"><RecipientSeats label="和谁聊" people={candidates} value={seats} onChange={setSeats} more={{ label: "再添一位", onSelect: () => {} }} /></Piece>
       <Piece title="谁担哪一份"><RecipientParts people={people.slice(0, 2).map((who) => ({ who, part: roles[who.id] ?? "主笔" }))} parts={parts} onChange={(id, part) => setRoles({ ...roles, [id]: part })} /></Piece>
       <Piece title="表单里选模型">

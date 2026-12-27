@@ -19,7 +19,7 @@ const zh = {
   },
   people: { title: "请谁来", search: "搜索名字、性子、厂家或模型", alone: "谁也不请，直接说", done: "完成", manage: "管理", none: "没有找到。", addCompanion: "添加伙伴", create: (name: string) => `新来一位，叫“${name}”` },
   talk: {
-    search: "在对话里查找", results: "产出", overview: "概览", files: "产物与文件", beside: "概览", closeBeside: "关上", placeholder: "输入消息", everyone: "照排法", writing: "正在写", thinking: "正在想", waits: (until: string) => `额度用完了，${until} 接着做`, failed: "没有做成。", helper: "帮手", room: "会议室", cameFrom: (who: string) => `${who} 交来的消息`, came: "道衍叫它接着做", inFolder: (path: string) => `这件事在这个文件夹里做：${path}`,
+    search: "在对话里查找", results: "产出", overview: "概览", files: "产物与文件", beside: "概览", closeBeside: "关上", placeholder: "输入消息", everyone: "在座的各位", everyoneToo: ["所有人", "大家", "全部"], everyoneSays: { usual: "没点名时都答", free: "没点名时闲着的答", turns: "没点名时轮着答，一次一位" } as Record<string, string>, named: "点了名的", namedNote: "没点名时谁也不答", here: "在座的", writing: "正在写", thinking: "正在想", waits: (until: string) => `额度用完了，${until} 接着做`, failed: "没有做成。", helper: "帮手", room: "会议室", cameFrom: (who: string) => `${who} 交来的消息`, came: "道衍叫它接着做", inFolder: (path: string) => `这件事在这个文件夹里做：${path}`,
     switched: (from: string, to: string) => `从 ${from} 换成 ${to}`,
     /** What Orca writes into a conversation about the accounts. What is not here is shown as it came. */
     notes: [
@@ -66,7 +66,7 @@ const zh = {
     title: "设置", back: "返回",
     general: "常规", generalNote: "语言、外观和提醒，只管你自己的窗口。", look: "语言与外观", language: "语言", theme: "外观", system: "跟随系统", light: "浅色", dark: "深色", density: "疏密", comfortable: "宽松", compact: "紧凑", textSize: "字号", small: "小", medium: "中", large: "大", alerts: "提醒", remind: "有事等你、而窗口不在眼前时提醒",
     work: "做事", may: "默认能做什么", mayNote: "哪一家都照这个。伙伴或一段对话里另选了的，照那里的。正在做的那一轮照原来的做完。",
-    arrange: "没点名时谁来做", arrangeNote: "点了名的总是那一位做。", arrangements: { usual: ["照平常", "会议室里由固定的一位接话"], free: ["谁闲谁做", "平常那位在忙，就换一位闲着的"], turns: ["轮着来", "一次一位，挨个接话"] } as Record<string, [string, string]>,
+    arrange: "没点名时谁来做", arrangeNote: "点了名的总是那一位做。会议室里该由谁答，在那一间的“发给”里选，这里定的是他们怎么排。", arrangements: { usual: ["照平常", "该答的都答"], free: ["谁闲谁做", "只有闲着的答，都在忙就都交给"], turns: ["轮着来", "一次一位，挨个接话"] } as Record<string, [string, string]>,
     accounts: "账号", accountsNote: "用你自己的订阅，登录只存在这台电脑上。一个用完了，照这里的先后换下一个，同一段对话接着做。", usage: "费用与限额", usageNote: "在道衍里做事用掉的，和各个账号几点恢复。订阅的额度是另一种计量，和令牌互不换算。",
     companions: "伙伴", companionsNote: "伙伴在哪个项目里、换了哪一家的模型都是同一位，记得自己的经历。", projects: "项目", projectsNote: "一个文件夹就是一个项目，不一定是代码仓库。",
   },
@@ -111,7 +111,7 @@ const en: typeof zh = {
   },
   people: { title: "Whom to ask in", search: "Search names, natures, makers or models", alone: "Nobody, just say it", done: "Done", manage: "Manage", none: "Nobody found.", addCompanion: "Add a companion", create: name => `Somebody new, called “${name}”` },
   talk: {
-    search: "Find in this conversation", results: "Results", overview: "Overview", files: "Results & files", beside: "Overview", closeBeside: "Close", placeholder: "Write a message", everyone: "As arranged", writing: "Writing", thinking: "Thinking", waits: until => `Used up. Goes on at ${until}`, failed: "It came to nothing.", helper: "A helper", room: "A room", cameFrom: who => `Word from ${who}`, came: "Daoris has it go on", inFolder: path => `This is to be done in this folder: ${path}`,
+    search: "Find in this conversation", results: "Results", overview: "Overview", files: "Results & files", beside: "Overview", closeBeside: "Close", placeholder: "Write a message", everyone: "Everybody here", everyoneToo: ["all"], everyoneSays: { usual: "All of them answer what names nobody", free: "Whoever is free answers what names nobody", turns: "They take turns with what names nobody" }, named: "Whoever is named", namedNote: "Nobody answers what names nobody", here: "Who is here", writing: "Writing", thinking: "Thinking", waits: until => `Used up. Goes on at ${until}`, failed: "It came to nothing.", helper: "A helper", room: "A room", cameFrom: who => `Word from ${who}`, came: "Daoris has it go on", inFolder: path => `This is to be done in this folder: ${path}`,
     switched: (from, to) => `Went from ${from} to ${to}`, notes: [], facts: { input: "Tokens read", cached: "Tokens read from cache", output: "Tokens written" }, empty: "Begin here", archive: "Archive", unarchive: "Take out of the archive", unread: "Mark as unread", folder: "Open the folder", open: "Open in its own program",
     stays: "Stay as it is", comes: maker => `${maker} takes over with your next words, and is given what was said and done`,
     fromNext: mode => `“${mode}” holds from your next words. Said in the middle of this turn, they cut it off there. Stop this turn to have it hold now`, noAuto: maker => `${maker} does not let this account have it judge for itself, so it asks every time`,
@@ -145,7 +145,7 @@ const en: typeof zh = {
     title: "Settings", back: "Back",
     general: "General", generalNote: "Language, appearance and alerts, for your own window.", look: "Language and appearance", language: "Language", theme: "Appearance", system: "System", light: "Light", dark: "Dark", density: "Spacing", comfortable: "Comfortable", compact: "Compact", textSize: "Text size", small: "Small", medium: "Medium", large: "Large", alerts: "Alerts", remind: "A reminder when something waits for you and the window is not in front",
     work: "Work", may: "What everybody may do", mayNote: "The same with every maker. Where a companion or a conversation says otherwise, that holds. A turn under way ends as it began.",
-    arrange: "Who does it when nobody is named", arrangeNote: "Whoever is named always does it.", arrangements: { usual: ["As usual", "In a room, one of them answers"], free: ["Whoever is free", "Somebody else, while that one is busy"], turns: ["In turns", "One at a time, one after the other"] },
+    arrange: "Who does it when nobody is named", arrangeNote: "Whoever is named always does it. Who is to answer in a room is chosen there, under “To”. This is how it goes among them.", arrangements: { usual: ["As usual", "All who are to answer do"], free: ["Whoever is free", "Only those who are free, or all where nobody is"], turns: ["In turns", "One at a time, one after the other"] },
     accounts: "Accounts", accountsNote: "Your own subscriptions. The sign-in stays on this computer. When one is used up the next in this order goes on with the same conversation.", usage: "Usage and limits", usageNote: "What the work in Daoris took, and when each account has room again. A subscription's limit is another measure than tokens: neither is worked out from the other.",
     companions: "Companions", companionsNote: "A companion stays the same one in every project and with every maker's model, and keeps its own experience.", projects: "Projects", projectsNote: "A folder is a project, and need not be a repository.",
   },

@@ -113,28 +113,27 @@ export function openKernel(failed: (error: unknown) => void = console.error) {
   }
 }
 
-/** The arrangements there are to choose from, by name. Only what names nobody is arranged: whoever is named does it. */
+/** The arrangements there are to choose from, by name. Only what names nobody is arranged: whoever is named does it. In a room the person says who
+ *  answers there, and an arrangement is made among those: it brings in nobody else, and where nobody is to answer nobody does. */
 export const ARRANGEMENTS = {
   /** As Orca has it. */
   usual: (): Arrangement => ({}),
-  /** One who is at nothing just now, if whoever it would go to is busy. What goes to nobody goes to nobody. */
+  /** Those who are at nothing just now. Where all of them are busy it goes to them all the same. */
   free: (): Arrangement => ({
     who(said, usual) {
-      const isBusy = (id: string) => said.among.find((one) => one.id === id)?.busy
-      if (said.named || !usual.length || !usual.every(isBusy)) return usual
-      const [free] = said.among.filter(({ busy }) => !busy)
-      return free ? [free.id] : usual
+      const free = usual.filter((id) => !said.among.find((one) => one.id === id)?.busy)
+      return said.named || !free.length ? usual : free
     }
   }),
-  /** One after the other, each time somebody else of the room. */
+  /** One after the other, each time the next. */
   turns: (): Arrangement => {
     const last = new Map<string, string>()
     return {
       who(said, usual) {
-        if (said.kind !== 'post' || said.named) return usual
-        const at = said.among.findIndex(({ id }) => id === last.get(said.place)), next = said.among[(at + 1) % said.among.length]!
-        last.set(said.place, next.id)
-        return [next.id]
+        if (said.kind !== 'post' || said.named || !usual.length) return usual
+        const next = usual[(usual.indexOf(last.get(said.place) ?? '') + 1) % usual.length]!
+        last.set(said.place, next)
+        return [next]
       }
     }
   }

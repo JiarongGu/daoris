@@ -99,6 +99,8 @@ export interface RecipientPickerProps extends RootProps<HTMLButtonElement> {
   everyone?: string;
   everyoneDetail?: string;
   everyoneIcon?: IconName;
+  /** 不指定时还有哪几种，列在第一行下面。选中时 `value` 里只有它的 id。 */
+  others?: readonly { id: string; label: string; detail?: string; icon?: IconName }[];
   more?: RecipientMore | undefined;
   /** 列表先往哪边开，和按钮的哪一头对齐。 */
   side?: "top" | "bottom";
@@ -109,17 +111,17 @@ export interface RecipientPickerProps extends RootProps<HTMLButtonElement> {
 }
 
 /** 交给谁。点名字是只和这一位，列表随即收起；行尾的加号再添一位，列表不关。已经有几位时，点名字也是添上或去掉。收不了的写明原因。 */
-export function RecipientPicker({ browse, people, value, onChange, label, everyone, everyoneDetail, everyoneIcon = "people", more, side, align = "end", open, onOpenChange, disabled, className, style, ref }: RecipientPickerProps) {
-  const words = usePromptWords(), title = label ?? words.to.title, all = everyone ?? words.to.all;
+export function RecipientPicker({ browse, people, value, onChange, label, everyone, everyoneDetail, everyoneIcon = "people", others = [], more, side, align = "end", open, onOpenChange, disabled, className, style, ref }: RecipientPickerProps) {
+  const words = usePromptWords(), title = label ?? words.to.title, other = others.find(({ id }) => value.includes(id)), all = other?.label ?? everyone ?? words.to.all;
   const chosen = value.flatMap(id => people.find(({ who }) => who.id === id) ?? []), [one] = chosen, several = chosen.length > 1, off = chosen.find(({ unavailable }) => unavailable);
   const joins = people.filter(({ alone }) => !alone).length > 1, names = words.list(chosen.map(({ who }) => who.name));
   const said = `${title}：${[one ? names : all, !several && one?.note, off?.unavailable].filter(Boolean).join(" · ")}`;
-  const mark = several ? <ParticipantStack people={chosen.map(({ who }) => who)} most={3} size="xs" /> : one ? <ParticipantMark who={one.who} size="xs" /> : everyoneIcon;
+  const mark = several ? <ParticipantStack people={chosen.map(({ who }) => who)} most={3} size="xs" /> : one ? <ParticipantMark who={one.who} size="xs" /> : other?.icon ?? everyoneIcon;
   const name = chosen.length > 2 ? words.to.people(chosen.length) : one ? names : all;
   if (browse) return <PromptChip style={style} ref={ref} className={cx("du-prompt-to-one", className)} aria-haspopup="dialog" onClick={browse} hint={said} aria-label={said} tone={off ? "warning" : "neutral"}
     icon={mark} end={several ? undefined : one?.who.model}>{name}</PromptChip>;
   const toggle = (id: string) => onChange?.(value.includes(id) ? without(value, id) : [...chosen.flatMap(({ who, alone }) => alone ? [] : who.id), id]);
-  const items: OptionItem[] = [{ id: "", label: all, icon: everyoneIcon, description: everyoneDetail }, ...people.map(person => optionOf(person, joins ? (value.includes(person.who.id) ? words.to.leave : words.to.also)(person.who.name) : undefined))];
+  const items: OptionItem[] = [{ id: "", label: everyone ?? words.to.all, icon: everyoneIcon, description: everyoneDetail }, ...others.map(({ id, label, detail, icon = everyoneIcon }) => ({ id, label, icon, description: detail })), ...people.map(person => optionOf(person, joins ? (value.includes(person.who.id) ? words.to.leave : words.to.also)(person.who.name) : undefined))];
   return (
     <PickerChip style={style} ref={ref} className={cx("du-prompt-to-one", className)} title={title} width={380} align={align} {...(side ? { side } : {})} {...(open === undefined ? {} : { open })} {...(onOpenChange ? { onOpenChange } : {})} disabled={disabled} hint={said} aria-label={said}
       tone={off ? "warning" : "neutral"} icon={mark} end={several ? undefined : one?.who.model}

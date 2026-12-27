@@ -1,13 +1,13 @@
 // Where the person is in the window, where they have been, and what can be done from every place.
 import { createContext, use } from "react";
 import type { ConversationListItem, ReadingPlace } from "@daoris/ui/conversation";
-import { draftText, isBlank, type PromptDraft } from "@daoris/ui/prompt";
+import { draftText, isBlank, type PromptDraft, type PromptSource, type Recipient } from "@daoris/ui/prompt";
 import { structuredAgentSessionSendBody } from "@daoris/refs/orca-tools";
 import { imageType } from "@daoris/documents";
 import { wantOf } from "./calls.ts";
 import { keep, kept, type Marks } from "./kept.ts";
 import type { People } from "./people.ts";
-import { act, call, now, orca, readCompanions, readProjects, readSettings, type Choice, type Room, type Seat, type State, type Waiting } from "./store.ts";
+import { act, call, now, orca, readCompanions, readGroups, readProjects, readSettings, type Choice, type Room, type Seat, type State, type Waiting } from "./store.ts";
 import { withFiles } from "./talk.ts";
 import type { Say } from "./words.ts";
 
@@ -86,6 +86,15 @@ export function itemOf(room: Room, { waiting }: Pick<State, "waiting">, marks: R
 
 export const rename = async ({ id, group }: Room, name: string) => { await (group ? orca("bots.groups.update", { groupId: id, revision: group.revision, name }) : orca("agentSession.rename", { sessionId: id, title: name })); };
 
+/** Who answers in a room what names nobody. Orca keeps it with the room. */
+export type Answering = NonNullable<NonNullable<Room["group"]>["replyMode"]>;
+export async function letAnswer(groupId: string, replyMode: Answering) {
+  await orca("bots.groups.update", { groupId, revision: now().groups.find(({ id }) => id === groupId)!.revision, replyMode });
+  await readGroups();
+}
+/** Those who can be called by name while writing, and all of them at once by the word Orca knows for it. */
+export const callable = (people: readonly Recipient[], say: Say): readonly PromptSource[] => people.length < 2 ? [] : [{ id: "people", trigger: "@", title: say.talk.here, items: [...people.map(({ who }) => ({ id: who.id, label: who.name, icon: "person" as const, ...who.maker && { description: who.maker } })), { id: "everyone", label: "everyone", icon: "people" as const, description: say.talk.everyone, keywords: say.talk.everyoneToo }] }];
+
 /** Pictures are shown to an agent, and any other file it is told of by where it is. */
 const parted = (files: readonly string[]) => ({ pictures: files.filter(path => imageType(path)), rest: files.filter(path => !imageType(path)) });
 /** Says something there. `to` are the companions it is for where there are several, and `queue` has it wait until the turn at hand is over. */
@@ -116,6 +125,8 @@ export async function begin(text: string, files: readonly string[], { people, pl
     return sessionId;
   }
   const { group } = await orca<{ group: NonNullable<Room["group"]> }>("bots.groups.create", { name: text.trim().split("\n")[0]!.slice(0, 40) || say.talk.room, botIds: people });
+  // Orca has the first of them answer alone. Here everybody does, until the person says otherwise.
+  await orca("bots.groups.update", { groupId: group.id, revision: group.revision, replyMode: { kind: "all" } satisfies Answering });
   await about(group.id);
   await speak({ id: group.id, group, seats: [] }, words, files);
   return group.id;

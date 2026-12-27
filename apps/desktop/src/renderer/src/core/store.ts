@@ -179,7 +179,7 @@ export async function readItems() {
   if (items.length !== state.items.length || items.some((one, at) => one !== state.items[at])) set({ items });
 }
 export const readProjects = async () => set(await call("project.list"));
-const readGroups = async () => set({ groups: (await orca<{ groups: Group[] }>("bots.groups.list")).groups });
+export const readGroups = async () => set({ groups: (await orca<{ groups: Group[] }>("bots.groups.list")).groups });
 export const readSettings = async () => set({ settings: await call("settings.read") });
 /** What everybody may do from now on, where neither a companion nor a conversation says otherwise, and who does what. */
 export async function changeSettings(what: Params<"settings.change">[0]) {
