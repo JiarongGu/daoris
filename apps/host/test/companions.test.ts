@@ -1,7 +1,7 @@
 // A companion: what they are told goes on being remembered after a start and with another maker's model, comes back once it has left the page, and a night
 // puts it in order.
 import assert from 'node:assert/strict'
-import { readFileSync, renameSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { lines, openHost, place, textOf, until } from './host.ts'
@@ -74,6 +74,36 @@ describe('a companion', { concurrency: true, timeout: 90_000 }, () => {
     await host.call('companion.keep', { companion: bot.id, text: 'Likes to hear all of it', replaces: 2, why: 'short ones left too much out' })
     const { memories: now } = await host.call('companion.remembers', { companion: bot.id })
     assert.deepEqual(now.map(({ text, replacedBy, why, isOnPage }: any) => [text, replacedBy, why, isOnPage]).slice(1), [['Likes short answers', 4, 'short ones left too much out', false], ['Lives in Basel', undefined, undefined, true], ['Likes to hear all of it', undefined, undefined, true]])
+    await host.close()
+  })
+
+  test('of the work in a project a night is told whose that is, and of work where nothing is to be kept it hears nothing', async (t) => {
+    const at = place('companion-night-project'), host = await openHost(t, at, played(at, { STAND_IN_NIGHT: '{"keep":[],"end":[],"page":[]}' }))
+    const { bot } = await host.orca('bots.create', { name: 'Ann', agent: 'claude', takingOver: true }), { bot: kai } = await host.orca('bots.create', { name: 'Kai', agent: 'codex', takingOver: true })
+    const about: Record<string, string> = {}
+    for (const name of ['kitchen', 'ledger']) {
+      mkdirSync(at(name))
+      about[name] = (await host.call('project.open', { path: at(name) })).project
+    }
+    await host.call('project.change', { project: about.ledger, memory: 'none' })
+    for (const [project, words] of [[about.kitchen, 'Dates go day first.'], [about.ledger, 'Invoices go out on Friday.'], [undefined, 'We moved to Basel.']] as const) {
+      const { sessionId } = await host.orca('bots.session.start', { botId: bot.id })
+      await host.call('project.about', { id: sessionId, project })
+      await host.follow(sessionId)
+      await host.say(sessionId, words)
+      await answered(host, sessionId, words)
+    }
+    // A room is about one as well.
+    const { group } = await host.orca('bots.groups.create', { name: 'Books', botIds: [bot.id, kai.id] })
+    await host.call('project.about', { id: group.id, project: about.ledger })
+    await host.call('room.say', { groupId: group.id, text: 'Receipts go in the blue box.', to: [bot.id] })
+    await until('her to have it', () => lines(at('acts.jsonl')).find((one) => one.heard?.includes('blue box')))
+    await until('everybody to be done', () => ![...host.statuses.values()].some(({ status }) => status === 'working'))
+    await host.orca('bots.tidyUp.now', { botId: bot.id })
+    const { heard } = await until('the night', () => lines(at('acts.jsonl')).find((one) => one.heard.startsWith('It is night')), 30_000)
+    assert.match(heard, /They: We moved to Basel\./)
+    assert.match(heard, /### .*at work on the project "kitchen"\nThey: Dates go day first\./)
+    assert.doesNotMatch(heard, /Invoices|Friday|blue box|ledger/)
     await host.close()
   })
 

@@ -84,6 +84,13 @@ export const INSTEAD: readonly Instead[] = [
     adds: ['setNight']
   },
   {
+    theirs: 'src/main/bots/soul-memory/bot-memory-tidy-up.ts',
+    ours: 'tidy-up-day.ts',
+    why: 'a night is told nothing of what a conversation was about, and there are some it is not to hear of',
+    only: /\/bot-memory-tidy-up-runtime\.ts$/,
+    adds: ['setDay']
+  },
+  {
     theirs: 'src/main/bots/soul-memory/bot-memory-tidy-up-home-reads.ts',
     ours: 'tidy-up-reads.ts',
     why: 'a night\'s question is made without a word of whose night it is',

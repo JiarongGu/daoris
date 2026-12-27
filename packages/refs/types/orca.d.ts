@@ -314,6 +314,10 @@ export declare function setNight(night: {
   ask(folder: string, given: { memory: string; chats: readonly { title: string | null; lines: { by: 'owner' | 'bot'; text: string }[] }[]; today: string; fresh: number }): Promise<{ question: string; day: string }>
   read(botId: string, reply: string, given: { memory: string; today: string; fresh: number; leaves(lines: number): number }): Promise<{ page: string; replaced: string[]; keep(made: MemoryChange): Promise<void> }>
 }): void
+/** Which title a night is told of a conversation, or nothing where it is not to hear of it. */
+export declare function setDay(how: (sessionId: string, title: string | null) => string | null | undefined): void
+/** Null also for a member's of a room that is gone, or that they have left. */
+export declare function botGroupRoomOfSession(runtime: OrcaRuntime, sessionId: string): { group: { id: string } } | null
 export declare const WITH_FILES: string
 
 /** Something a bot has under way, while it needs the person. `text` is all it asks, with each decision and its answers in words. */

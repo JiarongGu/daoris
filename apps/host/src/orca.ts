@@ -1,6 +1,7 @@
 // Orca's whole backend in this process: conversations, rooms, companions, the work they hand out, accounts, folders and git. Orca puts it together, as it
 // does for its own window, and it is asked here as that window asks, by the names Orca has for it.
 import {
+  botGroupRoomOfSession,
   computeAgentSessionPayloadFingerprint,
   createNodeServiceEnvironment,
   createStructuredAgentSessionOperationId,
@@ -18,7 +19,6 @@ import {
   type Answer,
   type Bot,
   type OrcaRuntime,
-  type Room,
   type SettingsStore
 } from '@daoris/refs/orca'
 import { randomUUID } from 'node:crypto'
@@ -124,9 +124,10 @@ export function companionIn({ runtime }: Pick<Orca, 'runtime'>, sessionId: strin
   const at = conversation(sessionId)?.location.workspaceId
   return at === undefined ? undefined : runtime.parts.bots.bots.list().find((bot) => workspaceOf(bot) === at)
 }
-/** The room that one of these conversations is a member's of. */
-export const roomOf = async (orca: Pick<Orca, 'call'>, sessions: readonly string[]): Promise<string | undefined> =>
-  sessions.some((one) => one.startsWith('bot-group-member-')) ? ((await orca.call('bots.groups.list')).groups as Room[]).find(({ members }) => members.some(({ sessionId }) => sessions.includes(sessionId)))?.id : undefined
+/** Whether it is a member's of a room, which can be gone by now. */
+export const isInRoom = (sessionId: string): boolean => sessionId.startsWith('bot-group-member-')
+/** The room that a conversation is a member's of. */
+export const roomOf = ({ runtime }: Pick<Orca, 'runtime'>, sessionId: string): string | undefined => botGroupRoomOfSession(runtime, sessionId)?.group.id
 
 export function value<T>(answer: Answer<T>): T {
   if (answer.ok) return answer.value

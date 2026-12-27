@@ -27,12 +27,12 @@ export function openTools(projects: Projects) {
     // Each request stands alone, so there is no stream to keep open and nothing to lose at a restart.
     if (request.method !== 'POST') return void response.writeHead(405).end()
     const server = new Server({ name: NAME, version: '0.0.0' }, { capabilities: { tools: {} } })
-    server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: (await projects.toolsIn(sessionId)).map(({ name, description, parameters: inputSchema }) => ({ name, description, inputSchema, annotations })) }))
+    server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: projects.toolsIn(sessionId).map(({ name, description, parameters: inputSchema }) => ({ name, description, inputSchema, annotations })) }))
     server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
       const said = (text: string, isError = false) => ({ content: [{ type: 'text' as const, text }], isError })
       try {
         // The person can have it kept elsewhere since the agent was started.
-        const tool = (await projects.toolsIn(sessionId)).find(({ name }) => name === params.name)
+        const tool = projects.toolsIn(sessionId).find(({ name }) => name === params.name)
         if (!tool) throw new Error(`there is no tool called ${params.name} here now. Tell the person what you would have kept`)
         return said(await tool.run(params.arguments ?? {}))
       } catch (error) {
@@ -52,7 +52,7 @@ export function openTools(projects: Projects) {
     /** Beside the tools that Orca gives a conversation, asked as its agent is started. */
     equip: (theirs: HostNeeds['resolveSessionToolServers']): HostNeeds['resolveSessionToolServers'] => async (record, ...about) => {
       const has = await theirs?.(record, ...about)
-      if (!(await projects.toolsIn(record.sessionId)).length) return withToolServer(has)
+      if (!projects.toolsIn(record.sessionId).length) return withToolServer(has)
       const token = randomUUID()
       tokens.set(token, record.sessionId)
       equipped.add(record.sessionId)

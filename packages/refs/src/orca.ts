@@ -19,6 +19,9 @@ export { setHelpers } from '../instead/who-does-the-work'
 /** What a bot remembers, told of every change, and what a night makes of it. Ours stand in for Orca's: see ../instead/list.ts. */
 export { setMemoryHears } from '../instead/memory-record'
 export { setNight } from '../instead/tidy-up'
+export { setDay } from '../instead/tidy-up-day'
+/** The room that a conversation is a member's of, and nothing for any other. */
+export { botGroupRoomOfSession } from '../../../refs/orca/src/main/bots/groups/bot-group-runtime'
 /** What every agent is told of the person's files where there is no git. */
 export { WITH_FILES } from './with-files'
 /** How many tokens the makers' files say were used, by day and by model, and what that would cost at the makers' prices. */

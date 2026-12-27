@@ -35,7 +35,7 @@ export function openArranging({ orca, settings, makers }: { orca: Orca; settings
       if (said.kind !== 'mail') return kernel.tell({ ...said, from: inIt(said.from), among: [] }, to)
       const [place = said.place] = to
       // Two members of a room can ask one another by mail. That is said there as well.
-      void roomOf(orca, [said.from, place]).catch(() => undefined).then((room) => kernel.tell({ ...said, place: room ?? place, from: inIt(said.from), among: [] }, to.map(inIt)))
+      kernel.tell({ ...said, place: roomOf(orca, said.from) ?? roomOf(orca, place) ?? place, from: inIt(said.from), among: [] }, to.map(inIt))
     },
     begin: (turn) => kernel.begin(turn)
   })

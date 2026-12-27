@@ -2,9 +2,9 @@
 // companion's: whoever works there is told of it, and whoever never did has nothing of it. Where it is kept is the person's to say, each time for one
 // project: by Daoris on this computer, by the agents in the project's own documents, or nowhere.
 import type { Memories, Tool } from '@daoris/character'
-import { tuiAgentDisplayName } from '@daoris/refs/orca'
+import { setDay, tuiAgentDisplayName } from '@daoris/refs/orca'
 import { resolve } from 'node:path'
-import { companionIn, conversation, roomOf, type Orca } from './orca.ts'
+import { companionIn, conversation, isInRoom, roomOf, type Orca } from './orca.ts'
 import type { openSettings } from './settings.ts'
 
 export type ProjectSays = {
@@ -38,18 +38,31 @@ export function openProjects({ data, orca, settings, memories }: Parts) {
     return path
   }
 
+  /** What was said of a companion's conversation, or of the room it is in. */
+  function saidOf(sessionId: string): About | undefined {
+    const { about } = settings.now, room = roomOf(orca(), sessionId)
+    return about[sessionId] ?? (room === undefined ? undefined : about[room])
+  }
   /** The project a conversation is about, and whether what is known there is brought along. */
-  async function aboutOf(sessionId: string): Promise<(About & { folder: string }) | undefined> {
-    const { about } = settings.now, room = await roomOf(orca(), [sessionId]).catch(() => undefined)
-    const said = about[sessionId] ?? (room === undefined ? undefined : about[room]) ?? { project: conversation(sessionId)?.location.workspaceId.split('::')[0] ?? '' }
+  function aboutOf(sessionId: string): (About & { folder: string }) | undefined {
+    const said = saidOf(sessionId) ?? { project: conversation(sessionId)?.location.workspaceId.split('::')[0] ?? '' }
     const folder = orca().store.getRepo(said.project)?.path
     return folder === undefined || isHome(folder) ? undefined : { ...said, folder }
   }
   /** The project whose memory whoever is at work there reads and adds to. */
-  async function keepsIn(sessionId: string): Promise<string | undefined> {
-    const about = await aboutOf(sessionId)
+  function keepsIn(sessionId: string): string | undefined {
+    const about = aboutOf(sessionId)
     return about && !about.alone && (saysOf(about.folder).memory ?? 'daoris') === 'daoris' ? about.folder : undefined
   }
+  const nameOf = ({ project, folder }: About & { folder: string }): string => orca().store.getRepos().find(({ id }) => id === project)?.displayName ?? folder
+
+  // A companion goes over all their conversations at night. Of work where nothing is to be kept they hear nothing then either, nor of work in a room or a
+  // project that is gone: nobody can say any more what the person wanted of it. Of any other they are told whose what was learned there is.
+  setDay((sessionId, title) => {
+    const about = aboutOf(sessionId), isGone = !about && (!!saidOf(sessionId) || (isInRoom(sessionId) && !roomOf(orca(), sessionId)))
+    if (isGone || (about && saysOf(about.folder).memory === 'none')) return undefined
+    return about ? `${title ?? 'A conversation'}, at work on the project "${nameOf(about)}"` : title
+  })
 
   return {
     saysOf, isHome, folderOf,
@@ -65,21 +78,20 @@ export function openProjects({ data, orca, settings, memories }: Parts) {
     /** What an agent is told of the project it works in, ahead of these words: all that it has not been told, and what does not hold any more. `given` is
      *  called once it has it. */
     async tells(sessionId: string, words: string): Promise<{ text: string; given(): void } | undefined> {
-      const about = await aboutOf(sessionId)
+      const about = aboutOf(sessionId)
       if (!about) return
       const { memory = 'daoris', rules } = saysOf(about.folder), was = told.get(sessionId) ?? { standing: '', known: new Set<number>() }, isKept = memory === 'daoris' && !about.alone
       const { text: known, gone, ...now } = isKept ? await memories.tells(ownerOf(about.folder), words, was.known) : { text: '', gone: [], known: was.known }
       const standing = [rules && `This holds for all work here, in the person's words:\n${rules}`, !about.alone && memory === 'documents' && IN_DOCUMENTS, memory === 'none' && NOWHERE, isKept && BY_TOOL].filter(Boolean).join('\n\n')
       const text = [standing !== was.standing && standing, known, gone.length > 0 && `This does not hold here any more: ${gone.map((id) => `[${id}]`).join(', ')}`].filter(Boolean).join('\n\n')
       if (!text) return
-      const name = orca().store.getRepos().find(({ id }) => id === about.project)?.displayName ?? about.folder
-      return { text: `## The project: ${name}\n\n${text}`, given: () => void told.set(sessionId, { standing, known: now.known }) }
+      return { text: `## The project: ${nameOf(about)}\n\n${text}`, given: () => void told.set(sessionId, { standing, known: now.known }) }
     },
     /** What the agent of that conversation was told may be gone from what it knows: it went back to before that, or its maker made a summary of it all. */
     untold: (sessionId: string): void => void told.delete(sessionId),
     /** With which the agent of that conversation goes through what is known in its project, and adds to it. None where nothing is kept here for one. */
-    async toolsIn(sessionId: string): Promise<Tool[]> {
-      const folder = await keepsIn(sessionId)
+    toolsIn(sessionId: string): Tool[] {
+      const folder = keepsIn(sessionId)
       return folder === undefined ? [] : memories.tools(ownerOf(folder), companionIn(orca(), sessionId)?.name ?? tuiAgentDisplayName(conversation(sessionId)?.provider ?? '') ?? 'an agent')
     },
     /** All that is and was known in a project. */
