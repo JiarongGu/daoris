@@ -54,6 +54,8 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
   const trying = new Map<number, PromiseWithResolvers<void>>()
   /** Who went on for having been told to, and has not run out again. */
   const tried = new Set<number>()
+  /** One that waits for its account to have room has nothing going, and another maker's agent need not wait with it. */
+  const makeWay = (id: number, session: string) => void (waits.has(id) && characters.runsOn(id).maker !== conversations.makerOf(session) && characters.stop(id))
   const own = followOwnTurns({
     conversations,
     seatOf: (sessionId) => kernel.find({ is: 'seat' }).find(({ id }) => seat(id).session?.id === sessionId)?.id,
@@ -82,6 +84,8 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
       }
       notify('room.waits', what)
       changed(what.room)
+      // The other can have been chosen while this one was still at work, or on its way to go on.
+      makeWay(what.seat, what.session)
     }
   })
   const run: RunTurn = async (turn, hands) => {
@@ -214,13 +218,11 @@ export function openRooms({ data, conversations, notify }: { data: string; conve
   async function hold(id: number): Promise<void> {
     const session = seat(id).session?.id ?? opened.get(id)
     if (!session) return
-    // One that waits for its account to have room has nothing going, and another maker's agent need not wait with it. Nobody else is
-    // stopped for what they may do from now on, one that never asks no more than the others: that is for the person to say.
-    const makeWay = () => void (waits.has(id) && characters.runsOn(id).maker !== conversations.makerOf(session) && characters.stop(id))
-    makeWay()
+    // Nobody else is stopped for what they may do from now on, one that never asks no more than the others: that is for the person to say.
+    makeWay(id, session)
     await conversations.follow(session)
     // One that never asks could not have it for as long as it had to ask.
-    makeWay()
+    makeWay(id, session)
   }
   /** Whatever comes of it with one, it holds for all the others. */
   const holdAll = async (which: object) => {

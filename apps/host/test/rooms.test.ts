@@ -732,6 +732,23 @@ describe('an account used up in the middle of a turn', { concurrency: true, time
     await host.close()
   })
 
+  test('nor where another maker was chosen while one was still at work, and its account runs out only then', async (t) => {
+    const { at, host, wren, kai, role, dinner, log } = await house(t, 'leaves')
+    await addAccount(host, at, 'claude', ONE)
+    const { id: room, seats } = await host.call('room.open', { project: dinner, seats: [{ companion: wren, role: await role('claude') }, { companion: kai, role: await role('grok') }] }), seat = seatOf(seats, 'Wren')
+    await host.call('room.say', { room, text: 'Ask Kai when we eat, and remember where.', to: [seat] })
+    await until('Kai to be asked', () => log().some(({ heard }) => /Wren asks you/.test(heard)))
+    await host.call('room.choose', { seat, maker: 'grok' })
+    limit(at, { [ONE]: Date.now() + HOUR })
+    writeFileSync(at('go'), '')
+    await until('it to have stopped', () => host.notices.find(({ params }) => params.message?.stopped))
+    await host.call('room.say', { room, text: 'Go on.', to: [seat] })
+    await said(host, room, /Dinner on Saturday/)
+    assert.match(log().at(-1).heard, /the person \(to Wren\): Go on\.$/)
+    assert.deepEqual([log().at(-1).agent, waits(host), failures(host)], ['grok', null, []])
+    await host.close()
+  })
+
   // Orca does not go on with a turn once something was said after it. The words are on their way as the limit ends it. They reach the
   // agent on the account that ran out, or on the next, which may have gone on with the first thing by then.
   for (const agent of ['claude', 'codex']) test(`${agent}: used up just as the person speaks, it is not told as a failure`, async (t) => {
