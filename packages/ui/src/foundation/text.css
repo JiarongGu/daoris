@@ -1,5 +1,7 @@
 @layer du-atoms {
   .du-foundation-text { margin: 0; }
+  /* 照原样排，太长的一行照样折下来，不冲出它所在的卡片。 */
+  pre.du-foundation-text { overflow-wrap: anywhere; white-space: pre-wrap; }
   .du-foundation-size-2xs { font-size: var(--du-text-2xs); }
   .du-foundation-size-xs { font-size: var(--du-text-xs); }
   .du-foundation-size-sm { font-size: var(--du-text-sm); }

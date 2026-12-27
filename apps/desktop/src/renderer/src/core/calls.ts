@@ -11,7 +11,7 @@ import type { Say } from "./words.ts";
 export const saidThere = (text: string) => /(?:^|\n)the person: ([^]*)$/.exec(text)?.[1] ?? text;
 
 /** What somebody asks leave for. */
-export interface Leave { tool?: string | undefined; command?: string | undefined; file?: string | undefined }
+export interface Leave { tool?: string | undefined; command?: string | undefined; file?: string | undefined; plan?: string | undefined; page?: string | undefined }
 type Made = Extract<ItemBody, { kind: "tool-call" | "diff" }>;
 export type CallItem = Item & { body: Made };
 export const isCall = (item: Item): item is CallItem => item.body.kind === "tool-call" || item.body.kind === "diff";
@@ -42,13 +42,17 @@ export function briefly(command: string, folder: string): string {
 const plainly = (tool: string) => tool.replace(/^mcp__(.+?)__/, "$1 ");
 
 /** What leave was asked for, in the person's language. Where it is not certain what that is, in the maker's own words. */
-export function leaveOf({ tool = "", command, file }: Leave, folder: string) {
+export function leaveOf({ tool = "", command, file, plan, page }: Leave, folder: string) {
+  if (plan !== undefined) return { kind: "plan" as const, what: previewText(plan.trim().split("\n")[0]!) };
+  if (page !== undefined) return { kind: "page" as const, what: URL.canParse(page) ? new URL(page).host : page };
   if (command !== undefined) return { kind: "command" as const, what: command };
   if (file === undefined) return tool ? { kind: "tool" as const, what: plainly(tool) } : undefined;
   return { kind: nativeChatToolCategory(tool) === "read" ? "read" as const : "edit" as const, what: within(file, folder) };
 }
 /** The same from the agent's own question, which has what it is about as text, cut where that is long. */
-export function leaveIn({ toolName: tool, detail, description }: Approval): Leave {
+export function leaveIn({ toolName: tool, detail, description, subject }: Approval): Leave {
+  if (subject?.kind === "plan") return { plan: subject.text };
+  if (subject?.kind === "url") return { page: subject.url };
   const given = normalizeToolInput(detail ?? undefined), file = toolFilePath(given) ?? (nativeChatToolCategory(tool ?? "") === "fileChange" ? description : undefined);
   return { tool, file, command: file || typeof given === "object" && !isCommand(tool ?? "", given) ? undefined : commandOf(given) ?? undefined };
 }

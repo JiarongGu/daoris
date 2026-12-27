@@ -35,6 +35,7 @@ const zh = {
     /** What was asked of the conversation itself, and what Orca writes down beside what was said. */
     commands: { compact: "你让它把前面的压短", clear: "你让它从头开始，前面的不再带着" } as Record<string, string>,
     kept: {
+      closed: { quit: "道衍关上了，手上的停在这里", update: "道衍更新重开了，手上的停在这里", crash: "道衍意外停了，手上的断在这里", reboot: "电脑重启了，手上的断在这里" } as Record<string, string>,
       and: "；", due: (name: string) => `到点了：${name}`, time: (name: string, isNew: boolean, next: string) => `${isNew ? "定了时" : "改了定时"}：${name}${next && `，下一次 ${next}`}`, waited: { event: name => `等的事来了：${name}`, deadline: name => `到时候了：${name}`, expired: name => `等过了头，不等了：${name}` } as Record<"event" | "deadline" | "expired", (name: string) => string>,
       notBegun: (name: string, why: string) => `到点没做成：${name}。${why}`, tool: (name: string) => `它给自己加了一样工具：${name}`, came: (name: string, isDone: boolean, what: string) => `${isDone ? "定时的做完了" : "定时的没做成"}：${name}${what && `。${what}`}`, tidied: (n: number) => `整理了记得的，改了 ${n} 处`,
       short: (before?: number, after?: number) => before && after ? `把前面的压短了：${Math.round(before / 1000)}k → ${Math.round(after / 1000)}k 令牌` : "把前面的压短了", took: (title: string) => `记下一件事：${title}`, changed: (title: string) => `改了这件事的写法：${title}`, stands: (title: string, to: string, note: string) => `${title}：${to}${note && `，${note}`}`, said: (isMe: boolean, title: string, text: string) => `${isMe ? "你" : "它"}在“${title}”上写：${text}`,
@@ -96,10 +97,10 @@ const zh = {
     clear: "从头开始", askClear: "从头开始？", noteClear: "前面说过的还看得见，但它不再记得。它自己记在记忆里的、做出来的文件都还在。", sendKey: "怎么发送", sendKeys: { enter: "回车", "mod+enter": "Ctrl + 回车" }, sendKeyNote: "另一种是换行。", reply: "回他", refused: (what: string) => `自己判断时没有放行：${what}`, over: "这一轮接不上了，直接说要它接着做什么。", once: "准这一次", allowed: "准了这一次",
   },
   leave: {
-    may: { command: "可以运行这条命令吗？", edit: "可以改这个文件吗？", read: "可以读这个文件吗？", tool: "可以用这个工具吗？" },
-    line: { command: (what: string) => `运行 ${what}`, edit: (what: string) => `改 ${what}`, read: (what: string) => `读 ${what}`, tool: (what: string) => `用 ${what}` },
+    may: { command: "可以运行这条命令吗？", edit: "可以改这个文件吗？", read: "可以读这个文件吗？", tool: "可以用这个工具吗？", plan: "照这份计划做吗？", page: "要你在浏览器里打开这一页" },
+    line: { command: (what: string) => `运行 ${what}`, edit: (what: string) => `改 ${what}`, read: (what: string) => `读 ${what}`, tool: (what: string) => `用 ${what}`, plan: (what: string) => `照计划做：${what}`, page: (what: string) => `打开 ${what}` },
     /** What the makers' programs call the ways to answer. What is not here is shown as it came. */
-    answers: { Allow: "允许", "Allow for this session": "这段对话里都允许", Deny: "拒绝", Reject: "拒绝", Stop: "停下", "Approve plan": "照这份计划做", Accept: "同意", Decline: "不同意", Yes: "是", No: "不" } as Record<string, string>,
+    answers: { Allow: "允许", "Allow for this session": "这段对话里都允许", Deny: "拒绝", Reject: "拒绝", Stop: "停下", "Approve plan": "照这份计划做", "Keep planning": "先不做，再改改计划", "Open sign-in page": "打开这一页", Accept: "同意", Decline: "不同意", Yes: "是", No: "不" } as Record<string, string>,
   },
   run: {
     label: (who: string) => `${who}用的模型和力度`, title: (who: string) => `${who}用哪个模型`, usual: "默认模型", reading: "正在问有哪些模型，头一次要等一会儿", unread: { unread: "没有读到有哪些模型", notSignedIn: "登录以后才读得到有哪些模型", cliMissing: "没有找到它的程序", agentCommandNotRunnable: "它的程序运行不了" } as Record<string, string>, before: (why: string) => `${why}，先用上次读到的`, unlisted: "它的单子里没有列出来，仍照它去做，那一家可能不收", again: "重新读取", next: "手上这一轮做完再换，之后都用它。",
@@ -189,6 +190,7 @@ const en: typeof zh = {
     stays: "Stay as it is", comes: maker => `${maker} takes over with your next words, and is given what was said and done`,
     commands: { compact: "You had what was said before put in short", clear: "You had it begin anew, without what was said before" },
     kept: {
+      closed: { quit: "Daoris was closed, and this stopped here", update: "Daoris began anew with a newer version, and this stopped here", crash: "Daoris went down, and this was cut off here", reboot: "The computer began anew, and this was cut off here" },
       and: "; ", due: name => `It is time: ${name}`, time: (name, isNew, next) => `${isNew ? "A time was set" : "A time was changed"}: ${name}${next && `, next at ${next}`}`, waited: { event: name => `It came: ${name}`, deadline: name => `It is time: ${name}`, expired: name => `It did not come in time: ${name}` },
       notBegun: (name, why) => `It was not begun when it was time: ${name}. ${why}`, tool: name => `Gave themselves a tool: ${name}`, came: (name, isDone, what) => `${isDone ? "Done at its time" : "Not done at its time"}: ${name}${what && `. ${what}`}`, tidied: n => n === 1 ? "Tidied up what they remember: 1 change" : `Tidied up what they remember: ${n} changes`,
       short: (before, after) => before && after ? `What was said before is put in short: ${Math.round(before / 1000)}k → ${Math.round(after / 1000)}k tokens` : "What was said before is put in short", took: title => `Took on: ${title}`, changed: title => `Put otherwise: ${title}`, stands: (title, to, note) => `${title}: ${to}${note && `, ${note}`}`, said: (isMe, title, text) => `${isMe ? "You" : "They"} wrote on “${title}”: ${text}`,
@@ -243,8 +245,8 @@ const en: typeof zh = {
     clear: "Begin anew here", askClear: "Begin anew here?", noteClear: "What was said can still be read, but it remembers none of that. What it wrote into its memory and the files it made stay.", sendKey: "What sends", sendKeys: { enter: "Enter", "mod+enter": "Ctrl + Enter" }, sendKeyNote: "The other begins a new line.", reply: "Reply to them", refused: what => `Not let through when it judged for itself: ${what}`, over: "This turn cannot be gone on with. Say what it is to go on with.", once: "Let it this once", allowed: "Let it this once",
   },
   leave: {
-    may: { command: "May this command be run?", edit: "May this file be changed?", read: "May this file be read?", tool: "May this tool be used?" },
-    line: { command: what => `Run ${what}`, edit: what => `Change ${what}`, read: what => `Read ${what}`, tool: what => `Use ${what}` },
+    may: { command: "May this command be run?", edit: "May this file be changed?", read: "May this file be read?", tool: "May this tool be used?", plan: "Go by this plan?", page: "You are to open this page in your browser" },
+    line: { command: what => `Run ${what}`, edit: what => `Change ${what}`, read: what => `Read ${what}`, tool: what => `Use ${what}`, plan: what => `Go by the plan: ${what}`, page: what => `Open ${what}` },
     answers: {},
   },
   run: {

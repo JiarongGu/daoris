@@ -17,8 +17,8 @@ const { entriesOf } = await load("talk"), { madeIn } = await load("results"), { 
 
 const seat = { id: "w", session: "w", name: "Writer", maker: "one", folder: "D:/work" }, checker = { id: "c", session: "c", companion: "c", name: "Checker", maker: "two", folder: "D:/work" };
 const people = { me: { id: "me", name: "You", kind: "person" }, seat: ({ name, maker, companion }: { name: string; maker?: string; companion?: string }) => (known[`${name}/${maker}`] ??= { id: companion ? `companion/${companion}` : name, name, maker }) }, known: Record<string, object> = {};
-const kept = { and: "; ", due: (name: string) => `Time for ${name}`, time: (name: string, isNew: boolean) => `${isNew ? "New" : "Changed"} time: ${name}`, came: (name: string, isDone: boolean, what: string) => `${name} ${isDone ? "done" : "not done"}: ${what}`, tool: (name: string) => `Tool ${name}`, stands: (title: string, to: string) => `${title}: ${to}`, short: (before: number, after: number) => `Shorter: ${before} to ${after}` };
-const say = { cast: { permissions: { ask: ["Asks every time"] } }, work: { states: { working: "Under way" } }, talk: { kept, commands: { compact: "Put it in short" }, notes: [], failed: "It came to nothing.", helper: "A helper", cameFrom: (who: string) => `From ${who}`, came: "By itself", inFolder: (path: string) => `In ${path}`, room: "A room", unchanged: (why: string) => `Nobody chosen: ${why}`, switched: (from: string, to: string) => `${from} -> ${to}`, facts: { input: "in", cached: "cached", output: "out" }, fromNext: (mode: string) => `From your next words: ${mode}`, noAuto: (maker: string) => `${maker} asks every time` }, run: { efforts: { high: "High" } }, leave: { line: { command: (what: string) => `Run ${what}`, edit: (what: string) => `Change ${what}`, read: (what: string) => `Read ${what}` }, answers: { Allow: "Yes" } } };
+const kept = { closed: { quit: "Closed here" }, and: "; ", due: (name: string) => `Time for ${name}`, time: (name: string, isNew: boolean) => `${isNew ? "New" : "Changed"} time: ${name}`, came: (name: string, isDone: boolean, what: string) => `${name} ${isDone ? "done" : "not done"}: ${what}`, tool: (name: string) => `Tool ${name}`, stands: (title: string, to: string) => `${title}: ${to}`, took: (title: string) => `Takes on ${title}`, short: (before: number, after: number) => `Shorter: ${before} to ${after}` };
+const say = { cast: { permissions: { ask: ["Asks every time"] } }, work: { states: { working: "Under way" } }, talk: { kept, commands: { compact: "Put it in short" }, notes: [], failed: "It came to nothing.", helper: "A helper", cameFrom: (who: string) => `From ${who}`, came: "By itself", inFolder: (path: string) => `In ${path}`, room: "A room", unchanged: (why: string) => `Nobody chosen: ${why}`, switched: (from: string, to: string) => `${from} -> ${to}`, facts: { input: "in", cached: "cached", output: "out" }, fromNext: (mode: string) => `From your next words: ${mode}`, noAuto: (maker: string) => `${maker} asks every time` }, run: { efforts: { high: "High" } }, leave: { line: { command: (what: string) => `Run ${what}`, edit: (what: string) => `Change ${what}`, read: (what: string) => `Read ${what}`, plan: (what: string) => `Go by ${what}`, page: (what: string) => `Open ${what}` }, answers: { Allow: "Yes" } } };
 
 let sequence = 0;
 /** A row in a turn of the agent's, and the row of the turn itself. */
@@ -66,11 +66,27 @@ test("a companion who has nothing to say says nothing, also while that is still 
 test("nothing that Orca wrote into a conversation is left out in silence, and what it asked by itself is not told as the person's", () => {
   const is = (body: object) => body as unknown as ItemBody, offer = { botId: "ann", offerId: "1", proposal: { name: "Kai", purpose: "Looks after the garden" } };
   const entries = read([turn("a", 110), row("a", 111, asked("Every morning at nine.")),
-    row("a", 120, is({ kind: "automation-saved", change: "created", automation: { id: "t", name: "Morning" } })), row("a", 121, is({ kind: "bot-item-note", by: "bot", entries: [{ uid: "u", title: "Book the hall", event: "status", status: "working" }] })), row("a", 122, is({ kind: "tool-added", botId: "ann", tool: { name: "maps", detail: "" } })),
+    row("a", 120, is({ kind: "automation-saved", change: "created", automation: { id: "t", name: "Morning" } })), row("a", 121, is({ kind: "bot-item-note", by: "bot", entries: [{ uid: "u", title: "Book the hall", event: "linked", status: "planned" }, { uid: "u", title: "Book the hall", event: "status", status: "working" }, { uid: "v", title: "Bake", event: "made", status: "planned" }, { uid: "v", title: "Bake", event: "edited", status: "planned" }] })), row("a", 122, is({ kind: "tool-added", botId: "ann", tool: { name: "maps", detail: "" } })),
     row("a", 123, is({ kind: "status", text: "Ann suggests a new bot", presentation: "bot-create-offer", botCreateOffer: offer })), row("a", 124, is({ kind: "status", text: "Something new of Orca's", presentation: "not-known-here" })), row("a", 125, is({ kind: "status", text: "1. Look\n2. Do", presentation: "plan-document" })),
     turn("b", 300), row("b", 301, asked("/compact", { command: { name: "compact", idle: true } })), row("b", 302, is({ kind: "status", text: "Context compacted", presentation: "compaction", compaction: { tokensBefore: 9, tokensAfter: 2 } })),
     turn("c", 400), row("c", 401, asked("Water them.", { automationRun: { automation: { name: "Morning" } } })), row("c", 402, words("Done."))]);
-  assert.deepEqual(told(entries), ["You: Every morning at nine.", "New time: Morning", "Book the hall: Under way", "Tool maps", "custom", "Something new of Orca's", "Writer: 1. Look\n2. Do", "Writer done", "Shorter: 9 to 2", "Time for Morning", "Writer: Done.", "Writer done"]);
+  assert.deepEqual(told(entries), ["You: Every morning at nine.", "New time: Morning", "Book the hall: Under way; Takes on Bake", "Tool maps", "custom", "Something new of Orca's", "Writer: 1. Look\n2. Do", "Writer done", "Shorter: 9 to 2", "Time for Morning", "Writer: Done.", "Writer done"]);
+});
+
+test("only a turn that was cut off as Daoris was closed can be gone on with, and none that the person stopped", () => {
+  const cut = (more: object) => [turn("a", 110), row("a", 111, asked("One?")), row("a", 120, words("One.")), turn("b", 300, "interrupted", more), row("b", 301, asked("Two?")), row("b", 310, words("Tw"))].map(item => ({ ...item, turnScope: item.turnScope && { ...item.turnScope, kind: "turn" } })) as Item[];
+  const closed = { ...row("b", 320, { kind: "status", text: "Orca was closed.", orcaStop: { cause: "quit" } } as unknown as ItemBody), turnScope: { kind: "turn", turnItemId: "b" } } as unknown as Item, on = (rows: Item[]) => read(rows).flatMap(entry => entry.kind === "turn" ? [entry.turn.resumable] : []);
+  // As a person's words come first in a conversation, those that open a turn stand ahead of it.
+  const ahead = (rows: Item[]) => [rows[1]!, rows[0]!, rows[2]!, rows[4]!, rows[3]!, ...rows.slice(5)];
+  assert.deepEqual(on(ahead([...cut({ outcome: "interruption" }), closed])), [false, true]);
+  assert.deepEqual(on(ahead(cut({ outcome: "cancellation" }))), [false, false]);
+  assert.deepEqual(told(read(ahead([...cut({ outcome: "interruption" }), closed]))).slice(-2), ["Closed here", "Writer stopped"]);
+});
+
+test("a plan and a page that wait for the person are told as what they are, and not as a tool", async () => {
+  const { wantOf } = await load("calls"), wait = (more: object) => ({ item: { body: { ...leave, title: "Review proposed plan", toolName: "ExitPlanMode", detail: "{\"plan\":\"x\"}", ...more } } });
+  assert.equal(wantOf(wait({ subject: { kind: "plan", text: "# Sums by month\n\nFirst…" } }), "D:/work", say), "Go by Sums by month");
+  assert.equal(wantOf(wait({ subject: { kind: "url", url: "https://maps.example/sign-in?x=1" } }), "D:/work", say), "Open maps.example");
 });
 
 test("a time that the person chooses is kept as Orca can keep it and read back as they chose it, and what it cannot keep is said", async () => {

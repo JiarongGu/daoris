@@ -81,10 +81,11 @@ function standsAt({ seats, last }: Room, asked: boolean) {
 }
 
 /** A room as a line of the list. */
-export function itemOf(room: Room, { waiting, companions, ran }: Pick<State, "waiting" | "companions" | "ran">, marks: Readonly<Record<string, Marks>>, people: People, drafts: Readonly<Record<string, PromptDraft>>, say: Say): ConversationListItem {
+export function itemOf(room: Room, { waiting, companions, times, ran }: Pick<State, "waiting" | "companions" | "times" | "ran">, marks: Readonly<Record<string, Marks>>, people: People, drafts: Readonly<Record<string, PromptDraft>>, say: Say): ConversationListItem {
   const [asks] = waitsIn(room, waiting), draft = drafts[roomDraft(room.id)], { state, held } = standsAt(room, !!asks || room.seats.some(({ asks }) => asks)), { pinned = room.isAlways, archived } = marks[room.id] ?? {};
   return {
-    ...room.helps !== undefined ? { origin: say.talk.sentBy(companions.find(({ id }) => id === room.helps)?.name ?? "") } : Object.values(ran).some(runs => runs.some(({ chatSessionId }) => chatSessionId === room.id)) && { origin: say.talk.timed },
+    ...room.helps !== undefined ? { origin: say.talk.sentBy(companions.find(({ id }) => id === room.helps)?.name ?? "") } : // One in which it is only told of was begun by somebody.
+      times.some(({ id, bot }) => bot?.runsIn !== "chat" && ran[id]?.some(({ chatSessionId }) => chatSessionId === room.id)) && { origin: say.talk.timed },
     id: room.id, title: titleOf(room), at: room.last?.at, project: room.project, pinned, archived,
     state, now: asks ? wantOf(asks, room.folder, say) : held ? heldUntil(held, say) : room.isBefore ? say.before.listed : undefined, preview: room.isBefore ? say.before.listed : room.last?.text, unread: isUnread(room, marks) ? 1 : 0, draft: !!draft, draftText: draft && draftText(draft), participants: room.seats.map(people.seat),
   };
@@ -192,6 +193,9 @@ export async function goOn(sessionId: string, turnItemId: string, say: Say) {
 export const tellTalk = (id: string, command: "clear" | "compact", instructions = "") => act("conversationCommand", id, { command, ...instructions && { instructions }, ...command === "compact" && now().statuses[id]?.status === "working" && { delivery: "queue-if-active" } });
 export const optionsOf = ({ model, effort, permissions, pace, plans }: Choice, withPermissions = true, at?: string) => ({ ...model && { model }, ...effort && { effort }, ...paceAs(pace, at), ...plans !== undefined && { interactionMode: plans ? "plan" : "default" }, ...withPermissions && permissions && { permissionMode: permissions } });
 
+/** Where something is to be done, for somebody who works elsewhere. A folder is written as every system reads it: a stroke the other way hides the sign after it. */
+export const inFolder = (path: string, say: Say) => say.talk.inFolder(path.replaceAll("\\", "/"));
+
 /** Begins it, and says the first words there. With several companions it is a room of theirs, and with one a new conversation with them. */
 export async function begin(text: string, files: readonly string[], { people, place: { project, folder } = {}, choice = {}, alone = false }: Start, say: Say, picked: readonly string[] = []): Promise<string> {
   const opened = folder ? await call("project.open", { path: folder }) : undefined, { projects, home } = now(), at = opened ? undefined : projects.find(({ id }) => id === project), workspace = opened?.workspace ?? (at ?? home)!.workspaces.find(({ isMain }) => isMain)!.id;
@@ -205,7 +209,7 @@ export async function begin(text: string, files: readonly string[], { people, pl
   // What a project has taught its agents they learn as well, though they work from their own home.
   if (at) await bringSkills(people, at.id).catch(() => {});
   // A companion works from their own home, so they are told where this is to be done.
-  const path = folder ?? at?.folder, about = async (id: string) => { const its = opened?.project ?? at?.id; await call("project.about", { id, ...its !== undefined && { project: its, ...alone && { alone } } }); await readSettings(); }, words = path ? `${say.talk.inFolder(path)}\n\n${text}` : text;
+  const path = folder ?? at?.folder, about = async (id: string) => { const its = opened?.project ?? at?.id; await call("project.about", { id, ...its !== undefined && { project: its, ...alone && { alone } } }); await readSettings(); }, words = path ? `${inFolder(path, say)}\n\n${text}` : text;
   if (people.length === 1) {
     const { sessionId } = await orca<{ sessionId: string }>("bots.session.start", { botId: people[0] });
     await about(sessionId);

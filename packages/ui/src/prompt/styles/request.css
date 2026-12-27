@@ -36,6 +36,7 @@
 .du-prompt-request-target svg { flex: none; margin-top: var(--du-space-1); }
 .du-prompt-request-target code { flex: 1; min-width: 0; max-height: 116px; overflow: auto; color: var(--du-code-ink); font-family: var(--du-font-mono); font-size: var(--du-text-sm); overflow-wrap: anywhere; white-space: pre-wrap; }
 .du-prompt-request > .du-prompt-request-warning { padding: var(--du-space-2) var(--du-space-3); border-radius: var(--du-radius); background-color: var(--du-danger-soft); color: var(--du-danger-ink); }
+.du-prompt-request-reading { max-height: min(44vh, 460px); padding: var(--du-space-3) var(--du-space-4); overflow: auto; border-radius: var(--du-radius); background-color: var(--du-sunken); }
 .du-prompt-request-details { max-height: 240px; overflow: auto; border: 1px solid var(--du-line); border-radius: var(--du-radius); }
 
 .du-prompt-choices { display: flex; flex-direction: column; gap: var(--du-space-1); }

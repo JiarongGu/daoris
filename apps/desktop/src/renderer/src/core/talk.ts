@@ -3,7 +3,7 @@
 import type { Item, ItemBody, RoomMessage, RoomTurn, Submission } from "@daoris/refs/orca";
 import { createElement } from "react";
 import { actWords, type ConversationEntry, type ConversationWords, type Participant } from "@daoris/ui/conversation";
-import { isAskUserQuestionTool, isStructuredAgentSessionStopNote, quietBotAnswer, readAgentPermissionNextMessageFrame, readCodexAutoReviewDenialFrame, undelivered } from "@daoris/refs/orca-tools";
+import { cutShort, isAskUserQuestionTool, isStructuredAgentSessionStopNote, quietBotAnswer, readAgentPermissionNextMessageFrame, readCodexAutoReviewDenialFrame, undelivered } from "@daoris/refs/orca-tools";
 import { previewText } from "@daoris/documents";
 import { Offered } from "../parts/Offered.tsx";
 import { Refused } from "../parts/Refused.tsx";
@@ -20,8 +20,9 @@ type Row<Kind extends ItemBody["kind"]> = Item & { body: Extract<ItemBody, { kin
 const is = <Kind extends ItemBody["kind"]>(item: Item, kind: Kind): item is Row<Kind> => item.body.kind === kind;
 interface Turn { id: string; row?: Row<"turn">; rows: Item[] }
 
-/** Looking for a tool of its own and writing its steps down is nothing anybody asked for, and a question stands for itself. */
-const aside = ({ body }: CallItem) => body.kind === "tool-call" && (body.name === "ToolSearch" || keepsSteps(body.name) || isAskUserQuestionTool(body.name));
+/** Looking for a tool of its own and writing its steps down is nothing anybody asked for, and a question stands for itself, as a plan does that waits for the
+ *  person. */
+const aside = ({ body }: CallItem) => body.kind === "tool-call" && (body.name === "ToolSearch" || body.name === "ExitPlanMode" || keepsSteps(body.name) || isAskUserQuestionTool(body.name));
 const textOf = ({ body }: Row<"message">) => body.blocks.map(({ text }) => text ?? "").join("");
 /** A companion with nothing to say ends with a mark that Orca gave them for it. It is no word to anybody. */
 const saidBy = ({ id }: Participant, item: Row<"message">, streaming: boolean) => id.startsWith("companion/") ? quietBotAnswer(textOf(item), { botAnswer: true, streaming, inAutomationTurn: false, inActingTurn: false }).words : textOf(item);
@@ -96,11 +97,15 @@ function lineOf({ itemId, body }: Item, say: Say): string {
     case "wait-ended": return says.waited[body.ending.kind](body.automation.name);
     case "automation-run-not-started": return says.notBegun(body.run.automation.name, title(body.error));
     case "tool-added": return says.tool(body.tool.name);
-    case "bot-item-note": return body.entries.map(({ event, title: name, status, note, text = "", question }) => event === "commented" ? says.said(body.by === "owner", name, title(question?.text ?? text)) : event === "status" ? says.stands(name, say.work.states[status], note ? title(note) : "") : event === "made" ? says.took(name) : says.changed(name)).join(says.and);
+    // All that was done with one of them at once is one thing to say, by what tells the most.
+    case "bot-item-note": return [...new Set(body.entries.map(({ uid }) => uid))].map(uid => {
+      const last = (which: string) => body.entries.findLast(one => one.uid === uid && one.event === which), { title: name } = body.entries.findLast(one => one.uid === uid)!, stood = last("status"), wrote = last("commented"), words = title(wrote?.question?.text ?? wrote?.text ?? stood?.note ?? "");
+      return last("made") ? says.took(name) : stood ? says.stands(name, say.work.states[stood.status], words) : wrote ? says.said(body.by === "owner", name, words) : says.changed(name);
+    }).join(says.and);
     case "status": {
-      const { text, providerFrame, harnessSwitch, failure, automationResult: came, tidyUp, compaction, presentation } = body;
+      const { text, providerFrame, harnessSwitch, failure, automationResult: came, tidyUp, compaction, orcaStop, presentation } = body;
       if (providerFrame || harnessSwitch || failure || isStructuredAgentSessionStopNote(itemId)) return "";
-      return came ? says.came(came.automationName, came.outcome === "finished", title(came.result, 200)) : tidyUp ? says.tidied(tidyUp.changes) : presentation === "compaction" ? says.short(compaction?.tokensBefore, compaction?.tokensAfter) : noteOf(text, say);
+      return orcaStop ? says.closed[orcaStop.cause] ?? text : came ? says.came(came.automationName, came.outcome === "finished", title(came.result, 200)) : tidyUp ? says.tidied(tidyUp.changes) : presentation === "compaction" ? says.short(compaction?.tokensBefore, compaction?.tokensAfter) : noteOf(text, say);
     }
     default: return "";
   }
@@ -143,11 +148,11 @@ const othersOf = (from: Participant, { folder, people, say, stands }: Around, se
 };
 
 /** How a turn ended, with what it took. */
-function endOf(turn: Turn, from: Participant, replies: readonly Spent[], { say }: Around, isLast = false): ConversationEntry {
+function endOf(turn: Turn, from: Participant, replies: readonly Spent[], { say }: Around, resumable = false): ConversationEntry {
   const { row, rows } = turn, { state, outcome, startedAt = row!.observedAt, completedAt = rows.at(-1)?.observedAt ?? row!.observedAt } = row!.body, took = spentIn(replies, startedAt, completedAt), why = rows.findLast((item): item is Row<"status"> => is(item, "status") && !!item.body.failure);
-  return once(row!, [from, say, why, isLast, rows.length, ...took], () => {
+  return once(row!, [from, say, why, resumable, rows.length, ...took], () => {
     const used = took.length ? tookOf(took, say) : undefined, isFailed = outcome === "failure", isWhole = state === "completed" && outcome !== "cancellation" && outcome !== "interruption";
-    return { kind: "turn", id: `turn-${row!.itemId}`, at: completedAt, turn: { id: `turn-${row!.itemId}`, from, state: isFailed ? "failed" : isWhole ? "done" : "stopped", resumable: isLast && !isWhole, startedAt, endedAt: completedAt, ran: used?.runs ?? from.model, facts: used?.facts, error: isFailed ? noteOf(why?.body.text ?? "", say) || say.talk.failed : undefined } };
+    return { kind: "turn", id: `turn-${row!.itemId}`, at: completedAt, turn: { id: `turn-${row!.itemId}`, from, state: isFailed ? "failed" : isWhole ? "done" : "stopped", resumable, startedAt, endedAt: completedAt, ran: used?.runs ?? from.model, facts: used?.facts, error: isFailed ? noteOf(why?.body.text ?? "", say) || say.talk.failed : undefined } };
   }, ends);
 }
 
@@ -169,15 +174,16 @@ function aloneIn(rows: readonly Item[], seat: Seat, spent: readonly Spent[], aro
   }
   // What never reached the agent says so, until it was sent again.
   const { shown: unsent, resent } = undelivered(sent, new Set(rows.flatMap(item => is(item, "message") && item.body.command ? item.itemId : [])), []), whyNot = (id: string) => { const one = sent.find(({ clientMessageId }) => id.includes(encodeURIComponent(clientMessageId))); return one?.rejection?.message ?? one?.reason ?? ""; };
+  const cut = seat.since === undefined ? cutShort(rows, sent)?.turnItemId : undefined;
   /** What was done since the last words of the person's, of one turn. More words in the middle of it stand where they were said. */
   let stretch: Item[] = [], of: Turn | undefined;
   const close = (isLast = false) => {
     if (stretch.length) found.push(...entriesFrom(stretch, isLast && (of?.row?.body.state ?? "running") === "running" && seat.since !== undefined, whoAt(stretch[0]!), around.folder, othersOf(whoAt(stretch[0]!), around, seat.session)));
     stretch = [];
   };
-  const end = (isLast = false) => {
+  const end = () => {
     close();
-    if (of?.row && of.row.body.state !== "running" && !of.row.body.steered && !of.rows.some(item => isTold(item) && item.body.command?.idle)) found.push(endOf(of, whoAt(of.rows.at(-1) ?? of.row), spent, around, isLast && seat.since === undefined));
+    if (of?.row && of.row.body.state !== "running" && !of.row.body.steered && !of.rows.some(item => isTold(item) && item.body.command?.idle)) found.push(endOf(of, whoAt(of.rows.at(-1) ?? of.row), spent, around, of.id === cut));
     of = undefined;
   };
   for (const item of rows) {
@@ -202,7 +208,7 @@ function aloneIn(rows: readonly Item[], seat: Seat, spent: readonly Spent[], aro
     } else stretch.push(item);
   }
   // The turn at hand goes on below its last row.
-  if (of?.row && of.row.body.state !== "running") end(true); else close(true);
+  if (of?.row && of.row.body.state !== "running") end(); else close(true);
   return found;
 }
 

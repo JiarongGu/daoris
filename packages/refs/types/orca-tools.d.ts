@@ -1,5 +1,5 @@
 // What Daoris relies on in ../src/orca-tools.ts, written by hand so a type check never reads refs/.
-import type { Submission } from './orca.js'
+import type { Item, Submission } from './orca.js'
 
 /** Null for a tool nobody has sorted yet. */
 export declare function nativeChatToolCategory(name: string, server?: undefined, input?: unknown):
@@ -51,6 +51,7 @@ export declare const KNOWN_EFFORT_LEVELS: readonly string[]
 /** One it does not know stays in its place among the others, and `default` goes last. */
 export declare function orderEffortLevels<Level extends { value: string }>(levels: readonly Level[]): Level[]
 
+export declare function cutShort(items: readonly Item[], submissions: readonly Submission[]): { turnItemId: string; cause: 'update' | 'quit' | 'crash' | 'reboot' } | null
 export declare function undelivered(submissions: readonly Submission[], commands: ReadonlySet<string>, cleared: readonly number[]): { shown: Set<string>; resent: Set<string> }
 /** Null for any other frame. Without `event` there is no letting it. */
 export declare function readCodexAutoReviewDenialFrame(frame: object | undefined): { summary: string; rationale: string | null; event: object | null } | null

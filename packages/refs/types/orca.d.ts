@@ -43,6 +43,8 @@ export type Approval = {
   personOnly?: true
   /** A refusal can say why. */
   declineFeedback?: true
+  /** A plan that is to be read before it is begun with, or a page that the person is to open themselves. */
+  subject?: { kind: 'plan'; text: string } | { kind: 'url'; url: string }
 } & Prompt
 export type Choice = { id: string; question: string; /** What it is about, in a word or two. */ header?: string; multiSelect?: boolean; options: readonly PromptOption[]; freeTextQuestionId?: string }
 /** Several come together in `questions`; one alone may come as the row itself. */
@@ -110,6 +112,8 @@ export type ItemBody =
       botCreateOffer?: Offer; botCreateOfferWithAgent?: Offer
       /** What came of a time that was kept, in the conversation a bot and the person always have. `sessionId` is where it was done. */
       automationResult?: { automationId: string; automationName: string; outcome: 'finished' | 'couldNotFinish'; result: string; sessionId?: string }
+      /** The turn ended there because Orca was closed, or went down. */
+      orcaStop?: { cause: string }
       tidyUp?: { changes: number }
       botContext?: { changed: readonly ('soul' | 'memory')[] }
       /** The conversation was put in short, and with `idle` by Orca itself while nobody was there. */

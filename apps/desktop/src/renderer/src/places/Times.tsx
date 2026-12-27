@@ -5,7 +5,7 @@ import { Button, Empty, Section, Stack, useToast } from "@daoris/ui/foundation";
 import { Dialog } from "@daoris/ui/navigation";
 import { ScheduleEditor, ScheduleList, UpcomingRuns, type ScheduleData, type ScheduleDraft } from "@daoris/ui/operations";
 import type { Automation } from "@daoris/refs/orca";
-import { useDesk } from "../core/desk.ts";
+import { inFolder, useDesk } from "../core/desk.ts";
 import { makerName, usePeople } from "../core/people.ts";
 import { act, orca, readTimes, useStore } from "../core/store.ts";
 import { checkRule, isUnderWay, keptAs, nextOf, outcomeOf, ruleOf } from "../core/times.ts";
@@ -18,7 +18,7 @@ export function Times() {
   const say = useSay(), words = say.times, people = usePeople(), { go } = useDesk(), toast = useToast(), times = useStore(state => state.times), ran = useStore(state => state.ran), companions = useStore(state => state.companions), projects = useStore(state => state.projects), home = useStore(state => state.home), makers = useStore(state => state.makers), accounts = useStore(state => state.accounts), rooms = useStore(state => state.rooms);
   const [writing, write] = useState<Automation | "new">(), signedIn = accounts.filter(({ accounts }) => accounts.some(({ needsSignIn }) => !needsSignIn));
   /** Whoever works at home is told of the folder in the words themselves, as when a conversation begins. */
-  const split = (prompt: string) => { const project = projects.find(({ folder }) => prompt.startsWith(`${say.talk.inFolder(folder)}\n\n`)); return { project, words: project ? prompt.slice(say.talk.inFolder(project.folder).length + 2) : prompt }; };
+  const split = (prompt: string) => { const project = projects.find(({ folder }) => prompt.startsWith(`${inFolder(folder, say)}\n\n`)); return { project, words: project ? prompt.slice(inFolder(project.folder, say).length + 2) : prompt }; };
   const schedules = useMemo(() => times.map((one): ScheduleData => {
     const companion = companions.find(({ id }) => id === one.bot?.botId), runs = ran[one.id] ?? [], failed = one.bot && !companion ? words.nobody : companion?.rests && one.enabled ? words.rests(companion.name) : undefined;
     return { id: one.id, title: one.name, prompt: split(one.prompt).words, rule: ruleOf(one, say), zone: one.timezone ?? "", on: one.enabled, next: one.enabled ? nextOf(one, 24) : [], who: companion ? people.companion(companion) : people.seat({ name: one.agentId, maker: one.agentId }), running: runs.some(isUnderWay), outcomes: runs.map(outcomeOf).toReversed(), ...failed && { error: failed } };
@@ -33,7 +33,7 @@ export function Times() {
     const was = writing === "new" ? undefined : writing, kept = rule.kind === "other" ? { rrule: was!.rrule, ...was!.once && { once: was!.once } } : keptAs(rule, timezone, say), companion = companions.find(({ id }) => id === who), project = projects.find(({ id }) => id === place), at = project ?? home;
     if ("error" in kept) throw new Error(kept.error);
     const said = {
-      name, prompt: companion && project ? `${say.talk.inFolder(project.folder)}\n\n${prompt}` : prompt, timezone, ...kept, missedRunGraceMinutes: missed === "skip" ? 1 : 720,
+      name, prompt: companion && project ? `${inFolder(project.folder, say)}\n\n${prompt}` : prompt, timezone, ...kept, missedRunGraceMinutes: missed === "skip" ? 1 : 720,
       ...companion ? { agentId: companion.maker, bot: { runsIn: "new", resultsTo: "chat", ...was?.bot, botId: companion.id } } : { agentId: who.slice(agentKey("").length), workspace: `id:${at!.workspaces.find(({ isMain }) => isMain)!.id}`, workspaceMode: "existing" },
     };
     // Whose it is cannot be changed to nobody's, nor the other way, so it is kept anew then.

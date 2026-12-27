@@ -42,6 +42,8 @@ export { usesModelSpecificAcpEfforts } from '../../../refs/orca/src/shared/agent
 export { KNOWN_EFFORT_LEVELS, orderEffortLevels } from '../../../refs/orca/src/shared/agent-session/options/view/effort-level-order'
 /** Which of what was sent never reached the agent, by the row its words have, and which of those was sent again since. */
 export { structuredAgentSessionRejectedShownInPlace as undelivered } from '../../../refs/orca/src/shared/agent-session/view/structured-agent-session-message-projection'
+/** The last turn, where Orca was closed in the middle of it. That one alone can be gone on with: one that the person stopped cannot. */
+export { latestNativeChatOrcaStopCut as cutShort } from '../../../refs/orca/src/shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 /** What the program of a maker that judges for itself refused its own agent, and whether the person can let it have that once. */
 export { readCodexAutoReviewDenialFrame } from '../../../refs/orca/src/shared/agent-session/requests/approvals/codex-auto-review-denial'
 /** When a time that is kept comes round, read from what it is kept as, and the next one after some moment. */

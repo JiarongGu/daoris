@@ -6,6 +6,7 @@ import { Badge } from "../../foundation/Status.tsx";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { announce } from "../../foundation/announce.ts";
 import { Button, TextButton } from "../../foundation/Button.tsx";
+import { MessageProse } from "../../conversation/MessageProse.tsx";
 import { Markdown } from "../../documents/article/Article.tsx";
 import { useControlled, useNow, useMergedRef } from "../../foundation/hooks.ts";
 import { Icon, type IconName } from "../../foundation/Icon.tsx";
@@ -158,6 +159,8 @@ export interface PermissionRequestProps extends RootProps<HTMLElement> {
   onAnswer?: ((answer: PermissionAnswer) => Handled) | undefined;
   /** 后面还有几件。 */
   waiting?: number;
+  /** 要先读完再决定的一份文字，例如一份计划。照 Markdown 画，一直露着，长了在里面滚。 */
+  reading?: string | undefined;
   /** 作决定要看的：发出去的内容、当时的画面、要核对的一句。一直露着。 */
   children?: ReactNode;
   /** 还有没核对的，先不能允许，别的照样能选。 */
@@ -179,7 +182,7 @@ export interface PermissionRequestProps extends RootProps<HTMLElement> {
   drafted?: boolean | undefined;
 }
 
-export function PermissionRequest({ permission, onAnswer, waiting, children, held, details, open: shown, onOpenChange, note: given, onNoteChange, about, answering, overComposer = true, drafted, ref, className, style }: PermissionRequestProps) {
+export function PermissionRequest({ permission, onAnswer, waiting, reading, children, held, details, open: shown, onOpenChange, note: given, onNoteChange, about, answering, overComposer = true, drafted, ref, className, style }: PermissionRequestProps) {
   const words = usePromptWords();
   const { from, title, reason, call, risk, warning, deadline } = permission;
   const [own, setOwn] = useState("");
@@ -201,6 +204,7 @@ export function PermissionRequest({ permission, onAnswer, waiting, children, hel
       {reason && <p data-part="reason">{reason}</p>}
       {target && <div className="du-prompt-request-target">{call && <Icon name={kinds[call.kind]} size="md" />}<code tabIndex={0} data-part="call/asked">{target}</code></div>}
       {risk === "high" && warning && <p className="du-prompt-request-warning" data-part="warning">{warning}</p>}
+      {reading && <div className="du-prompt-request-reading" tabIndex={0} role="group" aria-label={title}><MessageProse text={reading} /></div>}
       {children}
       {details && <><TextButton tone="neutral" end={open ? "chevronUp" : "chevronDown"} aria-expanded={open} onClick={() => setOpen(!open)} className="du-prompt-link">{open ? words.collapse : words.request.details}</TextButton>{open && <div className="du-prompt-request-details" tabIndex={0}>{details}</div>}</>}
       {onAnswer && <div className="du-prompt-choices" role="group" aria-label={title}>
