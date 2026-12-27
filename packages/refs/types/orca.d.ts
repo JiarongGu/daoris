@@ -186,7 +186,10 @@ export type SessionRecord = {
   /** What its maker's program calls the conversation, the last one last, and what those of the makers before called it. */
   providerHandleChain: readonly { handle: { agent: string; nativeId: string } }[]
   pastConversations?: readonly { provider: string; nativeId: string }[]
+  /** In milliseconds since 1970. */
+  createdAt: number
 }
+export declare function agentSessionInstructionsContext(record: SessionRecord): string
 export interface ConversationHost {
   readonly deps: {
     journalDatabase: JournalDatabase
@@ -203,7 +206,8 @@ export interface ConversationHost {
 /** The one that is open. */
 export declare function getStructuredAgentSessionHost(): ConversationHost | null
 
-type Ahead = { text: string; instructionsKey?: string; given(): void }
+/** `given` is called once the agent has it, with whether Orca wrote down that it has what `instructionsKey` stands for. */
+type Ahead = { text: string; instructionsKey?: string; given(receipt: { instructionsRecorded: boolean }): void }
 /** What the session host is given by Orca's runtime, as far as Daoris adds to it. */
 export type HostNeeds = {
   /** Read once. Without it Orca starts a shell of the person's to learn what that sets. */
@@ -215,8 +219,8 @@ export type HostNeeds = {
   turnContext: Record<'plan' | 'launchUpdate', (sessionId: string, message: SendBody, held?: string | null, ...about: readonly never[]) => Promise<Ahead | null>> & {
     /** What goes with one message of the person's, whatever the turn. */
     mentions?(sessionId: string, message: SendBody): Promise<string | null>
-    /** Its maker made a summary of the conversation, and what was told before that may be in it no more. */
-    compacted?(sessionId: string, held?: string | null): void
+    /** How often its maker has made a summary of the conversation: what was told before that may be in it no more. */
+    compactionGeneration?(sessionId: string): number
   }
 }
 export type ToolServers = { readonly tools: unique symbol }

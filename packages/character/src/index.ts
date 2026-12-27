@@ -107,10 +107,12 @@ export function openMemories(file: string, taskOf: (owner: Owner) => string = (o
         await lyntai.change((change) => put(change, owner, held, { ...what, replaces }))
       }),
     /** What is known in a project, for somebody who works there and knows these numbers of it already: all that is told every time, and what matters to these
-     *  words. `known` is what they know with that, and `gone` what does not hold any more. */
-    tells: (owner: Owner, words: string, known: ReadonlySet<number>): Promise<{ text: string; known: ReadonlySet<number>; gone: number[] }> =>
+     *  words. Where nobody can say what they know, `since` is from when on they can have been told something. `known` is what they know with that, and `gone`
+     *  what does not hold any more. */
+    tells: (owner: Owner, words: string, before: ReadonlySet<number> | { since: Date }): Promise<{ text: string; known: ReadonlySet<number>; gone: number[] }> =>
       inTurn(owner, async () => {
-        const held = await entries(owner, 'current'), always = held.filter(isAlways)
+        const held = await entries(owner, 'current'), always = held.filter(isAlways), isSure = !('since' in before)
+        const known = isSure ? before : new Set((await entries(owner, 'history')).flatMap(({ id, validity }) => (validity?.end && validity.end >= before.since ? id : [])))
         // What took the place of something tells what that was. So nothing that is over is hidden.
         const { items } = words.trim() && held.length > always.length ? await lyntai.recall({ taskKey: taskOf(owner), query: words, detail: 'full', ...COMES, where: (one) => !!one.validity?.end || (!isAlways(one) && !known.has(one.id)) }) : { items: [] }
         const fresh = [...always.filter(({ id }) => !known.has(id)), ...items], still = [...known].filter((id) => held.some((one) => one.id === id))

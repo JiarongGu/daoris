@@ -26,8 +26,9 @@ const BY_TOOL = 'What will help whoever works in this project next, keep with th
 type Parts = { data: string; orca(): Orca; settings: ReturnType<typeof openSettings>; memories: Memories }
 /** Before Orca is started: an agent can go to work right away. */
 export function openProjects({ data, orca, settings, memories }: Parts) {
-  /** What the agent of each conversation has been told of its project, until this process ends. After that it is told once more. */
-  const told = new Map<string, { standing: string; known: ReadonlySet<number> }>()
+  /** What the agent of each conversation has been told of its project in the context it is in, until this process ends. In another one it is told once more.
+   *  `known` is missing where nobody can say what it knows of what is kept there. */
+  const told = new Map<string, { context: string; standing: string; known?: ReadonlySet<number> | undefined }>()
   const saysOf = (folder: string): ProjectSays => settings.now.projects[folderKey(folder)] ?? {}
   /** Orca has a project for what belongs to none, in Daoris's own folder. One there that the person had by a name is a project all the same. */
   const isHome = (folder: string): boolean => folder.startsWith(data) && !Object.hasOwn(settings.now.projects, folderKey(folder))
@@ -75,20 +76,18 @@ export function openProjects({ data, orca, settings, memories }: Parts) {
       const { [id]: _, ...others } = settings.now.about
       settings.change({ about: project === undefined ? others : { ...others, [id]: { project, ...(alone ? { alone } : {}) } } })
     },
-    /** What an agent is told of the project it works in, ahead of these words: all that it has not been told, and what does not hold any more. `given` is
-     *  called once it has it. */
-    async tells(sessionId: string, words: string): Promise<{ text: string; given(): void } | undefined> {
+    /** What an agent is told of the project it works in, ahead of these words: all that it has not been told in this context, and what does not hold any more.
+     *  `began` is when the conversation did: something of the contexts before can have come along. `given` is called once it has it. */
+    async tells(sessionId: string, words: string, { context, began }: { context: string; began: Date }): Promise<{ text: string; given(): void } | undefined> {
       const about = aboutOf(sessionId)
       if (!about) return
-      const { memory = 'daoris', rules } = saysOf(about.folder), was = told.get(sessionId) ?? { standing: '', known: new Set<number>() }, isKept = memory === 'daoris' && !about.alone
-      const { text: known, gone, ...now } = isKept ? await memories.tells(ownerOf(about.folder), words, was.known) : { text: '', gone: [], known: was.known }
+      const { memory = 'daoris', rules } = saysOf(about.folder), last = told.get(sessionId), was = last?.context === context ? last : undefined, isKept = memory === 'daoris' && !about.alone
+      const { text: known, gone, ...now } = isKept ? await memories.tells(ownerOf(about.folder), words, was?.known ?? { since: began }) : { text: '', gone: [], known: was?.known }
       const standing = [rules && `This holds for all work here, in the person's words:\n${rules}`, !about.alone && memory === 'documents' && IN_DOCUMENTS, memory === 'none' && NOWHERE, isKept && BY_TOOL].filter(Boolean).join('\n\n')
-      const text = [standing !== was.standing && standing, known, gone.length > 0 && `This does not hold here any more: ${gone.map((id) => `[${id}]`).join(', ')}`].filter(Boolean).join('\n\n')
+      const text = [standing !== (was?.standing ?? '') && standing, known, gone.length > 0 && `This does not hold here any more: ${gone.map((id) => `[${id}]`).join(', ')}`].filter(Boolean).join('\n\n')
       if (!text) return
-      return { text: `## The project: ${nameOf(about)}\n\n${text}`, given: () => void told.set(sessionId, { standing, known: now.known }) }
+      return { text: `## The project: ${nameOf(about)}\n\n${text}`, given: () => void told.set(sessionId, { context, standing, known: now.known }) }
     },
-    /** What the agent of that conversation was told may be gone from what it knows: it went back to before that, or its maker made a summary of it all. */
-    untold: (sessionId: string): void => void told.delete(sessionId),
     /** With which the agent of that conversation goes through what is known in its project, and adds to it. None where nothing is kept here for one. */
     toolsIn(sessionId: string): Tool[] {
       const folder = keepsIn(sessionId)

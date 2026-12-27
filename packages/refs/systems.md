@@ -42,7 +42,7 @@ Orca 的后台整个打包进来，用它自己的 `backend/core-runtime.ts` 起
 | 给对话起名字 | `runtime/agent-session/naming/` | 照会话的账号另外启动一次那一家的程序，只为起名。道衍只多说一句：用第一句话的语言 | 在用 |
 | 换模型、力度、许可 | 随会话主机；提示在 `../shared/native-chat/transcript/notices/agent-permission-next-message-notice.ts` | 会话开着就能换，不用重开。正在做的一轮照原来的做完，它在会话里留一条提示，道衍的窗口认出来照着显示。DeepSeek harness 的只管它自己的 agent | 在用 |
 | 换厂家 | 随会话主机；在 `native-chat/agent-session-wire/operations/` | 同一段会话里换，等原来那家没有活了才换，换的那一刻许可只会变紧，写给接手那一家的摘录也是它的，最多 36,000 字。DeepSeek harness 没有 | 在用 |
-| 话前面带的 | 随会话主机的 `turnContext` | 它记着 agent 听过哪一份，变了才补上。道衍在这里加三样：没有 git 的文件夹里别盖原件；这个项目的规矩和记得的，退回或压缩以后再说一遍；伙伴想起来的、旁听到的 | 在用 |
+| 话前面带的 | 随会话主机的 `turnContext` | 它记着 agent 听过哪一份，变了才补上。道衍在这里加三样：没有 git 的文件夹里别盖原件；这个项目的规矩和记得的，换了一家、退回或压缩以后再说一遍，听过哪一份照它的办法认；伙伴想起来的、旁听到的 | 在用 |
 | 上下文用了多少 | 随会话主机 | 各家报多少就有多少，Claude 有分项 | 在用 |
 | 后台的命令、派出去的下手 | 随会话主机；记在 `agent-hooks/server/agent-hook-server.ts` | 记的这一处是它收各家钩子的服务，这里只用来记，不启动，也不监听端口 | 在用 |
 | 读懂工具调用 | `../shared/native-chat/tools/`、`../shared/native-chat/input/task-lists/` | 各家给工具起的名字归成几类，从参数和结果里认出改了哪几行，和它自己列的步骤。都是不碰 Node 的函数，窗口的页面直接用。DeepSeek harness 的只认它自己的工具 | 在用 |

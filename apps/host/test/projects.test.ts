@@ -65,6 +65,50 @@ test('what one agent has kept in a project the next one is told there, a compani
   await again.close()
 })
 
+test('another maker\'s agent is told of the project anew, and one that was taken back of what holds no more, a companion too', { timeout: 90_000 }, async (t) => {
+  const at = place('project-heard'), host = await openHost(t, at, played(at)), { project, workspace } = await host.call('project.open', { path: at('workspace') })
+  const keep = (text: string) => host.call('project.keep', { project, text }), hers = (sessionId: string) => lines(at('acts.jsonl')).filter((one) => one.session === sessionId)
+  const tell = async (sessionId: string, words: string, agent?: string): Promise<string> => {
+    await host.say(sessionId, words, agent ? { targetSelection: { agent, options: {} } } : {})
+    const { heard } = await until(`"${words}" to be heard`, () => hers(sessionId).find((one) => one.heard?.endsWith(words) && (!agent || one.agent === agent)))
+    await until('the turn to end', () => host.statuses.get(sessionId)?.status === 'idle')
+    return heard
+  }
+  const back = async (sessionId: string, words: string) => {
+    const { itemId } = host.find('message', (item) => item.sessionId === sessionId && item.body.role === 'user' && textOf(item) === words)!
+    await host.call('talk.rewind', { sessionId, itemId })
+  }
+  await keep('Dates are written day first.')
+  const talk = await host.begin('codex', workspace)
+  assert.match(await tell(talk, 'one'), /\[1\] the person, [-\d]+: Dates are written day first\./)
+  await tell(talk, 'two')
+  await host.call('project.takeBack', { project, id: 1 })
+  await back(talk, 'two')
+  assert.match(await tell(talk, 'three'), /This does not hold here any more: \[1\]/, 'the first words are still there, and what came with them')
+  assert.doesNotMatch(await tell(talk, 'four'), /The project:/)
+  // Its maker makes a summary of it all while words are on their way.
+  await tell(talk, 'SUMS')
+  assert.match(await tell(talk, 'and then'), /What will help whoever works in this project next/)
+  assert.doesNotMatch(await tell(talk, 'and now'), /The project:/)
+
+  await keep('Albums are in English.')
+  assert.match(await tell(talk, 'five', 'claude'), /What will help whoever works in this project next[^]*Albums are in English\./)
+  await host.call('project.change', { project, memory: 'none' })
+  assert.match(await tell(talk, 'six', 'codex'), /The person wants nothing kept/)
+  await host.call('project.change', { project, memory: 'daoris' })
+
+  const { id: ann } = await host.call('companion.add', { name: 'Ann', maker: 'claude', nature: 'Calm.' }), { sessionId: withAnn } = await host.orca('bots.session.start', { botId: ann })
+  await host.call('project.about', { id: withAnn, project })
+  await host.follow(withAnn)
+  await tell(withAnn, 'seven')
+  await tell(withAnn, 'eight')
+  await back(withAnn, 'seven')
+  assert.match(await tell(withAnn, 'nine'), /Albums are in English\./)
+  assert.doesNotMatch(await tell(withAnn, 'ten'), /The project:/, 'and it is told once')
+  assert.doesNotMatch(host.log(), /delivering a queued message failed/)
+  await host.close()
+})
+
 test('what a companion makes where no project was chosen is told of, and not what is hers to go by', { timeout: 60_000 }, async (t) => {
   const at = place('project-none'), host = await openHost(t, at, played(at)), since = Date.now()
   mkdirSync(at('other'))

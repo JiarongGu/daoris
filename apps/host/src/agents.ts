@@ -1,6 +1,6 @@
 // The makers and their agents: which there are, what each is started with, what goes ahead of the words to it, and which models it offers.
 import {
-  agentChatPermissionModes, modelName, setHostNeeds, STRUCTURED_AGENT_RUNTIME_METADATA, structuredAgentRuntimeMetadata, tuiAgentDisplayName, WITH_FILES,
+  agentChatPermissionModes, agentSessionInstructionsContext, modelName, setHostNeeds, STRUCTURED_AGENT_RUNTIME_METADATA, structuredAgentRuntimeMetadata, tuiAgentDisplayName, WITH_FILES,
   type HostNeeds, type Model, type SendBody
 } from '@daoris/refs/orca'
 import { createHash } from 'node:crypto'
@@ -40,16 +40,20 @@ type Ahead = {
 export function prepareAgents({ orca, projects, tools, hasGit, programs, startedWith, begins, brings }: Ahead): void {
   setHostNeeds((theirs) => {
     const ahead = (which: 'plan' | 'launchUpdate'): HostNeeds['turnContext']['plan'] => async (sessionId, message, held, ...about) => {
-      const plan = await theirs.turnContext[which](sessionId, message, held, ...about), { provider, options, location } = conversations().deps.store.getRecord(sessionId)!
+      const recordOf = () => conversations().deps.store.getRecord(sessionId)!
+      // What an agent was told holds for as long as this is the same. It is asked before anything is waited for, as Orca asks it: a maker can make a summary
+      // while the words are on their way, and what comes with them is in the context before that then.
+      const context = `${agentSessionInstructionsContext(recordOf())} ${theirs.turnContext.compactionGeneration?.(sessionId) ?? 0}`
+      const plan = await theirs.turnContext[which](sessionId, message, held, ...about), { provider, options, location, createdAt } = recordOf()
       begins(sessionId, provider, options?.effort ?? null)
       // Where there is no git, nobody but the person writes over a file. A companion is told so among all else.
       const goes = plan || held !== null || hasGit(location.workspaceId) || companionIn(orca(), sessionId) ? plan : { text: WITH_FILES, instructionsKey: KEY, given() {} }
-      const more = await projects.tells(sessionId, wordsOf(message)).catch((error) => console.error('an agent was told nothing of its project', error))
+      const more = await projects.tells(sessionId, wordsOf(message), { context, began: new Date(createdAt) }).catch((error) => console.error('an agent was told nothing of its project', error))
       if (!more) return goes
       return {
         ...goes, text: [goes?.text, more.text].filter(Boolean).join('\n\n'),
-        given() {
-          goes?.given()
+        given(receipt) {
+          goes?.given(receipt)
           more.given()
         }
       }
@@ -66,10 +70,6 @@ export function prepareAgents({ orca, projects, tools, hasGit, programs, started
         ...theirs.turnContext,
         plan: ahead('plan'),
         launchUpdate: ahead('launchUpdate'),
-        compacted(sessionId, held) {
-          projects.untold(sessionId)
-          theirs.turnContext.compacted?.(sessionId, held)
-        },
         async mentions(sessionId, message) {
           const bot = companionIn(orca(), sessionId)
           return [await theirs.turnContext.mentions?.(sessionId, message), ...(bot ? await brings(bot, wordsOf(message)) : [])].filter(Boolean).join('\n\n') || null

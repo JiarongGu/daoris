@@ -52,6 +52,8 @@ export { createStructuredAgentSessionOperationId } from '../../../refs/orca/src/
 /** Where files that come with a message are kept, each under a folder of its own that the agents may read. */
 export { getAgentSessionAttachmentStore } from '../../../refs/orca/src/main/native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 export { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../refs/orca/src/shared/agent-session/agent-session-attachments'
+/** What an agent has heard is known by this: another maker's agent, one that went back, and one whose conversation was cleared are each in another. */
+export { agentSessionInstructionsContext } from '../../../refs/orca/src/main/runtime/agent-session/records/agent-session-instructions-receipt'
 /** Every conversation, in the one host there is of them. */
 export { getStructuredAgentSessionHost } from '../../../refs/orca/src/main/native-chat/agent-session-wire/host/structured-agent-session-registry'
 /** Opens a file only if it is one, and reads no more of it than is allowed. */

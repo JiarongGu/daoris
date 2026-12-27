@@ -342,7 +342,7 @@ async function signInToCodex(type, reply) {
 }
 const window = (resetsAt) => ({ usedPercent: resetsAt ? 100 : 20, windowDurationMins: 300, resetsAt: Math.ceil((resetsAt || Date.now() + 3_600_000) / 1000) })
 const codex = {
-  handle({ id, method, params, result }) {
+  async handle({ id, method, params, result }) {
     if (method === undefined) return waiting.get(id)?.(result)
     if (id === undefined) return
     const reply = (value) => send({ id, result: value })
@@ -395,6 +395,11 @@ const codex = {
       turns.push({ type: 'user_message', id: turnId, message: params.input.map(({ text }) => text ?? '').join(''), timestamp: new Date().toISOString(), model: report.model, effort: report.effort ?? 'low' })
       keepTurns()
       const itemId = `reply-${turnId}`
+      // Told so, it makes a summary of all there was, and says only after that that it has these words.
+      if (script && turns.at(-1).message.split('\n').at(-1).includes('SUMS')) {
+        notify('item/completed', { turnId, item: { type: 'contextCompaction', id: `summary-${turnId}` } })
+        await delay(300)
+      }
       reply({ turn: { id: turnId, status: 'inProgress' } })
       notify('thread/status/changed', { status: { type: 'active' } })
       notify('turn/started', { turn: { id: turnId, status: 'inProgress' } })
