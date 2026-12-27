@@ -72,7 +72,7 @@ function Panel({ open, close, registry, placeholder, sources, fallback, footer, 
 }) {
   const labels = useLabels(), id = useId(), panel = useRef<HTMLDivElement>(null), field = useRef<HTMLInputElement>(null), list = useRef<HTMLDivElement>(null);
   const [text, setText] = useState(""), [pages, setPages] = useState<Command[]>([]), [got, setGot] = useState<Readonly<Record<string, Got>>>({}), [again, setAgain] = useState(0);
-  const { commands, recent, running } = useCommandSnapshot(), page = pages.at(-1), pointer = useRef({ x: -1, y: -1 }), path = pages.map(page => page.id).join("\n");
+  const { commands, recent, running } = useCommandSnapshot(), page = pages.at(-1), path = pages.map(page => page.id).join("\n");
   const { wrap } = useLayer({ open, panel, modal: true, outside: false, focus: () => field.current, onDismiss: () => { if (text) setText(""); else close(); } });
 
   // Which places are looked in for what was typed.
@@ -132,7 +132,7 @@ function Panel({ open, close, registry, placeholder, sources, fallback, footer, 
   const extra = !groups.some(group => group.hits.length) && query && !busy ? fallback?.(query) ?? null : null;
   const lines = useMemo(() => [...groups.flatMap(group => group.hits.map(hit => ({ key: `${group.id}/${hit.command.id}`, command: hit.command }))), ...extra ? [{ key: "fallback", command: extra }] : []], [groups, extra?.id, extra?.title]);
   // What somebody went to stays pointed at while results come and go, and nothing takes its place.
-  const { at, point } = usePointed(lines, line => line.key, Math.max(0, lines.findIndex(line => !line.command.disabled)), path + "\n\n" + text), current = lines[at];
+  const { at, point, over } = usePointed(lines, line => line.key, Math.max(0, lines.findIndex(line => !line.command.disabled)), path + "\n\n" + text), current = lines[at];
 
   useLayoutEffect(() => {
     const on = list.current?.querySelector<HTMLElement>("[data-active]");
@@ -162,21 +162,17 @@ function Panel({ open, close, registry, placeholder, sources, fallback, footer, 
     else if (event.key === "ArrowUp" || event.ctrlKey && !event.shiftKey && event.key === "p") move(-1);
     else if (event.key === "PageDown") move(8, false);
     else if (event.key === "PageUp") move(-8, false);
-    else if (event.key === "Enter") { event.preventDefault(); if (current && !event.repeat) choose(current.command, event.ctrlKey || event.metaKey); }
+    else if (event.key === "Enter") { event.preventDefault(); const line = point(); if (line && !event.repeat) choose(line.command, event.ctrlKey || event.metaKey); }
     else if (event.key === "Backspace" && !text && page) { event.preventDefault(); back(); }
     else if (event.key === "Tab" && !event.shiftKey && current?.command.children) { event.preventDefault(); choose(current.command); }
   };
 
+  let place = 0;
   const row = (key: string, hit: Hit) => {
-    const { command } = hit, on = current?.key === key, going = running.has(command.id), keys = registry.keysOf(command.id)[0] ?? (typeof command.shortcut === "string" ? command.shortcut : command.shortcut?.[0]);
+    const { command } = hit, to = place++, on = current?.key === key, going = running.has(command.id), keys = registry.keysOf(command.id)[0] ?? (typeof command.shortcut === "string" ? command.shortcut : command.shortcut?.[0]);
     return <div key={key} id={`${id}-${key}`} role="option" aria-selected={on} aria-disabled={!!command.disabled || going || undefined} className="du-navigation-palette-item" data-active={on ? "" : undefined} data-danger={command.danger ? "" : undefined}
-      onPointerMove={event => {
-        // The list moving under a still pointer is not the pointer choosing.
-        if (event.clientX === pointer.current.x && event.clientY === pointer.current.y) return;
-        pointer.current = { x: event.clientX, y: event.clientY };
-        if (!on) point(lines.findIndex(line => line.key === key));
-      }}
-      onMouseDown={event => event.preventDefault()} onClick={event => choose(command, event.ctrlKey || event.metaKey)}>
+      {...over(to)}
+      onMouseDown={event => event.preventDefault()} onClick={event => { point(to); choose(command, event.ctrlKey || event.metaKey); }}>
       <span className="du-navigation-palette-icon">{going ? <Spinner /> : drawIcon(command.icon)}</span>
       <span className="du-navigation-palette-words"><span className="du-navigation-palette-name"><Highlight ranges={hit.ranges}>{command.title}</Highlight></span>
         {(typeof command.disabled === "string" || command.description) && <span className="du-navigation-palette-detail">{typeof command.disabled === "string" ? command.disabled : command.description}</span>}</span>

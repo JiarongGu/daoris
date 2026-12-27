@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type Ref, type RefCallback, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type Ref, type RefCallback, type RefObject } from "react";
 import { stride } from "./focus.ts";
 import { isComposing, mergeRefs, writeClipboard } from "./utils.ts";
 
@@ -239,11 +239,16 @@ export function useNow(interval = 1000): number {
   return now;
 }
 
-export interface Pointed {
-  /** 眼下指着第几行，-1 是谁也没指。 */
+export interface Pointed<T> {
+  /** 眼下指着第几行，-1 是谁也没指。只拿来画。 */
   at: number;
-  /** 人指到第几行：方向键、鼠标、点。给 -1 是不再指着，回到起点。 */
-  point: (at: number) => void;
+  /**
+   * 人对第几行动了手：走到、点到。不写第几行，就是眼下亮着的这一行：回车要它、勾上它、替它调别的，都先从这里拿。
+   * 拿了就算指过它，答的是那一行；没有可拿的答 undefined。给 -1 是放开，回到起点。
+   */
+  point: (to?: number) => T | undefined;
+  /** 铺在第几行上：鼠标真的动到它就算指到它，本来就亮着也算。 */
+  over: (to: number) => { onPointerMove: (event: PointerEvent) => void };
   /** 人指过的那一行没了，等着重新指。这时回车不起作用。 */
   gone: boolean;
 }
@@ -251,17 +256,33 @@ export interface Pointed {
 /**
  * 一列里眼下指着哪一行，回车要的就是它。名单随时会自己变：
  * 人没动过，停在 start 给的那一行，跟着名单走；人自己指过，认的是那一行，不是第几行，它挪了就跟过去，没了就谁也不指，不换成别的。
+ * keyOf 给真正认得出它的那个值，例如编号，不是显示的名字：名字会重。
  * reset 变了（换了查询、重新打开）从头来。
  */
-export function usePointed<T>(rows: readonly T[], keyOf: (row: T) => string, start: number, reset?: unknown): Pointed {
+export function usePointed<T>(rows: readonly T[], keyOf: (row: T) => string, start: number, reset?: unknown): Pointed<T> {
   const [own, setOwn] = useState<string>();
+  const mouse = useRef("");
   const [seen, setSeen] = useState(reset);
   const fresh = !Object.is(seen, reset);
   if (fresh) { setSeen(reset); setOwn(undefined); }
   const held = fresh ? undefined : own, found = held === undefined ? -1 : rows.findIndex((row) => keyOf(row) === held);
+  const at = held === undefined ? Math.min(start, rows.length - 1) : found;
+  const point = (to?: number) => {
+    const row = rows[to ?? at];
+    if (row !== undefined || to !== undefined) setOwn(row === undefined ? undefined : keyOf(row));
+    return row;
+  };
   return {
-    at: held === undefined ? Math.min(start, rows.length - 1) : found,
-    point: (at) => { const row = rows[at]; setOwn(row === undefined ? undefined : keyOf(row)); },
+    at, point,
+    over: (to) => ({
+      onPointerMove: ({ clientX, clientY }) => {
+        // 名单在不动的鼠标下面挪过去，不是人在指。
+        const spot = `${clientX},${clientY}`;
+        if (spot === mouse.current) return;
+        mouse.current = spot;
+        point(to);
+      },
+    }),
     gone: held !== undefined && found < 0,
   };
 }

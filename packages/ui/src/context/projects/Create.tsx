@@ -113,7 +113,7 @@ export function ProjectPicker({ projects, value, onChange, onCreate, allowNone =
     ...(onCreate ? [{ kind: "create" as const, name: query.trim() }] : []),
   ];
   const start = query ? 0 : Math.max(0, rows.findIndex((row) => row.kind === "project" ? row.project.id === value : row.kind === "none" && !value));
-  const { at: active, point } = usePointed(rows, (row) => row.kind === "project" ? `project/${row.project.id}` : row.kind, start, `${open}/${query}`);
+  const { at: active, point, over } = usePointed(rows, (row) => row.kind === "project" ? `project/${row.project.id}` : row.kind, start, `${open}/${query}`);
   const list = `${id ?? "du-context-picker"}-list`;
   const close = () => { setOpen(false); setQuery(""); };
   const choose = (row: (typeof rows)[number] | undefined) => {
@@ -137,7 +137,7 @@ export function ProjectPicker({ projects, value, onChange, onCreate, allowNone =
           <div onKeyDown={(event) => {
             if (isComposing(event)) return;
             if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); point(stride(event.key, active, rows.length) ?? -1); }
-            else if (event.key === "Enter") { event.preventDefault(); choose(rows[active]); }
+            else if (event.key === "Enter") { event.preventDefault(); choose(point()); }
           }}>
             <div className="du-foundation-field">
               <Icon name="search" size="md" />
@@ -148,7 +148,7 @@ export function ProjectPicker({ projects, value, onChange, onCreate, allowNone =
                 const selected = row.kind === "project" ? row.project.id === value : row.kind === "none" && !value;
                 return (
                   <div key={row.kind === "project" ? row.project.id : row.kind} role="option" id={`${list}-${index}`} aria-selected={selected} data-active={index === active || undefined} className="du-context-picker-row"
-                    ref={(node) => { if (index === active) node?.scrollIntoView({ block: "nearest" }); }} onPointerMove={() => { if (index !== active) point(index); }} onClick={() => choose(row)}>
+                    ref={(node) => { if (index === active) node?.scrollIntoView({ block: "nearest" }); }} {...over(index)} onClick={() => choose(row)}>
                     {row.kind === "project" ? <ProjectMark project={row.project} size="sm" /> : <span className="du-context-picker-icon"><Icon name={row.kind === "create" ? "plus" : "chat"} size="md" /></span>}
                     <span className="du-context-grow">
                       <span className="du-context-clip du-context-block">{row.kind === "project" ? <Highlight query={query}>{row.project.name}</Highlight> : row.kind === "create" ? (row.name ? `${w.create}“${row.name}”` : w.create) : w.none}</span>

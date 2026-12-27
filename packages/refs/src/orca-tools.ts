@@ -30,5 +30,7 @@ export { normalizeToolInput, toolFilePath, toolInputCommand } from '../../../ref
 export { joinHostModelListingWait } from '../../../refs/orca/src/shared/agent-session/options/model-catalog/host-model-listing-waits'
 /** Whether a maker says how hard a model can think only when it is asked about that one. */
 export { usesModelSpecificAcpEfforts } from '../../../refs/orca/src/shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+/** How hard an agent can think, from the least to the most, whichever way round its maker says it, and which levels have such a place at all. */
+export { KNOWN_EFFORT_LEVELS, orderEffortLevels } from '../../../refs/orca/src/shared/agent-session/options/view/effort-level-order'
 /** A model by the name people know it by, out of what its maker's program calls it. */
 export { unlistedModelLabel as modelName } from '../../../refs/orca/src/shared/agent-session/options/model-catalog/model-id-label'

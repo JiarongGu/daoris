@@ -7,7 +7,7 @@ import { Badge } from "../../foundation/Status.tsx";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { matchText } from "../../forms/core/match.ts";
 import { stride } from "../../foundation/focus.ts";
-import { useLatest, usePointed, useTypeahead } from "../../foundation/hooks.ts";
+import { useLatest, usePointed, useTypeahead, type Pointed } from "../../foundation/hooks.ts";
 import { Icon, renderIcon, type IconSource } from "../../foundation/Icon.tsx";
 import { findByPrefix } from "../../foundation/search.ts";
 import { cx, isComposing, type RootProps } from "../../foundation/utils.ts";
@@ -56,27 +56,26 @@ export function Marked({ text, ranges }: { text: string; ranges?: readonly (read
   return <>{out}</>;
 }
 
-export interface OptionCursor {
+export interface OptionCursor extends Omit<Pointed<string>, "at"> {
   active: number;
-  setActive: (at: number) => void;
   onKeyDown: (event: KeyboardEvent) => boolean;
 }
 
 /** 只管光标在哪一行，keys 是每一行的名字。名单自己变了怎么办，见 usePointed。处理了的按键返回 true。 */
 export function useOptionCursor(keys: readonly string[], start: number, onPick: (at: number) => void, reset: unknown): OptionCursor {
-  const { at, point: setActive, gone } = usePointed(keys, key => key, start, reset), count = keys.length;
+  const { at, point, over, gone } = usePointed(keys, key => key, start, reset), count = keys.length;
   const pick = useLatest(onPick);
   return {
-    active: at, setActive,
+    active: at, point, over, gone,
     onKeyDown(event) {
       if (isComposing(event) || event.altKey || event.ctrlKey || event.metaKey || (count === 0 && !gone)) return false;
       // 指过的那一行没了，回车到这里为止，不选别的，也不漏给外面当成发送。
-      if (event.key === "Enter") { event.preventDefault(); if (at >= 0) { setActive(at); pick(at); } return true; }
+      if (event.key === "Enter") { event.preventDefault(); if (point() !== undefined) pick(at); return true; }
       // Home、End 归搜索框里的光标，没有搜索框的列表另外接。
       const to = event.key === "Home" || event.key === "End" ? null : stride(event.key, at, count, { page: 8 });
       if (to === null) return false;
       event.preventDefault();
-      setActive(to);
+      point(to);
       return true;
     },
   };
@@ -110,16 +109,17 @@ export interface OptionRowProps {
   multiple?: boolean | undefined;
   onSelect: () => void;
   onAlso?: (() => void) | undefined;
-  onHover: () => void;
+  /** 这一行的 `over`，见 usePointed。 */
+  over: ReturnType<OptionCursor["over"]>;
 }
 
-export function OptionRow({ item, id, active, selected, multiple, onSelect, onAlso, onHover }: OptionRowProps) {
+export function OptionRow({ item, id, active, selected, multiple, onSelect, onAlso, over }: OptionRowProps) {
   return (
     <div id={id} role="option" aria-selected={!!selected} aria-disabled={item.unavailable ? true : undefined} data-active={active} data-tone={item.tone}
       className="du-prompt-option"
       // 焦点留在搜索框或列表上，按下不抢。
       onMouseDown={event => event.preventDefault()}
-      onPointerMove={() => { if (!active) onHover(); }}
+      {...over}
       onClick={onSelect}>
       {multiple && <span className="du-prompt-option-box" aria-hidden="true">{selected && <Icon name="check" size="xs" />}</span>}
       {item.icon && <span className="du-prompt-option-icon">{renderIcon(item.icon, "md")}</span>}
@@ -180,22 +180,22 @@ export function OptionList({ label, items, value, onSelect, onAlso, multiple, se
   const typed = useTypeahead();
   const jump = (event: KeyboardEvent) => {
     if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.key === " ") { event.preventDefault(); pick(cursor.active); return; }
+    if (event.key === " ") { event.preventDefault(); if (cursor.point() !== undefined) pick(cursor.active); return; }
     const found = findByPrefix(shown, cursor.active, typed(event.key), item => item.label);
-    if (found >= 0) cursor.setActive(found);
+    if (found >= 0) cursor.point(found);
   };
   const join = (at: number) => {
     const item = shown[at];
     if (!item?.also || (!isOn(item.id) && item.unavailable)) return;
-    cursor.setActive(at);
+    cursor.point(at);
     onAlso?.(item.id);
   };
   const keys = (event: KeyboardEvent) => {
     if (onAlso && event.key === "Enter" && (event.ctrlKey || event.metaKey) && !isComposing(event)) { event.preventDefault(); join(cursor.active); return; }
     if (cursor.onKeyDown(event)) return;
     if (search !== undefined || isComposing(event)) return;
-    if (event.key === "Home") { event.preventDefault(); cursor.setActive(0); }
-    else if (event.key === "End") { event.preventDefault(); cursor.setActive(shown.length - 1); }
+    if (event.key === "Home") { event.preventDefault(); cursor.point(0); }
+    else if (event.key === "End") { event.preventDefault(); cursor.point(shown.length - 1); }
     else jump(event);
   };
   const current = cursor.active >= 0 ? `${id}-${cursor.active}` : undefined;
@@ -219,7 +219,7 @@ export function OptionList({ label, items, value, onSelect, onAlso, multiple, se
           return (
             <div key={item.id} role="presentation">
               {head && <div className="du-prompt-options-group" role="presentation">{head}</div>}
-              <OptionRow item={item} id={`${id}-${at}`} active={at === cursor.active} selected={isOn(item.id)} multiple={multiple} onSelect={() => { cursor.setActive(at); pick(at); }} onAlso={onAlso && (() => join(at))} onHover={() => cursor.setActive(at)} />
+              <OptionRow item={item} id={`${id}-${at}`} active={at === cursor.active} selected={isOn(item.id)} multiple={multiple} onSelect={() => { cursor.point(at); pick(at); }} onAlso={onAlso && (() => join(at))} over={cursor.over(at)} />
             </div>
           );
         })}

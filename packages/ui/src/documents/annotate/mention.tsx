@@ -27,7 +27,7 @@ export function useMentions(field: RefObject<HTMLTextAreaElement | null>, text: 
   const [query, setQuery] = useState<Query | null>(null);
   const typed = fold(query?.text ?? "");
   const found = query ? people.filter((person) => fold(person.name).includes(typed) || pinyinInitials(person.name).startsWith(typed)).slice(0, 8) : [];
-  const { at, point } = usePointed(found, (person) => person.id, 0, query && `${query.from}/${query.text}`);
+  const { at, point, over, gone } = usePointed(found, (person) => person.id, 0, query && `${query.from}/${query.text}`);
   useLayoutEffect(() => {
     if (caret.current !== undefined) field.current?.setSelectionRange(caret.current, caret.current);
     caret.current = undefined;
@@ -45,11 +45,11 @@ export function useMentions(field: RefObject<HTMLTextAreaElement | null>, text: 
     setText(text.slice(0, query.from) + name + text.slice(query.to));
     setQuery(null);
   };
-  /** 列表开着时先归它用，用掉了返回 true。 */
+  /** 列表开着时先归它用，用掉了返回 true。指过的那一位没了，回车也到这里为止，不漏成换行。 */
   const press = (event: KeyboardEvent): boolean => {
-    if (found.length === 0 || event.ctrlKey || event.metaKey) return false;
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") point(stride(event.key, at, found.length)!);
-    else if (event.key === "Enter" || event.key === "Tab") insert(found[at]);
+    if ((found.length === 0 && !gone) || event.ctrlKey || event.metaKey) return false;
+    if (found.length > 0 && (event.key === "ArrowDown" || event.key === "ArrowUp")) point(stride(event.key, at, found.length)!);
+    else if (event.key === "Enter" || event.key === "Tab") insert(point());
     else if (event.key === "Escape") setQuery(null);
     else return false;
     event.preventDefault();
@@ -64,7 +64,7 @@ export function useMentions(field: RefObject<HTMLTextAreaElement | null>, text: 
     list: found.length > 0 && (
       <Popup id={id} role="listbox" aria-label={words.mention} anchor={field.current} align="start" stay onClose={() => setQuery(null)} className="du-documents-mentions" onMouseDown={(event) => event.preventDefault()}>
         {found.map((person, index) => (
-          <div key={person.id} id={`${id}-${index}`} role="option" aria-selected={index === at} onPointerMove={() => { if (index !== at) point(index); }} onClick={() => insert(person)}>
+          <div key={person.id} id={`${id}-${index}`} role="option" aria-selected={index === at} {...over(index)} onClick={() => insert(person)}>
             <PersonName name={person.name} avatar={<Avatar name={person.name} src={person.avatar} kind={person.kind} size="xs" decorative />} details={[person.role]} />
           </div>
         ))}

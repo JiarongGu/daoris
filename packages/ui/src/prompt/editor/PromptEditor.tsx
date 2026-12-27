@@ -222,8 +222,6 @@ export function PromptEditor({
   const spot = match ? `${match.trigger}${match.from}` : "";
   if (closed && closed !== spot) setClosed("");
   const suggest = useSuggest(sources, match && closed !== spot ? match : undefined);
-  const hopeless = !!match && !suggest.busy && suggest.flat.length === 0 && match.query.length > 12;
-  const open = !!match && closed !== spot && !hopeless;
 
   const leave = () => suggest.leave();
   const choose = (index: number) => {
@@ -251,6 +249,9 @@ export function PromptEditor({
   };
   const firstFree = Math.max(0, suggest.flat.findIndex(row => !row.item.unavailable));
   const cursor = useOptionCursor(useMemo(() => suggest.flat.map(({ source, item }) => `${source.id}/${item.id}`), [suggest.flat]), firstFree, choose, `${spot}|${match?.query}|${suggest.path.length}`);
+  // 写了这么长还没有相符的，多半不是在找谁，面板让开；人已经指过一个的不让，不然回车会把半个名字发出去。
+  const hopeless = !!match && !suggest.busy && suggest.flat.length === 0 && match.query.length > 12 && !cursor.gone;
+  const open = !!match && closed !== spot && !hopeless;
 
   /* ------------------------------------------------ 浅色建议 */
   const end = draftLength(value);

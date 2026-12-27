@@ -164,7 +164,7 @@ export type SessionOptions = {
   current: { model?: string; fallbackModel?: string; effort?: string; permissionMode?: string }
 }
 /** `listingInProgress` is there as long as it is still being read, also beside what was read before. `unavailable` says why its agent cannot
- *  work here at all, where that is known. That its program was asked and gave nothing is not said, but by `isLeftOver`. */
+ *  work here at all, where that is known. That its program was asked and gave nothing is not said, but by `readModelList`. */
 export type ModelList = ({ origin: 'unknown' } | { origin: 'live-session' | 'probe'; models: readonly Model[]; fetchedAt: number }) & { listingInProgress?: true; unavailable?: { reason: 'notSignedIn' | 'cliMissing' | 'agentCommandNotRunnable' } }
 
 /** What is said in the middle of a turn joins it, or the agent takes it only once Orca has cancelled the turn. */
@@ -196,16 +196,16 @@ export interface ConversationHost {
       listConversations(): ConversationRecord[]
       updateRecord(sessionId: string, command: { kind: 'commit-provider-switch'; commit: Switched }): Promise<unknown>
       /** As `setOption` does in the end. That one waits for what is under way in the conversation, and this does not. While an agent is
-       *  being started neither does it. */
-      replaceSessionOptions(change: { sessionId: string; fence: number; permissionMode: PermissionMode; now: number }): Promise<unknown>
+       *  being started neither does it. `options` are all there are from then on, so that one of them can be let go. */
+      replaceSessionOptions(change: { sessionId: string; fence: number; now: number } & ({ permissionMode: PermissionMode } | { options: Readonly<Record<string, string>> })): Promise<unknown>
     }
   }
   subscribeStatus(input: { id: string; emit(event: StatusEvent): void }): () => void
   /** Has the maker's program asked where nothing is known or that is old, and answers at once with what is. `waitForListing` answers when
    *  more of it is known, or after half a minute. Where nothing could be read it holds back for a while, unless it is to
    *  `relist`, which goes with waiting: without that the answer is as it was before. With `selectedModel` it is also asked how hard that one
-   *  can think, where its maker says so only then. */
-  readModelCatalog(request: { agent: string; workspacePath?: string; selectedModel?: string; waitForListing?: boolean; relist?: true }): Promise<ModelList>
+   *  can think, where its maker says so only then. With `savedOnly` it starts no program and says what is known. */
+  readModelCatalog(request: { agent: string; workspacePath?: string; selectedModel?: string; waitForListing?: boolean; relist?: true; savedOnly?: true }): Promise<ModelList>
   readonly usageLimitContinue: {
     /** Whether another account takes over a turn that a limit ended. Answers once that is decided, and null where none could. */
     awaitLimitSwitch(sessionId: string, turnItemId: string): Promise<'moved' | 'stays' | null>
@@ -423,8 +423,10 @@ export declare class SessionMcpTools {
 
 /** Begins to hear what comes of it whenever a maker's program is asked for its models. To be called before the host is there. */
 export declare function followModelListings(): void
-/** Whether a list, by when it was read, is only still there, since nothing came of it when it was last to be read anew. */
-export declare function isLeftOver(fetchedAt: number): boolean
+/** Whether the list that `ask` is answered with is only still there, since nothing came of it when that one was last to be read anew. */
+export declare function readModelList<List>(ask: () => Promise<List>): Promise<{ list: List; isLeftOver: boolean }>
+/** Undefined where the model is known not to have that level: it thinks as hard as it does by itself then. */
+export declare function savedEffectiveEffort(choice: { model?: string | undefined; effort?: string | undefined }, agent: string, known: { inventory: ModelList; listedModelIds: readonly string[] }): string | undefined
 export declare function optionCatalogAgent(agent: string): string
 export declare function modelName(agent: string, model: string): string
 

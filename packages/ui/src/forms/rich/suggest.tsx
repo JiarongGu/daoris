@@ -142,8 +142,8 @@ export function useSuggest(store: RichStore, state: RichState, triggers: readonl
   const source = useSource({ options: trigger?.options, load: trigger?.load, query, open: live });
   const rows = useMemo(() => (live ? buildRows(source.options, query, trigger?.load ? false : true) : []), [live, source.options, query, trigger]);
   const walk = useWalk(rows, { id, reset: `${key}:${query}` });
-  // 没有合适的就让开，不挡着继续写
-  const open = live && (rows.length > 0 || (source.state === "loading" && query.length < 12) || source.state === "failed");
+  // 没有合适的就让开，不挡着继续写；人已经指过一条的不让，回车不能漏成换行
+  const open = live && (rows.length > 0 || walk.gone || (source.state === "loading" && query.length < 12) || source.state === "failed");
   const pick = (option: Option<string>) => {
     if (found && !option.disabled) found.trigger.onSelect(option, { store, from: found.from, query });
     store.takeFocus?.();
@@ -154,9 +154,10 @@ export function useSuggest(store: RichStore, state: RichState, triggers: readonl
     onKey: (event) => {
       if (!open) return false;
       if (event.key === "Enter" || event.key === "Tab") {
-        if (event.shiftKey || event.ctrlKey || event.metaKey || (walk.row?.kind !== "option" && !walk.gone)) return false;
+        if (event.shiftKey || event.ctrlKey || event.metaKey || (walk.active < 0 && !walk.gone)) return false;
         event.preventDefault();
-        if (walk.row?.kind === "option") pick(walk.row.option);
+        const row = walk.take();
+        if (row?.kind === "option") pick(row.option);
         return true;
       }
       if (event.key === "Home" || event.key === "End") return false;

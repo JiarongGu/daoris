@@ -73,20 +73,21 @@ export function ChangeTree({
   const press = (event: KeyboardEvent) => {
     const node = nodes[here];
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const turn = (key: string) => { point(); toggle(key); };
     if (event.key === "ArrowDown") go(here + 1);
     else if (event.key === "ArrowUp") go(here - 1);
     else if (event.key === "Home") go(0);
     else if (event.key === "End") go(nodes.length - 1);
     else if (!node) return;
-    else if (event.key === "ArrowRight") { if (node.kind === "folder") { if (closed.has(node.key)) toggle(node.key); else go(here + 1); } }
+    else if (event.key === "ArrowRight") { if (node.kind === "folder") { if (closed.has(node.key)) turn(node.key); else go(here + 1); } }
     else if (event.key === "ArrowLeft") {
-      if (node.kind === "folder" && !closed.has(node.key)) toggle(node.key);
+      if (node.kind === "folder" && !closed.has(node.key)) turn(node.key);
       else {
         const outer = nodes.findLastIndex((item, index) => index < here && item.kind === "folder" && item.depth < node.depth);
         if (outer >= 0) go(outer);
       }
-    } else if (event.key === "Enter" || event.key === " ") { if (node.kind === "folder") toggle(node.key); else onSelect(node.file); }
-    else if (event.key === "v" && onViewedChange) onViewedChange(node.kind === "file" ? [node.file] : node.files, !allViewed(node));
+    } else if (event.key === "Enter" || event.key === " ") { if (node.kind === "folder") turn(node.key); else { point(); onSelect(node.file); } }
+    else if (event.key === "v" && onViewedChange && point()) onViewedChange(node.kind === "file" ? [node.file] : node.files, !allViewed(node));
     else return;
     event.preventDefault();
     event.stopPropagation();

@@ -184,6 +184,8 @@ export interface EffortOption {
   id: string;
   name: string;
   description?: string;
+  /** 厂家自己起的名字，说不出比别的轻还是重。换模型时不拿它比，也不转成它。 */
+  unranked?: boolean;
 }
 
 /** 速度档：同一个模型的不同服务档。 */

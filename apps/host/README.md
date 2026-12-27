@@ -30,12 +30,12 @@ node apps/host/dist/main.js --data <放数据的目录，写绝对路径>
 | 方法 | 参数 | 做什么 |
 | --- | --- | --- |
 | `agentSession.create` | `agent`、`workspace`，可省的 `permission`、`model`、`effort`、`account` | 开一个会话，答 `sessionId` |
-| `agentSession.modelCatalog` | `agent`，可省的 `workspace`、`model`、`waitForListing`、`relist` | 那一家有哪些模型，按 Orca 的分法答，不等它的程序。上次读到的存在盘上，先给出来；没有读过，或者旧了，就启动它的程序去问，这时有 `listingInProgress`。再带着 `waitForListing` 问一次，等到知道得更多，或者半分钟，还有 `listingInProgress` 就接着问。`unread` 是最近一次没有读到，不管是谁要读的，`models` 里有的就还是上次的；读到了就没有它。`unavailable` 是知道的原因：`notSignedIn`、`cliMissing`、`agentCommandNotRunnable`，说的也是最近这一次。没读到以后 Orca 会歇一阵才肯再读，人要再试时给 `relist`，和 `waitForListing` 一起。`models` 里每个有 `id`、`label`、`isDefault`，`label` 和对话里写的是同一种写法，有的还有 `description`、能调的力度 `efforts` 和默认的 `defaultEffort`。`efforts` 没有是那一家不说，空的是不能调。Copilot 这样的几家只说得出正在跑的那一个有哪几档，给 `model` 就为它再问一次 |
+| `agentSession.modelCatalog` | `agent`，可省的 `workspace`、`model`、`waitForListing`、`relist` | 那一家有哪些模型，按 Orca 的分法答，不等它的程序。上次读到的存在盘上，先给出来；没有读过，或者旧了，就启动它的程序去问，这时有 `listingInProgress`。再带着 `waitForListing` 问一次，等到知道得更多，或者半分钟，还有 `listingInProgress` 就接着问。`unread` 说的是答的这一份单子：最近一次去列它没有列成，不管是谁要读的，`models` 里有的就还是上次的；读到了就没有它。换账号之类读到一半撤回的不算没列成，只为一个模型补问力度没成的也不算。`unavailable` 是知道的原因：`notSignedIn`、`cliMissing`、`agentCommandNotRunnable`，说的也是最近这一次。没读到以后 Orca 会歇一阵才肯再读，人要再试时给 `relist`，和 `waitForListing` 一起。`models` 里每个有 `id`、`label`、`isDefault`，`label` 和对话里写的是同一种写法，有的还有 `description`、能调的力度 `efforts` 和默认的 `defaultEffort`。`efforts` 没有是那一家不说，空的是不能调。Copilot 这样的几家只说得出正在跑的那一个有哪几档，给 `model` 就为它再问一次 |
 | `agentSession.send` | `sessionId`、`text`，可省的 `pictures`（图的路径） | 发一句话 |
 | `agentSession.subscribe`、`unsubscribe` | `sessionId` | 开始或停止收 `agentSession.event`：回答、问话、一轮的开始和结束。`mayChange` 和 `commands` 说的是眼下所有没答的许可询问，见下面 |
 | `agentSession.respondToApproval`、`respondToQuestion` | `sessionId`、`itemId`、`expectedRevision` 和答复 | 答复它的许可询问，或者它提的选择题 |
 | `agentSession.cancel` | `sessionId` | 中途停下。用完了在等的，停下后到点也不再接着做 |
-| `agentSession.options` | `sessionId` | 用着哪个模型、哪档力度、哪种许可，和模型装了多满 `filling` |
+| `agentSession.options` | `sessionId` | 用着哪个模型、哪档力度、哪种许可，和模型装了多满 `filling`。选的那一档这个模型没有时，照记着，但不算数，这里答的是它自己用的那一档 |
 | `agentSession.stopTask` | `sessionId`、`taskId`（`children` 里的 `providerId`） | 停下它留在后台的一件，不碰正在做的这一轮。停不了就报错 |
 | `agentSession.history`、`list` | `sessionId`，可省的 `limit`；无 | 看以前的内容，不写 `limit` 时是最近 40 条；列出会话 |
 | `agentSession.keepWaiting` | `sessionId`、`turnItemId`、`resetsAt`、`on` | 用完了在等的会话，`on` 为 `false` 时到点也不自己接着做，为 `true` 时恢复。前三样从 `agentSession.status` 里来 |

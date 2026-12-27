@@ -216,13 +216,19 @@ export function TokenField(props: TokenFieldProps) {
                   event.preventDefault();
                   setEditing({ at: aimed, text: now[aimed]! });
                   setAimed(-1);
-                } else if (visible && chosen && walk.row?.kind === "option") {
+                } else if (chosen && walk.gone) {
+                  // 指过的那一条没了：这一下到此为止，放开以后再按，才是照自己写的
                   event.preventDefault();
-                  add([walk.row.option.value], "pick");
+                  walk.letGo();
+                  setChosen(false);
+                } else if (visible && chosen) {
+                  event.preventDefault();
+                  const row = walk.take();
+                  if (row?.kind !== "option") return;
+                  add([row.option.value], "pick");
                   setText("");
                   setChosen(false);
-                } else if (visible && chosen && walk.gone) event.preventDefault();
-                else if (text.trim()) {
+                } else if (text.trim()) {
                   event.preventDefault();
                   take(text);
                 }
@@ -248,7 +254,7 @@ export function TokenField(props: TokenFieldProps) {
                 void writeClipboard(now[aimed]!);
               } else if (visible && event.key === "ArrowDown" && !chosen) {
                 event.preventDefault();
-                walk.setActive(walk.active);
+                walk.take();
                 setChosen(true);
               } else if (visible && event.key !== "Home" && event.key !== "End" && walk.onKey(event)) setChosen(true);
             }}

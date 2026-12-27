@@ -22,7 +22,9 @@ export { optionCatalogAgent } from '../../../refs/orca/src/shared/agent-session/
 /** A model by the name people know it by, out of what its maker's program calls it. */
 export { unlistedModelLabel as modelName } from '../../../refs/orca/src/shared/agent-session/options/model-catalog/model-id-label'
 /** Whether anything came of it when a maker's program was last asked for its models. Orca keeps that to itself: see ./model-listings.ts. */
-export { followModelListings, isLeftOver } from './model-listings'
+export { followModelListings, readModelList } from './model-listings'
+/** The level that was chosen, where the model has it by what is known of it, or where that is not known. */
+export { savedEffectiveEffort } from '../../../refs/orca/src/shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
 /** What each agent is called. */
 export { tuiAgentDisplayName } from '../../../refs/orca/src/shared/agent-launch/catalog/tui-agent-display-names'
 /** Which agents there are, and which variable names each one's account folder. */

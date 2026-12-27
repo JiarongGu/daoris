@@ -80,7 +80,7 @@ function EffortList({ efforts, value, model, onChange, busy, description: more, 
       {more && <p className="du-prompt-panel-note">{more}</p>}
     </div>
   );
-  // 还在读的时候先有默认和正在用的一档，读到了再补齐。补齐时重新落在正在用的一档上，免得行挪了位置，回车选错。
+  // 还在读的时候先有默认和正在用的一档，读到了再补齐。
   const known = levels ?? [], items: OptionItem[] = [
     ...resettable || value === undefined ? [{ id: "", label: blank(words, model), description: levels && !note?.wrong ? note?.text : undefined }] : [],
     ...itemsOf(words, known),
@@ -88,7 +88,7 @@ function EffortList({ efforts, value, model, onChange, busy, description: more, 
     ...value === undefined || known.some(({ id }) => id === value) ? [] : [{ id: value, label: effortName(words, efforts, value), ...levels && { description: words.effort.stray(value), tone: "warning" as const } }],
   ];
   const foot = busy && !levels ? words.effort.reading : varies(model, "efforts") ? words.effort.shared : undefined;
-  return <OptionList key={levels ? "read" : "reading"} label={words.effort.title} items={items} value={value ?? ""} onSelect={id => take(id || undefined)} busy={busy} footer={(foot || more) && <>{foot && <p className="du-prompt-panel-note" role="status">{foot}</p>}{more && <p className="du-prompt-panel-note">{more}</p>}</>} />;
+  return <OptionList label={words.effort.title} items={items} value={value ?? ""} onSelect={id => take(id || undefined)} busy={busy} footer={(foot || more) && <>{foot && <p className="du-prompt-panel-note" role="status">{foot}</p>}{more && <p className="du-prompt-panel-note">{more}</p>}</>} />;
 }
 
 export interface EffortChipProps extends EffortPickerProps, Pick<PickerChipProps, "icon" | "tone" | "disabled" | "onOpenChange" | "aria-label">, RootProps<HTMLButtonElement> {

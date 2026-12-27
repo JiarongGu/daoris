@@ -5,8 +5,8 @@ import ready from "@daoris/ui/browser";
 import type { Browser, Page } from "playwright";
 import { build, type Rollup } from "vite";
 
-type Listed = { id: string; label: string; efforts?: { id: string; label: string }[] };
-const levels = ["low", "high"].map(id => ({ id, label: id }));
+type Listed = { id: string; label: string; efforts?: { id: string; label: string }[]; defaultEffort?: string };
+const levels = (...ids: string[]) => ids.map(id => ({ id, label: id }));
 let browser: Browser, script = "", style = "";
 before(async () => {
   ready();
@@ -19,12 +19,12 @@ before(async () => {
 });
 after(() => browser?.close());
 
-/** Opens the box for somebody who runs on `model` of Claude's, or of the maker named, with these lists. */
-async function open({ lists, maker = "claude", model, roles = [maker], signedIn = [] }: { lists: Record<string, Listed[]>; maker?: string; model: string; roles?: string[]; signedIn?: string[] }) {
+/** Opens the box for somebody who runs on `model` of Claude's, or of the maker named, with these lists. How hard another can think is said `once` that is over. */
+async function open({ lists, maker = "claude", model, effort, roles = [maker], signedIn = [], once }: { lists: Record<string, Listed[]>; maker?: string; model: string; effort?: string; roles?: string[]; signedIn?: string[]; once?: Promise<unknown> }) {
   const page = await browser.newPage({ locale: "zh-CN", viewport: { width: 1200, height: 800 } }), chosen: object[] = [], asked: object[] = [], accounts = (lapsed = false) => signedIn.map(agent => ({ agent, accounts: [{ accountId: agent, email: agent, selected: true, needsSignIn: lapsed }] }));
   page.setDefaultTimeout(10_000);
   await page.exposeFunction("chose", (choice: object) => void chosen.push(choice));
-  await page.exposeFunction("answer", (name: string, params: { agent: string; model?: string }) => {
+  await page.exposeFunction("answer", async (name: string, params: { agent: string; model?: string }) => {
     if (name === "cast.list") return { companions: [], projects: [], rooms: [], roles: roles.map((maker, id) => ({ id, maker })) };
     if (name === "makers.list") return Object.keys(lists).map(agent => ({ agent, name: agent, permissions: [] }));
     if (name === "accounts.subscribe") return accounts();
@@ -32,28 +32,36 @@ async function open({ lists, maker = "claude", model, roles = [maker], signedIn 
     asked.push(params);
     // One whose levels are not listed has them from when it is asked about.
     const one = lists[params.agent]!.find(({ id }) => id === params.model);
-    if (one) one.efforts = levels;
+    if (one) { await once; one.efforts ??= levels("medium", "low"); }
     return { models: lists[params.agent] };
   });
   await page.evaluate(run => {
     const told = window as unknown as Record<string, any>;
     Object.assign(window, { run, daoris: { host: { state: async () => ({ phase: "ready" }), call: told.answer, onNotice: (hear: unknown) => { told.notice = hear; }, onState() {} } } });
-  }, { maker, model });
+  }, { maker, model, effort });
   await page.addStyleTag({ content: style });
   await page.addScriptTag({ type: "module", content: script });
   return { page, chosen, asked, lapse: () => page.evaluate(makers => (window as any).notice("accounts.event", { makers }), accounts(true)) };
 }
 const look = async (page: Page) => { await page.getByRole("button", { name: /^模型：/ }).click(); return page.getByRole("searchbox"); };
 
-test("a model somebody pointed at that is gone from what they searched for leaves nothing chosen, though it is the one in use", async () => {
-  const lists: Record<string, Listed[]> = { claude: [{ id: "sonnet", label: "Sonnet Pro" }], codex: [{ id: "code-pro", label: "Code Pro" }] }, { page, chosen } = await open({ lists, model: "sonnet", roles: ["claude", "codex"] });
+// Whatever is done to the one that is lit is done to that one, and is pointing at it as much as a click is.
+const ways: Record<string, (page: Page) => Promise<unknown>> = {
+  "clicked on": page => page.getByRole("option", { name: /Sonnet Pro/ }).click(),
+  "had think harder, by the keys": page => page.getByRole("searchbox").press("Control+ArrowUp"),
+  "had think harder, beside the list": page => page.getByRole("radio", { name: "高" }).click(),
+};
+for (const [way, act] of Object.entries(ways)) test(`a model that somebody ${way} and that is gone from what they searched for leaves nothing chosen, though it is the one in use`, async () => {
+  const lists: Record<string, Listed[]> = { claude: [{ id: "sonnet", label: "Sonnet Pro", efforts: levels("low", "high") }], codex: [{ id: "code-pro", label: "Code Pro" }] }, { page, chosen } = await open({ lists, model: "sonnet", roles: ["claude", "codex"] });
   const search = await look(page), options = page.getByRole("option");
   await search.fill("pro");
-  await options.filter({ hasText: "Sonnet Pro" }).click();
+  await options.filter({ hasText: "Sonnet Pro" }).waitFor();
+  await act(page);
   // It is still in the list, by the name that is made of its id.
   lists.claude = [{ id: "small", label: "Small" }];
   await page.getByRole("button", { name: "重新读取有哪些模型" }).click();
   await options.filter({ hasText: "Sonnet Pro" }).waitFor({ state: "detached" });
+  await search.focus();
   await search.press("Enter");
   assert.deepEqual([await options.count(), await options.and(page.locator("[aria-selected=true]")).count(), chosen], [1, 0, []]);
   await search.press("ArrowDown");
@@ -75,10 +83,29 @@ test("where the maker that is looked at goes, the others are there", async () =>
 test("how hard a model can think is asked where its maker did not say, of the one in use and of the one looked at, once each", async () => {
   const { page, asked } = await open({ lists: { copilot: [{ id: "one", label: "One" }, { id: "two", label: "Two" }] }, maker: "copilot", model: "one" });
   await page.getByRole("button", { name: /推理强度/ }).click();
-  await page.getByRole("option", { name: "高" }).waitFor();
+  await page.getByRole("option", { name: "中" }).waitFor();
   await page.keyboard.press("Escape");
   await look(page);
   await page.getByRole("option", { name: /Two/ }).click();
-  await page.getByRole("radio", { name: "高" }).waitFor();
+  await page.getByRole("radio", { name: "中" }).waitFor();
   assert.deepEqual(asked.filter(params => "model" in params), ["one", "two"].map(model => ({ agent: "copilot", model })));
+});
+
+test("where a model turns out not to think as hard as was chosen it thinks as it does by itself, and one that is known to is given the hardest it has below that", async () => {
+  const lists = () => ({ copilot: [{ id: "one", label: "One", efforts: levels("high", "low") }, { id: "two", label: "Two", defaultEffort: "low" }] }), at = { maker: "copilot", model: "one", effort: "high" };
+  const { promise, resolve } = Promise.withResolvers<void>(), early = await open({ ...at, lists: lists(), once: promise });
+  await look(early.page);
+  await early.page.getByRole("option", { name: /Two/ }).dblclick();
+  await early.page.getByRole("button", { name: "推理强度：高" }).waitFor();
+  resolve();
+  await early.page.getByRole("button", { name: "推理强度：低" }).waitFor();
+  // What the person chose is kept, for a model that does think so hard.
+  assert.deepEqual(early.chosen, [{ maker: "copilot", model: "two", effort: "high" }]);
+
+  const late = await open({ ...at, lists: lists() }), search = await look(late.page);
+  await late.page.getByRole("option", { name: /Two/ }).click();
+  await late.page.getByRole("radio", { name: "中" }).waitFor();
+  await search.press("Enter");
+  await search.waitFor({ state: "detached" });
+  assert.deepEqual(late.chosen, [{ maker: "copilot", model: "two", effort: "medium" }]);
 });

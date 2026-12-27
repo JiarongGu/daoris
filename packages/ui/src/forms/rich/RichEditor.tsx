@@ -741,7 +741,8 @@ function LanguagePicker({ anchor, value, onClose, onSelect }: { anchor: HTMLElem
             if (isComposing(event)) return;
             if (event.key === "Enter" || event.key === "Tab") {
               event.preventDefault();
-              if (walk.row?.kind === "option") onSelect(walk.row.option.value);
+              const row = walk.take();
+              if (row?.kind === "option") onSelect(row.option.value);
             } else walk.onKey(event);
           }}
         />

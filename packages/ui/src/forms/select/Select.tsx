@@ -84,7 +84,11 @@ export function Select<V extends OptionValue = string>(props: SelectProps<V>) {
     [source.options, source.state, query, filter, load, onCreate],
   );
   const walk = useWalk(rows, { id: listId, reset: `${open}:${query}`, start: (row) => !query && row.kind === "option" && row.option.value === now });
-  const search = searchable ?? (load !== undefined || onCreate !== undefined || (options?.length ?? 0) > 8);
+  // 开着的时候有没有搜索框不变：选项一多一少就换，正写着字的那一格会没了，键盘也跟着没了。
+  const wanted = searchable ?? (load !== undefined || onCreate !== undefined || (options?.length ?? 0) > 8);
+  const [held, hold] = useState(wanted);
+  if (!open && held !== wanted) hold(wanted);
+  const search = open ? held : wanted;
   const still = control.disabled || control.readOnly;
   const chosen = now === null ? null : memory.find(now);
 
@@ -112,11 +116,12 @@ export function Select<V extends OptionValue = string>(props: SelectProps<V>) {
     if (composing(event)) return;
     if (event.key === "Enter" || (event.key === " " && !search)) {
       event.preventDefault();
-      void pick(walk.row);
+      void pick(walk.take());
     } else if (event.key === "Tab") {
       // 与系统下拉一致：Tab 就是选中当前项
       if (search) event.preventDefault();
-      if (walk.row) void pick(walk.row);
+      const row = walk.take();
+      if (row) void pick(row);
       else setOpen(false);
     } else if (event.altKey && event.key === "ArrowUp") {
       event.preventDefault();
@@ -129,10 +134,11 @@ export function Select<V extends OptionValue = string>(props: SelectProps<V>) {
   /** 收着的时候打字：直接跳到对应的一项 */
   const typeahead = (char: string) => {
     const list = (options ?? []).filter((option) => !option.disabled);
-    const at = list.findIndex((option) => option.value === (open && walk.row?.kind === "option" ? walk.row.option.value : now));
+    const lit = open ? rows[walk.active] : undefined;
+    const at = list.findIndex((option) => option.value === (lit?.kind === "option" ? lit.option.value : now));
     const hit = list[findByPrefix(list, at, typed(char), (option) => option.label)];
     if (!hit) return;
-    if (open) walk.setActive(rows.findIndex((row) => row.kind === "option" && row.option.value === hit.value));
+    if (open) walk.take(rows.findIndex((row) => row.kind === "option" && row.option.value === hit.value));
     else {
       set(hit.value, { reason: "pick" });
       onSelect?.(hit);
@@ -421,7 +427,7 @@ export function MultiSelect<V extends OptionValue = string>(props: MultiSelectPr
                 }
               } else if (event.key === "Enter") {
                 event.preventDefault();
-                void toggle(walk.row);
+                void toggle(walk.take());
               } else if (event.key === "Tab") setOpen(false);
               else if (event.key !== "Home" && event.key !== "End") walk.onKey(event);
             }}
@@ -567,6 +573,13 @@ export function Combobox(props: ComboboxProps) {
           }}
           onKeyDown={(event) => {
             if (still || composing(event)) return;
+            // 指过的那一条没了：这一下回车到此为止，放开以后再按，才是采用自己写的
+            if (event.key === "Enter" && aimed && walk.gone) {
+              event.preventDefault();
+              walk.letGo();
+              setAimed(false);
+              return;
+            }
             if (!visible) {
               if (event.key === "ArrowDown" || event.key === "ArrowUp") {
                 event.preventDefault();
@@ -578,7 +591,7 @@ export function Combobox(props: ComboboxProps) {
               // 没有用方向键点过建议，回车就是采用自己写的
               if (aimed) {
                 event.preventDefault();
-                pick(walk.row);
+                pick(walk.take());
               } else {
                 setOpen(false);
                 commit(now);
@@ -586,7 +599,7 @@ export function Combobox(props: ComboboxProps) {
             } else if (event.key === "Tab") setOpen(false);
             else if (event.key === "ArrowDown" && !aimed) {
               event.preventDefault();
-              walk.setActive(walk.active);
+              walk.take();
               setAimed(true);
             } else if (event.key !== "Home" && event.key !== "End" && walk.onKey(event)) setAimed(true);
           }}

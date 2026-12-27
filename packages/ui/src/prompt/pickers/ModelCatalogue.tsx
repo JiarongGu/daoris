@@ -126,7 +126,6 @@ function Catalogue({
   const current = rows[at] ?? (typed ? undefined : picked?.own ? picked : held && { key: picked!.key, model: held });
   const model = current?.model, name = model?.name ?? current?.own?.name;
   const owner = (row: CatalogueRow | undefined) => row?.model?.maker ?? row?.own?.maker ?? "", wishOf = (row: CatalogueRow | undefined): Pick<RunChoice, "effort" | "account"> => ({ ...wishes[owner(row)], ...written !== undefined && { effort: written } }), wish = wishOf(current);
-  const hope = (change: Pick<RunChoice, "effort" | "account">) => { setWishes({ ...wished, [owner(current)]: { ...wish, ...change } }); if ("effort" in change) setByHand(typed); };
   /** 按这一行理顺以后的选择。照着写的名字没有报告过什么，要的原样带上。 */
   const fitted = (row: CatalogueRow): RunChoice => {
     const { effort, account } = wishOf(row), asked = { model: row.model?.id ?? row.own!.name, ...(effort === undefined ? {} : { effort }), ...(account === undefined ? {} : { account }), ...(pace === undefined ? {} : { tier: pace }) };
@@ -141,6 +140,10 @@ function Catalogue({
     // 看中了它，写的那一档就算数，清掉搜索框也还在。
     if (written !== undefined) setWishes({ ...wished, [owner(row)]: wishOf(row) });
   });
+  /** 替眼下这个调了什么，就是看中了它，和点它一样：名单再怎么变，要的都是它。 */
+  const hold = () => { if (current) go(current); };
+  const hope = (change: Pick<RunChoice, "effort" | "account">) => { hold(); setWishes({ ...wished, [owner(current)]: { ...wish, ...change } }); if ("effort" in change) setByHand(typed); };
+  const turnTo = (to: "setup" | "accounts") => { hold(); setPage(to); };
   /** 换着看哪一家。眼下这个还在里面就还是它。 */
   const look = (to: string | undefined) => { setMaker(to); if (to !== undefined && owner(rows[at]) !== to) point(-1); };
   // 停下来才问，方向键一路走过去的不算。
@@ -277,10 +280,10 @@ function Catalogue({
     </div>}
     {draft && tiers.length > 0 && <div className="du-prompt-panel-section">
       <h3 className="du-prompt-panel-title">{words.tier.title}</h3>
-      <Segments block label={words.tier.title} value={tier?.id} options={tiers.map(item => ({ value: item.id, label: item.name, icon: item.icon, disabledReason: item.unavailable, hint: item.description }))} onChange={setPace} />
+      <Segments block label={words.tier.title} value={tier?.id} options={tiers.map(item => ({ value: item.id, label: item.name, icon: item.icon, disabledReason: item.unavailable, hint: item.description }))} onChange={tier => { hold(); setPace(tier); }} />
       {tier?.description && <p className="du-prompt-panel-note">{tier.description}</p>}
     </div>}
-    {draft && theirs.length > 0 && <button type="button" data-accounts="" className="du-prompt-panel-row" onClick={() => setPage("accounts")}>
+    {draft && theirs.length > 0 && <button type="button" data-accounts="" className="du-prompt-panel-row" onClick={() => turnTo("accounts")}>
       <Icon name="person" size="md" /><span>{words.account.title}</span><small data-tone={account && account.state !== "ready" ? "warning" : undefined}>{account ? accountSummary(account, words) : words.account.auto}</small><Icon name="chevronRight" size="sm" />
     </button>}
     {end && <div className="du-prompt-panel-section">{end}</div>}
@@ -295,7 +298,7 @@ function Catalogue({
           {!stop && told && <small role="status" data-tone={told.tone}>{told.text}</small>}
         </div>}
         footer={<>
-          {beside && current && page === "models" && <Button className="du-prompt-model-adjust" icon="sliders" onClick={() => setPage("setup")}>{words.model.settings}</Button>}
+          {beside && current && page === "models" && <Button className="du-prompt-model-adjust" icon="sliders" onClick={() => turnTo("setup")}>{words.model.settings}</Button>}
           <DialogClose><Button>{words.cancel}</Button></DialogClose>
           <Button variant="solid" tone="accent" disabledReason={stop} aria-label={name ? words.model.useOne(name) : undefined} onClick={() => settle(current)}>{words.model.use}</Button>
         </>}>

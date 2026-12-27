@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, waitFor } from "storybook/test";
-import { AttachmentEditor, Checkbox, Combobox, Field, InlineEdit, MultiSelect, NumberField, PasswordField, PinField, RadioGroup, SearchField, Select, Slider, Switch, TextField, TokenField } from "./index.ts";
+import { AttachmentEditor, Cascader, Checkbox, Combobox, Field, InlineEdit, MultiSelect, NumberField, PasswordField, PinField, RadioGroup, SearchField, Select, Slider, Switch, TextField, TokenField } from "./index.ts";
 
 export default { title: "分子/行为" } satisfies Meta;
 type Story = StoryObj;
@@ -74,11 +74,13 @@ export const 挑一个: Story = {
 };
 
 let renew: (names: readonly string[]) => void;
-function Renewed() {
-  const [names, set] = useState<readonly string[]>(["上海", "南京", "苏州"]);
+function Renewed({ start = ["上海", "南京", "苏州"] }: { start?: readonly string[] }) {
+  const [names, set] = useState<readonly string[]>(start);
   renew = set;
-  return <Field label="城市"><Select options={names.map((name) => ({ value: name, label: name }))} searchable={false} onChange={change} /></Field>;
+  return <Field label="城市"><Select options={names.map((name) => ({ value: name, label: name }))} onChange={change} /></Field>;
 }
+/** 键盘在哪里，它指着哪一项 */
+const lit = () => document.getElementById(document.activeElement?.getAttribute("aria-activedescendant") ?? "")?.textContent;
 
 export const 挑到一半名单变了: Story = {
   render: () => <Renewed />,
@@ -102,6 +104,44 @@ export const 挑到一半名单变了: Story = {
     await expect(change).not.toHaveBeenCalled();
     await userEvent.keyboard("{ArrowDown}{Enter}");
     await expect(box).toHaveTextContent("上海");
+  },
+};
+
+export const 鼠标停在亮着的那一项_名单变了还是它: Story = {
+  render: () => <Renewed />,
+  play: async ({ canvas, userEvent }) => {
+    const box = canvas.getByRole("combobox", { name: /城市/ });
+    await userEvent.click(box);
+    await waitFor(() => expect(lit()).toBe("上海"));
+    await userEvent.hover(listed()[0]!);
+    renew(["杭州", "上海"]);
+    await waitFor(() => expect(listed()).toHaveLength(2));
+    await expect(lit()).toBe("上海");
+    await userEvent.keyboard("{Enter}");
+    await expect(box).toHaveTextContent("上海");
+  },
+};
+
+export const 打字时选项变少了_键盘还在: Story = {
+  render: () => <Renewed start={["上海", "南京", "苏州", "杭州", "宁波", "无锡", "常州", "南通", "扬州"]} />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /城市/ }));
+    await userEvent.keyboard("南");
+    await waitFor(() => expect(listed()).toHaveLength(2));
+    renew(["南京", "南通", "扬州"]);
+    await waitFor(() => expect(lit()).toBe("南京"));
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await expect(canvas.getByRole("combobox", { name: /城市/ })).toHaveTextContent("南通");
+  },
+};
+
+export const 同名的两条路径都走得到: Story = {
+  render: () => <Cascader aria-label="部门" nodes={[{ value: "east", label: "华东", children: ["first", "second", "third"].map((value) => ({ value, label: "客服" })) }]} onChange={change} />,
+  play: async ({ canvas, userEvent }) => {
+    change.mockClear();
+    await userEvent.click(canvas.getByRole("button", { name: "部门" }));
+    await userEvent.keyboard("客服{ArrowDown}{Enter}");
+    await expect(change).toHaveBeenCalledExactlyOnceWith(["east", "second"], { reason: "pick" });
   },
 };
 

@@ -10,7 +10,7 @@ import { nameOf as accountName, unread, windowsOf } from "../core/accounts.ts";
 import { setDraft } from "../core/desk.ts";
 import { LARGEST, useFiles } from "../core/files.ts";
 import { useKept } from "../core/kept.ts";
-import { fromKey, mayOf, modelKey, modesOf, useModels, type Runs } from "../core/running.ts";
+import { fromKey, levelOf, mayOf, modelKey, modesOf, useModels, type Runs } from "../core/running.ts";
 import { bridge, readLevels, readModels, useStore, type Choice } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
 
@@ -40,7 +40,7 @@ export function Box({ draftId, run, team, still, now = run?.maker, choice, who =
   const files = useFiles(draftId, { tooLarge: say.tooLarge(LARGEST / 1024 / 1024), blind: maker && !maker.pictures ? say.blind : undefined }), { models, makers, efforts, offered, usual } = useModels(run, all), wanted = looking ? offered.join() : run?.maker ?? "";
   useEffect(() => { for (const agent of wanted.split(",").filter(Boolean)) readModels(agent, looking); }, [wanted, looking]);
 
-  const at = run && (run.model ?? usual(run.maker)), option = at === undefined ? undefined : models.find(({ id }) => id === modelKey(run!.maker, at)), change = (next: Choice) => onRun({ ...choice, maker: run!.maker, ...next });
+  const at = run && (run.model ?? usual(run.maker)), option = at === undefined ? undefined : models.find(({ id }) => id === modelKey(run!.maker, at)), effort = levelOf(run, choice, option), change = (next: Choice) => onRun({ ...choice, maker: run!.maker, ...next });
   const askLevels = (key: string) => { const { maker, model } = fromKey(key); readLevels(maker, model); }, unsaid = option && !option.efforts ? option.id : undefined;
   useEffect(() => { if (unsaid) askLevels(unsaid); }, [unsaid, models]);
   const nameOf = ({ maker, model = usual(maker) }: Runs) => models.find(({ id }) => id === modelKey(maker, model ?? ""))?.name ?? (model ? modelName(maker, model) : say.usual);
@@ -52,8 +52,8 @@ export function Box({ draftId, run, team, still, now = run?.maker, choice, who =
   const foot = run && <>
     {filling && <ContextGauge usage={filling} asides={asides} />}
     <RunSwitch start={team && <Text className="run-who" size="sm" tone="subtle">{who}</Text>} label={say.label(who)} name={nameOf(still ?? run)} next={still && { name: nameOf(run) }} open={looking} onOpen={() => look(true)}
-      effort={option && (option.efforts ? option.efforts.length : option.reading || run.effort !== undefined) ? { efforts, model: option, value: run.effort, busy: option.reading, now: still?.effort, resettable: option.defaultEffort !== undefined, description: composer.activity === "running" ? say.next : undefined, onChange: effort => change({ effort: effort ?? option.defaultEffort }) } : undefined} />
-    <ModelCatalogue open={looking} onOpenChange={look} title={say.title(who)} models={models} makers={makers} efforts={efforts} value={{ model: option?.id ?? "", effort: run.effort }} note={composer.activity === "running" ? say.next : undefined} returnFocus={words} onLook={askLevels}
+      effort={option && (option.efforts ? option.efforts.length : option.reading || effort !== undefined) ? { efforts, model: option, value: effort, busy: option.reading, now: still?.effort, resettable: option.defaultEffort !== undefined, description: composer.activity === "running" ? say.next : undefined, onChange: effort => change({ effort: effort ?? option.defaultEffort }) } : undefined} />
+    <ModelCatalogue open={looking} onOpenChange={look} title={say.title(who)} models={models} makers={makers} efforts={efforts} value={{ model: option?.id ?? "", effort }} note={composer.activity === "running" ? say.next : undefined} returnFocus={words} onLook={askLevels}
       onChange={({ model, effort }) => { const { maker, model: name } = fromKey(model); onRun({ ...choice, maker, model: name, effort }); }} />
   </>;
   return <PromptComposer {...composer} ref={root} draft={drafts[draftId] ?? []} onDraftChange={draft => setDraft(draftId, draft)}

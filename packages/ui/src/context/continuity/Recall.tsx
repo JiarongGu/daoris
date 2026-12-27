@@ -174,7 +174,7 @@ export function RecallSearch({ onSearch, onOpen, onUse, acrossProjects, defaultQ
   const kinds = [...new Set(hits.map((hit) => hit.kind))];
   const only = kind !== "all" && kinds.includes(kind) ? kind : "all";
   const shown = hits.filter((hit) => only === "all" || hit.kind === only);
-  const { at: active, point, gone } = usePointed(shown, (hit) => hit.id, 0, `${kind}/${everywhere}/${query}`);
+  const { at: active, point, over, gone } = usePointed(shown, (hit) => hit.id, 0, `${kind}/${everywhere}/${query}`);
   useEffect(() => { rows.current?.querySelector("[data-active]")?.scrollIntoView({ block: "nearest" }); }, [active]);
   const use = (hit: RecallHit) => { if (onUse && !hit.used) void task.run(() => onUse(hit)); };
   return (
@@ -184,9 +184,8 @@ export function RecallSearch({ onSearch, onOpen, onUse, acrossProjects, defaultQ
         <input role="combobox" aria-expanded={shown.length > 0} aria-controls={list} aria-activedescendant={active < 0 ? undefined : `${list}-${active}`} aria-label={w.label} aria-busy={state.busy || undefined} placeholder={w.placeholder} autoComplete="off" spellCheck={false} value={query} onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
             if (isComposing(event)) return;
-            const hit = shown[active];
             if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); point(stride(event.key, active, shown.length) ?? -1); }
-            else if (event.key === "Enter" && (hit || gone)) { event.preventDefault(); if (!hit) return; if (event.ctrlKey || event.metaKey) use(hit); else onOpen(hit); }
+            else if (event.key === "Enter" && (active >= 0 || gone)) { event.preventDefault(); const hit = point(); if (!hit) return; if (event.ctrlKey || event.metaKey) use(hit); else onOpen(hit); }
             else if (event.key === "Escape" && query) { event.preventDefault(); event.stopPropagation(); setQuery(""); }
           }} />
         {query && <IconButton size="xs" round icon="close" label={common.clearSearch} hint={false} onClick={() => setQuery("")} />}
@@ -204,14 +203,14 @@ export function RecallSearch({ onSearch, onOpen, onUse, acrossProjects, defaultQ
       {!query.trim() ? <p className="du-context-note">{w.start}</p> : !found && state.busy ? <SkeletonRows rows={3} /> : found && hits.length === 0 && !state.busy ? <Empty art={<Icon name="search" size="xl" />} title={w.none} description={w.noneHint} /> : shown.length > 0 && (
         <div ref={rows} role="listbox" id={list} aria-label={w.title} className="du-context-lines" data-busy={state.busy || undefined}>
           {shown.map((hit, index) => (
-            <div key={hit.id} role="option" id={`${list}-${index}`} aria-selected={index === active} data-active={index === active || undefined} className="du-context-recall" onPointerMove={() => { if (index !== active) point(index); }} onClick={() => onOpen(hit)}>
+            <div key={hit.id} role="option" id={`${list}-${index}`} aria-selected={index === active} data-active={index === active || undefined} className="du-context-recall" {...over(index)} onClick={() => { point(index); onOpen(hit); }}>
               <Icon name={recallIcon[hit.kind]} size="md" className="du-context-faint" />
               <div className="du-context-grow">
                 <div className="du-context-row"><span className="du-context-strong du-context-clip"><Highlight query={found?.query}>{hit.title}</Highlight></span></div>
                 <p className="du-context-recall-text"><Highlight query={found?.query}>{hit.text}</Highlight></p>
                 <Meta><span>{w.kinds[hit.kind]}</span>{hit.place && <span>{hit.place}</span>}{hit.locator && <span>{hit.locator}</span>}{hit.by && <ActorName actor={hit.by} mark={false} />}{hit.at !== undefined && <Timestamp at={hit.at} />}</Meta>
               </div>
-              {hit.used ? <Badge tone="success" icon="check">{w.using}</Badge> : onUse && <Button size="xs" tabIndex={-1} onClick={(event) => { event.stopPropagation(); use(hit); }}>{w.use}</Button>}
+              {hit.used ? <Badge tone="success" icon="check">{w.using}</Badge> : onUse && <Button size="xs" tabIndex={-1} onClick={(event) => { event.stopPropagation(); point(index); use(hit); }}>{w.use}</Button>}
             </div>
           ))}
         </div>

@@ -9,11 +9,17 @@ async function settled(host: Awaited<ReturnType<typeof openHost>>, agent: string
   for (let now; ; how = {}) if (!(now = await host.call('agentSession.modelCatalog', { agent, waitForListing: true, ...how })).listingInProgress) return now
 }
 
-test('how hard one of its models can think Copilot says only when it is asked about that one', { timeout: 60_000 }, async (t) => {
-  const host = await openHost(t, place('levels'))
-  const levels = async (how = {}) => (await settled(host, 'copilot', how)).models.map(({ id, efforts }: any) => [id, efforts?.map(({ id }: any) => id)])
-  assert.deepEqual(await levels(), [['stand/in', ['low', 'high']], ['stand/mini', undefined]])
-  assert.deepEqual(await levels({ model: 'stand/mini' }), [['stand/in', ['low', 'high']], ['stand/mini', ['low', 'medium']]])
+test('how hard one of its models can think Copilot says only when it is asked about that one, and where nothing comes of that its list was read all the same', { timeout: 60_000 }, async (t) => {
+  const at = place('levels'), host = await openHost(t, at, { STAND_IN_BROKEN: at('broken') })
+  const levels = async (how = {}) => { const { models, unread } = await settled(host, 'copilot', how); return [unread, ...models.map(({ id, efforts }: any) => [id, efforts?.map(({ id }: any) => id)])] }
+  const listed = [undefined, ['stand/in', ['low', 'high']], ['stand/mini', undefined]]
+  assert.deepEqual(await levels(), listed)
+  writeFileSync(at('broken'), '')
+  assert.deepEqual([await levels({ model: 'stand/mini' }), await levels()], [listed, listed])
+  assert.equal((await levels({ relist: true }))[0], true)
+  rmSync(at('broken'))
+  assert.deepEqual(await levels({ relist: true }), listed)
+  assert.deepEqual(await levels({ model: 'stand/mini' }), [undefined, ['stand/in', ['low', 'high']], ['stand/mini', ['low', 'medium']]])
 })
 
 describe('a conversation answers as it writes, asks, stops, and goes on after a restart', { concurrency: true, timeout: 60_000 }, () => {

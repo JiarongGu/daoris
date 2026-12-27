@@ -195,6 +195,10 @@ export function TreeList(props: TreeListProps) {
   const onKey = useEvent((event: KeyboardEvent) => {
     const line = lines[here];
     if (composing(event)) return;
+    const turn = (on: boolean) => {
+      const own = point();
+      if (own) expand(own, on);
+    };
     if (!line) {
       // 指过的那一项没了：回车不起作用，方向键重新指
       if (event.key === "ArrowDown") goTo(0);
@@ -206,19 +210,19 @@ export function TreeList(props: TreeListProps) {
     if (event.key === "ArrowDown") goTo(Math.min(here + 1, lines.length - 1));
     else if (event.key === "ArrowUp") goTo(Math.max(here - 1, 0));
     else if (event.key === "ArrowRight" && line.branch && !(typing && query)) {
-      if (!line.open) expand(line, true);
+      if (!line.open) turn(true);
       else goTo(here + 1);
     } else if (event.key === "ArrowLeft" && !(typing && query)) {
-      if (line.branch && line.open) expand(line, false);
+      if (line.branch && line.open) turn(false);
       else if (line.parent >= 0) goTo(line.parent);
       else return;
     } else if (event.key === "Home" && !typing) goTo(0);
     else if (event.key === "End" && !typing) goTo(lines.length - 1);
     else if (event.key === "Enter" || (event.key === " " && !typing)) {
-      point(here);
+      point();
       pick(line);
-    }
-    else if (event.key === "*" && !typing) {
+    } else if (event.key === "*" && !typing) {
+      point();
       // 展开同一层的全部
       setOpened(new Set([...opened, ...lines.filter((one) => one.parent === line.parent && one.branch && !one.node.lazy).map((one) => one.node.value)]));
     } else return;
@@ -299,6 +303,7 @@ export function TreeList(props: TreeListProps) {
             {state === "failed" ? (
               <TextButton tone="danger" icon="alert" tabIndex={-1} onClick={(event) => {
                   event.stopPropagation();
+                  point(at);
                   fetchInto(node);
                 }}>{words.retry}
               </TextButton>
@@ -476,6 +481,9 @@ export function TreeSelect(props: TreeSelectProps) {
   );
 }
 
+/** 同名的路径也认得出是哪一条 */
+const keyOf = (path: readonly TreeNode[]) => JSON.stringify(path.map((node) => node.value));
+
 export interface CascaderProps extends ControlProps, RootProps {
   nodes: readonly TreeNode[];
   /** 从最上级到选中一级的值 */
@@ -497,8 +505,10 @@ export function Cascader(props: CascaderProps) {
   );
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  // 正在看的路径，最后一个是键盘所在
-  const [trail, setTrail] = useState<readonly string[]>([]);
+  // 正在看的路径，最后一个是键盘所在。自己还没走过时停在已选的，没有就停在第一项，跟着名单走
+  const [own, setTrail] = useState<readonly string[]>();
+  const free = nodes.find((node) => !node.disabled);
+  const trail = own ?? (now.length ? now : free ? [free.value] : []);
   const outline = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
 
@@ -534,10 +544,10 @@ export function Cascader(props: CascaderProps) {
     visit(nodes, []);
     return out.sort((a, b) => b.score - a.score).slice(0, 60);
   }, [nodes, query]);
-  const { at: hit, point: setHit } = usePointed(flat, (line) => line.label, 0, query);
+  const { at: hit, point: setHit, over } = usePointed(flat, (line) => keyOf(line.path), 0, query);
 
   const start = () => {
-    setTrail(now.length ? now : nodes.find((node) => !node.disabled) ? [nodes.find((node) => !node.disabled)!.value] : []);
+    setTrail(undefined);
     setQuery("");
     setOpen(true);
   };
@@ -547,7 +557,7 @@ export function Cascader(props: CascaderProps) {
   };
   useLayoutEffect(() => {
     panel.current?.querySelectorAll(".is-active, .is-trail").forEach((node) => node.scrollIntoView({ block: "nearest", inline: "nearest" }));
-  }, [trail, hit, open]);
+  }, [own, hit, open]);
 
   const onKey = (event: KeyboardEvent) => {
     if (composing(event)) return;
@@ -559,7 +569,8 @@ export function Cascader(props: CascaderProps) {
       if (event.key === "ArrowDown") setHit(Math.min(hit + 1, flat.length - 1));
       else if (event.key === "ArrowUp") setHit(Math.max(hit - 1, 0));
       else if (event.key === "Enter") {
-        if (flat[hit]) finish(flat[hit].path);
+        const line = setHit();
+        if (line) finish(line.path);
       } else return;
       return event.preventDefault();
     }
@@ -619,12 +630,12 @@ export function Cascader(props: CascaderProps) {
             <div role="listbox" tabIndex={-1} aria-label={words.search} className="du-forms-list du-forms-scroll">
               {flat.length ? flat.map((line, at) => (
                 <div
-                  key={line.label}
+                  key={keyOf(line.path)}
                   id={`${base}-f${at}`}
                   role="option"
                   aria-selected={false}
                   className={cx("du-forms-item", at === hit && "is-active")}
-                  onPointerMove={() => setHit(at)}
+                  {...over(at)}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => finish(line.path)}
                 >
@@ -644,6 +655,10 @@ export function Cascader(props: CascaderProps) {
                     aria-selected={now[depth] === node.value}
                     aria-disabled={node.disabled || undefined}
                     className={cx("du-forms-item", on && (depth === trail.length - 1 ? "is-active" : "is-trail"), now[depth] === node.value && "is-picked", node.disabled && "is-disabled")}
+                    // 这里点了才换，鼠标动到本来就亮着的那一项，也算指着它
+                    onPointerMove={() => {
+                      if (on && !own) setTrail(trail);
+                    }}
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => {
                       if (node.disabled) return;

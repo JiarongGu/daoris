@@ -51,7 +51,7 @@ export function SuggestPanel({ id, state, cursor, onSelect, onLeave }: SuggestPa
                 return (
                   <div key={item.id} role="presentation">
                     {head && <div className="du-prompt-options-group" aria-hidden="true">{head}</div>}
-                    <OptionRow id={`${id}-${own}`} active={own === cursor.active} onSelect={() => onSelect(own)} onHover={() => cursor.setActive(own)}
+                    <OptionRow id={`${id}-${own}`} active={own === cursor.active} onSelect={() => onSelect(own)} over={cursor.over(own)}
                       item={{ id: item.id, label: item.label, description: item.description, icon: item.icon, ranges: item.ranges, unavailable: item.unavailable, more: item.more, end: item.hint ?? (item.args ? <code>{item.args}</code> : undefined) }} />
                   </div>
                 );

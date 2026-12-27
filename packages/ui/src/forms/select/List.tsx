@@ -4,7 +4,7 @@ import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { Spinner } from "../../foundation/Spinner.tsx";
 import { Icon } from "../../foundation/Icon.tsx";
 import { TextButton } from "../../foundation/Button.tsx";
-import { usePointed } from "../../foundation/hooks.ts";
+import { usePointed, type Pointed } from "../../foundation/hooks.ts";
 import { cx, useEvent } from "../core/base.ts";
 import { useWords } from "../core/words.tsx";
 import { canPick } from "./options.ts";
@@ -31,14 +31,18 @@ export interface Walk<V extends OptionValue> {
   id: string;
   rows: readonly Row<V>[];
   active: number;
-  row: Row<V> | undefined;
-  setActive: (at: number) => void;
+  /** 要第几行，不写就是亮着的这一行。拿了就算指过它；不能选的、已经没了的拿不到 */
+  take: (at?: number) => Row<V> | undefined;
+  /** 放开指着的那一行，回到起点 */
+  letGo: () => void;
+  /** 铺在第几行上，鼠标动到它就是指到它 */
+  over: (at: number) => Partial<ReturnType<Pointed<Row<V>>["over"]>>;
   /** 处理上下、翻页、首尾键；用掉了返回 true */
   onKey: (event: KeyboardEvent) => boolean;
   rowId: (at: number) => string;
   /** 记一次由键盘引起的移动，列表据此滚动 */
   jump: number;
-  /** 人指过的那一行没了，这时没有 row，回车不起作用 */
+  /** 人指过的那一行没了，这时拿不到，回车不起作用 */
   gone: boolean;
 }
 
@@ -52,7 +56,7 @@ export function useWalk<V extends OptionValue>(rows: readonly Row<V>[], { id, st
 }): Walk<V> {
   const [jump, setJump] = useState(0);
   const chosen = start ? rows.findIndex((row) => canPick(row) && start(row)) : -1;
-  const { at: active, point, gone } = usePointed(rows, (row) => row.key, chosen >= 0 ? chosen : rows.findIndex(canPick), reset);
+  const { at: active, point, over, gone } = usePointed(rows, (row) => row.key, chosen >= 0 ? chosen : rows.findIndex(canPick), reset);
   useLayoutEffect(() => setJump((last) => last + 1), [reset]);
   const go = (from: number, way: 1 | -1, loop: boolean) => {
     for (let step = 0, at = from; step < rows.length; step += 1, at += way) {
@@ -69,12 +73,13 @@ export function useWalk<V extends OptionValue>(rows: readonly Row<V>[], { id, st
   };
   return {
     id, rows,
-    active,
-    row: rows[active],
-    jump, gone,
-    setActive: (at) => {
-      if (canPick(rows[at])) point(at);
+    active, jump, gone,
+    take: (at) => {
+      const row = at === undefined || canPick(rows[at]) ? point(at) : undefined;
+      return canPick(row) ? row : undefined;
     },
+    letGo: () => void point(-1),
+    over: (at) => (canPick(rows[at]) ? over(at) : {}),
     rowId: (at) => `${id}-${at}`,
     onKey: (event) => {
       if (event.key === "ArrowDown") go(active + 1, 1, true);
@@ -187,21 +192,22 @@ export function OptionList<V extends OptionValue>({ walk, source, query, picked,
     const style = tops ? { position: "absolute" as const, insetInline: 0, top: tops[at], height: tops[at + 1]! - tops[at]! } : undefined;
     if (row.kind === "group") return <div key={row.key} role="presentation" className="du-forms-list-group" style={style}>{row.label}</div>;
     const active = at === walk.active;
+    const select = () => {
+      const taken = walk.take(at);
+      if (taken) onSelect(taken);
+    };
     const shared = {
       id: walk.rowId(at),
       role: "option",
       "data-at": at,
       style,
-      // 移动才算，免得列表在指针下滚过时抢走键盘的位置
-      onPointerMove: () => {
-        if (!active) walk.setActive(at);
-      },
+      ...walk.over(at),
       // 焦点留在输入框
       onMouseDown: (event: MouseEvent) => event.preventDefault(),
     } as const;
     if (row.kind === "create") {
       return (
-        <div key={row.key} {...shared} aria-selected={false} className={cx("du-forms-item is-create", active && "is-active")} onClick={() => onSelect(row)}>
+        <div key={row.key} {...shared} aria-selected={false} className={cx("du-forms-item is-create", active && "is-active")} onClick={select}>
           <span className="du-forms-slot"><Icon name="plus" /></span>
           <span className="du-forms-item-label">{words.create(row.text)}</span>
         </div>
@@ -219,9 +225,7 @@ export function OptionList<V extends OptionValue>({ walk, source, query, picked,
         aria-setsize={tops ? total : undefined}
         aria-posinset={tops ? at + 1 : undefined}
         className={cx("du-forms-item", active && "is-active", on && "is-picked", option.disabled && "is-disabled")}
-        onClick={() => {
-          if (!option.disabled) onSelect(row);
-        }}
+        onClick={select}
       >
         {multiple ? <CheckMark checked={on} /> : null}
         {option.icon ? <span className="du-forms-slot">{option.icon}</span> : null}

@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import type { Filling, Item } from "@daoris/refs/orca";
 import type { ContextUsage } from "@daoris/ui/context";
 import type { EffortOption, ModelMaker, ModelOption } from "@daoris/ui/prompt";
-import { modelName } from "@daoris/refs/orca-tools";
+import { KNOWN_EFFORT_LEVELS, modelName, orderEffortLevels } from "@daoris/refs/orca-tools";
 import { makerName, type Role } from "./people.ts";
 import { readModels, useStore, type Choice, type Maker, type Model, type Run, type Seat, type State } from "./store.ts";
 import type { Say } from "./words.ts";
@@ -48,6 +48,13 @@ export function readingOf(agent: string, { models, readings }: Pick<State, "mode
   return { reading, note: reading ? has ? undefined : say.run.reading : how && (has ? say.run.before(say.run.unread[how]) : say.run.unread[how]), onRetry: () => readModels(agent, true, true) };
 }
 
+/** From the least to the most, whichever way round a maker lists them. */
+const ordered = <Level extends { id: string }>(levels: readonly Level[]) => orderEffortLevels(levels.map(level => ({ value: level.id, level }))).map(({ level }) => level);
+/** How hard it thinks. What the person chose before it was known what `model` can do is kept, and counts for nothing where that has no such level: it
+ *  thinks as hard as it does by itself then. The host goes by the same. */
+export const levelOf = (run: Runs | undefined, choice: Choice | undefined, model: Pick<ModelOption, "efforts" | "defaultEffort"> | undefined) =>
+  run?.effort !== undefined && run.effort === choice?.effort && model?.efforts && !model.efforts.includes(run.effort) ? model.defaultEffort : run?.effort;
+
 /** Every model there is to choose from, of the makers that are signed in, the one already at work and those the person has a role with. */
 export function useModels(run: Runs | undefined, say: Say) {
   const makers = useStore(state => state.makers), accounts = useStore(state => state.accounts), models = useStore(state => state.models), readings = useStore(state => state.readings), looks = useStore(state => state.looks), roles = useStore(state => state.cast?.roles), key = [run?.maker, ...roles?.map(({ maker }) => maker) ?? []].join();
@@ -55,10 +62,10 @@ export function useModels(run: Runs | undefined, say: Say) {
   const offered = useMemo(() => [...new Set([...key.split(",").filter(Boolean), ...accounts.filter(({ accounts }) => accounts.some(({ needsSignIn }) => !needsSignIn)).map(({ agent }) => agent)])], [key, accounts]);
   return useMemo(() => {
     const efforts = new Map<string, EffortOption>(), choices = (agent: string) => choicesOf(agent, models[agent], agent === own ? chosen : undefined, say);
-    for (const agent of offered) for (const model of models[agent] ?? []) for (const { id, label, description } of model.efforts ?? []) efforts.set(id, { id, name: say.run.efforts[id] ?? label, description });
+    for (const agent of offered) for (const model of models[agent] ?? []) for (const { id, label, description } of model.efforts ?? []) efforts.set(id, { id, name: say.run.efforts[id] ?? label, description, unranked: !KNOWN_EFFORT_LEVELS.includes(id.toLowerCase()) });
     return {
-      offered, efforts: [...efforts.values()],
-      models: offered.flatMap(agent => choices(agent).map(({ id, label, description, efforts, defaultEffort }): ModelOption => ({ id: modelKey(agent, id), code: id, name: label, maker: makerName(makers, agent), description, efforts: efforts?.map(({ id }) => id), defaultEffort, reading: looks?.[modelKey(agent, id)] }))),
+      offered, efforts: ordered([...efforts.values()]),
+      models: offered.flatMap(agent => choices(agent).map(({ id, label, description, efforts, defaultEffort }): ModelOption => ({ id: modelKey(agent, id), code: id, name: label, maker: makerName(makers, agent), description, efforts: efforts && ordered(efforts).map(({ id }) => id), defaultEffort, reading: looks?.[modelKey(agent, id)] }))),
       makers: offered.map((agent): ModelMaker => ({ name: makerName(makers, agent), ...readingOf(agent, { models, readings }, say) })),
       /** What a maker takes where nobody names one. */
       usual: (agent: string) => models[agent]?.find(({ isDefault }) => isDefault)?.id,

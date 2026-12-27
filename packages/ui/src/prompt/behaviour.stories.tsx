@@ -67,6 +67,16 @@ export const 要叫的那位没了_回车不叫别人也不发出去: StoryObj<{
     await expect(box).toHaveTextContent(/^@小$/);
     await userEvent.keyboard("{ArrowDown}{Enter}");
     await expect(box).toHaveTextContent("小王");
+    // 名字写了很长，名单收起来了，也一样
+    const long = "abcdefghijklmn";
+    arrive([`${long}1`, `${long}2`]);
+    await userEvent.keyboard(`@${long}`);
+    await waitFor(() => expect(at()).toMatch(`${long}1`));
+    await userEvent.keyboard("{ArrowDown}");
+    arrive([]);
+    await waitFor(() => expect(at()).toBeUndefined());
+    await userEvent.keyboard("{Enter}");
+    await expect(args.onSubmit).not.toHaveBeenCalled();
   },
 };
 

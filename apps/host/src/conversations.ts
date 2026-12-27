@@ -14,13 +14,14 @@ import {
   followModelListings,
   getAgentSessionAttachmentStore,
   getDefaultNativeChatSettings,
-  isLeftOver,
   modelName,
   optionCatalogAgent,
   queuedPickApprovalRefusal,
+  readModelList,
   readSavedUsageLimitCut,
   recordHandshakeAutoFallback,
   resolveStructuredAgentCommandAsync,
+  savedEffectiveEffort,
   SessionMcpTools,
   setAppEnvironment,
   setHandoffText,
@@ -204,8 +205,8 @@ export async function openConversations({ data, state, commands, computer }: Ope
     emit(event) {
       if (event.type !== 'status') return
       const { sessionId, status } = event.session, { provider = '', options } = host.deps.store.getRecord(sessionId) ?? {}
-      // Orca fills in what nobody chose once the agent has said what it runs on.
-      if (options?.effort && equipped.get(sessionId)?.runsOn?.().effort === undefined) usage.thinks(sessionId, provider, options.effort)
+      // Orca fills in what nobody chose, or what came to nothing, once the agent has said what it runs on.
+      if (options?.effort && equipped.get(sessionId)?.runsOn?.().effort !== options.effort) usage.thinks(sessionId, provider, options.effort)
       if (status !== 'working') accounts.tell()
     }
   })
@@ -222,9 +223,18 @@ export async function openConversations({ data, state, commands, computer }: Ope
    *  asked as well, where its maker says that of one at a time. */
   async function models({ agent, workspace, model, waitForListing = false, relist }: { agent: string; workspace?: string; model?: string; waitForListing?: boolean; relist?: true }) {
     agentNamed(agent)
-    const { listingInProgress, unavailable, ...list } = await host.readModelCatalog({ agent: optionCatalogAgent(agent), waitForListing, ...(relist ? { relist } : {}), ...(model ? { selectedModel: model } : {}), ...(workspace ? { workspacePath: workspace } : {}) })
-    const known = list.origin === 'unknown' ? undefined : list, unread = !listingInProgress && (!known || isLeftOver(known.fetchedAt))
+    const { list: { listingInProgress, unavailable, ...list }, isLeftOver } = await readModelList(() => host.readModelCatalog({ agent: optionCatalogAgent(agent), waitForListing, ...(relist ? { relist } : {}), ...(model ? { selectedModel: model } : {}), ...(workspace ? { workspacePath: workspace } : {}) }))
+    const known = list.origin === 'unknown' ? undefined : list, unread = !listingInProgress && (!known || isLeftOver)
     return { models: known?.models.map((model) => offer(agent, model)) ?? [], listingInProgress, unread: unread || undefined, unavailable: unavailable?.reason }
+  }
+  /** How hard an agent is to think. The person can choose that before it is known what the model can do. What they chose is kept as it is, and
+   *  where the model turns out not to have that level it thinks as hard as it does by itself, as with Orca. */
+  async function levelOf(agent: string, { model, effort }: { model?: string | undefined; effort?: string | undefined }) {
+    if (!effort) return undefined
+    const inventory = await host.readModelCatalog({ agent: optionCatalogAgent(agent), savedOnly: true })
+    if (inventory.origin === 'unknown') return effort
+    const one = inventory.models.find(({ id, isDefault }) => (model ? id === model : isDefault))
+    return savedEffectiveEffort({ model: one?.id, effort }, agent, { inventory, listedModelIds: inventory.models.map(({ id }) => id) }) ?? one?.defaultEffort
   }
   const naming = structuredChatNamingDeps(() => accounts.store, {
     resolveWorkspace: async (path) => ({ path, executionHostId: LOCAL }),
@@ -282,7 +292,7 @@ export async function openConversations({ data, state, commands, computer }: Ope
     handedFrom: (sessionId: string): string | undefined => host.deps.store.getRecord(sessionId)?.providerHandoff?.fromProvider,
     equip: (sessionId: string, what: Partial<Equipment>) => void equipped.set(sessionId, { ...equipped.get(sessionId)!, ...what }),
     async create(input: { agent: string; workspace: string; permission?: PermissionMode; model?: string; effort?: string; account?: string }, equipment?: Equipment) {
-      const { agent, workspace, permission = modeWith(agent), model, effort, account } = input
+      const { agent, workspace, permission = modeWith(agent), model, account } = input
       const variable = agentNamed(agent).definition.accountHomeVariable
       // Orca would open it all the same, and ask, or never ask, without a word about what was given.
       const modes: readonly PermissionMode[] = modesOf(agent) ?? ['full-access']
@@ -294,7 +304,7 @@ export async function openConversations({ data, state, commands, computer }: Ope
         mkdirSync(account, { recursive: true })
       }
       const accountHome = variable && account ? { variable, path: account } : await accounts.homes.resolve(agent, 'launch', { launchDirectory: workspace })
-      const sessionId = randomUUID()
+      const sessionId = randomUUID(), effort = await levelOf(agent, input)
       if (equipment) equipped.set(sessionId, equipment)
       const options = { ...(permission ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permission } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}) }
       return value(
@@ -317,7 +327,7 @@ export async function openConversations({ data, state, commands, computer }: Ope
     /** To be called once it is `ready`, with what holds then. Where `to` names another maker than the one at work, Orca has that one take
      *  over with these words, once the one before is at nothing and owes nothing. It may do there what it may do here and no more. */
     async send({ sessionId, text, pictures = [], to }: { sessionId: string; text: string; pictures?: readonly string[]; to?: RunsOn }) {
-      const { maker: agent = '', model, effort, permissions } = to ?? {}, mode = modeWith(agent, permissions)
+      const { maker: agent = '', model, permissions } = to ?? {}, mode = modeWith(agent, permissions), effort = to && (await levelOf(agent, to))
       const fields = {
         body: structuredAgentSessionSendBody(text, pictures.map((path) => ({ path }))),
         ...(to && agent !== makerOf(sessionId) ? { targetSelection: { agent, options: { ...(model ? { model } : {}), ...(effort ? { effort } : {}) }, ...(mode ? { permissionMode: mode } : {}) } } : {})
@@ -387,10 +397,16 @@ export async function openConversations({ data, state, commands, computer }: Ope
         return value(answer)
       }
       await holdTo(sessionId, (permission) => set(AGENT_CHAT_PERMISSION_MODE_OPTION_ID, permission))
-      const { maker, model, effort } = runsOn()
-      for (const [key, wanted] of Object.entries({ model, effort })) {
+      const { maker, model, effort } = runsOn(), had = host.deps.store.getRecord(sessionId)!, level = await levelOf(had.provider, { model: model ?? had.options?.model, effort })
+      for (const [key, wanted] of Object.entries({ model, effort: level })) {
         const { provider, options } = host.deps.store.getRecord(sessionId)!
         if (maker === provider && wanted !== undefined && wanted !== options?.[key]) await set(key, wanted)
+      }
+      // Orca would go on telling the level that came to nothing as the one in use. It puts down the one that is once this one is gone. While an
+      // agent is being started it takes nothing here either.
+      const { provider, options: { effort: kept, ...options } = {} } = host.deps.store.getRecord(sessionId)!
+      if (maker === provider && !level && kept && kept === effort) {
+        await host.deps.store.replaceSessionOptions({ sessionId, fence: host.deps.store.getConversation(sessionId)!.currentFence, options, now: Date.now() }).catch(() => {})
       }
       changed?.()
     },

@@ -420,7 +420,7 @@ export function CanvasFinder({ wordsOf, limit = 8, className, style, ref }: Canv
     return `${name}\n${wordsOf?.(node.id) ?? ""}`.toLocaleLowerCase().includes(wanted) ? [{ id: node.id, name, kind: labelIn(kinds[node.type]?.label ?? text.node, text) }] : [];
   }) : [];
   const shown = found.slice(0, limit);
-  const { at, point } = usePointed(shown, (item) => item.id, 0, query), active = shown[at];
+  const { at, point, over } = usePointed(shown, (item) => item.id, 0, query), active = shown[at];
 
   const close = () => {
     setOpen(false);
@@ -437,7 +437,8 @@ export function CanvasFinder({ wordsOf, limit = 8, className, style, ref }: Canv
       close();
       actions.focus();
     } else if (event.key === "Enter") {
-      if (active) go(active.id);
+      const item = point();
+      if (item) go(item.id);
     } else if (shown.length > 0 && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
       point(stride(event.key, at, shown.length)!);
     } else {
@@ -464,9 +465,9 @@ export function CanvasFinder({ wordsOf, limit = 8, className, style, ref }: Canv
         <IconButton size="sm" icon="close" label={text.close} onClick={() => { close(); actions.focus(); }} />
       </label>
       <ul id={list} role="listbox" aria-label={text.finder} hidden={shown.length === 0}>
-        {shown.map((item) => (
+        {shown.map((item, index) => (
           <li key={item.id} id={`${list}-${item.id}`} role="option" aria-selected={item === active}
-            onPointerMove={() => point(shown.indexOf(item))} onPointerDown={(event) => event.preventDefault()} onClick={() => go(item.id)}>
+            {...over(index)} onPointerDown={(event) => event.preventDefault()} onClick={() => go(item.id)}>
             <span>{item.name}</span>{item.kind && <small>{item.kind}</small>}
           </li>
         ))}

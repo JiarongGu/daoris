@@ -314,6 +314,23 @@ test('a role names its model and says what the work is, and what is changed of e
   await host.close()
 })
 
+test('how hard one is to think is kept as the person chose it, and counts for nothing with a model that turns out to have no such level', { timeout: 60_000 }, async (t) => {
+  const { host, wren, role } = await house(t, 'levels', false)
+  const { id: room, seats: [{ id: seat }] } = await host.call('room.open', { seats: [{ companion: wren, role: await role('copilot'), choice: { model: 'stand/in', effort: 'high' } }] })
+  /** What the person chose, and how hard its agent thought about these words. */
+  const thinks = async (text: string, answer: RegExp) => {
+    await host.call('room.say', { room, text })
+    await said(host, room, answer)
+    const { seats: [{ session, choice }] } = await host.call('room.read', { room })
+    return [choice.effort, (await host.call('agentSession.options', { sessionId: session })).effort]
+  }
+  assert.deepEqual(await thinks('Write a notice for the dinner.', /Dinner on Saturday/), ['high', 'high'])
+  // Chosen before its maker said what this one can do.
+  await host.call('room.choose', { seat, model: 'stand/mini', effort: 'high' })
+  await until('its levels', async () => (await host.call('agentSession.modelCatalog', { agent: 'copilot', model: 'stand/mini', waitForListing: true })).models.find(({ id }: any) => id === 'stand/mini')?.efforts)
+  assert.deepEqual(await thinks('Check it.', /Checked/), ['high', 'low'])
+})
+
 for (const maker of ['claude', 'codex']) test(`what the person chooses for one room holds there from ${maker}'s next turn, in the same conversation, and a picture is shown to it`, { timeout: 60_000 }, async (t) => {
   const { host, wren, role, log } = await house(t, `choice-${maker}`)
   const does = await role(maker)

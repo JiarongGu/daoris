@@ -117,8 +117,8 @@ export function AddressBar({ address, onNavigate, loading, progress, canGoBack, 
   const t = useArtifactWords();
   const id = useId();
   const [draft, setDraft] = useState<string>();
-  // 没有指着建议时，回车去的是自己写的地址；指过的那一条没了，就先不去。
-  const { at, point: setAt, gone } = usePointed(suggestions, (item) => item.id, -1, draft);
+  // 没有指着建议时，回车去的是自己写的地址；指过的那一条没了，这一下先不去，放开以后再按才是自己写的。
+  const { at, point, over, gone } = usePointed(suggestions, (item) => item.id, -1, draft);
   const input = useRef<HTMLInputElement>(null);
   const editing = draft !== undefined;
   const open = editing && suggestions.length > 0;
@@ -146,16 +146,16 @@ export function AddressBar({ address, onNavigate, loading, progress, canGoBack, 
           onBlur={leave} onChange={(event) => { setDraft(event.target.value); onQueryChange?.(event.target.value); }}
           onKeyDown={(event) => {
             if (isComposing(event)) return;
-            if (event.key === "Enter") { event.preventDefault(); if (!gone) go(suggestions[at]?.address ?? draft ?? ""); }
+            if (event.key === "Enter") { event.preventDefault(); if (gone) point(-1); else go(point()?.address ?? draft ?? ""); }
             else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); leave(); event.currentTarget.blur(); }
-            else if (open && (event.key === "ArrowDown" || event.key === "ArrowUp")) { event.preventDefault(); const next = at + (event.key === "ArrowDown" ? 1 : -1); setAt(next < -1 ? suggestions.length - 1 : next >= suggestions.length ? -1 : next); }
+            else if (open && (event.key === "ArrowDown" || event.key === "ArrowUp")) { event.preventDefault(); const next = at + (event.key === "ArrowDown" ? 1 : -1); point(next < -1 ? suggestions.length - 1 : next >= suggestions.length ? -1 : next); }
           }} />
         {!editing && address && <CopyButton value={address} size="xs" label={t.browser.copyAddress} />}
         {!editing && address && onOpenExternal && <IconButton icon="external" label={t.browser.openExternal} size="xs" onClick={() => onOpenExternal(address)} />}
         {open && (
           <ul id={`${id}-list`} role="listbox" aria-label={t.browser.suggestions}>
             {suggestions.map((item, index) => (
-              <li key={item.id} id={`${id}-${index}`} role="option" aria-selected={index === at} onPointerDown={(event) => event.preventDefault()} onPointerMove={() => setAt(index)} onClick={() => go(item.address)}>
+              <li key={item.id} id={`${id}-${index}`} role="option" aria-selected={index === at} onPointerDown={(event) => event.preventDefault()} {...over(index)} onClick={() => go(item.address)}>
                 {renderIcon(item.icon ?? "history", "sm")}<span>{item.title}</span><small>{item.address}</small>
               </li>
             ))}

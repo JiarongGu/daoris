@@ -279,7 +279,7 @@ function PathInput({ text, onSubmit, suggest, onClose }: {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [list, setList] = useState<readonly PathSuggestion[]>([]);
-  // 没有指着建议时，回车去的是自己写的路径；指过的那一条没了，就先不去。
+  // 没有指着建议时，回车去的是自己写的路径；指过的那一条没了，这一下先不去，放开以后再按才是自己写的。
   const { at, point, gone } = usePointed(list, (one) => one.path, -1, value);
   const input = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
@@ -353,7 +353,8 @@ function PathInput({ text, onSubmit, suggest, onClose }: {
       setValue(list[Math.max(0, at)]?.path ?? value);
     } else if (event.key === "Enter") {
       event.preventDefault();
-      if (!busy && !gone) void submit(at >= 0 ? (list[at]?.path ?? value) : value);
+      if (gone) point(-1);
+      else if (!busy) void submit(point()?.path ?? value);
     } else if (event.key === "Escape") {
       event.preventDefault();
       if (list.length > 0) {
