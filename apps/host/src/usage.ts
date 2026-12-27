@@ -55,16 +55,6 @@ export function openUsage(state: string) {
       known.push([Date.now(), agent, effort])
       keep()
     },
-    /** Says how hard it does, where nobody chose that and its maker has told by now. */
-    thinks(sessionId: string, agent: string, effort: string) {
-      const last = efforts[sessionId]?.at(-1)
-      if (last?.[1] !== agent || last[2] !== null) return
-      last[2] = effort
-      keep()
-    },
-    forget(sessionId: string) {
-      if (delete efforts[sessionId]) keep()
-    },
     /** What each reply in a conversation took, whichever maker's agent gave it. None of a maker that keeps no such file. */
     async spent(sessionId: string, record: SessionRecord | null): Promise<Spent[]> {
       if (!record) return []

@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "license": "MIT",
-  "description": "A microkernel for agents: a bus, a gate, a record, identities and a clock, as a library with no dependencies.",
+  "description": "Who does something, and when: the one decision that can be arranged otherwise, as a library with no dependencies.",
   "type": "module",
   "sideEffects": false,
   "exports": "./src/index.ts",

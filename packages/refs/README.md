@@ -12,11 +12,9 @@
 | `deps/orca`、`deps/deepseek-harness` | 它们的代码要用的第三方包，版本范围照它们的 `package.json` 写。两家要的版本不同，所以各一份。Orca 自带的 xterm 要先编才能用，这里从 npm 取同一个版本，名单在 `tools/repos.ts` |
 | `tools/refs.ts`、`tools/restore.ts` | 下面的几条命令，和按锁定的提交取回子模块 |
 | `tools/build.ts` | 打包：照引用文件去它们的源码里取，用它们自己的别名和 Orca 自己的打包配方 |
-| `tools/native.ts` | 编 Orca 要用的两个 Windows 原生模块：一个用它的补丁和步骤，证明进程的启动时间；一个用它自己的源码，说出盘符指到哪，退回文件前要问 |
-| `src/codex-home.ts` | 打包时在 Orca 管 Codex 和统计 Claude 用量的代码里顶替 `node:os`，见下面 |
-| `src/handoff.ts` | 打包时顶替 Orca 写给接手那一家的摘录，见下面 |
-| `src/codex-login.ts` | 打包时顶替 Orca 登录 Codex 的那一个文件，见下面 |
-| `src/model-listings.ts` | 旁听 Orca 存模型单子的那一处，记下最近一次有没有读到。它做的事不变 |
+| `tools/native.ts` | 编 Orca 在 Windows 上要的、不是脚本的几样：两个原生模块，和 agent 用的 `orca` 命令。它自己的那个命令要 Rust 才编得出来，这里用 C++ 写了一个做同一件事的（`launcher/orca.cc`） |
+| `instead/` | 打包时顶替 Orca 的文件，一份一个，[`list.ts`](instead/list.ts) 是全部，写明各顶替哪一个、为什么 |
+| `src/arranging.ts` | 顶替的文件从这里去问内核 |
 | [`systems.md`](systems.md) | 对照表：道衍的每个系统用哪一家的 |
 
 ## 取回
@@ -52,15 +50,15 @@ npm run refs -- use orca <完整的提交号>
 
 ## 换掉它们的某个文件
 
-默认照它们的来。理由充分时，可以在打包时用道衍自己的文件顶替那一个，`refs/` 里的仍然不改。先确认换设置、换接法都解决不了。替换写在 `tools/build.ts`，理由写进提交说明和 [`systems.md`](systems.md) 的那一行。
+默认照它们的来。理由充分时，可以在打包时用道衍自己的文件顶替那一个，`refs/` 里的仍然不改。先确认换设置、换接法都解决不了。
 
-换掉的文件收不到对方以后的更新，每次换版本都要重新对一遍，这个代价也要算进理由里。现在换掉三处，哪一处没有顶替上，打包就报错。
+写法：在 `instead/` 里放一个文件，第一句 `export * from` 原来那一个，只写要换的那几样，别的都还是 Orca 的；再在 [`list.ts`](instead/list.ts) 加一行，写明理由。现在有十六个，分三类：
 
-一处是 `structured-agent-session-provider-handoff.ts` 里写摘录的那一个函数，只在把话交给接手的那一家时换，文件里别的照旧用 Orca 的。它没有留口子，补在前后又会把同一句话给两遍。`src/handoff.ts` 的那份不答时仍用 Orca 的。换版本以后看一眼它的参数和用它的那一处（`delivery/structured-agent-session-handover.ts`）。
+- **问内核的六个。** Orca 定“谁来做、什么时候做”的几处，各改成先问一声，见[后台的说明](../../apps/host/README.md#谁来做什么时候做)。
+- **伙伴的五个。** 开头告诉它自己是谁的话，原来说的是写代码的 bot；它的那一页一改就告诉灵台；夜里问什么、答案怎么用，换成灵台的。
+- **别碰这个人自己的东西的五个。** 主目录换成道衍自己的；Codex 在 Windows 上登录不开命令行窗口；agent 的环境变量由后台给；`orca` 命令叫对名字；不留常驻的终端进程。
 
-第二处是 Orca 的 `codex-accounts/login/codex-login-session.ts`，换成 `src/codex-login.ts`。原来的在 Windows 上开一个命令行窗口运行 `codex login`，网址和登录码只有那个窗口里看得到，重新登录时也没有别的走法，没有设置可改。换的只是“怎么登”：改问 Codex 自己的服务要网址和码，而且先在 Orca 外面登好，再由它收下。它从开始登到登完都占着 Codex 的账号，人去网页上的这段时间，用完了的换不了号，人换一个号又会把登录掐断。有哪些账号、收下以后怎么处理，仍是 Orca 的。
-
-第三处是 Node 自带的模块：Orca 管 Codex 和统计 Claude 用量的代码（`tools/build.ts` 里的 `CODEX_CODE` 列出是哪几个目录）里，`node:os` 换成 `src/codex-home.ts`，只改 `homedir` 的答案。管 Codex 的把所有账号共用的对话记录放在 `主目录/.codex`，统计用量的去读 `主目录/.claude`，都写死了，没有设置可改。不换，前一样会写进这个人自己的 Codex，后一样会把他在道衍外面做的事也算进来。Codex 的用量不用另外换：它跟着 `CODEX_HOME` 走。换 Orca 的版本以后，看一眼它有没有把这类代码挪到别的目录；`apps/host/test/host.ts` 在每个测试关掉后台时核对这个人的目录没有变。
+换了 Orca 的版本，靠两道检查看出哪里要跟着改：打包时，哪一行没有顶替上、Orca 自己还有谁在用原来的、要换的名字没了，都报错；`npm run typecheck` 对着 Orca 的源码核对，收进来和交出去的都得和原来的一样。
 
 ## 不带进来的
 

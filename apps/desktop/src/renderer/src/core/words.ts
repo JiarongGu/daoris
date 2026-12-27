@@ -79,7 +79,7 @@ const zh = {
   },
   held: { usedUp: (who: string, maker: string) => `${who}停在这里：${maker} 的额度用完了`, any: "有别的账号能用时，自己接着做", goesOn: (at: string) => `${at} 恢复，到点自己接着做`, accounts: "换个账号", again: "现在就再试", stop: "到点别接着做" },
   cast: {
-    name: "名字", nature: "性子", natureHelp: "是谁、做什么、说话和做事的样子。写给它自己看，它自己也会改。", maker: "由谁来做", model: "模型", modelDefault: "用那一家默认的", permission: "能做什么", listens: "旁听", listensHelp: "不在场的会议室和别人之间说的话，它也听得到，下次说话时知道。", listensAll: "哪里的都听", folder: "文件夹", face: "头像", facePick: "选一张图", faceDrop: "不用图",
+    name: "名字", nature: "性子", natureHelp: "是谁、做什么、说话和做事的样子。写给它自己看，它自己也会改。", maker: "由谁来做", model: "模型", modelDefault: "用那一家默认的", permission: "能做什么", listens: "旁听", listensHelp: "不在场的会议室和别人之间说的话，它也听得到，下次说话时知道。", listensAll: "哪里的都听", folder: "文件夹", face: "头像", facePick: "选一张图",
     permissions: { ask: ["每次都问", "可以看，改文件、运行命令之前先问"], "accept-edits": ["可以改文件", "改文件不问，运行命令之前先问"], auto: ["自己判断", "多半不问，要不要问由那一家的程序判断"], "full-access": ["完全放行", "哪里的文件都能改，什么命令都能运行，都不问"] } as Record<string, [string, string]>, never: "这一家做事之前从来不问，所以总是完全放行", asEverybody: (what: string) => `照大家的：${what}`,
   },
   find: { placeholder: "搜索对话、项目、成员和设置", talks: "对话", projects: "项目", members: "成员", places: "去往" },
@@ -149,7 +149,7 @@ const en: typeof zh = {
   },
   held: { usedUp: (who, maker) => `${who} has stopped here: ${maker} is used up`, any: "Goes on by itself when another account has room", goesOn: at => `Back at ${at}, and goes on by itself then`, accounts: "Another account", again: "Try again now", stop: "Do not go on then" },
   cast: {
-    name: "Name", nature: "Nature", natureHelp: "Who they are, what they do, how they speak and go about things. They read this themselves, and change it too.", maker: "Whose agent", model: "Model", modelDefault: "The maker's default", permission: "What it may do", listens: "Listens in", listensHelp: "They also hear what is said in rooms they are not in and between others, and know of it when you next speak to them.", listensAll: "Everywhere", folder: "Folder", face: "Face", facePick: "Choose a picture", faceDrop: "No picture",
+    name: "Name", nature: "Nature", natureHelp: "Who they are, what they do, how they speak and go about things. They read this themselves, and change it too.", maker: "Whose agent", model: "Model", modelDefault: "The maker's default", permission: "What it may do", listens: "Listens in", listensHelp: "They also hear what is said in rooms they are not in and between others, and know of it when you next speak to them.", listensAll: "Everywhere", folder: "Folder", face: "Face", facePick: "Choose a picture",
     permissions: { ask: ["Asks every time", "May look. Asks before it edits a file or runs a command"], "accept-edits": ["May edit files", "Edits files without asking, asks before it runs a command"], auto: ["Judges for itself", "Hardly asks. The maker's program judges when to"], "full-access": ["Full access", "May edit any file and run any command, and never asks"] }, never: "This maker's agent never asks before it acts, so it always has full access", asEverybody: what => `As for everybody: ${what}`,
   },
   find: { placeholder: "Search conversations, projects, members and settings", talks: "Conversations", projects: "Projects", members: "Members", places: "Go to" },

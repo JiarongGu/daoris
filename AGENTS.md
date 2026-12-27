@@ -6,11 +6,12 @@
 
 - Electron 只是外壳。活都在一个单独的后台 `apps/host` 里干，两边走标准输入输出，窗口关了后台就退出。
 - 别家的实现只经过 `packages/refs` 进来，别处不直接引用 `refs/` 里的文件。换一家的实现，只改那里和用到它的那一处。
-- 自己写的只有组件库、内核、角色系统。
+- 底子是 Orca 的整个后台，在我们的后台里运行：会话、接各家、账号、许可、群聊、派活、伙伴、git 都用它的。它做到哪儿就到哪儿，不替它补。
+- 自己写的只有窗口和组件库，内核（谁来做、什么时候做），伙伴的记忆。
 
 ## 怎么做事
 
-- **能引用的不自己写。** 先查 `packages/refs/systems.md`，看这个系统定了用哪一家，再查 `docs/orca.md`，看 Orca 在哪儿做过，然后是 DeepSeek harness 和现成的包。都没有才写，并在提交说明里说为什么。怎么引用、怎么换版本见 `packages/refs/README.md`。
+- **能引用的不自己写。** 先看 Orca 有没有现成的方法（窗口可以直接用 `orca.call` 问它），再查 `packages/refs/systems.md`，看这个系统定了用哪一家，再查 `docs/orca.md`，看 Orca 在哪儿做过，然后是 DeepSeek harness 和现成的包。都没有才写，并在提交说明里说为什么。怎么引用、怎么换版本见 `packages/refs/README.md`。
 - **少的是重复，不是功能。** 该有的功能做齐，按模块分清楚。一件事只有一种做法，有了更好的，同一次改动里删掉旧的。测试只为会坏的行为写，不比代码涨得快。
 - 改动让哪句文档不对了，同一次提交里改掉。拿不准的自己定并写明理由，只有这个人才能定的才问他。
 - 只改这个仓库，也不改 `refs/` 里别人的代码。
@@ -24,7 +25,7 @@
 | `tools` | 检查和工作树 |
 | `apps/host` | 后台，一个普通的 Node 进程 |
 | `refs`、`packages/refs` | 锁定版本的 Orca 和 DeepSeek harness（git 子模块），和唯一能引用它们的包 |
-| `packages/kernel`、`packages/character` | 内核、角色系统，在后台里运行 |
+| `packages/kernel`、`packages/character` | 内核、伙伴的记忆，在后台里运行 |
 | `local`、`_fixtures` | git 不带。前者是本机私有的，这个人直接打开的会话先读 `local/scratch/steward/start.md`，后者放临时文件 |
 
 ## 命令
