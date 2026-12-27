@@ -45,6 +45,21 @@ describe('a room', { concurrency: true, timeout: 90_000 }, () => {
     await host.close()
   })
 
+  test('begun anew it is about the same project, and has nothing of what was said before', async (t) => {
+    const at = place('room-anew'), host = await openHost(t, at, played(at)), room = await openRoom(host, ['Ann', 'claude'], ['Kai', 'codex']), { project } = await host.call('project.open', { path: at('workspace') }), groupId = room.group.id
+    await host.call('project.change', { project, rules: 'Write it short' })
+    await host.call('project.about', { id: groupId, project })
+    await room.say('the first', 'Ann')
+    await room.answers(1)
+    const { threadId } = await host.orca('bots.groups.newThread', { groupId })
+    await host.call('room.say', { groupId, threadId, text: 'the second', to: [room.bots.Kai.id] })
+    const heard = await until('Kai to be told', () => lines(at('acts.jsonl')).find((one) => one.heard?.includes('the second')))
+    assert.match(heard.heard, /Write it short/)
+    assert.doesNotMatch(heard.heard, /the first/)
+    assert.equal((await room.read()).length, 1, 'nor does the room have what was said there')
+    await host.close()
+  })
+
   test('whoever was chosen has the words, whatever names stand in them, and an answer that hands on to nobody is the last', async (t) => {
     const at = place('room-chosen'), host = await openHost(t, at, played(at)), room = await openRoom(host, ['Ann', 'claude'], ['Kai', 'codex'])
     await host.call('settings.change', { arrangement: 'free' })

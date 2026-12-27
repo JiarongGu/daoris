@@ -23,7 +23,7 @@ Orca 有的，照它自己的窗口问它的名字和参数，原样转过去，
 | `orca.call` | `method`、`params` | 问 Orca 一件事，例如 `bots.groups.create`、`agentSession.history` |
 | `orca.act` | `method`、`sessionId`、`fields` | 改一段对话，例如 `agentSession.create`、`send`、`cancel`、`setOption`。防重复的记号由后台补上 |
 | `orca.follow`、`orca.leave` | `id`、`method`、`params`；`id` | 一直听一件事，说什么都以 `orca.told` 发来，带着这个 `id` |
-| `room.say` | `groupId`、`text`、`to`，可省的 `picked`、`images`、`followUps` | 在会议室里说一句。`to` 是人选的那几位，话里写了谁的名字都不改；`picked` 是写的时候从单子里点的几位，名字写在哪里都交到。都空着就看话里写的名字，再照排法 |
+| `room.say` | `groupId`、`text`、`to`，可省的 `threadId`、`picked`、`images`、`followUps` | 在会议室里说一句，或者在这一间另起的话头里。`to` 是人选的那几位，话里写了谁的名字都不改；`picked` 是写的时候从单子里点的几位，名字写在哪里都交到。都空着就看话里写的名字，再照排法 |
 | `project.open` | `path` | 用一个文件夹，是不是仓库都行，答 `project` 和 `workspace`。用过的还是原来那一个 |
 | `project.list` | 无 | 有哪些项目 `projects`，和给不归项目的事用的那一个 `home` |
 | `project.change` | `project`，可省的 `name`、`rules`、`memory` | 起名，写规矩，定学到的存在哪：`daoris`、`documents` 或 `none`，见[下面](#项目里记得的) |
@@ -249,4 +249,4 @@ git for-each-ref --format='%(refname)' refs/orca/checkpoints | ForEach-Object { 
 
 ## 测试
 
-`test/stand-in.mjs` 代替六家 agent 的程序，说它们各自真实的协议，也代替登录和额度，里面的登录信息都是假的。`test/acts.mjs` 是它照着做的剧本：写一个文件、运行一条命令、把活交给别人、给项目记下一条。测试时由 Node 自己禁止写测试目录以外的地方，联网由 `test/watch.mjs` 只放行本机，主目录换成测试目录里的一个。里面预先放着这个人自己的 Claude 和 Codex，环境变量会指到的别处也放一份；每次关掉后台都核对，多了、少了、改了一个文件，或者多出一个链接的名字，就不通过。除了 `node`、`git` 和 Windows 自带的程序，什么都不许启动，PATH 上也只有替身，所以不会碰到本机装着的、已经登录的 agent。登录的网页也由替身给，在本机上等人回来。哪一步要开窗口，测试就不通过。人自己的 PowerShell 配置也不运行：测试的主目录里有 `profile.ps1` 就用它，没有就当这台电脑上没有 PowerShell。
+`test/stand-in.mjs` 代替六家 agent 的程序，说它们各自真实的协议，也代替登录和额度，里面的登录信息都是假的。`test/acts.mjs` 是它照着做的剧本：写一个文件、运行一条命令、把活交给别人、给项目记下一条。测试时由 Node 自己禁止写测试目录以外的地方，联网由 `test/watch.mjs` 只放行本机，主目录换成测试目录里的一个。里面预先放着这个人自己的 Claude 和 Codex，环境变量会指到的别处也放一份；每次关掉后台都核对，多了、少了、改了一个文件，或者多出一个链接的名字，就不通过。除了 `node`、`git`、Windows 自带的程序和后台自己带着的 `rg`，什么都不许启动，PATH 上也只有替身，所以不会碰到本机装着的、已经登录的 agent。登录的网页也由替身给，在本机上等人回来。哪一步要开窗口，测试就不通过。人自己的 PowerShell 配置也不运行：测试的主目录里有 `profile.ps1` 就用它，没有就当这台电脑上没有 PowerShell。

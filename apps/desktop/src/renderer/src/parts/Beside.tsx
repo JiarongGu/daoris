@@ -1,25 +1,29 @@
 // What stands beside a conversation while the person wants it there: how far it has got, what came of it and who is on it, or one thing
 // that was made, to be read.
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { previewText } from "@daoris/documents";
 import { ContextRail, RailRow, RailRows, RailSection } from "@daoris/ui/context";
 import { ConversationStateMark, PlanList, TeamPanel } from "@daoris/ui/conversation";
-import { Duration, IconButton, Segments } from "@daoris/ui/foundation";
+import { Duration, IconButton, Segments, useToast } from "@daoris/ui/foundation";
 import { useWorkspace } from "@daoris/ui/navigation";
 import { OutputDesk, useOutputs } from "@daoris/ui/outputs";
-import { speak, useDesk } from "../core/desk.ts";
+import { seat, speak, useDesk } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
 import { usePeople } from "../core/people.ts";
 import { stepsIn } from "../core/steps.ts";
-import { act, bridge, orca, useStore, type Room, type Seat } from "../core/store.ts";
+import { act, bridge, orca, roomIn, useStore, type Room, type Seat } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
+import { Invite } from "./Invite.tsx";
 
 /** Has one of them stop, or in a room all of them. */
-export const stop = (room: Room, seat?: Seat) => room.group ? orca("bots.groups.stop", { groupId: room.id, ...seat?.companion && { botId: seat.companion } }) : act("cancel", room.id);
+export const stop = (room: Room, seat?: Seat) => room.group ? orca("bots.groups.stop", { ...roomIn(room), ...seat?.companion && { botId: seat.companion } }) : act("cancel", room.id);
 
 function Overview({ room }: { room: Room }) {
-  const say = useSay().overview, people = usePeople(), { go } = useDesk(), [closed, fold] = useKept("rail"), { items, made, open } = useOutputs(), sessions = useStore(state => state.sessions), statuses = useStore(state => state.statuses), project = useStore(state => state.projects.find(({ id }) => id === room.project)), who = new Map(room.seats.map(seat => [seat.id, people.seat(seat)]));
+  const say = useSay().overview, people = usePeople(), { go } = useDesk(), toast = useToast(), [inviting, invite] = useState(false), [closed, fold] = useKept("rail"), { items, made, open } = useOutputs(), sessions = useStore(state => state.sessions), statuses = useStore(state => state.statuses), project = useStore(state => state.projects.find(({ id }) => id === room.project)), who = new Map(room.seats.map(seat => [seat.id, people.seat(seat)]));
   const plans = useMemo(() => room.seats.flatMap(({ id, session, since }) => { const plan = stepsIn(sessions[session]).map(step => since === undefined && step.state === "running" ? { ...step, state: "idle" as const } : step); return plan.length ? { id, plan } : []; }), [room.seats, sessions]);
+  /** Who is there, by companion, once this is done. */
+  const have = async (ids: readonly string[]) => { if ((await seat(room.group!.id, ids)).isNobodys) toast.show({ title: say.nobodys }); }, there = room.seats.flatMap(({ companion }) => companion ?? []);
+  const leaves = (companion: string) => { have(there.filter(id => id !== companion)).catch((why: Error) => toast.show({ title: why.message, tone: "danger" })); };
   const tasks = items.filter(({ background }) => background).toReversed(), seatOf = (id: string) => room.seats.find(seat => seat.id === id);
   return <ContextRail label={say.title} closed={closed} onClosedChange={fold}>
     {plans.map(({ id, plan }) => <RailSection key={id} id={`plan/${id}`} title={plans.length > 1 ? `${say.steps} · ${who.get(id)!.name}` : say.steps} count={`${plan.filter(({ state }) => state === "done").length}/${plan.length}`}><PlanList className="beside-plan" plan={plan} size="sm" /></RailSection>)}
@@ -29,10 +33,11 @@ function Overview({ room }: { room: Room }) {
     {made.length > 0 && <RailSection id="made" title={say.made} count={made.length}><RailRows most={4}>
       {made.toReversed().map(({ item }) => <RailRow key={item.id} icon="file" label={item.title} detail={item.place === item.title ? undefined : item.place} hint={item.place} onOpen={() => open(item.id)} />)}
     </RailRows></RailSection>}
-    <RailSection id="people" title={say.people} count={room.seats.length} needed={room.seats.some(({ asks }) => asks)}>
+    <RailSection id="people" title={say.people} count={room.seats.length} needed={room.seats.some(({ asks }) => asks)} actions={!!room.group && <IconButton size="sm" icon="personAdd" label={say.invite} onClick={() => invite(true)} />}>
       <TeamPanel className="beside-team" heading={false} members={room.seats.map(seat => ({ id: seat.id, who: who.get(seat.id)!, state: seat.asks ? "needs-you" : seat.waits ? "waiting" : seat.since === undefined ? "idle" : "running", since: seat.since, latest: previewText(statuses[seat.session]?.lastAssistantMessage ?? "", 200) }))}
         onSay={(id, text) => speak(room, text, [], { to: [id] })} onStop={id => stop(room, seatOf(id))}
-        menu={({ id }) => seatOf(id)?.companion !== undefined ? [{ id: "remembers", label: say.remembers, icon: "bulb", onSelect: () => go({ to: "settings", section: "companions", id: seatOf(id)!.companion }) }] : []} />
+        menu={({ id }) => seatOf(id)?.companion !== undefined ? [{ id: "remembers", label: say.remembers, icon: "bulb", onSelect: () => go({ to: "settings", section: "companions", id: seatOf(id)!.companion }) }, !!room.group && there.length > 1 && { id: "leaves", label: say.leaves, icon: "logout", onSelect: () => leaves(seatOf(id)!.companion!) }] : []} />
+      {room.group && <Invite open={inviting} there={there} onClose={() => invite(false)} onInvite={have} />}
     </RailSection>
     {!!room.folder && <RailSection id="place" title={say.place}><RailRows>
       <RailRow icon="folder" label={project?.name ?? say.ownFolder} detail={project && (project.kind === "git" ? say.git : say.plain)} hint={room.folder} onOpen={() => void bridge.open(room.folder)} />

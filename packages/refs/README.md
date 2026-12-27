@@ -12,6 +12,7 @@
 | `deps/orca`、`deps/deepseek-harness` | 它们的代码要用的第三方包，版本范围照它们的 `package.json` 写。两家要的版本不同，所以各一份。Orca 自带的 xterm 要先编才能用，这里从 npm 取同一个版本，名单在 `tools/repos.ts` |
 | `tools/refs.ts`、`tools/restore.ts` | 下面的几条命令，和按锁定的提交取回子模块 |
 | `tools/build.ts` | 打包：照引用文件去它们的源码里取，用它们自己的别名和 Orca 自己的打包配方 |
+| `tools/build.ts` 里的 `stageSearch` | 把 Orca 搜文件用的 `rg` 放到它找的地方，只带这台电脑的系统那一份 |
 | `tools/native.ts` | 编 Orca 在 Windows 上要的、不是脚本的几样：两个原生模块，和 agent 用的 `orca` 命令。它自己的那个命令要 Rust 才编得出来，这里用 C++ 写了一个做同一件事的（`launcher/orca.cc`） |
 | `instead/` | 打包时顶替 Orca 的文件，一份一个，[`list.ts`](instead/list.ts) 是全部，写明各顶替哪一个、为什么 |
 | `src/arranging.ts` | 顶替的文件从这里去问内核 |

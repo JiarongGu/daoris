@@ -304,6 +304,8 @@ export interface TurnData {
   changes?: { path: string; added: number; removed: number }[];
   facts?: { label: string; value: ReactNode }[];
   error?: string;
+  /** 停在半路，还能从停下的地方接着做。 */
+  resumable?: boolean | undefined;
 }
 
 /** 对话里单独一行的事，例如换了模型、程序退出。`problem` 一直在下面，`facts` 点开才看。 */
@@ -455,6 +457,10 @@ export interface ConversationHandlers {
   onEdit?: (message: string, text: string) => Handled;
   /** 重发，或者让智能体重新回答。 */
   onRetry?: (message: string) => Handled;
+  /** 没送到的话再送一次。不给时，那颗按钮用 onRetry。 */
+  onResend?: (message: string) => Handled;
+  /** 让停在半路的一轮接着做。只对写了 `resumable` 的一轮出现。 */
+  onContinue?: (turn: string) => Handled;
   /** 从这条消息分出新对话。 */
   onBranch?: (message: string) => Handled;
   /** 取消还在排队的消息。 */

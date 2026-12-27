@@ -95,7 +95,7 @@ const Mark = ({ maker, makers, size }: { maker: string; makers: readonly ModelMa
 };
 
 function Catalogue({
-  open, onOpenChange, models, makers: given, recent, value, wanted, onChange, onName, onLook, standing, efforts: levels, tiers = none, accounts = none, onSignIn, onRefreshAccount, onManageAccounts, end, title, note, start = "", returnFocus,
+  open, onOpenChange, models, makers: given, recent, value, wanted, onChange, onName, onLook, standing, efforts: levels, tiers: paces = none, accounts = none, onSignIn, onRefreshAccount, onManageAccounts, end, title, note, start = "", returnFocus,
 }: ModelCatalogueProps) {
   const words = usePromptWords(), id = useId(), chosen = wanted ?? value;
   const search = useRef<HTMLInputElement>(null), list = useRef<HTMLDivElement>(null), side = useRef<HTMLDivElement>(null);
@@ -213,6 +213,8 @@ function Catalogue({
   /** 正看着的几家里，单子还在读，或者没读到、没读到新的。 */
   const seenMakers = makers.filter(one => maker === undefined || one.name === maker), silent = seenMakers.filter(one => one.note), readable = seenMakers.filter(one => one.onRetry), reading = readable.length > 0 && readable.every(one => one.reading);
   const several = makers.length > 1, two = models.some(({ description, accepts, cost }) => description || accepts?.length || cost);
+  // 单子上能选的是哪一个，就给它有的那几档。
+  const able = models.find(({ id }) => id === draft?.model)?.tiers, tiers = able ? paces.filter(({ id }) => able.includes(id)) : paces;
   const adjustable = !!levels || tiers.length > 0 || accounts.length > 0 || !!end, beside = adjustable || models.some(rich);
   const effort = level?.shown === undefined ? undefined : effortName(words, efforts, level.shown), tier = tiers.find(item => item.id === (draft?.tier ?? tiers[0]?.id)), account = accounts.find(item => item.id === draft?.account);
   const count = maker === undefined ? total : counts.get(maker) ?? 0;

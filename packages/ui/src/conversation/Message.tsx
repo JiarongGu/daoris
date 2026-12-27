@@ -144,7 +144,7 @@ export function AnswerFoot({ message, menu, onQuote, onRetry, onBranch, onVersio
 const Versions = ({ message: { id, version }, onVersion }: Pick<MessageProps, "message" | "onVersion">) =>
   version && version.count > 1 && onVersion ? <VersionSwitcher {...version} onChange={next => onVersion(id, next)} /> : null;
 
-export interface MessageProps extends Pick<ConversationHandlers, "onQuote" | "onEdit" | "onRetry" | "onBranch" | "onCancel" | "onVersion" | "onOpenAttachment" | "onOpenLink" | "onOpenParticipant">, RootProps {
+export interface MessageProps extends Pick<ConversationHandlers, "onQuote" | "onEdit" | "onRetry" | "onResend" | "onBranch" | "onCancel" | "onVersion" | "onOpenAttachment" | "onOpenLink" | "onOpenParticipant">, RootProps {
   message: MessageData;
   /** 在智能体的话上面显示名字。同一个智能体接着说时关掉。 */
   head?: boolean;
@@ -185,9 +185,9 @@ function CameBack({ message, menu, content, onQuote, onOpenLink, onToOrigin, siz
   </section>;
 }
 
-export function Message({ message, head = true, latest, foot = true, joined, size, content, menu, onQuote, onEdit, onRetry, onBranch, onCancel, onVersion, onOpenAttachment, onOpenLink, onOpenParticipant, onOpenQuote, onToOrigin, onToStart, className, style, ref }: MessageProps) {
+export function Message({ message, head = true, latest, foot = true, joined, size, content, menu, onQuote, onEdit, onRetry, onResend = onRetry, onBranch, onCancel, onVersion, onOpenAttachment, onOpenLink, onOpenParticipant, onOpenQuote, onToOrigin, onToStart, className, style, ref }: MessageProps) {
   const words = useWords(), reading = useReadingWords(), scale = useSize(size), [editing, setEditing] = useState(false), [open, turn] = useFoldable("text", ({ part, text }) => part === "text" && !!text), body = useRef<HTMLDivElement>(null), press = useRef<HTMLButtonElement>(null), back = useRef(false);
-  const retry = useAction(onRetry), cancel = useAction(onCancel), { id, from, text, state = "done", attachments = [], quote, version, given } = message;
+  const resend = useAction(onResend), cancel = useAction(onCancel), { id, from, text, state = "done", attachments = [], quote, version, given } = message;
   const person = from.kind === "person", taller = useTaller(body, tallest, editing, person && !given && !content && fewLines(text)), settled = state !== "sending" && state !== "queued" && state !== "streaming";
   // The press that opened the editor is gone while it is open, so the focus is given back once it is drawn again.
   useEffect(() => { if (!editing && back.current) { back.current = false; press.current?.focus(); } }, [editing]);
@@ -199,11 +199,11 @@ export function Message({ message, head = true, latest, foot = true, joined, siz
     <Icon name={open ? "fold" : "unfold"} size="sm" />{open ? words.collapse : words.expandAll}{!open && <small>{reading.letters([...text].length)}</small>}</button>;
   const became = <>
     {state === "failed" && <div className="du-conversation-message-failed" role="alert"><Icon name="warning" size="sm" /><span data-part="problem">{words.list([person || given ? words.message.notSent : words.message.interrupted, ...message.error ? [message.error] : []])}</span>
-      {onRetry && <Button size="xs" variant="ghost" busy={retry.busy} onClick={() => void retry.run(id)}>{words.retry}</Button>}</div>}
+      {onResend && <Button size="xs" variant="ghost" busy={resend.busy} onClick={() => void resend.run(id)}>{words.retry}</Button>}</div>}
     {state === "stopped" && <p className="du-conversation-message-note">{words.message.stopped}</p>}
     {(state === "sending" || state === "queued") && <p className="du-conversation-message-note" role="status">{state === "sending" ? words.message.sending : words.message.queued}
       {state === "queued" && onCancel && <Button size="xs" variant="ghost" busy={cancel.busy} onClick={() => void cancel.run(id)}>{words.cancel}</Button>}</p>}
-    <Problem>{retry.error ?? cancel.error}</Problem>
+    <Problem>{resend.error ?? cancel.error}</Problem>
   </>;
 
   if (given && !given.asks && state === "done")

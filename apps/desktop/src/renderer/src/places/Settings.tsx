@@ -10,7 +10,7 @@ import { useDesk } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
 import { agentOf, usePeople } from "../core/people.ts";
 import { choicesOf, mayOf, modesOf, readingOf } from "../core/running.ts";
-import { bridge, call, changeSettings, readCompanions, readModels, readProjects, readSettings, useStore, type Companion, type Project } from "../core/store.ts";
+import { bridge, call, changeSettings, letRest, readCompanions, readInstalled, readModels, readProjects, readSettings, setCompanion, useStore, type Companion, type Project } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
 import { useUnsent } from "../core/before.ts";
 import { Before } from "../parts/Before.tsx";
@@ -22,7 +22,7 @@ import { Usage } from "./Usage.tsx";
 const modes = ["ask", "accept-edits", "auto", "full-access"] as const, arrangements = ["usual", "free", "turns"] as const;
 
 function General() {
-  const all = useSay(), say = all.settings, { permissions, arrangement } = useStore(state => state.settings!), { mode, density, textSize, set } = useTheme(), [language, speak] = useKept("language"), [tells, tell] = useKept("tells"), [awake, stayAwake] = useKept("awake"), [stays, stay] = useKept("stays");
+  const all = useSay(), say = all.settings, { permissions, arrangement } = useStore(state => state.settings!), { mode, density, textSize, set } = useTheme(), [language, speak] = useKept("language"), [tells, tell] = useKept("tells"), [awake, stayAwake] = useKept("awake"), [stays, stay] = useKept("stays"), [sendKey, sendBy] = useKept("sendKey");
   return <Stack gap={8}>
     <SettingsPart title={say.look}><SettingsRows label={say.look}>
       <SettingsRow title={say.language} control={<Segmented size="sm" aria-label={say.language} value={language} onChange={speak} options={[{ value: "system", label: say.system }, { value: "en", label: "English" }, { value: "zh-CN", label: "简体中文" }]} />} />
@@ -33,6 +33,9 @@ function General() {
     <SettingsPart title={say.work}><SettingsRows label={say.work}>
       <SettingsRow title={say.may} description={say.mayNote} control={<Select aria-label={say.may} size="sm" listWidth={260} value={permissions} options={modes.map(id => ({ value: id, label: all.cast.permissions[id]![0], description: all.cast.permissions[id]![1] }))} onChange={permissions => { if (permissions) void changeSettings({ permissions }); }} />} />
       <SettingsRow title={say.arrange} description={say.arrangeNote} control={<Select aria-label={say.arrange} size="sm" listWidth={260} value={arrangement} options={arrangements.map(id => ({ value: id, label: say.arrangements[id]![0], description: say.arrangements[id]![1] }))} onChange={arrangement => { if (arrangement) void changeSettings({ arrangement }); }} />} />
+    </SettingsRows></SettingsPart>
+    <SettingsPart title={say.writing}><SettingsRows label={say.writing}>
+      <SettingsRow title={all.box.sendKey} description={all.box.sendKeyNote} control={<Segmented size="sm" aria-label={all.box.sendKey} value={sendKey} onChange={sendBy} options={(["enter", "mod+enter"] as const).map(value => ({ value, label: all.box.sendKeys[value] }))} />} />
     </SettingsRows></SettingsPart>
     <SettingsPart title={say.away}><SettingsRows label={say.away}>
       <SettingsRow title={say.awake} control={<Switch aria-label={say.awake} checked={awake} onChange={stayAwake} />} />
@@ -54,6 +57,9 @@ function CompanionForm({ was, done }: { was?: Companion | undefined; done: () =>
   const [draft, change] = useState(before), set = (next: Partial<Draft>) => change(draft => ({ ...draft, ...next })), [busy, work] = useState(false), [error, fail] = useState<string>(), [removing, ask] = useState(false);
   const dirty = JSON.stringify(draft) !== JSON.stringify(before), maker = makers.find(({ agent }) => agent === draft.maker), isNever = !!maker && !maker.permissions.length, read = readingOf(draft.maker, { models, readings }, all);
   useEffect(() => readModels(draft.maker, true), [draft.maker]);
+  // One can have been installed meanwhile.
+  useEffect(() => void readInstalled().catch(() => {}), []);
+  const installed = useStore(state => state.installed), isHere = ({ agent }: { agent: string }) => !installed || installed.includes(agent);
   const save = async () => {
     work(true);
     fail(undefined);
@@ -65,12 +71,16 @@ function CompanionForm({ was, done }: { was?: Companion | undefined; done: () =>
       <Field label={say.name}><TextField value={draft.name} onChange={name => set({ name })} /></Field>
       <Field label={say.face} group><FacePicker who={{ id: `companion/${was?.id ?? ""}`, name: draft.name || " " }} face={draft.face} onChange={face => set({ face })} /></Field>
       <Field label={say.nature} description={say.natureHelp}><TextArea minRows={4} maxRows={20} value={draft.nature} onChange={nature => set({ nature })} /></Field>
-      <Field label={say.maker}><Select value={draft.maker} onChange={maker => { if (maker) set({ maker, model: undefined, effort: undefined }); }} options={makers.map(({ agent, name }) => ({ value: agent, label: name }))} /></Field>
+      <Field label={say.maker}><Select value={draft.maker} onChange={maker => { if (maker) set({ maker, model: undefined, effort: undefined }); }} options={makers.toSorted((one, other) => Number(isHere(other)) - Number(isHere(one))).map(one => ({ value: one.agent, label: one.name, ...!isHere(one) && { description: say.notHere } }))} /></Field>
       <Field label={say.model} {...{ [read.reading ? "help" : "warning"]: read.note }} actions={<Button size="xs" variant="ghost" icon="refresh" busy={read.reading} onClick={read.onRetry}>{all.run.again}</Button>}><Select clearable placeholder={say.modelDefault} value={draft.model ?? null} onChange={model => set({ model: model ?? undefined })} options={choicesOf(draft.maker, models[draft.maker], draft.model, all).map(({ id, label, description }) => ({ value: id, label, description }))} /></Field>
       <Field label={say.permission} help={isNever ? say.never : undefined}><Select clearable={!isNever} disabled={isNever} placeholder={say.asEverybody(say.permissions[everybody]?.[0] ?? everybody)} value={isNever || draft.permissions !== undefined ? mayOf(maker, draft.permissions) : null} onChange={permissions => set({ permissions: permissions ?? undefined })} options={modesOf(maker).map(id => ({ value: id, label: say.permissions[id]?.[0] ?? id, description: say.permissions[id]?.[1] }))} /></Field>
       {error && <InlineMessage tone="danger">{error}</InlineMessage>}
     </Stack></SettingsDraft>
     {was && <Stack className="below" gap={5}>
+      <Field label={say.rests} group><Stack gap={2}>
+        <Switch side label={say.rests} description={say.restsHelp} checked={was.rests} onChange={on => letRest(was.id, on)} />
+        <Switch side label={say.quiet} description={say.quietHelp} checked={was.isQuiet} onChange={on => setCompanion(was.id, { notifications: { needsPermission: !on, taskComplete: !on, couldNotFinish: !on } })} />
+      </Stack></Field>
       <Listens whose={was.id} />
       <Learned whose={{ is: "companion", id: was.id, name: was.name }} />
       <Row justify="end"><Button size="sm" variant="ghost" tone="danger" icon="trash" onClick={() => ask(true)}>{all.remove.action}</Button></Row>

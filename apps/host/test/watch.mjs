@@ -1,6 +1,7 @@
 // Loaded into the host, its workers and the stand-ins it starts, all of which Node itself keeps from the network and
 // from writing outside the test's folder (see ./host.ts). Writes down what Node refused, what was started, and keeps
-// programs to this Node, git and Windows's own, so a test never reaches the agents installed here, signed in as the person.
+// programs to this Node, git, Windows's own and the one that the host brings along to look through files, so a test never reaches the agents installed
+// here, signed in as the person.
 import childProcess, { ChildProcess } from 'node:child_process'
 import { subscribe } from 'node:diagnostics_channel'
 import fs, { appendFileSync } from 'node:fs'
@@ -28,12 +29,13 @@ if (online) {
   }
 }
 
-const windows = (process.env.SystemRoot ?? 'C:\\Windows').toLowerCase()
+const windows = (process.env.SystemRoot ?? 'C:\\Windows').toLowerCase(), brought = join(import.meta.dirname, '../dist/node_modules/@vscode/ripgrep-universal/bin').toLowerCase()
 function admit(file, args) {
   const program = String(file).toLowerCase()
   const allowed =
     program === process.execPath.toLowerCase() ||
     program.startsWith(`${windows}\\`) ||
+    program.startsWith(`${brought}${sep}`) ||
     /(^|[\\/])(cmd|powershell|pwsh|git)(\.exe)?$/.test(program)
   write(allowed ? { started: file, args } : { refused: { permission: 'Program', resource: file } })
   if (!allowed) throw Object.assign(new Error(`watch: starting ${file} was refused`), { code: 'ENOENT' })

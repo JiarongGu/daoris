@@ -1,6 +1,7 @@
 // A conversation with one agent: in a folder of pictures, in a repository, and where there is nothing at all.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
@@ -35,6 +36,28 @@ describe('a conversation begins at once, wherever it is to be', { concurrency: t
     await host.close()
     // Nothing of what Orca keeps goes into the person's own folders.
     assert.deepEqual(readdirSync(at('person')).filter((name) => !['.claude', '.claude.json', '.codex', 'AppData', 'elsewhere'].includes(name)), [])
+  })
+
+  test('its files are found by name, it is named, gone on from in another one, and deleted, each as the window asks for it', async (t) => {
+    const at = place('talk-ways'), host = await openHost(t, at, played(at)), { workspace } = await host.call('project.open', { path: at('workspace') })
+    writeFileSync(at('workspace', 'notice.md'), 'hello')
+    // Orca has a program for this that has to have come along.
+    assert.deepEqual((await host.orca('files.searchPaths', { worktree: `id:${workspace}`, query: 'noti', limit: 12 })).files.map(({ relativePath }: any) => relativePath), ['notice.md'])
+    const sessionId = await host.begin('claude', workspace)
+    await host.say(sessionId, 'the first')
+    await said(host, sessionId, 'claude heard: the first')
+    await until('it to have a name', () => host.names.get(sessionId))
+    await host.orca('agentSession.rename', { sessionId, name: 'Dinner' })
+    await until('the name the person gave it', () => host.names.get(sessionId) === 'Dinner')
+    const branch = randomUUID(), { itemId: throughItemId } = host.find('message', (item) => item.sessionId === sessionId && item.body.role === 'assistant')!
+    await host.act('agentSession.create', branch, { worktree: `id:${workspace}`, agent: 'claude', forkFrom: { sessionId, throughItemId } })
+    await host.follow(branch)
+    await said(host, branch, 'claude heard: the first')
+    const { conversationCommands, forkSupport, current } = await host.orca('agentSession.options', { sessionId })
+    assert.deepEqual([conversationCommands, forkSupport, current.interactionMode], [['clear', 'compact'], 'supported', 'default'])
+    assert.equal((await host.orca('agentSession.delete', { sessionId })).outcome, 'deleted')
+    assert.ok(host.statuses.get(branch), 'what was gone on from it stays')
+    await host.close()
   })
 
   test('in a repository, where Orca\'s git goes with it', async (t) => {

@@ -43,7 +43,7 @@ export const zh = {
   // Messages
   message: {
     label: (name: string) => `${name}的消息`, sending: "正在发送", queued: "排队中，这一轮结束后送达", notSent: "没有送达", interrupted: "没有写完", stopped: "已停在这里",
-    edited: "改过", quote: "引用", edit: "编辑", again: "重新回答", branch: "从这里另开对话", editLabel: "编辑消息", editHint: "保存后会从这里重新回答，原来的版本还在",
+    goOn: "接着做", edited: "改过", quote: "引用", edit: "编辑", again: "重新回答", branch: "从这里另开对话", editLabel: "编辑消息", editHint: "保存后会从这里重新回答，原来的版本还在",
     version: (n: number, all: number) => `第 ${n} 版，共 ${all} 版`, previous: "上一版", next: "下一版", to: (name: string) => `对${name}说`, writing: "正在写", actions: "消息操作",
     toQuoted: "看引用的原文", keys: "Enter 保存，Shift+Enter 换行，Esc 取消",
   },
@@ -150,7 +150,7 @@ export const en: ConversationWords = {
 
   message: {
     label: name => `Message from ${name}`, sending: "Sending", queued: "Queued until this turn ends", notSent: "Not delivered", interrupted: "Not finished", stopped: "Stopped here",
-    edited: "Edited", quote: "Quote", edit: "Edit", again: "Answer again", branch: "Branch from here", editLabel: "Edit message", editHint: "Saving answers again from here. The earlier version is kept.",
+    goOn: "Go on", edited: "Edited", quote: "Quote", edit: "Edit", again: "Answer again", branch: "Branch from here", editLabel: "Edit message", editHint: "Saving answers again from here. The earlier version is kept.",
     version: (n, all) => `Version ${n} of ${all}`, previous: "Previous version", next: "Next version", to: name => `To ${name}`, writing: "Writing", actions: "Message actions",
     toQuoted: "Go to the quoted message", keys: "Enter saves, Shift+Enter adds a line, Esc cancels",
   },

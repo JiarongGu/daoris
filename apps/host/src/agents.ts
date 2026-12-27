@@ -94,10 +94,10 @@ export async function models(orca: Orca, { agent, model, waitForListing = false,
 }
 /** A model as a window lists it. `efforts` is missing where its maker does not say. A name that a maker only spells otherwise, such as with a hyphen, is
  *  spelt as where nothing but its id is known. */
-function offer(agent: string, { id, label, description, isDefault, efforts, effortsKnown, defaultEffort }: Model) {
+function offer(agent: string, { id, label, description, isDefault, efforts, effortsKnown, defaultEffort, supportsFastMode: fast, serviceTiers }: Model) {
   const name = modelName(agent, id), letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
   return {
-    id, label: letters(name) === letters(label) ? name : label, description, isDefault, defaultEffort,
+    id, label: letters(name) === letters(label) ? name : label, description, isDefault, defaultEffort, fast, paces: serviceTiers?.map(({ value: id, label, description }) => ({ id, label, description })),
     efforts: effortsKnown === false ? undefined : efforts?.map(({ value: id, label, description }) => ({ id, label, description }))
   }
 }

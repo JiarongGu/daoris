@@ -127,7 +127,7 @@ const EntryView = memo(function EntryView({ entry, head, joined, ends, ended, ag
     case "exchange": return <ExchangeCard exchange={entry.exchange} size={size} onOpenLink={onOpenLink} onOpenParticipant={onOpenParticipant} />;
     case "review": return <ReviewCard review={entry.review} size={size} onOpenLink={onOpenLink} onOpenParticipant={onOpenParticipant} onFinding={onFinding && ((finding, act, note) => onFinding(entry.review.id, finding, act, note))} />;
     case "compare": return <CompareAnswers compare={entry.compare} size={size} onOpenLink={onOpenLink} onSelect={onPickAnswer && (answer => onPickAnswer(entry.compare.id, answer))} />;
-    case "turn": return <TurnSummary turn={entry.turn} again={again} start={ends && <AnswerFoot message={dated(ends)} menu={menu} onToStart={onToStart} {...messageActs(actions)} />} tail={later && <LaterPress gist={gist} onClick={() => onToExchange(later)} />} size={size} onOpenChange={onOpenChange} onRetry={onRetry && entry.turn.state !== "done" ? () => onRetry(entry.turn.id) : undefined} />;
+    case "turn": return <TurnSummary turn={entry.turn} again={again} start={ends && <AnswerFoot message={dated(ends)} menu={menu} onToStart={onToStart} {...messageActs(actions)} />} tail={later && <LaterPress gist={gist} onClick={() => onToExchange(later)} />} size={size} onOpenChange={onOpenChange} onRetry={onRetry && entry.turn.state !== "done" ? () => onRetry(entry.turn.id) : undefined} onContinue={actions.onContinue && (() => actions.onContinue!(entry.turn.id))} />;
     case "step": return <StepLine title={entry.title} state={entry.state} error={entry.error} facts={entry.facts} size={size} />;
     case "custom": return <>{said}<Part id="text" data-custom={id}>{entry.render()}</Part></>;
   }
@@ -137,7 +137,7 @@ const dated = ({ at, message }: Extract<ConversationEntry, { kind: "message" }>)
 /** A passage whose message is not here is read like any other, without a press that leads nowhere. */
 const sourced = (message: MessageData, here = ""): MessageData => listOf(message.quote).every(quote => quote.message === undefined || here.split("\n").includes(quote.message)) ? message
   : { ...message, quote: listOf(message.quote).map(quote => here.split("\n").includes(quote.message ?? "") ? quote : { ...quote, message: undefined }) };
-const messageActs = ({ onQuote, onEdit, onRetry, onBranch, onCancel, onVersion, onOpenAttachment, onOpenLink, onOpenParticipant }: ConversationHandlers) => ({ onQuote, onEdit, onRetry, onBranch, onCancel, onVersion, onOpenAttachment, onOpenLink, onOpenParticipant });
+const messageActs = ({ onQuote, onEdit, onRetry, onResend, onBranch, onCancel, onVersion, onOpenAttachment, onOpenLink, onOpenParticipant }: ConversationHandlers) => ({ onQuote, onEdit, onRetry, onResend, onBranch, onCancel, onVersion, onOpenAttachment, onOpenLink, onOpenParticipant });
 
 interface RowProps extends Omit<EntryProps, keyof FlowRow | "ends" | "told"> {
   row: FlowRow; at: number; count: number; /** The day that begins above it, in words. */ day?: string; trail?: Trail; shut: boolean; moves?: boolean; marked: boolean; markedLate: boolean;

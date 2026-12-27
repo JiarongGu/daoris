@@ -40,6 +40,10 @@ export { joinHostModelListingWait } from '../../../refs/orca/src/shared/agent-se
 export { usesModelSpecificAcpEfforts } from '../../../refs/orca/src/shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 /** How hard an agent can think, from the least to the most, whichever way round its maker says it, and which levels have such a place at all. */
 export { KNOWN_EFFORT_LEVELS, orderEffortLevels } from '../../../refs/orca/src/shared/agent-session/options/view/effort-level-order'
+/** Which of what was sent never reached the agent, by the row its words have, and which of those was sent again since. */
+export { structuredAgentSessionRejectedShownInPlace as undelivered } from '../../../refs/orca/src/shared/agent-session/view/structured-agent-session-message-projection'
+/** What the program of a maker that judges for itself refused its own agent, and whether the person can let it have that once. */
+export { readCodexAutoReviewDenialFrame } from '../../../refs/orca/src/shared/agent-session/requests/approvals/codex-auto-review-denial'
 /** When a time that is kept comes round, read from what it is kept as, and the next one after some moment. */
 export { parseSchedule } from '../../../refs/orca/src/shared/automations/scheduling/automation-schedule-parsing'
 export { nextAutomationOccurrenceAfter } from '../../../refs/orca/src/shared/automations/scheduling/automation-schedule-occurrences'

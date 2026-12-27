@@ -1,8 +1,8 @@
 // How a Daoris program is bundled when it uses refs/: their sources, their aliases, their third-party versions.
 import { build, type BuildOptions, type Plugin } from 'esbuild'
-import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire, isBuiltin } from 'node:module'
-import { join, sep } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { INSTEAD } from '../instead/list.ts'
 import { insteadOfTheirs } from './instead.ts'
@@ -96,6 +96,14 @@ async function tryOut(outfile: string, how: BuildOptions): Promise<void> {
   }
 }
 
+/** The program that Orca looks through files with, where one that is not packaged looks for it. Its package has one for every system. */
+function stageSearch(outdir: string): void {
+  const platform = `${process.platform}-${process.arch}`, name = process.platform === 'win32' ? 'rg.exe' : 'rg', to = join(outdir, 'node_modules', '@vscode', 'ripgrep-universal', 'bin', platform)
+  mkdirSync(to, { recursive: true })
+  copyFileSync(join(dirname(createRequire(join(orca.deps, 'package.json')).resolve('@vscode/ripgrep-universal')), '..', 'bin', platform, name), join(to, name))
+  cpSync(join(orca.dir, 'resources', 'licenses', 'ripgrep'), join(outdir, 'licenses', 'ripgrep'), { recursive: true })
+}
+
 export type Built = { files: number; bytes: number; packages: string[] }
 
 /** Bundles `entries` into `outdir`, each under its name, with every worker Orca's recipe names, where its code looks for them, and both licences. */
@@ -132,6 +140,7 @@ export async function buildWithRefs({ entries, outdir }: { entries: Record<strin
   writeFileSync(join(outdir, 'out', 'package.json'), `${JSON.stringify({ ...typed, version: readManifest(orca.dir).version })}\n`)
   for (const { name, dir } of REPOS) copyFileSync(join(dir, 'LICENSE'), join(outdir, 'licenses', `${name}.txt`))
   await stageNativeAddons(outdir)
+  stageSearch(outdir)
 
   const inputs = Object.keys(metafile.inputs)
   return {

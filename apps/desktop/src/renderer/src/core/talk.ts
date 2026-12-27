@@ -1,11 +1,12 @@
 // What was said and done, as one conversation. With one agent it is the rows of its conversation. In a room of several it is what was said there, and
 // how each turn went is put in from the conversation that member works in, below the words it answers.
-import type { Item, ItemBody, RoomMessage, RoomTurn } from "@daoris/refs/orca";
+import type { Item, ItemBody, RoomMessage, RoomTurn, Submission } from "@daoris/refs/orca";
 import { createElement } from "react";
 import { actWords, type ConversationEntry, type ConversationWords, type Participant } from "@daoris/ui/conversation";
-import { isAskUserQuestionTool, isStructuredAgentSessionStopNote, quietBotAnswer, readAgentPermissionNextMessageFrame } from "@daoris/refs/orca-tools";
+import { isAskUserQuestionTool, isStructuredAgentSessionStopNote, quietBotAnswer, readAgentPermissionNextMessageFrame, readCodexAutoReviewDenialFrame, undelivered } from "@daoris/refs/orca-tools";
 import { previewText } from "@daoris/documents";
 import { Offered } from "../parts/Offered.tsx";
+import { Refused } from "../parts/Refused.tsx";
 import { when } from "./accounts.ts";
 import { callOf, gistOf, heldBy, isCall, leaveIn, saidThere, type CallItem } from "./calls.ts";
 import { attached } from "./files.ts";
@@ -43,8 +44,8 @@ const FILE = /\n*\[A file that came with this: (.+?)\]/g;
 export const withFiles = (text: string, files: readonly string[]) => [text, ...files.map(path => `[A file that came with this: ${path}]`)].filter(Boolean).join("\n");
 const filesIn = (text: string) => [...text.matchAll(FILE)].map(([, path]) => path!);
 
-function personSays(key: object, id: string, at: number, text: string, pictures: readonly string[], me: Participant, to?: Participant): ConversationEntry {
-  return once(key, [me, to], () => { const files = [...pictures, ...filesIn(text)]; return { kind: "message", id, at, message: { id, from: me, text: text.replace(FILE, ""), at, ...to && { to }, ...files.length && { attachments: files.map(attached) } } }; });
+function personSays(key: object, id: string, at: number, text: string, pictures: readonly string[], me: Participant, to?: Participant, failed?: string): ConversationEntry {
+  return once(key, [me, to, failed], () => { const files = [...pictures, ...filesIn(text)]; return { kind: "message", id, at, message: { id, from: me, text: text.replace(FILE, ""), at, ...to && { to }, ...failed !== undefined && { state: "failed", error: failed }, ...files.length && { attachments: files.map(attached) } } }; });
 }
 
 /** What one did and said, row by row. `other` is asked first, for the rows that stand for something else, and says whether it took one. */
@@ -105,10 +106,10 @@ function lineOf({ itemId, body }: Item, say: Say): string {
   }
 }
 
-interface Around { folder: string; people: People; say: Say; isBefore?: true | undefined }
+interface Around { folder: string; people: People; say: Say; isBefore?: true | undefined; sent?: readonly Submission[] | undefined }
 
 /** The rows that are more than words and steps: what was asked of the person and how they answered, and what somebody was sent off to do. */
-const othersOf = (from: Participant, { folder, people, say }: Around) => (item: Item, put: (item: Item, entry: ConversationEntry) => void, close: () => void): boolean => {
+const othersOf = (from: Participant, { folder, people, say }: Around, session = "") => (item: Item, put: (item: Item, entry: ConversationEntry) => void, close: () => void): boolean => {
   const told = (entry: () => ConversationEntry) => { close(); put(item, once(item, [from, say], entry)); return true; };
   const later = is(item, "status") ? readAgentPermissionNextMessageFrame(item.body.providerFrame) : null;
   if (later) return told(() => ({ kind: "step", id: item.itemId, at: item.observedAt, title: say.talk.fromNext(say.cast.permissions[later.mode]?.[0] ?? later.mode), from }));
@@ -120,6 +121,8 @@ const othersOf = (from: Participant, { folder, people, say }: Around) => (item: 
     return told(() => ({ kind: "permission", id: item.itemId, at: item.observedAt, permission: { id: item.itemId, from, title: gistOf(item.body.title, leaveIn(item.body), folder, say),
       state: choice.intent?.startsWith("allow") ? "allowed" : "refused", answer: { label: say.leave.answers[choice.label] ?? choice.label, by: people.me.name, at: resolvedAt ?? undefined, note: feedback } } }));
   }
+  const refused = is(item, "status") && readCodexAutoReviewDenialFrame(item.body.providerFrame);
+  if (refused) return told(() => ({ kind: "custom", id: item.itemId, at: item.observedAt, from, text: refused.summary, render: () => createElement(Refused, { session, item: item.itemId, ...refused }) }));
   const offer = is(item, "status") && (item.body.botCreateOffer ?? item.body.botCreateOfferWithAgent);
   if (offer) return told(() => ({ kind: "custom", id: item.itemId, at: item.observedAt, from, text: `${offer.proposal.name}\n${offer.proposal.purpose}`, render: () => createElement(Offered, { offer }) }));
   const line = !(is(item, "status") && item.body.presentation === "plan-document") && lineOf(item, say);
@@ -136,11 +139,11 @@ const othersOf = (from: Participant, { folder, people, say }: Around) => (item: 
 };
 
 /** How a turn ended, with what it took. */
-function endOf(turn: Turn, from: Participant, replies: readonly Spent[], { say }: Around): ConversationEntry {
+function endOf(turn: Turn, from: Participant, replies: readonly Spent[], { say }: Around, isLast = false): ConversationEntry {
   const { row, rows } = turn, { state, outcome, startedAt = row!.observedAt, completedAt = rows.at(-1)?.observedAt ?? row!.observedAt } = row!.body, took = spentIn(replies, startedAt, completedAt), why = rows.findLast((item): item is Row<"status"> => is(item, "status") && !!item.body.failure);
-  return once(row!, [from, say, why, rows.length, ...took], () => {
-    const used = took.length ? tookOf(took, say) : undefined, isFailed = outcome === "failure";
-    return { kind: "turn", id: `turn-${row!.itemId}`, at: completedAt, turn: { id: `turn-${row!.itemId}`, from, state: isFailed ? "failed" : state === "completed" ? "done" : "stopped", startedAt, endedAt: completedAt, ran: used?.runs ?? from.model, facts: used?.facts, error: isFailed ? noteOf(why?.body.text ?? "", say) || say.talk.failed : undefined } };
+  return once(row!, [from, say, why, isLast, rows.length, ...took], () => {
+    const used = took.length ? tookOf(took, say) : undefined, isFailed = outcome === "failure", isWhole = state === "completed" && outcome !== "cancellation" && outcome !== "interruption";
+    return { kind: "turn", id: `turn-${row!.itemId}`, at: completedAt, turn: { id: `turn-${row!.itemId}`, from, state: isFailed ? "failed" : isWhole ? "done" : "stopped", resumable: isLast && !isWhole, startedAt, endedAt: completedAt, ran: used?.runs ?? from.model, facts: used?.facts, error: isFailed ? noteOf(why?.body.text ?? "", say) || say.talk.failed : undefined } };
   }, ends);
 }
 
@@ -148,7 +151,7 @@ const shownIn = (rows: readonly Item[]) => rows.filter(item => !item.agentId && 
 
 /** With one agent, whichever maker's it was meanwhile. */
 function aloneIn(rows: readonly Item[], seat: Seat, spent: readonly Spent[], around: Around): ConversationEntry[] {
-  const { people, say } = around, found: ConversationEntry[] = [], turns = new Map<string, Turn>(), switches = rows.filter((item): item is Row<"status"> => is(item, "status") && !!item.body.harnessSwitch);
+  const { people, say, sent = [] } = around, found: ConversationEntry[] = [], turns = new Map<string, Turn>(), switches = rows.filter((item): item is Row<"status"> => is(item, "status") && !!item.body.harnessSwitch);
   // Whoever did it is told by the last change before it. What came before the first was another's.
   const makerAt = ({ sequence }: Item) => switches.findLast(one => one.sequence <= sequence)?.body.harnessSwitch?.toAgent ?? (switches.length ? switches[0]!.body.harnessSwitch!.fromAgent : undefined) ?? seat.maker;
   const whoAt = (item: Item) => { const maker = makerAt(item); return people.seat(maker === seat.maker ? seat : { ...seat, maker, model: undefined }); };
@@ -160,19 +163,21 @@ function aloneIn(rows: readonly Item[], seat: Seat, spent: readonly Spent[], aro
     if (is(item, "turn")) turn.row = item;
     else turn.rows.push(item);
   }
+  // What never reached the agent says so, until it was sent again.
+  const { shown: unsent, resent } = undelivered(sent, new Set(rows.flatMap(item => is(item, "message") && item.body.command ? item.itemId : [])), []), whyNot = (id: string) => { const one = sent.find(({ clientMessageId }) => id.includes(encodeURIComponent(clientMessageId))); return one?.rejection?.message ?? one?.reason ?? ""; };
   /** What was done since the last words of the person's, of one turn. More words in the middle of it stand where they were said. */
   let stretch: Item[] = [], of: Turn | undefined;
   const close = (isLast = false) => {
-    if (stretch.length) found.push(...entriesFrom(stretch, isLast && (of?.row?.body.state ?? "running") === "running" && seat.since !== undefined, whoAt(stretch[0]!), around.folder, othersOf(whoAt(stretch[0]!), around)));
+    if (stretch.length) found.push(...entriesFrom(stretch, isLast && (of?.row?.body.state ?? "running") === "running" && seat.since !== undefined, whoAt(stretch[0]!), around.folder, othersOf(whoAt(stretch[0]!), around, seat.session)));
     stretch = [];
   };
-  const end = () => {
+  const end = (isLast = false) => {
     close();
-    if (of?.row && of.row.body.state !== "running" && !of.row.body.steered && !of.rows.some(item => isTold(item) && item.body.command?.idle)) found.push(endOf(of, whoAt(of.rows.at(-1) ?? of.row), spent, around));
+    if (of?.row && of.row.body.state !== "running" && !of.row.body.steered && !of.rows.some(item => isTold(item) && item.body.command?.idle)) found.push(endOf(of, whoAt(of.rows.at(-1) ?? of.row), spent, around, isLast && seat.since === undefined));
     of = undefined;
   };
   for (const item of rows) {
-    if (item.agentId || is(item, "turn")) continue;
+    if (item.agentId || is(item, "turn") || resent.has(item.itemId)) continue;
     const id = item.turnScope?.turnItemId, turn = id ? turns.get(id) : undefined;
     if (of && turn !== of) end();
     of = turn;
@@ -183,7 +188,7 @@ function aloneIn(rows: readonly Item[], seat: Seat, spent: readonly Spent[], aro
       if (command?.idle) continue;
       // Words that are not the person's own: another agent's, those of a time that was kept, or Orca's.
       if (from || automationRun || origin || asks) found.push(once(item, [seat, say], () => ({ kind: "step", id: item.itemId, at: item.observedAt, title: asks || (automationRun ? say.talk.kept.due(automationRun.automation.name) : sender ? say.talk.cameFrom(sender) : say.talk.came), from: people.seat(seat) })));
-      else found.push(personSays(item, item.itemId, item.observedAt, around.isBefore ? saidThere(text) : text, item.body.blocks.flatMap(({ path }) => path ?? []), people.me));
+      else found.push(personSays(item, item.itemId, item.observedAt, around.isBefore ? saidThere(text) : text, item.body.blocks.flatMap(({ path }) => path ?? []), people.me, undefined, unsent.has(item.itemId) ? whyNot(item.itemId) : undefined));
     } else if (is(item, "status") && item.body.harnessSwitch) {
       close();
       found.push(once(item, [seat, say], () => ({ kind: "step", id: item.itemId, at: item.observedAt, title: say.talk.switched(people.seat({ ...seat, maker: item.body.harnessSwitch!.fromAgent ?? "", model: undefined }).maker ?? "", people.seat({ ...seat, maker: item.body.harnessSwitch!.toAgent ?? seat.maker, model: undefined }).maker ?? ""), from: whoAt(item) })));
@@ -193,7 +198,7 @@ function aloneIn(rows: readonly Item[], seat: Seat, spent: readonly Spent[], aro
     } else stretch.push(item);
   }
   // The turn at hand goes on below its last row.
-  if (of?.row && of.row.body.state !== "running") end(); else close(true);
+  if (of?.row && of.row.body.state !== "running") end(true); else close(true);
   return found;
 }
 
@@ -227,7 +232,7 @@ function amongIn(lines: readonly RoomMessage[], { seats }: Room, { sessions, tur
     if (turn.continuedBy || turn.openerKeepsTurn) return [];
     // What is kept of it is there a moment after it is over. Until then it stands as it was. Where the room has no folder each works in their own, and a
     // file is told by the whole of its path.
-    const who = people.seat(seat), isOver = isDone(turn), kept = shownIn(turns[turn.operationId] ?? []), rows = kept.length ? kept : begunIn(sessions[seat.session], from, turn.endedAt), done = entriesFrom(rows, !isOver && seat.since !== undefined, who, around.folder, othersOf(who, around));
+    const who = people.seat(seat), isOver = isDone(turn), kept = shownIn(turns[turn.operationId] ?? []), rows = kept.length ? kept : begunIn(sessions[seat.session], from, turn.endedAt), done = entriesFrom(rows, !isOver && seat.since !== undefined, who, around.folder, othersOf(who, around, seat.session));
     if (!isOver) return done;
     const text = turn.answer || turn.reply;
     // Before its rows are read, or where they are too long ago to be kept, what it said in the end stands alone.
@@ -238,8 +243,8 @@ function amongIn(lines: readonly RoomMessage[], { seats }: Room, { sessions, tur
 }
 const isDone = ({ reply, error }: RoomTurn) => reply !== undefined || !!error;
 
-export function entriesOf({ room, lines, sessions, turns, spent, people, say }: Pick<State, "sessions" | "turns"> & { room: Room; lines?: readonly RoomMessage[] | undefined; spent?: State["spent"]; people: People; say: Say }): ConversationEntry[] {
-  const around = { folder: room.folder, people, say, isBefore: room.isBefore }, [seat] = room.seats;
+export function entriesOf({ room, lines, sessions, turns, spent, sent, people, say }: Pick<State, "sessions" | "turns"> & { room: Room; lines?: readonly RoomMessage[] | undefined; spent?: State["spent"]; sent?: State["sent"]; people: People; say: Say }): ConversationEntry[] {
+  const [seat] = room.seats, around = { folder: room.folder, people, say, isBefore: room.isBefore, sent: sent?.[seat?.session ?? ""] };
   return room.group ? amongIn(lines ?? [], room, { sessions, turns }, around) : seat ? aloneIn(sessions[seat.session] ?? [], seat, spent?.[seat.session] ?? [], around) : [];
 }
 

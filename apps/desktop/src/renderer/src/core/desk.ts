@@ -4,10 +4,12 @@ import type { ConversationListItem, ReadingPlace } from "@daoris/ui/conversation
 import { draftText, isBlank, tokensIn, type PromptDraft, type PromptSource, type Recipient } from "@daoris/ui/prompt";
 import { structuredAgentSessionSendBody } from "@daoris/refs/orca-tools";
 import { imageType } from "@daoris/documents";
-import { wantOf } from "./calls.ts";
+import { wantOf, whole as inPlace } from "./calls.ts";
 import { keep, kept, type Marks } from "./kept.ts";
 import type { People } from "./people.ts";
-import { act, call, now, orca, readCompanions, readGroups, readProjects, readSettings, type Choice, type Room, type Seat, type State, type Waiting } from "./store.ts";
+import { paceAs } from "./running.ts";
+import type { SlashCommand } from "@daoris/refs/orca";
+import { act, call, now, orca, readCompanions, readGroups, readProjects, readSettings, roomIn, type Choice, type Project, type Room, type Run, type Seat, type State, type Waiting } from "./store.ts";
 import { withFiles } from "./talk.ts";
 import type { Say } from "./words.ts";
 
@@ -84,7 +86,34 @@ export function itemOf(room: Room, { waiting }: Pick<State, "waiting">, marks: R
   };
 }
 
-export const rename = async ({ id, group }: Room, name: string) => { await (group ? orca("bots.groups.update", { groupId: id, revision: group.revision, name }) : orca("agentSession.rename", { sessionId: id, title: name })); };
+export const rename = async (room: Room, name: string) => { const { id, group, thread } = room; await (thread ? orca("bots.groups.renameThread", { ...roomIn(room), title: name }) : group ? orca("bots.groups.update", { groupId: id, revision: group.revision, name }) : orca("agentSession.rename", { sessionId: id, name })); };
+
+/** All that was said there is gone, with whatever goes on in it. A room goes with all that was begun anew in it. */
+export async function remove(room: Room, say: Say) {
+  const { id, group, thread, seats } = room;
+  // Orca has no way to end one of them alone.
+  if (thread) throw new Error(say.remove.thread);
+  if (group) { await orca("bots.groups.delete", { groupId: id }); await readGroups(); }
+  else {
+    const { outcome, reason } = await orca<{ outcome: string; reason?: string }>("agentSession.delete", { sessionId: id });
+    if (outcome !== "deleted") throw new Error(reason === "home" ? say.remove.home(seats[0]?.name ?? "") : reason === "workers" ? say.remove.helpers : say.remove.busy);
+    if (seats[0]?.companion !== undefined) await readCompanions();
+  }
+  setDraft(roomDraft(id), []);
+}
+/** The same several again, with nothing of what was said before. Gives back which room that is. */
+export async function beginAnew(room: Room): Promise<string> {
+  const { threadId } = await orca<{ threadId: string }>("bots.groups.newThread", { groupId: room.group!.id });
+  await readGroups();
+  return threadId;
+}
+/** Who is in a room from now on. Whoever answered there alone and is not in it any more leaves nobody to answer what names nobody. */
+export async function seat(groupId: string, botIds: readonly string[]): Promise<{ isNobodys: boolean }> {
+  const { revision, replyMode: was } = now().groups.find(({ id }) => id === groupId)!;
+  await orca("bots.groups.update", { groupId, revision, botIds });
+  await readGroups();
+  return { isNobodys: was?.kind === "bot" && !botIds.includes(was.botId) };
+}
 
 /** Who answers in a room what names nobody. Orca keeps it with the room. */
 export type Answering = NonNullable<NonNullable<Room["group"]>["replyMode"]>;
@@ -101,24 +130,60 @@ export function letAnswer(groupId: string, replyMode: Answering, say: Say): Prom
   choosing.set(groupId, done);
   return done;
 }
+/** What the agent there can be told by its name, and what can be done to the conversation itself. Codex tells its skills by another sign than its commands. */
+export function commandsFor(commands: readonly SlashCommand[] = [], run: Run | undefined, maker: string | undefined, say: Say): readonly PromptSource[] {
+  const own = (run?.conversationCommands ?? []).map(name => ({ id: `own/${name}`, label: `/${name}`, icon: "terminal" as const, description: say.box.commands[name], token: { text: `/${name}` } })), taken = new Set<string>(run?.conversationCommands);
+  const items = [...own, ...commands.filter(({ name }) => !taken.has(name)).map(({ name, displayName, description, argumentHint, kind, path, unavailableReason }) => ({ id: `${kind}/${path ?? name}`, label: displayName ?? `/${name}`, keywords: [name], icon: kind === "skill" ? "sparkle" as const : "terminal" as const, ...description && { description }, ...argumentHint && { args: argumentHint }, ...unavailableReason && { unavailable: unavailableReason }, token: { label: `/${name}`, text: `${kind === "skill" && maker === "codex" ? "$" : "/"}${name}` } }))];
+  return items.length ? [{ id: "commands", trigger: "/", aliases: ["、"], where: "start", title: say.box.does, items }] : [];
+}
+/** The files of the folder that all of this is about. An agent that works there knows them from there, and a companion by the whole of their path. */
+export const filesFor = (project: Project | undefined, whole: boolean, say: Say): readonly PromptSource[] => {
+  const worktree = project?.workspaces.find(({ isMain }) => isMain)?.id;
+  return worktree === undefined ? [] : [{ id: "files", trigger: "@", title: say.box.files(project!.name), empty: say.box.noFile, items: async ({ text }) => {
+    const { files } = await orca<{ files: { relativePath: string; basename: string }[] }>("files.searchPaths", { worktree: `id:${worktree}`, query: text, limit: 12 });
+    return files.map(({ relativePath, basename }) => ({ id: relativePath, label: basename, icon: "file" as const, description: relativePath === basename ? undefined : relativePath.slice(0, -basename.length - 1), token: { text: `@${whole ? inPlace(relativePath, project!.folder) : relativePath}` } }));
+  } }];
+};
+/** Goes on from one of the answers there in a conversation of its own. What was there stays as it was. */
+export async function branch(room: Room, throughItemId: string, say: Say): Promise<string> {
+  const { id, seats: [seat], project } = room, next = crypto.randomUUID(), { workspaceId, agent } = now().statuses[id]!;
+  await act("create", next, { worktree: `id:${workspaceId}`, agent, forkFrom: { sessionId: id, throughItemId } });
+  // Both would have one name otherwise, and all that is copied would count as new.
+  mark([next], { read: Date.now() });
+  await orca("agentSession.rename", { sessionId: next, name: say.talk.branched(titleOf(room)) });
+  if (seat?.companion !== undefined) { await call("project.about", { id: next, ...project !== undefined && { project } }); await Promise.all([readSettings(), readCompanions()]); }
+  return next;
+}
 /** Those who can be called by name while writing, by their companion's id, and all of them at once by the word Orca knows for it. */
 export const callable = (people: readonly { id: string; who: Recipient["who"] }[], say: Say): readonly PromptSource[] => [{ id: CALLED, trigger: "@", title: say.talk.here, items: [...people.map(({ id, who }) => ({ id, label: who.name, icon: "person" as const, ...who.maker && { description: who.maker } })), { id: EVERYONE, label: EVERYONE, icon: "people" as const, description: say.talk.everyone, keywords: say.talk.everyoneToo }] }];
 const CALLED = "people", EVERYONE = "everyone";
+/** One of them called, as if picked from there. */
+export const calling = ({ id, who }: { id: string; who: Recipient["who"] }): PromptDraft => [{ id, kind: CALLED, label: who.name, text: `@${who.name}` }, " "];
 /** Those who were picked from there, of all these. */
 export const pickedIn = (draft: PromptDraft, people: readonly string[]) => [...new Set(tokensIn(draft).flatMap(({ kind, id }) => kind !== CALLED ? [] : id === EVERYONE ? people : id))];
 
 /** Pictures are shown to an agent, and any other file it is told of by where it is. */
 const parted = (files: readonly string[]) => ({ pictures: files.filter(path => imageType(path)), rest: files.filter(path => !imageType(path)) });
 /** Says something there. `to` are the companions it is for where there are several, `picked` those who were called by name in it, and `queue` has it wait until the turn at hand is over. */
-export async function speak(room: Pick<Room, "id" | "group" | "seats">, text: string, files: readonly string[], { to = [], picked = [], queue = false, next }: { to?: readonly string[]; picked?: readonly string[]; queue?: boolean; /** Another maker's agent is to take over with these words. */ next?: Choice | undefined } = {}) {
+export async function speak(room: Pick<Room, "id" | "group" | "thread" | "seats">, text: string, files: readonly string[], { to = [], picked = [], queue = false, next }: { to?: readonly string[]; picked?: readonly string[]; queue?: boolean; /** Another maker's agent is to take over with these words. */ next?: Choice | undefined } = {}) {
   const { pictures, rest } = parted(files), words = withFiles(text, rest);
-  if (!room.group) return act("send", room.id, { body: structuredAgentSessionSendBody(words, pictures.map(path => ({ path }))), ...queue && { delivery: "queue-if-active" }, ...next && { targetSelection: { agent: next.maker, options: optionsOf(next, false), ...next.permissions && { permissionMode: next.permissions } } } });
-  const chosen = choosing.get(room.id);
-  choosing.delete(room.id);
+  // What is asked of the conversation itself is no word to the agent in it.
+  const [, command, instructions = ""] = !room.group && !next && /^\/(clear|compact)(?:\s+([^]+))?$/.exec(words.trim()) || [];
+  if (command && now().runs[room.id]?.conversationCommands?.includes(command as "clear")) return tellTalk(room.id, command as "clear", instructions);
+  if (!room.group) return act("send", room.id, { body: structuredAgentSessionSendBody(words, pictures.map(path => ({ path })), now().commands[room.id]?.flatMap(({ kind, name, path }) => kind === "skill" && path ? [{ name, path }] : [])), ...queue && { delivery: "queue-if-active" }, ...next && { targetSelection: { agent: next.maker, options: optionsOf(next, false), ...next.permissions && { permissionMode: next.permissions } } } });
+  const { id: group } = room.group, chosen = choosing.get(group);
+  choosing.delete(group);
   await chosen;
-  return call("room.say", { groupId: room.id, text: words, to, picked, followUps: queue ? "queue" : "steer", ...pictures.length && { images: pictures } });
+  return call("room.say", { ...roomIn(room), text: words, to, picked, followUps: queue ? "queue" : "steer", ...pictures.length && { images: pictures } });
 }
-export const optionsOf = ({ model, effort, permissions }: Choice, withPermissions = true) => ({ ...model && { model }, ...effort && { effort }, ...withPermissions && permissions && { permissionMode: permissions } });
+/** Has a turn that was cut off go on where it stopped, as long as nothing has come after it. */
+export async function goOn(sessionId: string, turnItemId: string, say: Say) {
+  const { outcome } = await orca<{ outcome: string }>("agentSession.continueInterrupted", { sessionId, turnItemId });
+  if (outcome === "superseded" || outcome === "refused") throw new Error(say.box.over);
+}
+/** Has the conversation put in short what was said, or begin anew without it. While somebody is at work the first waits its turn. */
+export const tellTalk = (id: string, command: "clear" | "compact", instructions = "") => act("conversationCommand", id, { command, ...instructions && { instructions }, ...command === "compact" && now().statuses[id]?.status === "working" && { delivery: "queue-if-active" } });
+export const optionsOf = ({ model, effort, permissions, pace, plans }: Choice, withPermissions = true, at?: string) => ({ ...model && { model }, ...effort && { effort }, ...paceAs(pace, at), ...plans !== undefined && { interactionMode: plans ? "plan" : "default" }, ...withPermissions && permissions && { permissionMode: permissions } });
 
 /** Begins it, and says the first words there. With several companions it is a room of theirs, and with one a new conversation with them. */
 export async function begin(text: string, files: readonly string[], { people, place: { project, folder } = {}, choice = {}, alone = false }: Start, say: Say, picked: readonly string[] = []): Promise<string> {

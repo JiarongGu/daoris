@@ -2,7 +2,7 @@
 import { useMemo } from "react";
 import type { Filling, Item } from "@daoris/refs/orca";
 import type { ContextUsage } from "@daoris/ui/context";
-import type { EffortOption, ModelMaker, ModelOption } from "@daoris/ui/prompt";
+import type { EffortOption, ModelMaker, ModelOption, TierOption } from "@daoris/ui/prompt";
 import { KNOWN_EFFORT_LEVELS, modelName, orderEffortLevels } from "@daoris/refs/orca-tools";
 import { makerName } from "./people.ts";
 import { readModels, useStore, type Choice, type Maker, type Model, type Run, type State } from "./store.ts";
@@ -10,7 +10,9 @@ import type { Say } from "./words.ts";
 
 /** What is known of it. What is missing nobody has said yet. */
 export interface Runs {
-  maker: string; model?: string | undefined; effort?: string | undefined; permissions?: string | undefined;
+  maker: string; model?: string | undefined; effort?: string | undefined; permissions?: string | undefined; pace?: string | undefined; plans?: boolean | undefined;
+  /** Its agent can be had to plan first. */
+  canPlan?: boolean | undefined;
   /** How hard the agent at work there thinks until it is told otherwise, also while another maker's is chosen. */
   standing?: string | undefined;
 }
@@ -19,7 +21,7 @@ export interface Runs {
  *  everybody. `run` is what the agent at work `at` it runs on, which says nothing of another maker's. */
 export function runsOf(at: Partial<Choice> | undefined, choice?: Choice, everybody?: string, run?: Run): Runs {
   const maker = choice?.maker ?? at?.maker ?? "claude", is = at?.maker === maker ? at : undefined, now = is && run?.current;
-  return { maker, model: choice?.model ?? is?.model ?? now?.fallbackModel ?? now?.model, effort: choice?.effort ?? is?.effort ?? now?.effort, permissions: choice?.permissions ?? at?.permissions ?? everybody, standing: run?.current.effort ?? at?.effort };
+  return { maker, model: choice?.model ?? is?.model ?? now?.fallbackModel ?? now?.model, effort: choice?.effort ?? is?.effort ?? now?.effort, permissions: choice?.permissions ?? at?.permissions ?? everybody, pace: choice?.pace ?? (now ? paceOf(now) : undefined), plans: choice?.plans ?? now?.interactionMode === "plan", canPlan: now?.interactionMode !== undefined, standing: run?.current.effort ?? at?.effort };
 }
 
 /** What there is to let a maker's agent do. One that never asks does everything. */
@@ -40,6 +42,14 @@ export function readingOf(agent: string, { models, readings }: Pick<State, "mode
   const how = readings?.[agent] ?? (models[agent] ? undefined : "reading"), has = !!models[agent]?.length, reading = how === "reading", why = how && (say.run.unread[how] ?? say.run.unread.unread);
   return { reading, note: reading ? has ? undefined : say.run.reading : why && (has ? say.run.before(why) : why), onRetry: () => readModels(agent, true, true) };
 }
+
+/** The paces there are: as usual, sooner, and those that a maker has names of its own for. */
+const USUAL = "usual", FAST = "fast";
+const pacesOf = ({ fast, paces }: Partial<Pick<Model, "fast" | "paces">>) => paces?.length ? [USUAL, ...paces.map(({ id }) => `own/${id}`)] : fast ? [USUAL, FAST] : [];
+/** Which one an agent goes at, and what Orca has to be told for that. */
+export const paceOf = ({ fastMode, serviceTier }: Run["current"]) => serviceTier && serviceTier !== "default" ? `own/${serviceTier}` : fastMode ? FAST : USUAL;
+export const paceAs = (pace: string | undefined, now: string = USUAL): { fastMode?: string; serviceTier?: string } =>
+  pace === undefined || pace === now ? {} : pace === FAST ? { fastMode: "true" } : pace !== USUAL ? { serviceTier: pace.replace(/^own\//, "") } : now === FAST ? { fastMode: "false" } : { serviceTier: "default" };
 
 /** From the least to the most, whichever way round a maker lists them. */
 const ordered = <Level extends { id: string }>(levels: readonly Level[]) => orderEffortLevels(levels.map(level => ({ value: level.id, level }))).map(({ level }) => level);
@@ -67,9 +77,11 @@ export function useModels(run: Runs | undefined, say: Say, still?: Runs) {
     const efforts = new Map<string, EffortOption>(KNOWN_EFFORT_LEVELS.map(id => [id, { id, name: say.run.efforts[id] ?? id }]));
     const choices = (agent: string) => [...new Map([agent === own ? chosen : undefined, agent === before ? used : undefined].flatMap(model => choicesOf(agent, models[agent], model, say)).map(model => [model.id, model])).values()];
     for (const agent of offered) for (const model of models[agent] ?? []) for (const { id, label, description } of model.efforts ?? []) efforts.set(id, { id, name: say.run.efforts[id] ?? label, description, unranked: !KNOWN_EFFORT_LEVELS.includes(id.toLowerCase()) });
+    const paces = new Map<string, TierOption>([[USUAL, { id: USUAL, name: say.run.paces.usual }], [FAST, { id: FAST, name: say.run.paces.fast, description: say.run.paces.fastNote, icon: "bolt" }]]);
+    for (const agent of offered) for (const model of models[agent] ?? []) for (const { id, label, description } of model.paces ?? []) paces.set(`own/${id}`, { id: `own/${id}`, name: /^fast$|^priority$/i.test(id) ? say.run.paces.fast : label, description: /^fast$|^priority$/i.test(id) ? say.run.paces.fastNote : description, icon: "bolt" });
     return {
-      offered, efforts: ordered([...efforts.values()]),
-      models: offered.flatMap(agent => choices(agent).map(({ id, label, description, efforts, defaultEffort }): ModelOption => ({ id: modelKey(agent, id), code: id, name: label, maker: makerName(makers, agent), description, efforts: efforts && ordered(efforts).map(({ id }) => id), defaultEffort, reading: looks?.[modelKey(agent, id)] }))),
+      offered, efforts: ordered([...efforts.values()]), paces: [...paces.values()],
+      models: offered.flatMap(agent => choices(agent).map(({ id, label, description, efforts, defaultEffort, ...one }): ModelOption => ({ tiers: pacesOf(one), id: modelKey(agent, id), code: id, name: label, maker: makerName(makers, agent), description, efforts: efforts && ordered(efforts).map(({ id }) => id), defaultEffort, reading: looks?.[modelKey(agent, id)] }))),
       makers: offered.map((agent): ModelMaker => ({ name: makerName(makers, agent), ...readingOf(agent, { models, readings }, say) })),
       /** What a maker takes where nobody names one. */
       usual: (agent: string) => models[agent]?.find(({ isDefault }) => isDefault)?.id,

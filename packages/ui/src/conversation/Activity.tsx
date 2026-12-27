@@ -113,11 +113,11 @@ export function StepLine({ title, state, error, facts = [], size, className, sty
   </div>;
 }
 
-export interface TurnSummaryProps extends RootProps { turn: TurnData; /** 画在这一行开头的内容，例如对回答能做的事。做完的一轮有了它，就不再写“完成”。 */ start?: ReactNode; /** 画在这一行末尾的内容，例如去后来的回答。 */ tail?: ReactNode; /** 上一轮也是这个模型跑的。名字收进提示和记录里，行上只在换了的时候写。 */ again?: boolean; onOpenChange?: (path: string) => void; onRetry?: () => Handled; defaultOpen?: boolean; size?: ConversationSize }
+export interface TurnSummaryProps extends RootProps { turn: TurnData; /** 画在这一行开头的内容，例如对回答能做的事。做完的一轮有了它，就不再写“完成”。 */ start?: ReactNode; /** 画在这一行末尾的内容，例如去后来的回答。 */ tail?: ReactNode; /** 上一轮也是这个模型跑的。名字收进提示和记录里，行上只在换了的时候写。 */ again?: boolean; onOpenChange?: (path: string) => void; onRetry?: () => Handled; /** 从停下的地方接着做。只在这一轮写了 `resumable` 时有。 */ onContinue?: () => Handled; defaultOpen?: boolean; size?: ConversationSize }
 
 /** 一轮结束时的一行：怎么结束的、用了多久、实际运行的模型和改动的文件。 */
-export function TurnSummary({ turn, start, tail, again, onOpenChange, onRetry, defaultOpen = false, size, className, style, ref }: TurnSummaryProps) {
-  const words = useWords(), scale = useSize(size), id = useId(), [open, toggle] = useFoldable("facts", ({ part }) => part === "changes" || part === "facts", undefined, defaultOpen), retry = useAction(onRetry), { state, startedAt, endedAt, ran, wanted, changes = [], facts = [], error } = turn;
+export function TurnSummary({ turn, start, tail, again, onOpenChange, onRetry, onContinue, defaultOpen = false, size, className, style, ref }: TurnSummaryProps) {
+  const words = useWords(), scale = useSize(size), id = useId(), [open, toggle] = useFoldable("facts", ({ part }) => part === "changes" || part === "facts", undefined, defaultOpen), retry = useAction(onRetry), further = useAction(onContinue), { state, startedAt, endedAt, ran, wanted, changes = [], facts = [], error } = turn;
   const quiet = state === "done" && !!start, length = elapsed(startedAt, endedAt, 0), took = endedAt === undefined || quiet && (length ?? 0) < 1000 ? undefined : length, more = changes.length > 0 || facts.length > 0;
   const added = changes.reduce((sum, change) => sum + change.added, 0), removed = changes.reduce((sum, change) => sum + change.removed, 0);
   // Under an answer that is there to read, that the turn is over needs no words. What it took does, and what it ran on.
@@ -126,7 +126,7 @@ export function TurnSummary({ turn, start, tail, again, onOpenChange, onRetry, d
     {changes.length > 0 && <span className="du-conversation-turn-changed">{changes.length === 1 ? <span className="du-conversation-path" title={changes[0]!.path}>{changes[0]!.path.split(/[\\/]/).at(-1)}</span> : words.turn.changed(changes.length)}<ChangeCount added={added} removed={removed} /></span>}</>;
   return <div style={style} ref={ref} className={cx("du-conversation du-conversation-turn", className)} data-state={state} data-size={scale}>
     <div className="du-conversation-turn-head">{start}{more ? <button type="button" className="du-conversation-turn-line" title={title} aria-expanded={open} aria-controls={id} onClick={toggle}>{line}<span className="du-conversation-turning"><Icon name="chevronRight" size="sm" /></span></button> : <p className="du-conversation-turn-line" title={title}>{line}</p>}
-      {onRetry && state !== "done" && <Button size="xs" variant="ghost" busy={retry.busy} onClick={() => void retry.run()}>{words.retry}</Button>}{tail}</div>
+      {onRetry && state !== "done" && <Button size="xs" variant="ghost" busy={retry.busy} onClick={() => void retry.run()}>{words.retry}</Button>}{onContinue && turn.resumable && <Button size="xs" variant="ghost" icon="play" busy={further.busy} onClick={() => void further.run()}>{words.message.goOn}</Button>}<Problem>{further.error}</Problem>{tail}</div>
     {error ? <div data-part="problem"><Problem>{error}</Problem></div> : <Problem>{retry.error}</Problem>}
     {more && <Fold open={open} id={id}><div className="du-conversation-turn-detail">
       {changes.length > 0 && <ul data-part="changes" aria-label={words.turn.changes}>{changes.map(change => { const inner = <><Icon name="fileEdit" size="md" /><span className="du-conversation-path">{change.path}</span><ChangeCount {...change} /></>; return <li key={change.path}>{onOpenChange ? <button type="button" onClick={() => onOpenChange(change.path)}>{inner}</button> : <span>{inner}</span>}</li>; })}</ul>}

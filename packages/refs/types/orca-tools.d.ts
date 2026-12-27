@@ -1,4 +1,5 @@
 // What Daoris relies on in ../src/orca-tools.ts, written by hand so a type check never reads refs/.
+import type { Submission } from './orca.js'
 
 /** Null for a tool nobody has sorted yet. */
 export declare function nativeChatToolCategory(name: string, server?: undefined, input?: unknown):
@@ -28,7 +29,8 @@ export declare function nativeChatTaskListTool(name: string): string | null
 export declare function normalizeNativeChatTaskList(name: string, input: unknown): { tasks: { content: string; activeForm?: string; status: 'pending' | 'in_progress' | 'completed' | 'skipped' | 'failed' }[] } | null
 
 /** A picture is named by its path on this computer. */
-export declare function structuredAgentSessionSendBody(text: string, pictures: readonly { path: string }[]): { kind: 'message'; role: 'user'; blocks: readonly { type: string; text?: string; path?: string }[] }
+/** Of `skills` those go along that the words name, each by the file its maker tells it by. */
+export declare function structuredAgentSessionSendBody(text: string, pictures: readonly { path: string }[], skills?: readonly { name: string; path: string }[]): { kind: 'message'; role: 'user'; blocks: readonly { type: string; text?: string; path?: string }[] }
 /** One answer for each decision, and null for one that was left. */
 export declare function botItemAnswersText(shape: { body: string; decisions: readonly { question: string; replies: readonly { label: string; recommended: boolean }[]; multi?: true }[] }, answers: readonly (string | null)[]): string
 /** While it is `streaming`, what may yet become that mark is held back. */
@@ -48,6 +50,10 @@ export declare function usesModelSpecificAcpEfforts(agent: string): boolean
 export declare const KNOWN_EFFORT_LEVELS: readonly string[]
 /** One it does not know stays in its place among the others, and `default` goes last. */
 export declare function orderEffortLevels<Level extends { value: string }>(levels: readonly Level[]): Level[]
+
+export declare function undelivered(submissions: readonly Submission[], commands: ReadonlySet<string>, cleared: readonly number[]): { shown: Set<string>; resent: Set<string> }
+/** Null for any other frame. Without `event` there is no letting it. */
+export declare function readCodexAutoReviewDenialFrame(frame: object | undefined): { summary: string; rationale: string | null; event: object | null } | null
 
 /** Throws for what is neither five fields of cron nor a rule it knows. */
 export declare function parseSchedule(schedule: string):

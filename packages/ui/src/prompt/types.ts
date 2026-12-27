@@ -137,6 +137,8 @@ export interface ModelFacts {
   efforts?: readonly string[] | undefined;
   /** 不另外指定时用的那一档。 */
   defaultEffort?: string | undefined;
+  /** 能调哪几档速度，写编号。没有报告时，宿主给的几档都能选。 */
+  tiers?: readonly string[] | undefined;
 }
 
 export interface ModelOption extends ModelFacts {

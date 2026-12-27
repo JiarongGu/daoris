@@ -129,7 +129,9 @@ export type ItemBody =
  *  with an `agentId` is that helper's own. */
 export type Item = { itemId: string; revision: number; body: ItemBody; sequence: number; sequenceIndex?: number; observedAt: number; turnScope?: { kind?: string; turnItemId?: string }; agentId?: string; providerParentRef?: string }
 /** What became of one thing sent. */
-export type Submission = { clientMessageId: string; dispatchState: string; reason?: string | null; rejection?: unknown }
+export type Submission = { clientMessageId: string; dispatchState: string; reason?: string | null; rejection?: { message?: string } | null; submittedAt: number; resolvedAt: number | null }
+/** What an agent can be told by its name: a command of its own, or a skill. */
+export type SlashCommand = { name: string; kind: 'command' | 'skill'; description?: string; displayName?: string; argumentHint?: string; builtin?: true; /** Its maker tells two of one name apart by it. */ path?: string; unavailableReason?: string }
 export type Journal = { items: readonly Item[]; submissions: readonly Submission[] }
 /** What is new, and what is gone since the last. */
 type Rows = Journal & { removedItemIds: readonly string[] }
@@ -138,7 +140,7 @@ export type HistoryPage = Rows & { epoch: string; hasOlder: boolean }
  *  stopped or its turn failed. */
 export type Queued = { messageId: string; body: SendBody; state: 'waiting' | 'returned'; paused?: true; queuePaused?: boolean }
 /** Each whole, and missing where it is as it was. */
-type Queue = { queuedMessages?: readonly Queued[] | null; backgroundTasks?: Beside | null }
+type Queue = { queuedMessages?: readonly Queued[] | null; backgroundTasks?: Beside | null; /** What the person may well say next, from an agent that offers it. */ promptSuggestion?: { id: string; text: string } | null }
 export type ConversationEvent =
   | ({ type: 'snapshot' | 'reset'; sessionId: string; page: HistoryPage } & Queue)
   | ({ type: 'batch'; sessionId: string; batch: Rows; contextUsage?: Filling | null } & Queue)
@@ -191,11 +193,15 @@ export type StatusEvent =
   | { type: 'failed'; message: string }
 
 /** `effortsKnown` is false where the maker does not say how hard this one can be made to think. */
-export type Model = { id: string; label: string; description?: string; isDefault: boolean; efforts?: readonly { value: string; label: string; description?: string }[]; effortsKnown?: false; defaultEffort?: string }
+export type Model = { id: string; label: string; description?: string; isDefault: boolean; /** Answers sooner and takes more of the limits, where the person wants that. */ supportsFastMode?: boolean; /** Paces of its maker's own, beside the usual one. */ serviceTiers?: readonly { value: string; label: string; description?: string }[]; efforts?: readonly { value: string; label: string; description?: string }[]; effortsKnown?: false; defaultEffort?: string }
 /** What a conversation runs on from its next turn. */
 export type SessionOptions = {
   contextUsage?: { current: Filling }
-  current: { model?: string; fallbackModel?: string; effort?: string; permissionMode?: string }
+  /** What can be done to the conversation itself. */
+  conversationCommands?: readonly ('clear' | 'compact')[]
+  forkSupport?: 'unknown' | 'supported' | 'unsupported'
+  /** `interactionMode` is there where its agent can be had to plan first and do nothing yet. */
+  current: { model?: string; fallbackModel?: string; effort?: string; permissionMode?: string; fastMode?: boolean; serviceTier?: string; interactionMode?: 'default' | 'plan' }
 }
 
 /** Where Orca keeps conversations and the points before their turns. */
@@ -411,7 +417,7 @@ export type RoomTurn = { operationId: string; botId: string; botName: string; ag
 /** One line in a room: the person's, or a member's that woke others. */
 export type RoomMessage = { id: string; groupId: string; sequence: number; author: { kind: 'owner' } | { kind: 'bot'; id: string; name: string }; text: string; images?: { path: string; name: string }[]; createdAt: number; mentioned?: true; requester?: { id: string; name: string; told?: true }; answeredBy?: { id: string; name: string }; turns: RoomTurn[] }
 /** A room of bots and the person. */
-export type Room = { id: string; name: string; revision: number; folderWorkspaceId: string; members: { botId: string; sessionId: string }[]; formerSessionIds?: string[]; createdAt: number; /** Who answers what names nobody there. */ replyMode?: { kind: 'all' | 'mentions' } | { kind: 'bot'; botId: string }; latest?: { text?: string; at?: number } }
+export type Room = { id: string; name: string; revision: number; folderWorkspaceId: string; members: { botId: string; sessionId: string }[]; formerSessionIds?: string[]; createdAt: number; /** The same bots begun anew, without what was said in the room before. Each has a conversation of their own in it. */ threads?: { id: string; title?: string; createdAt: number; members: { botId: string; sessionId: string }[]; formerSessionIds?: string[] }[]; /** Who answers what names nobody there. */ replyMode?: { kind: 'all' | 'mentions' } | { kind: 'bot'; botId: string }; latest?: { text?: string; at?: number } }
 
 type AgentMetadata = {
   /** The variable is missing for OpenCode, whose account is not one folder. */

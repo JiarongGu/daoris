@@ -2,7 +2,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 import type { ConversationListView, ReadingPlace } from "@daoris/ui/conversation";
 import type { SplitLayout } from "@daoris/ui/navigation";
-import type { PromptDraft, QuestionAnswer } from "@daoris/ui/prompt";
+import type { PromptDraft, PromptQuote, QuestionAnswer } from "@daoris/ui/prompt";
 import type { Start } from "./desk.ts";
 import type { KeptFile } from "./files.ts";
 import type { Choice } from "./store.ts";
@@ -27,6 +27,10 @@ export interface Kept {
   before: { seen?: true | undefined; done: readonly string[] };
   /** What the new work is to begin with whose words are among them. */
   start: Start;
+  /** What was quoted into them out of the conversation. */
+  quotes: Readonly<Record<string, readonly PromptQuote[]>>;
+  /** What sends the words. The other way of pressing Enter begins a line. */
+  sendKey: "enter" | "mod+enter";
   /** Answers that were begun, by the id of what they answer. */
   replies: Readonly<Record<string, QuestionAnswer>>;
   /** What is to go with them. */
@@ -43,7 +47,7 @@ export interface Kept {
 }
 
 const first: Kept = {
-  language: "system", marks: {}, since: Date.now(), next: {}, tells: { needs: true, done: true }, awake: true, stays: false, drafts: {}, before: { done: [] }, start: { people: [] }, replies: {}, files: {}, places: {}, list: { groupBy: "time", sort: "recent", show: "all", projects: [] }, folded: {}, sidebar: true, beside: false, rail: {}, layout: null,
+  language: "system", marks: {}, since: Date.now(), next: {}, tells: { needs: true, done: true }, awake: true, stays: false, drafts: {}, before: { done: [] }, start: { people: [] }, quotes: {}, sendKey: "enter", replies: {}, files: {}, places: {}, list: { groupBy: "time", sort: "recent", show: "all", projects: [] }, folded: {}, sidebar: true, beside: false, rail: {}, layout: null,
 };
 const held = new Map<keyof Kept, unknown>(), readers = new Set<() => void>();
 
