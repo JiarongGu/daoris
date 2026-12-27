@@ -4,6 +4,9 @@
   [data-pointed], [data-passed]:hover { background-color: var(--du-hover); }
   [data-passed][data-pointed] { background-color: var(--du-accent-soft); }
   [data-pointed]:active, [data-passed]:active { background-color: var(--du-active); }
+  /* 直接摆在页面上、自己握着键盘的名单：键盘在里面时描一圈，不在时它停着的那一行不用标。 */
+  :focus-visible > [data-pointed] { outline: 2px solid var(--du-accent); outline-offset: -2px; }
+  [tabindex="0"]:not(:focus) > [data-pointed]:not(:hover), [data-pointed][tabindex="0"]:not(:focus, :hover) { background-color: transparent; }
 
   @media (forced-colors: active) {
     [data-pointed] { outline: 2px solid Highlight; outline-offset: -2px; }

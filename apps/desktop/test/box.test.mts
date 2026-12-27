@@ -20,7 +20,7 @@ before(async () => {
 after(() => browser?.close());
 
 /** Opens the box for somebody who runs on `model` of Claude's, or of the maker named, with these lists, where the agent at work thinks as hard as `standing`. How hard another can think is said `once` that is over. */
-async function open({ lists, maker = "claude", model, effort, standing, roles = [maker], signedIn = [], once }: { lists: Record<string, Listed[]>; maker?: string; model: string; effort?: string; standing?: string; roles?: string[]; signedIn?: string[]; once?: Promise<unknown> }) {
+async function open({ lists, maker = "claude", model, effort, standing, busy = false, roles = [maker], signedIn = [], once }: { lists: Record<string, Listed[]>; maker?: string; model: string; effort?: string; standing?: string; busy?: boolean; roles?: string[]; signedIn?: string[]; once?: Promise<unknown> }) {
   const page = await browser.newPage({ locale: "zh-CN", viewport: { width: 1200, height: 800 } }), chosen: object[] = [], asked: object[] = [], accounts = (lapsed = false) => signedIn.map(agent => ({ agent, accounts: [{ accountId: agent, email: agent, selected: true, needsSignIn: lapsed }] }));
   page.setDefaultTimeout(10_000);
   // A page of its own, as drafts are kept by address.
@@ -38,10 +38,10 @@ async function open({ lists, maker = "claude", model, effort, standing, roles = 
     if (one) { await once; one.efforts ??= levels("medium", "low"); }
     return { models: lists[params.agent] };
   });
-  await page.evaluate(run => {
+  await page.evaluate(({ busy, ...run }) => {
     const told = window as unknown as Record<string, any>;
-    Object.assign(window, { run, daoris: { host: { state: async () => ({ phase: "ready" }), call: told.answer, onNotice: (hear: unknown) => { told.notice = hear; }, onState() {} } } });
-  }, { maker, model, effort, standing });
+    Object.assign(window, { run, busy, daoris: { host: { state: async () => ({ phase: "ready" }), call: told.answer, onNotice: (hear: unknown) => { told.notice = hear; }, onState() {} } } });
+  }, { maker, model, effort, standing, busy });
   await page.addStyleTag({ content: style });
   await page.addScriptTag({ type: "module", content: script });
   return { page, chosen, asked, lapse: () => page.evaluate(makers => (window as any).notice("accounts.event", { makers }), accounts(true)) };
@@ -154,6 +154,45 @@ test("where nobody knows how hard a model thinks by itself the level its agent i
   await level.press("Enter");
   await search.waitFor({ state: "detached" });
   assert.deepEqual(gone.chosen, []);
+});
+
+test("the level that is lit is the one that is handed over, also where the model has not the one that was asked for and nobody can say how it compares", async () => {
+  for (const [asked, shown, given, said] of [["medium", "低", "low", "没有“中”这一档，改用低"], ["narrow", "高", "high", "没有“narrow”这一档，改用高"]] as const) {
+    const { page, chosen } = await open({ lists: { claude: [{ id: "other", label: "Other", efforts: levels("low", "high") }] }, model: "one", effort: "high", standing: "high" }), search = await look(page);
+    await page.getByRole("textbox", { name: "推理强度" }).fill(asked);
+    await page.getByRole("option", { name: /Other/ }).click();
+    await page.getByText(said).waitFor();
+    assert.equal(await page.getByRole("radio", { name: shown }).getAttribute("aria-checked"), "true");
+    await search.press("Enter");
+    await search.waitFor({ state: "detached" });
+    assert.deepEqual(chosen, [{ maker: "claude", model: "other", effort: given }]);
+  }
+});
+
+test("while a turn goes on, what it runs on is told from what was chosen for the next, also where that is listed no more", async () => {
+  const { page } = await open({ lists: { claude: [{ id: "other", label: "Other" }], codex: [{ id: "two", label: "Two" }] }, model: "one", roles: ["claude", "codex"], busy: true }), search = await look(page);
+  await page.getByRole("option", { name: /Two/ }).click();
+  await search.press("Enter");
+  await search.waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "模型：One · claude、之后换成 Two · codex" }).waitFor();
+  await look(page);
+  const options = page.getByRole("option");
+  await options.filter({ hasText: "Other" }).waitFor();
+  assert.match((await options.filter({ hasText: "正在用" }).allInnerTexts()).join(), /^One\b[^,]*$/);
+  assert.match(await options.and(page.locator("[aria-selected=true]")).innerText(), /^Two/);
+});
+
+test("words that were chosen from their end are so still after the list of models was opened", async () => {
+  const { page } = await open({ lists: { claude: [{ id: "one", label: "One" }] }, model: "one" }), words = page.locator("[contenteditable=true]");
+  await words.click();
+  await page.keyboard.type("abcd");
+  for (const key of ["ArrowLeft", "Shift+ArrowLeft", "Shift+ArrowLeft"]) await page.keyboard.press(key);
+  const search = await look(page);
+  await search.press("Escape");
+  await search.waitFor({ state: "detached" });
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.type("X");
+  assert.equal(await words.innerText(), "abXd");
 });
 
 test("after the list of models was opened one goes on writing where one was, and somebody can be called", async () => {

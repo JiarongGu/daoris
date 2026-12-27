@@ -12,7 +12,7 @@ let notify: (name: string, params: object) => void, stands: (state: object) => v
 const host = { onNotice(hear: typeof notify) { notify = hear; }, onState(hear: typeof stands) { stands = hear; }, state: () => new Promise(() => {}), call: async (_name: string, _params?: any): Promise<any> => ({}) }, stored: Record<string, string> = {};
 Object.assign(globalThis, { document: { documentElement: { lang: "en" } }, window: { daoris: { host } }, localStorage: { getItem: (name: string) => stored[name] ?? null, setItem: (name: string, value: string) => { stored[name] = value; } } });
 const load = (name: string) => vite.ssrLoadModule(`/src/renderer/src/core/${name}.ts`);
-const { entriesOf } = await load("talk"), { madeIn } = await load("results"), { stepsIn } = await load("steps"), { givenTo } = await load("calls"), { runsOf } = await load("running");
+const { entriesOf } = await load("talk"), { madeIn } = await load("results"), { stepsIn } = await load("steps"), { givenTo } = await load("calls"), { levelOf, runsOf } = await load("running");
 
 const PERSON = 1, WRITER = 2, CHECKER = 3;
 const seats = [{ id: WRITER, name: "Writer", role: 8, session: "w" }, { id: CHECKER, name: "Checker", role: 9, session: "c" }];
@@ -119,6 +119,8 @@ test("what somebody may do is what the person said last: for this conversation, 
   assert.deepEqual([may(role, { maker: "two", permissions: "ask" }, "full-access"), may(role, { maker: "two" }, "full-access"), may({ maker: "one" }, undefined, "full-access")], ["ask", "auto", "full-access"]);
   assert.deepEqual(["one", "two"].map(at => runsOf({ maker: "two" }, undefined, "ask", { model: "large" }, at).model), [undefined, "large"], "what runs there now is no model of the next maker's");
   assert.deepEqual(((next: Record<string, unknown>) => [next.effort, next.standing])(runsOf({ maker: "one" }, { maker: "two" }, "ask", { effort: "high" }, "one")), [undefined, "high"], "how hard the one at work thinks is known also while another maker's is chosen");
+  const at = (defaultEffort?: string) => levelOf({ maker: "one", effort: "max", standing: "high" }, { effort: "max" }, { efforts: ["low", "high"], defaultEffort }, "one");
+  assert.deepEqual([at("low"), at()], ["low", "high"], "a level chosen before it was known that the model has none such: its own, or as before where nobody knows that");
 });
 
 test("what was chosen for new work stays until it has begun, whatever else is changed about it, and everybody it begins with may do that", async () => {

@@ -343,7 +343,7 @@ export function PromptEditor({
     const node = root.current;
     if (!node || composing.current || document.activeElement !== node) return;
     const range = readSelection(node);
-    if (!range || (range.start === at.current.start && range.end === at.current.end)) return;
+    if (!range || (range.start === at.current.start && range.end === at.current.end && !range.back === !at.current.back)) return;
     undo.current!.seal();
     settle(range);
   });
@@ -361,7 +361,7 @@ export function PromptEditor({
   // 从另一格回来时，浏览器把光标放在最前面。放回离开时的地方，和平常的输入框一样；按着它进来的，光标在按下的地方。
   const enter = useLatest((pressed: boolean) => {
     const node = root.current;
-    if (node && !pressed) { writeSelection(node, at.current.start, at.current.end); showCaret(node); }
+    if (node && !pressed) { writeSelection(node, at.current.start, at.current.end, at.current.back); showCaret(node); }
     setFocused(true);
     onFocusChange?.(true);
   });
@@ -456,9 +456,9 @@ export function PromptEditor({
   function focus(where?: "start" | "end") {
     const node = root.current;
     if (!node) return;
-    const range = where === "start" ? { start: 0, end: 0 } : where === "end" ? { start: draftLength(now.current), end: draftLength(now.current) } : at.current;
+    const range: Range2 = where === "start" ? { start: 0, end: 0 } : where === "end" ? { start: draftLength(now.current), end: draftLength(now.current) } : at.current;
     node.focus({ preventScroll: true });
-    writeSelection(node, range.start, range.end);
+    writeSelection(node, range.start, range.end, range.back);
     settle(range);
   }
   const insert = (content: string | PromptDraft, reason: DraftReason = "insert") => splice(at.current.start, at.current.end, content, reason);

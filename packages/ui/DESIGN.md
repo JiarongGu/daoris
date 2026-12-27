@@ -142,7 +142,7 @@ Storybook 按这四层排。原子和分子各有一张总页，把所有种类�
 |焦点||`:focus-visible`|2 像素主色描边，在 `base.css` 里定；输入框用 `focus-field`|
 |打开|`open`|`aria-expanded` 或 `data-open`|触发它的按钮保持按下的样子|
 |选中|`selected`|`aria-selected`|叠一层 `selected`|
-|选单里眼下指着的一行，回车要的就是它||`data-pointed`，只由 `usePointed` 写，只在 `pointed.css` 里画|叠一层 `hover`；鼠标经过不算指着的名单用 `accent-soft`，和经过的那一行分得开|
+|选单里眼下指着的一行，回车要的就是它||`data-pointed`，只由 `usePointed` 写，只在 `pointed.css` 里画|叠一层 `hover`；鼠标经过不算指着的名单用 `accent-soft`，和经过的那一行分得开。名单自己握着键盘的（没有搜索框，直接摆在页面上），键盘在里面时再描一圈，不在时不标|
 |正在看的|`current`|`aria-current`|同上|
 |勾选|`checked`|`aria-checked`|主色填充|
 |不能用|`disabled`，最好给 `disabledReason`|`aria-disabled`|字用 `disabled` 色。给了原因的仍能停焦点，看得到原因|

@@ -22,7 +22,7 @@ import { usePromptWords } from "../words.tsx";
 import { AccountOptions, accountSummary } from "./AccountPicker.tsx";
 import { arrange, levelIn, makersOf, type CatalogueRow, type CatalogueSection } from "./catalogue.ts";
 import { EffortControl, effortName } from "./EffortPicker.tsx";
-import { accountsOf, effortsOf, fitRun, modelOn, varies } from "./run.ts";
+import { accountsOf, effortsOf, fitRun, modelOn, settleEffort, varies } from "./run.ts";
 import "../styles/back.css";
 import "../styles/pickers.css";
 import { Segments } from "../../foundation/Segments.tsx";
@@ -50,8 +50,8 @@ export interface ModelCatalogueProps {
   /** 停在一个没有报告有哪几档的模型上。应用能去问的，问的时候给它 `reading`，问到了补上 `efforts`。 */
   onLook?: ((model: string) => void) | undefined;
   /**
-   * 不说哪一档时，这个模型会照哪一档接着做：已经在做的对话回不到“默认”。
-   * 答了哪一档，没有另外要过时就从它开始，也不列“默认”；答不出的，“默认”照旧。
+   * 没有要过哪一档时，要替人说出来的是哪一档：已经在做的对话没人说就照上一次的接着做，不会自己回到默认。
+   * 答的就是这个模型的默认，仍写“默认”；是别的一档，就从它开始，也不列“默认”；不答就什么都不说。`onChange` 里的总是要交出去的那一档。
    */
   standing?: ((model: ModelOption) => string | undefined) | undefined;
   /** 各档的名字和说明，从轻到重。给了才能调，空的也算：各档照模型报告的名字显示。 */
@@ -131,13 +131,14 @@ function Catalogue({
   const current = lit ?? (typed ? undefined : picked?.own ? picked : held && { key: picked!.key, model: held });
   const model = current?.model, name = model?.name ?? current?.own?.name;
   const owner = (row: CatalogueRow | undefined) => row?.model?.maker ?? row?.own?.maker ?? "", wishOf = (row: CatalogueRow | undefined): Pick<RunChoice, "effort" | "account"> => ({ ...wishes[owner(row)], ...written !== undefined && { effort: written } }), wish = wishOf(current);
-  const standsAt = (row: CatalogueRow | undefined, account: string | null | undefined) => row?.model && standing?.(modelOn(row.model, account));
-  /** 按这一行理顺以后的选择。照着写的名字没有报告过什么，要的原样带上。 */
+  /** 按这一行理顺以后的选择，力度是要交出去的那一档。照着写的名字没有报告过什么，要的原样带上。 */
   const fitted = (row: CatalogueRow): RunChoice => {
-    const { account, effort = standsAt(row, account) } = wishOf(row), asked = { model: row.model?.id ?? row.own!.name, ...(effort === undefined ? {} : { effort }), ...(account === undefined ? {} : { account }), ...(pace === undefined ? {} : { tier: pace }) };
-    return row.model ? fitRun(asked, models, efforts, accounts) : asked;
+    const { account, effort } = wishOf(row), asked = { model: row.model?.id ?? row.own!.name, ...(effort === undefined ? {} : { effort }), ...(account === undefined ? {} : { account }), ...(pace === undefined ? {} : { tier: pace }) };
+    return row.model ? fitRun(asked, models, efforts, accounts, standing) : asked;
   };
-  const draft = current && fitted(current), seen = model && modelOn(model, draft?.account), steps = effortsOf(seen, efforts), stands = standsAt(current, draft?.account), asked = wish.effort ?? stands;
+  /** 亮着的是哪一档，和 fitted 交出去的出自同一处。 */
+  const levelAt = (row: CatalogueRow, account: string | null | undefined) => { const on = row.model && modelOn(row.model, account), stands = on && standing?.(on); return { stands, ...settleEffort(on, wishOf(row).effort, efforts, stands) }; };
+  const draft = current && fitted(current), seen = model && modelOn(model, draft?.account), steps = effortsOf(seen, efforts), level = current && levelAt(current, draft?.account), asked = wish.effort ?? (level?.resets ? undefined : level?.stands);
   const refusal = (row: CatalogueRow | undefined) => !row ? words.model.choose : row.model && row.model.id !== value.model ? row.model.unavailable : undefined;
 
   const see = (row: CatalogueRow) => {
@@ -161,7 +162,8 @@ function Catalogue({
     if (!row || refusal(row)) return;
     const next = fitted(row);
     if (row.own) onName?.(row.own.name, row.own.maker, next);
-    else if (!same(next, chosen)) onChange(next);
+    // 看着没有变的不算选过：默认还是默认，不因为要替人说出来就当成换了。
+    else if (!same({ ...next, effort: levelAt(row, next.account).shown }, chosen)) onChange(next);
     onOpenChange(false);
   });
 
@@ -200,7 +202,7 @@ function Catalogue({
     // 按住 Ctrl 的上下键调强度，在搜索框里也行：向上更深入，最下面是默认。
     if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && (event.key === "ArrowUp" || event.key === "ArrowDown") && page !== "accounts" && steps?.length && !isComposing(event)) {
       event.preventDefault();
-      const ladder = [...stands === undefined || draft?.effort === undefined ? [undefined] : [], ...steps.map(({ id }) => id)], to = ladder.indexOf(draft?.effort) + (event.key === "ArrowUp" ? 1 : -1);
+      const ladder = [...level!.resets ? [undefined] : [], ...steps.map(({ id }) => id)], to = ladder.indexOf(level!.shown) + (event.key === "ArrowUp" ? 1 : -1);
       if (to >= 0 && to < ladder.length) { hope({ effort: ladder[to] }); setStepped(true); }
     }
     if (event.key.length === 1 && event.key !== " " && !event.ctrlKey && !event.metaKey && !event.altKey && !isTyping(event.target) && !paged()) search.current?.focus();
@@ -212,7 +214,7 @@ function Catalogue({
   const seenMakers = makers.filter(one => maker === undefined || one.name === maker), silent = seenMakers.filter(one => one.note), readable = seenMakers.filter(one => one.onRetry), reading = readable.length > 0 && readable.every(one => one.reading);
   const several = makers.length > 1, two = models.some(({ description, accepts, cost }) => description || accepts?.length || cost);
   const adjustable = !!levels || tiers.length > 0 || accounts.length > 0 || !!end, beside = adjustable || models.some(rich);
-  const effort = draft?.effort === undefined ? undefined : effortName(words, efforts, draft.effort), tier = tiers.find(item => item.id === (draft?.tier ?? tiers[0]?.id)), account = accounts.find(item => item.id === draft?.account);
+  const effort = level?.shown === undefined ? undefined : effortName(words, efforts, level.shown), tier = tiers.find(item => item.id === (draft?.tier ?? tiers[0]?.id)), account = accounts.find(item => item.id === draft?.account);
   const count = maker === undefined ? total : counts.get(maker) ?? 0;
   const canName = !!onName && (makers.length ? makers.some(one => one.named && (maker === undefined || one.name === maker)) : true);
   // 高矮由整份名单定，边搜边变的只有里面的行。
@@ -220,8 +222,8 @@ function Catalogue({
   const told = typeof note === "function" ? draft && note(draft) : note ? { text: note } : undefined;
   const stop = refusal(current), rank = (id: string | undefined) => efforts.findIndex(item => item.id === id), theirs = current ? accountsOf({ maker: owner(current) || undefined, accounts: model?.accounts }, accounts) : none;
   // 要的那一档这里没有时，说清楚换成了什么。比它有的都深，才是到了顶。
-  const moved = !levels || asked === undefined || asked === draft?.effort ? undefined : steps?.length === 0 ? words.effort.fixed
-    : draft?.effort !== undefined && steps?.every(({ id, unranked }) => !unranked && rank(id) < rank(asked)) ? words.effort.lowered(effort!) : words.effort.swapped(effortName(words, efforts, asked), effortName(words, efforts, draft?.effort));
+  const moved = !levels || asked === undefined || asked === level?.shown ? undefined : steps?.length === 0 ? words.effort.fixed
+    : level?.shown !== undefined && steps?.every(({ id, unranked }) => !unranked && rank(id) < rank(asked)) ? words.effort.lowered(effort!) : words.effort.swapped(effortName(words, efforts, asked), effortName(words, efforts, level?.shown));
 
   const heading = (section: CatalogueSection) => {
     if (section.kind === "recent") return words.model.recent;
@@ -279,7 +281,7 @@ function Catalogue({
     </div>
     {draft && levels && <div className="du-prompt-panel-section" onKeyDown={event => { if (event.key === "Enter" && isTyping(event.target)) keys(event); }}>
       <h3 className="du-prompt-panel-title">{words.effort.title}{!!steps?.length && <span className="du-prompt-model-keys"><Shortcut plain keys="mod+up" /><Shortcut plain keys="down" /></span>}</h3>
-      <EffortControl efforts={efforts} value={steps || !("effort" in wish) ? draft.effort : wish.effort} model={seen} busy={model?.reading} standing={stands} onChange={effort => { hope({ effort }); setStepped(false); }} />
+      <EffortControl efforts={efforts} value={steps || !("effort" in wish) ? level!.shown : wish.effort} model={seen} busy={model?.reading} standing={level!.stands} onChange={effort => { hope({ effort }); setStepped(false); }} />
     </div>}
     {draft && tiers.length > 0 && <div className="du-prompt-panel-section">
       <h3 className="du-prompt-panel-title">{words.tier.title}</h3>
@@ -310,7 +312,7 @@ function Catalogue({
             <SearchField ref={search} value={query} onChange={write} label={words.model.search} {...field} aria-autocomplete="list" spellCheck={false} autoComplete="off" onKeyDown={keys} />
             {readable.length > 0 && <IconButton icon="refresh" label={reading ? words.model.reading : words.model.again} busy={reading} onMouseDown={event => event.preventDefault()} onClick={() => { for (const one of readable) if (!one.reading) one.onRetry!(); }} />}
             <span role="status" className="du-foundation-hidden">{typed ? words.model.found(count) : ""}</span>
-            <span role="status" className="du-foundation-hidden">{stepped ? words.effort.current(effortName(words, efforts, draft?.effort)) : ""}</span>
+            <span role="status" className="du-foundation-hidden">{stepped ? words.effort.current(effortName(words, efforts, level?.shown)) : ""}</span>
           </div>
           <div className="du-prompt-model-columns" style={{ flexBasis: tall }}>
             {several && <div role="radiogroup" aria-label={words.model.makers} className="du-prompt-model-makers" onKeyDown={roving}>

@@ -1,5 +1,6 @@
 /*
-  推理强度。第一格总是“默认”，就是不另外指定；后面是这个模型报告的几档，名字照厂家的写。
+  推理强度。第一格是“默认”，就是不另外指定；厂家自己也列了一档 default 的，第一格写“不指定”，那一档写“设为默认”。后面是这个模型报告的几档，名字照厂家的写。
+  在做的对话回不到“默认”的，不列它。
   没有报告有哪几档，是一格文字，照着写；明确不能调，只说明一句。
 */
 import { useState, type ReactNode } from "react";
@@ -12,7 +13,7 @@ import { OptionList, type OptionItem } from "../core/Options.tsx";
 import { PickerChip, type PickerChipProps } from "../parts/Chip.tsx";
 import type { EffortOption, ModelOption } from "../types.ts";
 import { usePromptWords, type PromptWords } from "../words.tsx";
-import { effortsOf, varies } from "./run.ts";
+import { effortsOf, settleEffort, varies } from "./run.ts";
 import "../styles/catalogue.css";
 import { Segments } from "../../foundation/Segments.tsx";
 import "../styles/pickers.css";
@@ -25,6 +26,8 @@ export interface EffortPickerProps {
   onChange: (id: string | undefined) => void;
   /** 当前模型。它报告了哪几档，就能选哪几档。 */
   model?: ModelOption | undefined;
+  /** 没有要过哪一档时，要替人说出来的那一档，见 settleEffort。不是这个模型的默认时，亮着的就是它，也不列“默认”。 */
+  standing?: string | undefined;
 }
 
 /** 这一档叫什么。没有指定时说“默认”。 */
@@ -54,28 +57,29 @@ const Written = ({ value, onChange, placeholder, ...rest }: Pick<EffortPickerPro
 };
 
 /** 一排档位加一句说明，放在面板里。 */
-export function EffortControl(props: EffortPickerProps & Pick<EffortChipProps, "busy"> & { /** 不说哪一档时会照它接着做的那一档。写了就回不到“默认”，不列它。 */ standing?: string | undefined } & RootProps) {
-  const words = usePromptWords(), { efforts, value, onChange, model, standing } = props, levels = effortsOf(model, efforts), busy = !levels && props.busy, note = busy ? { text: words.effort.reading } : noteOf(words, props);
+export function EffortControl(props: EffortPickerProps & Pick<EffortChipProps, "busy"> & RootProps) {
+  const words = usePromptWords(), { efforts, value, onChange, model, standing } = props, levels = effortsOf(model, efforts), busy = !levels && props.busy, { shown, resets } = settleEffort(model, undefined, efforts, standing), lit = value ?? shown;
+  const note = busy ? { text: words.effort.reading } : noteOf(words, { ...props, value: levels ? lit : value });
   return (
     <div style={props.style} ref={props.ref} className={cx("du-prompt-effort", props.className)}>
-      {busy ? null : !levels ? <Written size="sm" aria-label={words.effort.title} value={value} placeholder={effortName(words, efforts, standing)} onChange={onChange} />
-        : levels.length > 0 && <Segments wrap label={words.effort.title} value={value ?? ""} options={[...standing === undefined || value === undefined ? [{ value: "", label: blank(words, model) }] : [], ...itemsOf(words, levels).map(({ id, label, description }) => ({ value: id, label, hint: description }))]} onChange={id => onChange(id || undefined)} />}
+      {busy ? null : !levels ? <Written size="sm" aria-label={words.effort.title} value={value} placeholder={effortName(words, efforts, shown)} onChange={onChange} />
+        : levels.length > 0 && <Segments wrap label={words.effort.title} value={lit ?? ""} options={[...resets ? [{ value: "", label: blank(words, model) }] : [], ...itemsOf(words, levels).map(({ id, label, description }) => ({ value: id, label, hint: description }))]} onChange={id => onChange(id || undefined)} />}
       {note && <p className="du-prompt-panel-note" role={busy ? "status" : undefined} data-tone={note.wrong ? "warning" : undefined}>{note.text}</p>}
     </div>
   );
 }
 
 /** 弹出来的单子。上下键只是走，回车或点一下才定下来，然后收起。没有报告有哪几档时照着写，也要按一下才算。 */
-function EffortList({ efforts, value, model, onChange, busy, description: more, resettable = true, close }: EffortPickerProps & Pick<EffortChipProps, "busy" | "description" | "resettable"> & { close: () => void }) {
+function EffortList({ efforts, value: given, model, onChange, busy, description: more, standing, close }: EffortPickerProps & Pick<EffortChipProps, "busy" | "description"> & { close: () => void }) {
+  const { shown, resets } = settleEffort(model, undefined, efforts, standing), value = given ?? shown;
   const words = usePromptWords(), [text, setText] = useState(value ?? ""), levels = effortsOf(model, efforts), note = noteOf(words, { efforts, value: undefined, model });
-  const take = (id: string | undefined) => { if (id !== value) onChange(id); close(); };
-  // 回不到“默认”的，清空了还是现在这一档。
-  const kept = resettable ? undefined : value, write = () => take(text.trim() || kept);
+  // 交出去的是说得出来的那一档：选“默认”也一样，见 settleEffort。
+  const take = (id: string | undefined) => { if (id !== value) onChange(settleEffort(model, id, efforts, standing).given); close(); }, write = () => take(text.trim() || shown);
   if (!levels && !busy) return (
     <div className="du-prompt-panel-section">
       <h3 className="du-prompt-panel-title">{words.effort.title}</h3>
       <div className="du-prompt-effort-own" onKeyDown={event => { if (event.key === "Enter" && !isComposing(event)) { event.preventDefault(); write(); } }}>
-        <TextField size="sm" aria-label={words.effort.title} value={text} placeholder={effortName(words, efforts, kept)} spellCheck={false} autoComplete="off" onChange={setText} />
+        <TextField size="sm" aria-label={words.effort.title} value={text} placeholder={effortName(words, efforts, shown)} spellCheck={false} autoComplete="off" onChange={setText} />
         <Button size="sm" variant="solid" tone="accent" onClick={write}>{words.model.use}</Button>
       </div>
       <p className="du-prompt-panel-note">{note?.text ?? words.effort.unknown}</p>
@@ -84,7 +88,7 @@ function EffortList({ efforts, value, model, onChange, busy, description: more, 
   );
   // 还在读的时候先有默认和正在用的一档，读到了再补齐。
   const known = levels ?? [], items: OptionItem[] = [
-    ...resettable || value === undefined ? [{ id: "", label: blank(words, model), description: levels && !note?.wrong ? note?.text : undefined }] : [],
+    ...resets ? [{ id: "", label: blank(words, model), description: levels && !note?.wrong ? note?.text : undefined }] : [],
     ...itemsOf(words, known),
     // 正在用、却没有报告的一档留在单子里，看得到，也说得清。
     ...value === undefined || known.some(({ id }) => id === value) ? [] : [{ id: value, label: effortName(words, efforts, value), ...levels && { description: words.effort.stray(value), tone: "warning" as const } }],
@@ -98,19 +102,17 @@ export interface EffortChipProps extends EffortPickerProps, Pick<PickerChipProps
   busy?: boolean | undefined;
   /** 单子最下面的一两句：什么时候改，改了会怎样。 */
   description?: ReactNode;
-  /** 选定过一档以后回不到“默认”的，写 `false`，单子里就不列它。 */
-  resettable?: boolean | undefined;
   /** 停在这一枚上时说的话。不写就说它是什么。 */
   hint?: string | undefined;
 }
 
 /** 一枚：现在是哪一档。选定一档就收起，只叫一次 onChange。明确不能调的那一枚按不开，停在上面看得到原因。 */
-export function EffortPicker({ icon = "bulb", tone, disabled, onOpenChange, "aria-label": spoken, busy, description, resettable, hint, className, style, ref, ...props }: EffortChipProps) {
-  const words = usePromptWords(), { efforts, value, model } = props;
+export function EffortPicker({ icon = "bulb", tone, disabled, onOpenChange, "aria-label": spoken, busy, description, hint, className, style, ref, ...props }: EffortChipProps) {
+  const words = usePromptWords(), { efforts, model, standing } = props, value = props.value ?? settleEffort(model, undefined, efforts, standing).shown;
   const fixed = effortsOf(model, efforts)?.length === 0 && value === undefined, name = fixed ? words.effort.none : value === undefined ? blank(words, model) : effortName(words, efforts, value);
   return (
     <PickerChip className={className} style={style} ref={ref} icon={icon} tone={tone} title={words.effort.title} width={280} align="end" disabled={disabled} aria-disabled={fixed || undefined} arrow={!fixed} onOpenChange={onOpenChange}
-      hint={fixed ? noteOf(words, props)?.text : hint ?? words.effort.title} aria-label={spoken ?? words.effort.current(name)} data-part="effort" panel={close => <EffortList {...props} busy={busy} description={description} resettable={resettable} close={close} />}>
+      hint={fixed ? noteOf(words, props)?.text : hint ?? words.effort.title} aria-label={spoken ?? words.effort.current(name)} data-part="effort" panel={close => <EffortList {...props} busy={busy} description={description} close={close} />}>
       {name}
     </PickerChip>
   );

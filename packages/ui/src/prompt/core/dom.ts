@@ -158,7 +158,8 @@ export function locate(root: HTMLElement, position: number): { node: Node; offse
   return { node: root, offset: root.lastChild?.nodeName === "BR" ? children.length - 1 : children.length };
 }
 
-export interface Range2 { start: number; end: number }
+/** back 是从右往左选的：再按住 Shift 走，动的是左边那一头。 */
+export interface Range2 { start: number; end: number; back?: boolean }
 
 export function readSelection(root: HTMLElement): Range2 | undefined {
   const selection = root.ownerDocument.getSelection();
@@ -166,14 +167,16 @@ export function readSelection(root: HTMLElement): Range2 | undefined {
   const range = selection.getRangeAt(0);
   if (!root.contains(range.startContainer) || !root.contains(range.endContainer)) return undefined;
   const start = positionOf(root, range.startContainer, range.startOffset);
-  return { start, end: range.collapsed ? start : Math.max(start, positionOf(root, range.endContainer, range.endOffset)) };
+  if (range.collapsed) return { start, end: start };
+  return { start, end: Math.max(start, positionOf(root, range.endContainer, range.endOffset)), back: selection.anchorNode !== range.startContainer || selection.anchorOffset !== range.startOffset };
 }
 
-export function writeSelection(root: HTMLElement, start: number, end = start): void {
+export function writeSelection(root: HTMLElement, start: number, end = start, back = false): void {
   const selection = root.ownerDocument.getSelection();
   if (!selection) return;
   const from = locate(root, start), to = end === start ? from : locate(root, end);
-  selection.setBaseAndExtent(from.node, from.offset, to.node, to.offset);
+  const [fixed, moving] = back ? [to, from] : [from, to];
+  selection.setBaseAndExtent(fixed.node, fixed.offset, moving.node, moving.offset);
 }
 
 export function rangeOf(root: HTMLElement, range: StaticRange): Range2 {

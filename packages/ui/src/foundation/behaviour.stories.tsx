@@ -147,6 +147,9 @@ export const 指到哪一行_就滚到看得见哪一行: Story = {
     await userEvent.hover(half);
     await expect(at()).toBe(half);
     await expect(list.scrollTop).toBe(top);
+    // 名单变矮了，它不会落到看不见的地方
+    list.style.height = "60px";
+    await waitFor(() => expect(inside()).toBe(true));
     await userEvent.keyboard("{Enter}");
     await expect(chosen).toHaveBeenCalledExactlyOnceWith(half.textContent);
   },

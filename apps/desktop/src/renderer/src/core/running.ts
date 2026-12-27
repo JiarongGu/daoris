@@ -54,18 +54,29 @@ export function readingOf(agent: string, { models, readings }: Pick<State, "mode
 
 /** From the least to the most, whichever way round a maker lists them. */
 const ordered = <Level extends { id: string }>(levels: readonly Level[]) => orderEffortLevels(levels.map(level => ({ value: level.id, level }))).map(({ level }) => level);
+/** The level that is named for a person who names none, of a model of `maker`'s. An agent at work goes on thinking as hard as before then, so to have
+ *  it think as hard as a model does by itself that level is named, and where nobody knows which that is the one it is at stands in for it, as
+ *  with Orca. None is named to an agent that is yet to begin. */
+export const unsaidOf = (run: Runs | undefined, working: string | undefined, maker: string, model: Pick<ModelOption, "defaultEffort"> | undefined) =>
+  maker !== working ? undefined : model?.defaultEffort ?? run?.standing ?? (run?.maker === working ? run.effort : undefined);
 /** How hard it thinks. What the person chose before it was known what `model` can do is kept, and counts for nothing where that has no such level: it
- *  thinks as hard as it does by itself then. The host goes by the same. */
-export const levelOf = (run: Runs | undefined, choice: Choice | undefined, model: Pick<ModelOption, "efforts" | "defaultEffort"> | undefined) =>
-  run?.effort !== undefined && run.effort === choice?.effort && model?.efforts && !model.efforts.includes(run.effort) ? model.defaultEffort : run?.effort;
+ *  thinks as hard as it does by itself then, or goes on as before where nobody knows how hard that is. The host goes by the same. */
+export function levelOf(run: Runs | undefined, choice: Choice | undefined, model: Pick<ModelOption, "efforts" | "defaultEffort"> | undefined, working?: string) {
+  const { effort, maker = "", standing } = run ?? {};
+  if (effort === undefined || effort !== choice?.effort || !model?.efforts || model.efforts.includes(effort)) return effort;
+  return model.defaultEffort ?? (maker === working && standing !== undefined && model.efforts.includes(standing) ? standing : undefined);
+}
 
-/** Every model there is to choose from, of the makers that are signed in, the one already at work and those the person has a role with. */
-export function useModels(run: Runs | undefined, say: Say) {
-  const makers = useStore(state => state.makers), accounts = useStore(state => state.accounts), models = useStore(state => state.models), readings = useStore(state => state.readings), looks = useStore(state => state.looks), roles = useStore(state => state.cast?.roles), key = [run?.maker, ...roles?.map(({ maker }) => maker) ?? []].join();
-  const { maker: own, model: chosen } = run ?? {};
+/** Every model there is to choose from, of the makers that are signed in, the one already at work and those the person has a role with. What is
+ *  chosen is among them, and so is what the turn at hand runs on `still`. */
+export function useModels(run: Runs | undefined, say: Say, still?: Runs) {
+  const makers = useStore(state => state.makers), accounts = useStore(state => state.accounts), models = useStore(state => state.models), readings = useStore(state => state.readings), looks = useStore(state => state.looks), roles = useStore(state => state.cast?.roles), key = [run?.maker, still?.maker, ...roles?.map(({ maker }) => maker) ?? []].join();
+  const { maker: own, model: chosen } = run ?? {}, { maker: before, model: used } = still ?? {};
   const offered = useMemo(() => [...new Set([...key.split(",").filter(Boolean), ...accounts.filter(({ accounts }) => accounts.some(({ needsSignIn }) => !needsSignIn)).map(({ agent }) => agent)])], [key, accounts]);
   return useMemo(() => {
-    const efforts = new Map<string, EffortOption>(), choices = (agent: string) => choicesOf(agent, models[agent], agent === own ? chosen : undefined, say);
+    // One that no model has now can still be asked for, and is lower or higher than those there are.
+    const efforts = new Map<string, EffortOption>(KNOWN_EFFORT_LEVELS.map(id => [id, { id, name: say.run.efforts[id] ?? id }]));
+    const choices = (agent: string) => [...new Map([agent === own ? chosen : undefined, agent === before ? used : undefined].flatMap(model => choicesOf(agent, models[agent], model, say)).map(model => [model.id, model])).values()];
     for (const agent of offered) for (const model of models[agent] ?? []) for (const { id, label, description } of model.efforts ?? []) efforts.set(id, { id, name: say.run.efforts[id] ?? label, description, unranked: !KNOWN_EFFORT_LEVELS.includes(id.toLowerCase()) });
     return {
       offered, efforts: ordered([...efforts.values()]),
@@ -74,7 +85,7 @@ export function useModels(run: Runs | undefined, say: Say) {
       /** What a maker takes where nobody names one. */
       usual: (agent: string) => models[agent]?.find(({ isDefault }) => isDefault)?.id,
     };
-  }, [offered, models, readings, looks, makers, own, chosen, say]);
+  }, [offered, models, readings, looks, makers, own, chosen, before, used, say]);
 }
 
 /** As the newest turn that was told of it says, or as it was when the conversation was opened. */

@@ -344,10 +344,11 @@ export function usePointed<T extends object>(rows: readonly T[], { keyOf, start,
     if (!row) return;
     const news = held !== undefined && held !== told.current, list = row.closest(`#${CSS.escape(base)}`) ?? row.parentElement!;
     told.current = held;
-    if (news && !held.hand) return;
-    reveal(row, list);
-    if (news) row.scrollIntoView({ block: "nearest", inline: "nearest" });
-    const sizes = new ResizeObserver(() => reveal(row, list));
+    // 鼠标经过时名单有多高。没有变过就不动它。
+    const passed = news && !held.hand ? list.clientHeight : undefined;
+    if (passed === undefined) reveal(row, list);
+    if (news && held.hand) row.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const sizes = new ResizeObserver(() => { if (list.clientHeight !== passed) reveal(row, list); });
     sizes.observe(list);
     return () => sizes.disconnect();
   }, [base, at, reset, held]);
