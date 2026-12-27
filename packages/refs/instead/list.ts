@@ -21,6 +21,16 @@ export type Instead = {
   tries?: string
 }
 
+/** Files of Orca's whose words come up on the person's phone, and say there to go on in Orca. The person has never heard of it: all that is changed in them is that
+ *  name. The build fails where one of them does not have it any more. */
+export const NAMED: readonly string[] = [
+  'src/main/telegram/telegram-prompt-format.ts',
+  'src/main/lark/lark-card-word-table.json',
+  'src/main/lark/lark-prompt-delivery.ts',
+  'src/main/connector-cloud/connector-reply-outcome-sentence.ts',
+  'src/shared/connectors/connector-failure-copy.ts'
+]
+
 export const INSTEAD: readonly Instead[] = [
   // Where the kernel is asked: who does something, and when.
   {
@@ -107,9 +117,14 @@ export const INSTEAD: readonly Instead[] = [
     adds: ['setNight']
   },
   {
+    theirs: 'src/shared/bots/turns/bot-memory-source.ts',
+    ours: 'memory-source.ts',
+    why: 'what the person says on their phone is marked on the page as somebody else\'s, with their own name'
+  },
+  {
     theirs: 'src/main/bots/soul-memory/bot-memory-tidy-up.ts',
     ours: 'tidy-up-day.ts',
-    why: 'a night is told nothing of what a conversation was about, and there are some it is not to hear of',
+    why: 'a night is told nothing of what a conversation was about, there are some it is not to hear of, and it hears nothing at all of what was said on a phone',
     only: /\/bot-memory-tidy-up-runtime\.ts$/,
     adds: ['setDay']
   },

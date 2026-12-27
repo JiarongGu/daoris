@@ -1,7 +1,7 @@
 // What was said in any conversation, found by any part of a word. Orca can search too, but what it makes ready for that takes a sentence of Chinese for one
 // word, so that nothing within it is found, and is made of all that the person said to any agent on this computer. Every conversation that is Daoris's
 // stands in Orca's own book, whoever it is with, and that is gone through here. What a window does not show is not found either.
-import { getProfileUserDataPath, journalDomainDatabasePath, quietBotAnswer, withoutNativeChatVisualDirectiveLines, type ItemBody, type Room, type RoomMessage } from '@daoris/refs/orca'
+import { getProfileUserDataPath, journalDomainDatabasePath, quietBotAnswer, withoutNativeChatVisualDirectiveLines, wordsByPhone, type ItemBody, type Room, type RoomMessage } from '@daoris/refs/orca'
 import { rowsWith } from './book.ts'
 import { companionIn, isInRoom, type Orca } from './orca.ts'
 
@@ -24,8 +24,9 @@ export async function searchSaid(orca: Orca, { query, among }: { query: string; 
   for await (const { session, row } of rowsWith(journalDomainDatabasePath(getProfileUserDataPath()), words, wanted)) {
     const { observedAt: at, body } = JSON.parse(row) as { observedAt: number; body: Extract<ItemBody, { kind: 'message' }> }
     // Orca's words, those of a set time, and those of another agent are told in a line of their own. Somebody in a room is told all of it at once, with more.
-    if (body.role === 'user' && (isInRoom(session) || body.from || body.automationRun || body.origin || body.command)) continue
-    const text = body.blocks.flatMap((block) => (block.type === 'text' ? (block.text ?? '') : [])).join('\n')
+    // What came from a phone is told as it was written there, whoever wrote it.
+    if (body.role === 'user' && (isInRoom(session) || body.from || body.automationRun || (body.origin && !body.asker) || body.command)) continue
+    const text = wordsByPhone(body)
     take(session, at, body.role === 'assistant' ? quietBotAnswer(withoutNativeChatVisualDirectiveLines(text), { botAnswer: isCompanions(session), streaming: false, inAutomationTurn: false, inActingTurn: false }).words : text)
   }
   // What the person said in a room stands with the room.

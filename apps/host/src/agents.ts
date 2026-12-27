@@ -1,6 +1,6 @@
 // The makers and their agents: which there are, what each is started with, what goes ahead of the words to it, and which models it offers.
 import {
-  agentChatPermissionModes, agentSessionInstallCommand, agentSessionInstructionsContext, agentSessionSetupFor, agentSessionSignInCommand, agentSessionSignInEnv, buildLaunchProxyEnv, inTalk, modelName, setHostNeeds, STRUCTURED_AGENT_RUNTIME_METADATA, structuredAgentRuntimeMetadata, tuiAgentDisplayName, IN_THEIR_WORDS, WITH_FILES,
+  agentChatPermissionModes, agentSessionInstallCommand, agentSessionInstructionsContext, agentSessionSetupFor, agentSessionSignInCommand, agentSessionSignInEnv, buildLaunchProxyEnv, inTalk, modelName, setHostNeeds, STRUCTURED_AGENT_RUNTIME_METADATA, structuredAgentRuntimeMetadata, tuiAgentDisplayName, wordsByPhone, IN_THEIR_WORDS, WITH_FILES,
   type HostNeeds, type Model, type SendBody
 } from '@daoris/refs/orca'
 import { createHash } from 'node:crypto'
@@ -22,7 +22,8 @@ export function onComputer(agent: string): void {
 
 /** What an agent alone is told as it begins. A companion is told so among all else. */
 const told = (...parts: string[]) => ({ text: parts.join('\n\n'), instructionsKey: createHash('sha256').update(parts.join()).digest('hex').slice(0, 16), given() {} })
-const wordsOf = ({ blocks }: SendBody) => blocks.map(({ text }) => text ?? '').join('\n')
+/** Those from a phone without all that Orca tells of them. */
+const wordsOf = (message: SendBody) => wordsByPhone(message)
 
 type Ahead = {
   orca(): Orca
@@ -35,8 +36,8 @@ type Ahead = {
   startedWith(agent: string, theirs: Readonly<Record<string, string>>): Record<string, string>
   /** An agent is about to get words. */
   begins(sessionId: string, agent: string, effort: string | null): void
-  /** What a companion is told with the person's words. */
-  brings(bot: Parameters<Companions['brings']>[0], words: string): Promise<(string | undefined)[]>
+  /** What a companion is told with the person's words, and with those of others who can write to them. `isByPhone` where the person wrote them there. */
+  brings(bot: Parameters<Companions['brings']>[0], words: string, isByPhone: boolean): Promise<(string | undefined)[]>
 }
 /** Has Orca start and tell every agent as it is to be here. Before Orca is started. */
 export function prepareAgents({ orca, projects, tools, hasGit, programs, startedWith, begins, brings }: Ahead): void {
@@ -75,7 +76,7 @@ export function prepareAgents({ orca, projects, tools, hasGit, programs, started
         launchUpdate: ahead('launchUpdate'),
         async mentions(sessionId, message) {
           const bot = companionIn(orca(), sessionId)
-          return [await theirs.turnContext.mentions?.(sessionId, message), ...(bot ? await brings(bot, wordsOf(message)) : [])].filter(Boolean).join('\n\n') || null
+          return [await theirs.turnContext.mentions?.(sessionId, message), ...(bot ? await brings(bot, wordsOf(message), message.asker?.role === 'owner') : [])].filter(Boolean).join('\n\n') || null
         }
       }
     }

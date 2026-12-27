@@ -46,6 +46,10 @@ export { agentSessionInstallCommand, agentSessionSetupFor, agentSessionSignInCom
 /** A proxy as everything Orca starts is given it. Nothing is wrong with none. Its own window tells the rest of it where to look for that. */
 export { normalizeProxyUrl } from '../../../refs/orca/src/shared/network/network-proxy'
 export { readNetworkProxySettings, setNetworkProxySettingsSource } from '../../../refs/orca/src/main/browser/network/execution-routes/browser-network-proxy-settings-source'
+/** With what it asks the web itself, also Telegram and Feishu. For a window that knows the proxy; without one it goes by the environment alone. */
+export { getMainHttpClient, setMainHttpClient } from '../../../refs/orca/src/main/network/http-client'
+/** What somebody wrote on their phone, without what Orca puts around it for an agent. */
+export { wordsByPhone } from './by-phone'
 /** What each agent is called. */
 export { tuiAgentDisplayName } from '../../../refs/orca/src/shared/agent-launch/catalog/tui-agent-display-names'
 /** Which agents there are, and which variable names each one's account folder. */

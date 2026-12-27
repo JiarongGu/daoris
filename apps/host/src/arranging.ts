@@ -1,12 +1,16 @@
 // The kernel in Orca's place: who does something and when is asked of it wherever Orca would say, and whoever listens hears what is said there.
 // Everything else here is only who there is to choose from, and which arrangement the person wants.
-import { ARRANGEMENTS, openKernel, type ArrangementName, type Heard, type Who } from '@daoris/kernel'
+import { ARRANGEMENTS, openKernel, type ArrangementName, type Heard, type Kernel, type Who } from '@daoris/kernel'
 import { setArranging, setHelpers, tuiAgentDisplayName } from '@daoris/refs/orca'
 import { companionIn, conversation, roomOf, workspaceOf, type Orca } from './orca.ts'
 import type { openSettings } from './settings.ts'
 
 /** So much of what a companion overheard is told with the next words to them, the newest. */
 const OVERHEARD = { lines: 40, characters: 600 }
+
+/** Before Orca is started. What was written on a phone meanwhile comes in the moment it is up, and waits until all that a turn asks for is there. */
+const there = Promise.withResolvers<Kernel>()
+export const holdTurns = (): void => setArranging({ choose: (_, usual) => usual, tell() {}, begin: async (turn) => (await there.promise).begin(turn) })
 
 /** `makers` are those whose agents can be used, for a helper that nobody chose one for. */
 export function openArranging({ orca, settings, makers }: { orca: Orca; settings: ReturnType<typeof openSettings>; makers(): readonly string[] }) {
@@ -32,6 +36,7 @@ export function openArranging({ orca, settings, makers }: { orca: Orca; settings
   setArranging({
     choose: (said, usual) => kernel.choose({ ...said, among: said.among.map(who) }, usual),
     tell(said, to) {
+      if (said.kind === 'words') return kernel.tell({ ...said, among: [] }, to.map(inIt))
       if (said.kind !== 'mail') return kernel.tell({ ...said, from: inIt(said.from), among: [] }, to)
       const [place = said.place] = to
       // Two members of a room can ask one another by mail. That is said there as well.
@@ -53,12 +58,16 @@ export function openArranging({ orca, settings, makers }: { orca: Orca; settings
   })
   function nameOf(id: string): string {
     if (id === 'person') return 'The person'
+    // Somebody else, on their phone.
+    if (id.startsWith('somebody/')) return id.slice('somebody/'.length)
     const provider = conversation(id)?.provider
     return bots().find((one) => one.id === id)?.name ?? tuiAgentDisplayName(provider ?? id) ?? 'a helper'
   }
 
   return {
     kernel,
+    /** All is there, and whoever was held may begin. */
+    ready: () => there.resolve(kernel),
     now: () => settings.now.arrangement,
     choose(name: ArrangementName): void {
       if (!Object.hasOwn(ARRANGEMENTS, name)) throw new Error(`no arrangement is called ${name}`)

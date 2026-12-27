@@ -1,9 +1,10 @@
 // Puts the files of ../instead in the place of Orca's while the host is bundled, and says where one of them has nothing to stand in for.
 import { build, type Metafile, type Plugin } from 'esbuild'
 import { existsSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { basename, join, relative, resolve, sep } from 'node:path'
-import { INSTEAD, type Instead } from '../instead/list.ts'
+import { INSTEAD, NAMED, type Instead } from '../instead/list.ts'
 
 const OURS = join(import.meta.dirname, '..', 'instead')
 /** Asked for where Orca's own file is, and not for ours. */
@@ -57,6 +58,23 @@ export function insteadOfTheirs(orca: string, list: readonly Instead[] = INSTEAD
     if (wrong.length) throw new Error(`packages/refs/instead does not follow refs/orca. See its list.ts:\n${wrong.join('\n')}`)
   }
   return { plugin, mustStand }
+}
+
+/** Has Daoris named in these files where Orca names itself: by its Chinese name on a line of Chinese. */
+export function namedOurs(orca: string, files: readonly string[] = NAMED): Plugin {
+  const wanted = new Map(files.map((file) => [join(orca, file), file]))
+  return {
+    name: 'named-ours',
+    setup(bundle) {
+      bundle.onLoad({ filter: new RegExp(`(${[...new Set(files.map((file) => basename(file).replace(/\./g, '\\.')))].join('|')})$`) }, async ({ path }) => {
+        if (!wanted.has(path)) return
+        const theirs = await readFile(path, 'utf8'), contents = theirs.split('\n').map((line) => line.replace(/\bOrca\b/g, /\p{Script=Han}/u.test(line) && !/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(line) ? '道衍' : 'Daoris')).join('\n')
+        if (contents === theirs) return { errors: [{ text: `packages/refs/instead/list.ts has ${wanted.get(path)} named otherwise, and it names Orca nowhere` }] }
+        return { contents, loader: path.endsWith('.json') ? 'json' : 'ts' }
+      })
+      bundle.onEnd(() => ({ errors: files.filter((file) => !existsSync(join(orca, file))).map((file) => ({ text: `packages/refs/instead/list.ts names ${file}, and Orca has it no more` })) }))
+    }
+  }
 }
 
 /** The names each file gives out by itself, without what it only passes on with `export *`. */

@@ -7,6 +7,7 @@ import type { Worker } from 'node:worker_threads'
 import type { Notify } from './actions.ts'
 import type { Arranged } from './arranging.ts'
 import type { Orca } from './orca.ts'
+import type { Phones } from './phones.ts'
 
 /** What it exits with when another host has the folder. */
 const IN_USE = 3
@@ -22,12 +23,13 @@ async function main(): Promise<void> {
   const { accountsBefore, bringAlong, copyMemory, taskOf } = await import('./before.ts')
   const { openMemories } = await import('@daoris/character')
   const { agentNamed, onComputer, prepareAgents } = await import('./agents.ts')
-  const { openArranging } = await import('./arranging.ts')
+  const { holdTurns, openArranging } = await import('./arranging.ts')
   const { openCompanions } = await import('./companions.ts')
   const { openProjects } = await import('./projects.ts')
   const { openSettings } = await import('./settings.ts')
   const { openTools } = await import('./tools.ts')
-  const { setNetworkProxySettingsSource } = await import('@daoris/refs/orca')
+  const { getMainHttpClient, setMainHttpClient, setNetworkProxySettingsSource } = await import('@daoris/refs/orca')
+  const { openPhones } = await import('./phones.ts')
   const { openUsage } = await import('./usage.ts')
   const { actionsOf } = await import('./actions.ts')
 
@@ -81,7 +83,7 @@ async function main(): Promise<void> {
   computerSignIn.forEach(onComputer)
   const places = placeAccounts({ data: DATA, computer: () => settings.now.computerSignIn, own: () => settings.now.env }), usage = openUsage(STATE)
   const { providerAccountOrder, ...before } = accountsBefore(DATA, STATE, settings.now.before)
-  let orca: Orca, arranged: Arranged
+  let orca: Orca, arranged: Arranged, phones: Phones
   await copyMemory(DATA)
   const memories = openMemories(join(DATA, 'memory.db'), (owner) => taskOf(settings.now.before, owner))
   open.push(memories.close)
@@ -91,12 +93,22 @@ async function main(): Promise<void> {
     ...places, orca: () => orca, projects, tools, begins: usage.begins,
     // A project's workspace has the project's id ahead of its folder.
     hasGit: (workspaceId) => (orca.store.getRepo(workspaceId.split('::')[0]!)?.kind ?? 'folder') === 'git',
-    brings: async (bot, words) => [await companions.brings(bot, words), arranged.takeOverheard(bot.id)]
+    brings: async (bot, words, isByPhone) => [await companions.brings(bot, words), arranged.takeOverheard(bot.id), isByPhone ? await phones.waits(bot) : undefined]
   })
+  holdTurns()
   orca = await openOrca({
     data: DATA, state: STATE,
     settle(store) {
       setNetworkProxySettingsSource(() => store.getSettings())
+      // Without a window Orca asks the web itself as the environment has it, and not through the proxy the person set.
+      const web = getMainHttpClient()
+      setMainHttpClient({
+        ...web, appliesConfiguredProxy: true,
+        fetch(url, init) {
+          const { httpProxyUrl } = store.getSettings()
+          return httpProxyUrl ? web.fetchThroughProxy!({ httpProxyUrl }, url, init) : web.fetch(url, init)
+        }
+      })
       const { sourceControlAi, telemetry } = store.getSettings()
       store.updateSettings({
         ...before,
@@ -124,7 +136,9 @@ async function main(): Promise<void> {
   const accounts = await openAccounts({ orca, programs: places.programs })
   open.push(accounts.close)
   arranged = openArranging({ orca, settings, makers: accounts.signedIn })
-  open.push(arranged.close, tools.answerFor(orca), await companions.welcome())
+  phones = openPhones(orca)
+  arranged.ready()
+  open.push(arranged.close, phones.close, tools.answerFor(orca), await companions.welcome())
 
   const own = actionsOf({ orca, places, accounts, companions, projects, arranged, usage, settings, notify }), actions: Record<string, (params: any) => unknown> = own
   // What cannot be brought along now stays where it is, and is tried again at the next start.

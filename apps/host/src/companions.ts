@@ -1,7 +1,7 @@
 // The companions, whom Orca calls bots, and what they remember. Who they are, what they say and when they tidy up is Orca's. The page they have with
 // them is Orca's too, and every change of it is told here, to be kept in full.
 import type { Fact, Memories } from '@daoris/character'
-import { botHomeFolder, isStarterSoul, parseBotMemoryFacts, setMemoryHears, setNight, type Bot, type MemoryAuthor } from '@daoris/refs/orca'
+import { botHomeFolder, isStarterSoul, parseBotMemoryFacts, setMemoryHears, setNight, type Bot, type MemoryAuthor, type PhoneApp } from '@daoris/refs/orca'
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { workspaceOf, type Orca } from './orca.ts'
@@ -12,9 +12,10 @@ export type Said = { name?: string; nature?: string; maker?: string; model?: str
 
 /** Whose doing a change of the page was, as it is kept with it. */
 const BY: Record<MemoryAuthor['kind'], string> = { chat: 'they themselves', kept: 'they themselves', bot: 'they themselves', owner: 'the person', undo: 'taken back', 'tidy-up': 'a night' }
-const factsOf = (page: string): Fact[] => parseBotMemoryFacts(page).map(({ text, date }) => ({ text, date }))
+const factsOf = (page: string): Fact[] => parseBotMemoryFacts(page).map(({ text, date, source: from }) => ({ text, date, from }))
 const factsIn = (lines: readonly { line: string }[]): Fact[] => lines.flatMap(({ line }) => factsOf(line))
-const lineOf = ({ text, date }: Fact): string => `- ${date ? `${date} ` : ''}${text}`
+/** As Orca writes one, with whom it came from where that was not the person. */
+const lineOf = ({ text, date, from }: Fact): string => `- ${date ? `${date} ` : ''}${text}${from ? ` · from: ${from.replace(/[·\s]+/g, ' ')}` : ''}`
 const ownerOf = (companion: string) => `companion/${companion}` as const
 /** Much of a page is left for what comes, where one is written for somebody who remembers more than fits. */
 const PAGE = { lines: 60, characters: 6_000 }
@@ -49,6 +50,12 @@ export function openCompanions({ memories, settings, orca }: { memories: Memorie
     }
   })
 
+  /** By conversation, the application it came from, and whether others are there. */
+  async function phoneChatsOf({ folderWorkspaceId, telegramBots, larkApps }: Bot): Promise<Record<string, { app: PhoneApp; isGroup: boolean }>> {
+    if (!telegramBots?.length && !larkApps?.length) return {}
+    const { folderWorkspace } = await orca().call('folderWorkspace.show', { folderWorkspaceId }), links = (folderWorkspace?.externalConversations ?? []) as { source: string; sessionId: string; externalId: string; place?: { kind: string } }[]
+    return Object.fromEntries(links.flatMap(({ source, sessionId, place }) => (source === 'telegram' || source === 'lark' ? [[sessionId, { app: source, isGroup: !!place && place.kind !== 'direct_message' }] as const] : [])))
+  }
   const soulOf = (bot: Bot) => join(botHomeFolder(bot), 'SOUL.md')
   const named = (id: string): Bot => {
     const bot = bots().find((one) => one.id === id)
@@ -91,14 +98,16 @@ export function openCompanions({ memories, settings, orca }: { memories: Memorie
     /** Everybody there is, as the person knows them. */
     list: () =>
       Promise.all(bots().map(async (bot) => {
-        const soul = await readFile(soulOf(bot), 'utf8').catch(() => ''), { chats } = await orca().call('bots.chats', { botId: bot.id, all: true }), { id, name, agent: maker, launch, permissionMode: permissions, avatar, lookAround, notifications } = bot
+        const soul = await readFile(soulOf(bot), 'utf8').catch(() => ''), { chats } = await orca().call('bots.chats', { botId: bot.id, all: true }), phoneChats = await phoneChatsOf(bot), { id, name, agent: maker, launch, permissionMode: permissions, avatar, lookAround, notifications } = bot
         return {
           /** Nothing is begun by them while they rest: they look around at nothing, tidy nothing up and keep no times. */
           rests: !!bot.paused, tools: !!bot.hostMcpServers, skills: bot.skillProjects ?? [], isQuiet: !!notifications && !Object.values(notifications).some(Boolean), lookAround, made: bot.acceptedOffers ?? [],
           id, name, maker, model: launch?.model, effort: launch?.options?.effort, permissions, nature: isStarterSoul(soul) ? '' : soul.replace(/^# .*\n+/, '').trim(),
           face: avatar?.startsWith('data:') || (avatar && isAbsolute(avatar)) ? avatar : undefined, workspace: workspaceOf(bot), folder: botHomeFolder(bot), chat: bot.chatSessionId ?? undefined,
           /** Those that somebody had with them. A night is none. */
-          chats: (chats as { id: string }[]).map(({ id }) => id)
+          chats: (chats as { id: string }[]).map(({ id }) => id),
+          /** Where they are to be spoken to from a phone, who else may do so there, and in which conversations somebody did. */
+          telegram: bot.telegramBots ?? [], lark: bot.larkApps ?? [], guests: (bot.members ?? []).filter(({ source }) => source === 'telegram' || source === 'lark'), phoneChats
         }
       })),
     /** Without `nights` nobody goes over what they remember until the person has them do it. */
@@ -152,7 +161,7 @@ export function openCompanions({ memories, settings, orca }: { memories: Memorie
       if (factsOf(page).length) return
       const held = (await memories.history(ownerOf(companion))).filter(({ until }) => until === undefined).toReversed().sort((one, other) => Number(other.always) - Number(one.always))
       let room = PAGE.characters
-      const lines = held.slice(0, PAGE.lines).map(({ text, date }) => lineOf({ text: text.replace(/\s*\n\s*/g, ' '), date })).filter((line) => (room -= line.length) >= 0)
+      const lines = held.slice(0, PAGE.lines).map(({ text, date, from }) => lineOf({ text: text.replace(/\s*\n\s*/g, ' '), date, from })).filter((line) => (room -= line.length) >= 0)
       await writeFile(`${file}.new`, `${page.trimEnd()}\n\n${lines.join('\n')}\n`)
       await rename(`${file}.new`, file)
     },

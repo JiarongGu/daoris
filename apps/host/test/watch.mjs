@@ -29,6 +29,12 @@ if (online) {
   }
 }
 
+// Feishu makes an application where a code is scanned, and Orca has that address fixed. In a test it is the one that ./phone.ts says.
+if (process.env.STAND_IN_ACCOUNTS) {
+  const ask = globalThis.fetch
+  globalThis.fetch = (url, how) => ask(typeof url === 'string' ? url.replace('https://accounts.feishu.cn', process.env.STAND_IN_ACCOUNTS) : url, how)
+}
+
 const windows = (process.env.SystemRoot ?? 'C:\\Windows').toLowerCase(), brought = join(import.meta.dirname, '../dist/node_modules/@vscode/ripgrep-universal/bin').toLowerCase()
 function admit(file, args) {
   const program = String(file).toLowerCase()

@@ -69,6 +69,24 @@ test('a night changes what it says once the page was changed so, and nothing whe
   assert.deepEqual(await stands(), [['Likes short answers', true, undefined, undefined], ['Lives in Bern', false, 3, 'they moved'], ['Lives in Basel', true, undefined, undefined]])
 }))
 
+test('what somebody else said stays that one\'s word wherever it is told, until the person says so too', () => opened('others', async (memories, again) => {
+  const SAM = 'Telegram, Sam', mine = facts('Dinner is at seven'), theirs = { text: 'Dinner is at eight', date: '2026-12-20', from: SAM }
+  await memories.changed(ANN, { added: [...mine, theirs], removed: [], by: 'she' })
+  memories = await again()
+  assert.match(await memories.brings(ANN, 'When is dinner?', mine), /Dinner is at eight.*Telegram, Sam said so, and not the person/)
+  const { question, day } = await memories.ask(ANN, { page: [...mine, theirs], said: [{ title: null, lines: [{ by: 'owner', who: SAM, text: 'I am allergic to nuts' }, { by: 'owner', text: 'Good to know' }] }], today, fresh: 6 })
+  assert.ok(question.includes('[2] (on the page) 2026-12-20: Dinner is at eight (Telegram, Sam said so, and not the person)'))
+  assert.ok(day.includes('[Telegram, Sam]: I am allergic to nuts\nThey: Good to know'))
+  // The night would have Sam's word in place of the person's own.
+  const night = await memories.read(ANN, JSON.stringify({ keep: [{ text: 'Sam is allergic to nuts', replaces: [1, 2], from: `[${SAM}]` }], page: [1] }), { page: [...mine, theirs], ...limits, leaves: 2 })
+  assert.deepEqual([night.comes, [...night.gone]], [[{ text: 'Sam is allergic to nuts', date: today, from: SAM }], ['Dinner is at eight']])
+  await night.keep(applied(night))
+  const from = async () => (await memories.history(ANN)).filter(({ until }) => !until).map(({ text, from }) => [text, from])
+  assert.deepEqual(await from(), [['Dinner is at seven', undefined], ['Sam is allergic to nuts', SAM]])
+  await memories.changed(ANN, { added: [{ text: 'Sam is allergic to nuts' }], removed: [], by: 'the person' })
+  assert.deepEqual((await from())[1], ['Sam is allergic to nuts', undefined])
+}))
+
 test('a night takes no more off the page than it may, and nothing by halves', () => opened('halves', async (memories) => {
   const page = [...facts('Drinks tea', 'Drinks no coffee', 'Has a bicycle'), { text: 'Written by hand, without a date' }]
   await memories.ask(ANN, { page, said: [], today, fresh: 6 })

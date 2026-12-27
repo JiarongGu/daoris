@@ -16,8 +16,8 @@ export type Location = {
   workspaceId: string
   workspaceKind: 'git-worktree' | 'folder'
 }
-/** A picture is named by its path on this computer. */
-export type SendBody = { kind: 'message'; role: 'user'; blocks: readonly { type: string; text?: string; path?: string }[] }
+/** A picture is named by its path on this computer. Words from a phone say who wrote them there. */
+export type SendBody = { kind: 'message'; role: 'user'; blocks: readonly { type: string; text?: string; path?: string }[]; origin?: string; asker?: PhoneAsker }
 
 /** `intent` is missing from what neither allows nor refuses the one thing asked, such as stopping the turn. */
 export type PromptOption = {
@@ -61,6 +61,11 @@ export type Filling = {
     | { kind: 'percentage'; percentage: number }
     | { kind: 'unknown' }
 }
+export type PhoneApp = 'telegram' | 'lark'
+/** Who wrote to a bot from a phone, and where: `owner` is the person themself. `app` and `via` are there where an application or a bot of theirs did. */
+export type PhoneAsker = { source: string; userId: string; name?: string; role: 'owner' | 'member'; place: { kind: string; id: string }; app?: true; via?: object }
+/** The words alone, as the one who wrote them reads them. */
+export declare function wordsByPhone(body: { role: string; blocks: readonly { type: string; text?: string }[]; origin?: string; asker?: PhoneAsker }): string
 /** What an agent has going beside its turn: a command left running, a helper it sent off. `providerId` is what stops it. */
 export type ChildWork = {
   id: string
@@ -98,8 +103,9 @@ export type ItemBody =
   | { kind: 'message'; role: string; blocks: readonly { type: string; text?: string; path?: string; parentToolUseId?: string; state?: ChildWork['state']; settledAt?: number }[]; completedAt?: number
       /** The words are a command to the conversation itself, such as `compact`. With `idle` Orca gave it, while nobody was there. */
       command?: { name: string; instructions?: string; idle?: true }
-      /** Each of these is there where the words are not the person's own: Orca's, those of a time that was kept, or another agent's. */
-      origin?: string; automationRun?: { runId?: string; automation: { name: string } }; from?: { senders?: readonly { name: string | null }[] }; memorySource?: string }
+      /** Each of these is there where the words were not written in a window: Orca's, those of a time that was kept, or another agent's. With `connector` they
+       *  came from a phone, with who wrote them, and stand among more that is only for the agent. */
+      origin?: string; asker?: PhoneAsker; automationRun?: { runId?: string; automation: { name: string } }; from?: { senders?: readonly { name: string | null }[] }; memorySource?: string }
   | { kind: 'tool-call'; name: string; callId?: string; input: unknown; state: 'running' | 'completed' | 'failed'; endedAs?: string; output?: Payload; editPatch?: unknown }
   | Approval
   | Question
@@ -332,7 +338,7 @@ export declare function prepareOrcadCliLauncher(): Promise<void>
 export declare function getOrcadCliLauncherPath(): string | null
 
 /** The kernel, as Orca asks it. See ../src/arranging.ts. */
-type Passing = { kind: 'post' | 'answer' | 'mail' | 'work'; place: string; from: string; text: string; named: boolean; among: readonly string[]; there?: readonly string[] }
+type Passing = { kind: 'post' | 'answer' | 'mail' | 'work' | 'words'; place: string; from: string; text: string; named: boolean; among: readonly string[]; there?: readonly string[] }
 export declare function setArranging(how: {
   choose(said: Passing, usual: readonly string[]): readonly string[]
   tell(said: Passing, to: readonly string[]): void
@@ -369,14 +375,28 @@ export type Bot = {
   notifications?: { needsPermission: boolean; taskComplete: boolean; couldNotFinish: boolean }
   /** The others that were made from what it proposed, by the card. */
   acceptedOffers?: { offerId: string; botId: string }[]
+  /** Where it can be spoken to from a phone. Each has the person once they have shown there that it is them. */
+  telegramBots?: { telegramBotId: string; botUsername: string; ownerTelegramUserId?: string; ownerName?: string; ownerUsername?: string }[]
+  larkApps?: { appId: string; region: LarkRegion; botName?: string; tenantName?: string; ownerOpenId?: string; ownerName?: string }[]
+  /** Who else can speak to it there. `workspaceId` is the one of those it is in, and a `group` is everybody in it. */
+  members?: PhoneGuest[]
 }
+/** Feishu, or Lark outside of China. */
+export type LarkRegion = 'feishu' | 'lark'
+export type PhoneGuest = { id: string; name: string; source?: string; workspaceId?: string; kind?: 'app' | 'role' | 'group' }
+/** How one of them stands. Until the person has shown who they are nobody is answered there. */
+export type TelegramStands = { telegramBotId: string; botId: string; botUsername: string; ownerTelegramUserId?: string; ownerName?: string; ownerUsername?: string; canReadAllGroupMessages?: boolean; pollState: 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'conflict' | 'auth_error' | 'failed'; lastError?: string }
+export type LarkStands = { appId: string; botId: string; region: LarkRegion; botName?: string; tenantName?: string; ownerOpenId?: string; ownerName?: string; groupMsgStatus?: 'active' | 'pending_admin' | 'missing' | 'unknown'; appEnabled?: boolean; canSendReplies?: boolean; wsState: 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'failed'; wsFailureReason?: 'auth_error' | 'config_error' | 'other'; pairingCode?: string; lastInboundMessageAt?: number }
+/** What the two answer with. */
+export type PhoneAnswer<T> = { ok: true; value: T } | { ok: false; error: string; detail?: string }
 /** Whether a bot looks around by itself a few times a day for what waits for the person, and for what. */
 export type LookAround = { on: boolean; every: 'every-4h' | 'every-2h' | 'twice-daily' | 'mornings'; weekdaysOnly: boolean; focus: string }
 /** Whether a bot goes over its day at night, each night or each week, and from what hour on, such as `03:00`. */
 export type TidyUp = { on: boolean; every: 'night' | 'week'; at: string }
 export declare function botHomeFolder(bot: Pick<Bot, 'folder'>): string
 export declare function isStarterSoul(soul: string): boolean
-export declare function parseBotMemoryFacts(text: string): { line: number; text: string; date: string | null }[]
+/** `source` is whom it came from, where that was not the person. */
+export declare function parseBotMemoryFacts(text: string): { line: number; text: string; date: string | null; source: string | null }[]
 /** Who changed what is remembered. */
 export type MemoryAuthor = { kind: 'chat' | 'kept' | 'owner' | 'bot' | 'undo' | 'tidy-up' }
 export declare function setMemoryHears(hears: (botId: string, by: MemoryAuthor, change: MemoryChange) => void): void
@@ -384,7 +404,7 @@ export declare function setMemoryHears(hears: (botId: string, by: MemoryAuthor, 
 export type MemoryChange = { added: readonly { line: string }[]; removed: readonly { line: string }[] }
 /** `memory` is the page as it was read before the night, `fresh` how much a night may put on it, and `leaves` how many of so many lines may only leave it. */
 export declare function setNight(night: {
-  ask(folder: string, given: { memory: string; chats: readonly { title: string | null; lines: { by: 'owner' | 'bot'; text: string }[] }[]; today: string; fresh: number }): Promise<{ question: string; day: string }>
+  ask(folder: string, given: { memory: string; chats: readonly { title: string | null; /** `who` is there where it was neither the person nor the bot. */ lines: { by: 'owner' | 'bot'; text: string; who?: string }[] }[]; today: string; fresh: number }): Promise<{ question: string; day: string }>
   read(botId: string, reply: string, given: { memory: string; today: string; fresh: number; leaves(lines: number): number }): Promise<{ page: string; replaced: string[]; keep(made: MemoryChange): Promise<void> }>
 }): void
 /** Which title a night is told of a conversation, or nothing where it is not to hear of it. */
@@ -397,6 +417,8 @@ export declare const IN_THEIR_WORDS: string
 /** Something a bot has under way. While it needs the person `text` is all it asks, with each decision and its answers in words. */
 export type BotItem = {
   uid: string
+  /** By which the bot calls it. */
+  number: number
   owner: { botId: string }
   title: string
   status: ItemStatus
@@ -532,7 +554,10 @@ export declare function normalizeProxyUrl(value: string): { ok: true; value: str
 type ProxySettings = Pick<Settings, 'httpProxyUrl'>
 export declare function setNetworkProxySettingsSource(read: () => ProxySettings): void
 export declare function readNetworkProxySettings(): ProxySettings | null
-export type ProxyTrouble = 'tooLong' | 'invalid' | 'unsupportedProtocol' | 'missingHost'
+type HttpClient = { fetch(url: string, init?: RequestInit): Promise<Response>; fetchThroughProxy?(proxy: ProxySettings, url: string, init?: RequestInit): Promise<Response>; appliesConfiguredProxy?: boolean }
+export declare function getMainHttpClient(): HttpClient
+export declare function setMainHttpClient(client: HttpClient): void
+export type ProxyTrouble ='tooLong' | 'invalid' | 'unsupportedProtocol' | 'missingHost'
 /** Throws for a folder, or anything else that is no file. */
 export declare function openLocalRegularFile(path: string): Promise<{ handle: FileHandle; stats: Stats }>
 /** Throws once there is more than `limit` bytes. */

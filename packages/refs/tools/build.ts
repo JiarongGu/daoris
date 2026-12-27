@@ -5,7 +5,7 @@ import { createRequire, isBuiltin } from 'node:module'
 import { dirname, join, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { INSTEAD } from '../instead/list.ts'
-import { insteadOfTheirs } from './instead.ts'
+import { insteadOfTheirs, namedOurs } from './instead.ts'
 import { stageNativeAddons } from './native.ts'
 import { assertReady, REPOS, readManifest, wantedVersions, workspaceMembers, type Repo } from './repos.ts'
 
@@ -73,7 +73,7 @@ const jsoncParser: Plugin = {
   }
 }
 
-/** Bundles one file of ../src by itself, with nothing of ours in the place of theirs: to hold the two against each other. */
+/** Bundles one file of ../src by itself, with nothing of ours in the place of theirs: Orca's stand-ins for what is outside, for a test. */
 export async function bundleAsTheyAre({ entry, outfile }: { entry: string; outfile: string }): Promise<void> {
   assertReady()
   const recipe: OrcaRecipe = await import(pathToFileURL(RECIPE).href), missing = new Set<string>()
@@ -129,7 +129,7 @@ export async function buildWithRefs({ entries, outdir }: { entries: Record<strin
     format: 'cjs',
     conditions: ['orca-source'],
     define: { ...recipe.ORCAD_COMMONJS_MODULE_OPTIONS.define, 'process.env.NODE_ENV': '"production"' },
-    plugins: [instead.plugin, refs(missing), jsoncParser, ...recipe.ORCAD_BUNDLE_PLUGINS],
+    plugins: [instead.plugin, namedOurs(orca.dir), refs(missing), jsoncParser, ...recipe.ORCAD_BUNDLE_PLUGINS],
     legalComments: 'eof',
     metafile: true,
     logLevel: 'error'

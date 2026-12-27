@@ -15,7 +15,8 @@ export default async function act({ agent, heard, told, tools, folders, write, m
     if (process.env.STAND_IN_AWAY) renameSync('MEMORY.md', 'MEMORY.away')
     return write(process.env.STAND_IN_NIGHT)
   }
-  const last = heard.split(/\r?\n/).filter((line) => line.trim()).at(-1) ?? '', order = (name) => new RegExp(`${name}\\[(.*?)\\]`).exec(last)?.[1]
+  // Around words from a phone Orca says who wrote them.
+  const last = (/\[Orca: their message\]\n<{3,}\n([^]*?)\n>{3,}/.exec(heard)?.[1] ?? heard).split(/\r?\n/).filter((line) => line.trim()).at(-1) ?? '', order = (name) => new RegExp(`${name}\\[(.*?)\\]`).exec(last)?.[1]
   const command = order('RUN'), file = order('WRITE'), handed = order('HAND'), asked = order('ASK'), kept = order('KEEP'), said = order('SAY')
   if (command) {
     const out = await run(command)
