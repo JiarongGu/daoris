@@ -181,8 +181,8 @@ test("while a turn goes on, what it runs on is told from what was chosen for the
   const options = page.getByRole("option");
   await options.filter({ hasText: "Other" }).waitFor();
   await options.filter({ hasText: "正在用" }).first().waitFor();
-  assert.match((await options.filter({ hasText: "正在用" }).allInnerTexts()).join(), /^One\b[^,]*$/);
-  assert.match(await options.and(page.locator("[aria-selected=true]")).innerText(), /^Two/);
+  assert.match((await options.filter({ hasText: "正在用" }).allTextContents()).join(), /^One\b[^,]*$/);
+  assert.match(await options.and(page.locator("[aria-selected=true]")).textContent() ?? "", /^Two/);
 });
 
 test("words that were chosen from their end are so still after the list of models was opened", async () => {
