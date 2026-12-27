@@ -47,5 +47,5 @@ test('what a folder had before is brought along, once, and nobody may do more th
     assert.deepEqual([left.rooms, left.renamed, left.kept], [[{ id: 5, name: 'Dinner', sessions: ['old'], unsaid: [{ text: 'And the wine?', files: [] }] }], [{ was: 'Ann', name: 'Ann 2' }], { companions: [{ name: 'Ann', permissions: 'ask' }] }], start)
     await host.close()
   }
-  assert.ok(readdirSync(at('data')).includes('daoris.db.before'), 'nothing of it is thrown away')
+  assert.deepEqual(readdirSync(at('data')).filter((name) => name.includes('.before')).sort(), ['daoris.db.before', 'memory.db.before'], 'nothing of it is thrown away')
 })

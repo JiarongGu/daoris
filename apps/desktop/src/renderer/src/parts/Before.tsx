@@ -31,6 +31,6 @@ export function Before() {
     {unsent.length > 0 && <SettingsPart title={say.unsent}><SettingsRows label={say.unsent}>{unsent.map(one => <Words key={one.id} one={one} />)}</SettingsRows></SettingsPart>}
     {left && <Section title={say.changed}><Stack gap={2}>{lines.map(line => <Text key={line} as="p">{line}</Text>)}</Stack></Section>}
     {left && left.roles.length > 0 && <Section title={say.roles}><Stack gap={3}><Text as="p" tone="subtle">{say.rolesNote}</Text>{left.roles.map(({ name, work }) => <Text key={name} as="p"><strong>{name}</strong>{work && `：${work}`}</Text>)}</Stack></Section>}
-    {left && <Section title={say.records}><Stack gap={2}><Text as="p" tone="subtle">{say.file}</Text><Text size="sm" mono>{left.file}</Text><span><Button size="sm" variant="outline" icon="folderOpen" onClick={() => bridge.reveal(left.file)}>{all.talk.folder}</Button></span></Stack></Section>}
+    {left && <Section title={say.records}><Stack gap={2}><Text as="p" tone="subtle">{say.file}</Text>{left.files.map(file => <Text key={file} size="sm" mono>{file}</Text>)}<span><Button size="sm" variant="outline" icon="folderOpen" onClick={() => bridge.reveal(left.files[0]!)}>{all.talk.folder}</Button></span></Stack></Section>}
   </Stack>;
 }

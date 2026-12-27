@@ -1,6 +1,6 @@
 // The companions, whom Orca calls bots, and what they remember. Who they are, what they say and when they tidy up is Orca's. The page they have with
 // them is Orca's too, and every change of it is told here, to be kept in full.
-import type { Fact, Memories, Remembered } from '@daoris/character'
+import type { Fact, Memories } from '@daoris/character'
 import { botHomeFolder, isStarterSoul, parseBotMemoryFacts, setMemoryHears, setNight, type Bot, type MemoryAuthor } from '@daoris/refs/orca'
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
@@ -24,9 +24,11 @@ export function openCompanions({ memories, orca }: { memories: Memories; orca():
   const bots = (): Bot[] => orca().runtime.parts.bots.bots.list()
   const pageOf = async (folder: string): Promise<Fact[]> => factsOf(await readFile(join(folder, 'MEMORY.md'), 'utf8').catch(() => ''))
 
+  /** What the person is putting right just now, by companion. The page only tells which line went and which came. */
+  const corrects = new Map<string, { id: number; why?: string | undefined }>()
   setMemoryHears((bot, by, { added, removed }) => {
     // A night says itself what became of each, and that something only left the page.
-    if (by.kind !== 'tidy-up') memories.changed(ownerOf(bot), { added: factsIn(added), removed: factsIn(removed), by: BY[by.kind] }).catch(failed)
+    if (by.kind !== 'tidy-up') memories.changed(ownerOf(bot), { added: factsIn(added), removed: factsIn(removed), by: BY[by.kind], corrects: by.kind === 'owner' ? corrects.get(bot) : undefined }).catch(failed)
   })
   setNight({
     async ask(folder, { memory, chats: said, today, fresh }) {
@@ -56,6 +58,12 @@ export function openCompanions({ memories, orca }: { memories: Memories; orca():
   async function shape(bot: Bot, { name = bot.name, nature, face }: Said): Promise<void> {
     if (nature !== undefined) await writeFile(soulOf(bot), `# ${name}\n\n${nature.trim()}\n`)
     if (face) await orca().call('bots.avatar.upload', { botId: bot.id, png: (await readFile(face)).toString('base64') })
+  }
+  /** One that still holds, and whether it is on the page. */
+  async function holding(companion: string, id: number): Promise<{ text: string; isOnPage: boolean }> {
+    const { text } = (await memories.history(ownerOf(companion))).find((one) => one.id === id && one.until === undefined) ?? {}
+    if (text === undefined) throw new Error('that does not hold any more')
+    return { text, isOnPage: (await pageOf(botHomeFolder(named(companion)))).some((one) => one.text === text) }
   }
   const launchOf = (model: string | null | undefined, effort: string | null | undefined) => (model || effort ? { ...(model ? { model } : {}), ...(effort ? { options: { effort } } : {}) } : null)
 
@@ -87,28 +95,39 @@ export function openCompanions({ memories, orca }: { memories: Memories; orca():
     },
     /** What a companion remembers that matters to these words and is not on the page they have with them. */
     async brings(bot: Bot, words: string): Promise<string | undefined> {
-      const found = words.trim() ? await memories.brings(ownerOf(bot.id), words, await pageOf(botHomeFolder(bot))).catch(failed) : undefined
-      return found?.length ? `You also remember this, which is not in MEMORY.md:\n${found.map(({ text, date }) => `- ${date ? `${date}: ` : ''}${text}`).join('\n')}` : undefined
+      return (words.trim() && (await memories.brings(ownerOf(bot.id), words, await pageOf(botHomeFolder(bot))).catch(failed))) || undefined
     },
     /** All that somebody remembers and remembered. */
     remembers: async ({ companion }: { companion: string }) => {
       const page = new Set((await pageOf(botHomeFolder(named(companion)))).map(({ text }) => text))
       return { memories: (await memories.history(ownerOf(companion))).map((one) => ({ ...one, isOnPage: one.until === undefined && page.has(one.text) })) }
     },
+    /** The person has them remember something, on their page from then on, in place of what they name. */
+    async keep({ companion, text, why, replaces: id }: { companion: string; text: string; why?: string; replaces?: number }): Promise<void> {
+      const fact = id === undefined ? undefined : await holding(companion, id)
+      if (id !== undefined) corrects.set(companion, { id, why })
+      try {
+        await orca().call('bots.memory.edit', { botId: companion, text, ...(fact?.isOnPage ? { fact: fact.text } : {}) })
+      } finally {
+        corrects.delete(companion)
+      }
+      // Nothing came to the page where the words stood there already, and then nothing has taken the place of the other yet.
+      if (fact && fact.text !== text && (await memories.history(ownerOf(companion))).some((one) => one.id === id && one.until === undefined)) await memories.end(ownerOf(companion), id!, why || 'the person')
+    },
     /** The person takes one back. It stays in what was. */
-    async takeBack({ companion, id }: { companion: string; id: number }): Promise<void> {
-      const { text } = (await memories.history(ownerOf(companion))).find((one) => one.id === id && one.until === undefined) ?? {}
-      if (text === undefined) throw new Error('that does not hold any more')
-      if ((await pageOf(botHomeFolder(named(companion)))).some((one) => one.text === text)) await orca().call('bots.memory.forget', { botId: companion, fact: text })
+    async takeBack({ companion, id, why }: { companion: string; id: number; why?: string }): Promise<void> {
+      const { text, isOnPage } = await holding(companion, id)
+      if (why) await memories.end(ownerOf(companion), id, why)
+      if (isOnPage) await orca().call('bots.memory.forget', { botId: companion, fact: text })
       await memories.end(ownerOf(companion), id, 'the person')
     },
     /** Writes the page of somebody who remembers things and has none yet: what is always told first, and then the latest, as much as leaves room. */
-    async writePage(companion: string, dateOf: (one: Remembered) => string): Promise<void> {
+    async writePage(companion: string): Promise<void> {
       const file = join(botHomeFolder(named(companion)), 'MEMORY.md'), page = await readFile(file, 'utf8').catch(() => '# Memory\n')
       if (factsOf(page).length) return
       const held = (await memories.history(ownerOf(companion))).filter(({ until }) => until === undefined).toReversed().sort((one, other) => Number(other.always) - Number(one.always))
       let room = PAGE.characters
-      const lines = held.slice(0, PAGE.lines).map((one) => lineOf({ text: one.text.replace(/\s*\n\s*/g, ' '), date: one.date ?? dateOf(one) })).filter((line) => (room -= line.length) >= 0)
+      const lines = held.slice(0, PAGE.lines).map(({ text, date }) => lineOf({ text: text.replace(/\s*\n\s*/g, ' '), date })).filter((line) => (room -= line.length) >= 0)
       await writeFile(`${file}.new`, `${page.trimEnd()}\n\n${lines.join('\n')}\n`)
       await rename(`${file}.new`, file)
     },

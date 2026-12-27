@@ -21,8 +21,8 @@ test('what one agent has kept in a project the next one is told there, a compani
   const first = await host.begin('claude', workspace, { permissionMode: 'ask' })
   const { heard } = await tell(first, 'KEEP[Dates are written day first.]')
   assert.match(heard, /## The project: Kitchen\n\nThis holds for all work here, in the person's words:\nKeep the negatives\./)
-  await said(host, first, 'Kept as 1.')
-  const told = /Known here, each by its number:\n\[1\] Dates are written day first\./
+  await said(host, first, '"id":1')
+  const told = /This always holds here, each by its number:\n- \[1\] Claude, [-\d]+: Dates are written day first\./
   const second = await host.begin('codex', workspace)
   assert.match((await tell(second, 'one')).heard, told)
   assert.doesNotMatch((await tell(second, 'two')).heard, /The project:/, 'it is told once')
@@ -48,10 +48,11 @@ test('what one agent has kept in a project the next one is told there, a compani
   assert.match(documents.heard, /this folder's own AGENTS\.md and docs/)
   assert.doesNotMatch(documents.heard, told)
   await host.call('project.change', { project, memory: 'none' })
-  assert.doesNotMatch((await tell(await host.begin('claude', workspace), 'seven')).heard, /AGENTS\.md|Known here|remember/)
+  assert.doesNotMatch((await tell(await host.begin('claude', workspace), 'seven')).heard, /AGENTS\.md|always holds here|project_remember/)
   await host.call('project.change', { project, memory: 'daoris' })
-  await host.call('project.takeBack', { project, id: 1 })
-  await host.call('project.keep', { project, text: 'Dates are written with a dash.' })
+  await host.call('project.keep', { project, text: 'Dates are written with a dash.', replaces: 1, why: 'the printer wants it so' })
+  // Whoever knew the one before is told what took its place, and why.
+  assert.match((await tell(second, 'eight')).heard, /- \[2\] the person, [-\d]+: Dates are written with a dash\. \(until [-\d]+ it was "Dates are written day first\.": the printer wants it so\)\n\nThis does not hold here any more: \[1\]/)
   await host.close()
 
   const again = await openHost(t, at, played(at)), { projects: [kitchen] } = await again.call('project.list')

@@ -1,7 +1,7 @@
 // The projects, as far as Orca has no name for it: what the person wants of all work in one, and what is known there. That is the project's and not any
 // companion's: whoever works there is told of it, and whoever never did has nothing of it. Where it is kept is the person's to say, each time for one
 // project: by Daoris on this computer, by the agents in the project's own documents, or nowhere.
-import type { Memories, Remembered } from '@daoris/character'
+import type { Memories, Tool } from '@daoris/character'
 import { tuiAgentDisplayName } from '@daoris/refs/orca'
 import { resolve } from 'node:path'
 import { companionIn, conversation, roomOf, type Orca } from './orca.ts'
@@ -20,7 +20,7 @@ export type About = { project: string; alone?: true | undefined }
 export const folderKey = (folder: string): string => (process.platform === 'win32' ? resolve(folder).toLowerCase() : resolve(folder))
 
 const IN_DOCUMENTS = "What has been learned here is in this folder's own AGENTS.md and docs. Read them before you begin. Write down there what others who work here will need, and correct there what no longer holds."
-const BY_TOOL = 'What will help whoever works in this project next, keep with the tool `remember` of `daoris`: a convention you were told, a decision and why, what you learned here that cannot be read in the files. What is about the person, or your own way of working, is not the project\'s.'
+const BY_TOOL = 'What will help whoever works in this project next, keep with the tool `project_remember` of `daoris`: a convention you were told, a decision and why, what you learned here that cannot be read in the files. What is about the person, or your own way of working, is not the project\'s. `project_lookup` finds more than you are told by yourself.'
 
 type Parts = { data: string; orca(): Orca; settings: ReturnType<typeof openSettings>; memories: Memories }
 /** Before Orca is started: an agent can go to work right away. */
@@ -49,10 +49,9 @@ export function openProjects({ data, orca, settings, memories }: Parts) {
     const about = await aboutOf(sessionId)
     return about && !about.alone && (saysOf(about.folder).memory ?? 'daoris') === 'daoris' ? about.folder : undefined
   }
-  const listed = (all: readonly Remembered[]) => all.map(({ id, text }) => `[${id}] ${text}`).join('\n')
 
   return {
-    saysOf, isHome, folderOf, keepsIn,
+    saysOf, isHome, folderOf,
     say(folder: string, what: ProjectSays): void {
       const { memory, rules } = { ...saysOf(folder), ...what }
       settings.change({ projects: { ...settings.now.projects, [folderKey(folder)]: { ...(memory && memory !== 'daoris' ? { memory } : {}), ...(rules?.trim() ? { rules: rules.trim() } : {}) } } })
@@ -68,28 +67,25 @@ export function openProjects({ data, orca, settings, memories }: Parts) {
       const about = await aboutOf(sessionId)
       if (!about) return
       const { memory = 'daoris', rules } = saysOf(about.folder), was = told.get(sessionId) ?? { standing: '', known: new Set<number>() }, isKept = memory === 'daoris' && !about.alone
-      const { always, comes, holds } = isKept ? await memories.knows(ownerOf(about.folder), words) : { always: [], comes: [], holds: was.known }
+      const { text: known, gone, ...now } = isKept ? await memories.tells(ownerOf(about.folder), words, was.known) : { text: '', gone: [], known: was.known }
       const standing = [rules && `This holds for all work here, in the person's words:\n${rules}`, !about.alone && memory === 'documents' && IN_DOCUMENTS, isKept && BY_TOOL].filter(Boolean).join('\n\n')
-      const fresh = [...always, ...comes].filter(({ id }) => !was.known.has(id)), gone = [...was.known].filter((id) => !holds.has(id))
-      const text = [standing !== was.standing && standing, fresh.length > 0 && `Known here, each by its number:\n${listed(fresh)}`, gone.length > 0 && `This does not hold here any more: ${gone.map((id) => `[${id}]`).join(', ')}`].filter(Boolean).join('\n\n')
+      const text = [standing !== was.standing && standing, known, gone.length > 0 && `This does not hold here any more: ${gone.map((id) => `[${id}]`).join(', ')}`].filter(Boolean).join('\n\n')
       if (!text) return
       const name = orca().store.getRepos().find(({ id }) => id === about.project)?.displayName ?? about.folder
-      return { text: `## The project: ${name}\n\n${text}`, given: () => void told.set(sessionId, { standing, known: new Set([...[...was.known].filter((id) => holds.has(id)), ...fresh.map(({ id }) => id)]) }) }
+      return { text: `## The project: ${name}\n\n${text}`, given: () => void told.set(sessionId, { standing, known: now.known }) }
     },
-    /** An agent has something kept in the project it works in. */
-    async learn(sessionId: string, { text, always, replaces }: { text: string; always?: boolean | undefined; replaces?: readonly number[] | undefined }) {
+    /** With which the agent of that conversation goes through what is known in its project, and adds to it. None where nothing is kept here for one. */
+    async toolsIn(sessionId: string): Promise<Tool[]> {
       const folder = await keepsIn(sessionId)
-      if (folder === undefined) throw new Error('nothing is kept here for a project. Tell the person what you would have kept')
-      const by = companionIn(orca(), sessionId)?.name ?? tuiAgentDisplayName(conversation(sessionId)?.provider ?? '') ?? 'an agent'
-      return memories.learn(ownerOf(folder), { text, always, replaces, by, date: new Date().toLocaleDateString('sv') })
+      return folder === undefined ? [] : memories.tools(ownerOf(folder), companionIn(orca(), sessionId)?.name ?? tuiAgentDisplayName(conversation(sessionId)?.provider ?? '') ?? 'an agent')
     },
     /** All that is and was known in a project. */
     remembers: async ({ project }: { project: string }) => ({ memories: await memories.history(ownerOf(folderOf(project))) }),
     /** The person has something kept there, in place of what they name. */
-    keep: async ({ project, text, why, replaces = [] }: { project: string; text: string; why?: string; replaces?: readonly number[] }): Promise<void> =>
-      void (await memories.learn(ownerOf(folderOf(project)), { text, why, always: true, by: 'the person', date: new Date().toLocaleDateString('sv'), replaces })),
-    takeBack: async ({ project, id }: { project: string; id: number }): Promise<void> => {
-      if (!(await memories.end(ownerOf(folderOf(project)), id, 'the person'))) throw new Error('that does not hold any more')
+    keep: ({ project, text, why, replaces }: { project: string; text: string; why?: string; replaces?: number }): Promise<void> =>
+      memories.learn(ownerOf(folderOf(project)), { text, why, always: true, by: 'the person', replaces: replaces === undefined ? [] : [replaces] }),
+    takeBack: async ({ project, id, why }: { project: string; id: number; why?: string }): Promise<void> => {
+      if (!(await memories.end(ownerOf(folderOf(project)), id, why || 'the person'))) throw new Error('that does not hold any more')
     }
   }
 }

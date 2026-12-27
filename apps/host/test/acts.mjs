@@ -22,7 +22,7 @@ export default async function act({ agent, heard, told, tools, write, mayRun, to
     did({ agent, command, out })
     return write(`It ran: ${out.trim().slice(0, 300)}`)
   }
-  if (kept) return write(tools.includes('daoris') ? await tool('remember', { text: kept, always: true, replaces: [] }) : 'I have no tool for that.')
+  if (kept) return write(tools.includes('daoris') ? await tool('project_remember', { content: kept, always: true }) : 'I have no tool for that.')
   if (asked) return write((await mayRun(asked)) ? 'I may.' : 'I may not.')
   if (file) {
     const [name, text] = file.split(': ')

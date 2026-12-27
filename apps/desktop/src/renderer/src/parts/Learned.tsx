@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { GuidanceComposer, MemoryLibrary, type GuidanceReach, type Memory, type Revision } from "@daoris/ui/context";
 import { Dialog } from "@daoris/ui/navigation";
 import { usePeople, type People } from "../core/people.ts";
-import { call, orca } from "../core/store.ts";
+import { call } from "../core/store.ts";
 import { useSay, type Say } from "../core/words.ts";
 import type { Result } from "../../../bridge.ts";
 
@@ -14,18 +14,14 @@ const PERSON = "the person";
 const whoIs = (name: string, people: People, say: Say) => name === PERSON ? { id: "me", name: people.me.name, kind: "person" as const } : { id: name, name: say.learn.by[name] ?? name, kind: "agent" as const };
 
 const read = async ({ is, id }: Whose): Promise<readonly Kept[]> => (await (is === "companion" ? call("companion.remembers", { companion: id }) : call("project.remembers", { project: id }))).memories;
-const end = ({ is, id: whose }: Whose, id: number) => is === "companion" ? call("companion.takeBack", { companion: whose, id }) : call("project.takeBack", { project: whose, id });
-/** What is on a companion's page is put right there. What is not is said anew, and the one before it goes. */
-async function keep(whose: Whose, text: string, was?: Kept, why?: string) {
-  if (whose.is === "project") return void await call("project.keep", { project: whose.id, text, ...why && { why }, ...was && was.until === undefined && { replaces: [was.id] } });
-  await orca("bots.memory.edit", { botId: whose.id, text, ...was?.isOnPage && { fact: was.text } });
-  if (was && !was.isOnPage && was.until === undefined) await end(whose, was.id);
-}
+const end = ({ is, id: whose }: Whose, id: number, reason?: string) => { const why = { id, ...reason && { why: reason } }; return is === "companion" ? call("companion.takeBack", { companion: whose, ...why }) : call("project.takeBack", { project: whose, ...why }); };
+/** Why it is put otherwise is told with it from then on, to the person and to whoever remembers it. */
+const keep = ({ is, id }: Whose, text: string, was?: Kept, why?: string) => { const said = { text, ...why && { why }, ...was && was.until === undefined && { replaces: was.id } }; return is === "companion" ? call("companion.keep", { companion: id, ...said }) : call("project.keep", { project: id, ...said }); };
 
 /** One with all it was before it was put as it is now. */
 function memoryOf(one: Kept, all: readonly Kept[], { is, name }: Whose, people: People, say: Say): Memory {
   const at = (when: Date | string | undefined) => when === undefined ? undefined : new Date(when).getTime(), by = whoIs(one.by, people, say);
-  const revisions = (one: Kept): Revision[] => { const before = all.filter(({ replacedBy }) => replacedBy === one.id); return [{ id: String(one.id), text: one.text, action: before.length ? "corrected" : "created", at: at(one.since) ?? 0, by: whoIs(one.by, people, say) }, ...before.flatMap(revisions)]; };
+  const revisions = (one: Kept): Revision[] => { const before = all.filter(({ replacedBy }) => replacedBy === one.id); return [{ id: String(one.id), text: one.text, action: before.length ? "corrected" : "created", at: at(one.since) ?? 0, by: whoIs(one.by, people, say), reason: before.find(({ why }) => why)?.why }, ...before.flatMap(revisions)]; };
   return {
     id: String(one.id), text: one.text, kind: "lesson", scope: { kind: is === "companion" ? "everywhere" : "project", label: name }, by, updatedAt: at(one.until ?? one.since), pinned: is === "companion" ? one.isOnPage : one.always, revisions: revisions(one), reason: one.why && (say.learn.by[one.why] ?? one.why), trust: one.by === PERSON ? "stated" : "observed",
     status: one.until === undefined ? "active" : one.replacedBy === undefined ? "withdrawn" : "superseded",
@@ -39,7 +35,7 @@ export function Learned({ whose: { is, id, name } }: { whose: Whose }) {
   const cards = useMemo(() => memories?.map(one => memoryOf(one, memories, whose, people, say)) ?? [], [memories, whose, people, say]), find = ({ id }: { id: string }) => memories!.find(one => String(one.id) === id)!;
   return <>
     <MemoryLibrary memories={cards} loading={!memories} onAdd={() => add(true)} onCorrect={async (memory, { text, reason }) => { await keep(whose, text, find(memory), reason); await again(); }}
-      onWithdraw={async list => { for (const memory of list) await end(whose, find(memory).id); await again(); }} onRestore={async (memory, revision) => { await keep(whose, revision?.text ?? find(memory).text); await again(); }} />
+      onWithdraw={async (list, why) => { for (const memory of list) await end(whose, find(memory).id, why); await again(); }} onRestore={async (memory, revision) => { await keep(whose, revision?.text ?? find(memory).text); await again(); }} />
     <Teach lesson={adding ? { whose: [whose] } : undefined} onClose={() => add(false)} onKept={again} />
   </>;
 }

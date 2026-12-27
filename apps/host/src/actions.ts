@@ -146,6 +146,7 @@ export function actionsOf({ orca, accounts, companions, projects, arranged, usag
     'companion.add': companions.add,
     'companion.change': companions.change,
     'companion.remembers': companions.remembers,
+    'companion.keep': companions.keep,
     'companion.takeBack': companions.takeBack,
     'companion.listens': arranged.listen,
     /** Whoever is removed takes along what they remember. */

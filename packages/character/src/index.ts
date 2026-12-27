@@ -5,32 +5,36 @@
 // model goes over the day once and says what is worth keeping and what belongs on the page.
 //
 // It knows nothing of Orca, nor of any maker's agent. Who asks here is apps/host/src/companions.ts and projects.ts.
-import { openMemory, type MemoryItem } from 'lyntai'
+import { dayOf, openMemory, whenOf, type Amendment, type Changes, type MemoryEntry, type MemoryItem, type Tool } from 'lyntai'
+import { tellItems } from 'lyntai/telling'
+import { readingTools, writingTools } from 'lyntai/tools'
 
+export type { Tool }
 /** Whose memory it is. */
 export type Owner = `companion/${string}` | `project/${string}`
 /** One thing remembered, in one sentence. `date` is when it was said, as `YYYY-MM-DD`. */
 export type Fact = { text: string; date?: string | null | undefined }
-/** Something remembered, with all that is known of it. `always` is told every time, and not only when it comes up. `message` is what it was found in,
- *  and `why` why it was kept, or holds no longer, where that was said. */
-export type Remembered = Required<Fact> & { id: number; always: boolean; by: string; message?: string | undefined; since: Date | undefined; until?: Date | undefined; replacedBy?: number | undefined; why?: string | undefined }
+/** Something remembered, with all that is known of it. `always` is told every time, and not only when it comes up. `why` is why it was kept, or holds no
+ *  longer, where that was said. */
+export type Remembered = { id: number; text: string; date: string; always: boolean; by: string; since: Date; until?: Date | undefined; replacedBy?: number | undefined; why?: string | undefined }
 /** What was said in one conversation since the last night. */
 export type Said = { title: string | null; lines: readonly { by: 'owner' | 'bot'; text: string }[] }
-/** Kept under its number. Or not yet: these hold now and may be what it replaces, for whoever says it to tell. */
-export type Kept = { kept: number } | { mayReplace: readonly Remembered[] }
+/** Something to be remembered, in place of those it replaces, and why. */
+type New = Fact & { by: string; always?: boolean | undefined; why?: string | undefined; replaces?: readonly number[] | undefined }
 
 /** As much of what is not on the page as comes with somebody's words, and as much of what is known in a project. */
 const BROUGHT = { limit: 6, charBudget: 1500 }
 const COMES = { limit: 20, charBudget: 6000 }
-/** The most that is told every time in a project. More is refused when it is to be kept, and nothing that was kept is ever left out. */
-const ALWAYS = { entries: 200, characters: 8000 }
+/** The most characters that are told every time in a project. More is refused when it is to be kept, and nothing that was kept is ever left out. */
+const ALWAYS = 8000
 /** So much of the day is read at night, the newest first, and so much is on the page. */
 const DAY = 60_000
 const PAGE = 8_000
-/** More than anybody remembers. */
-const ALL = 5_000
 
 const SCOPE = 'kept'
+const isAlways = ({ grade }: Pick<MemoryEntry, 'grade'>) => grade === 'authoritative'
+/** With the day it was said. Where nobody says, that is the day it was written down. */
+const dated = <Item extends MemoryItem>(one: Item) => ({ ...one, at: whenOf(one) })
 
 /** `taskOf` is the name lyntai has for whose it is, where that is another one. */
 export function openMemories(file: string, taskOf: (owner: Owner) => string = (owner) => owner) {
@@ -42,68 +46,115 @@ export function openMemories(file: string, taskOf: (owner: Owner) => string = (o
     going.set(owner, done.catch(() => {}))
     return done
   }
-  const read = ({ id, content, headline, grade, metadata, validity }: MemoryItem): Remembered => ({
-    id, text: content ?? headline, always: grade === 'authoritative', date: metadata?.date ?? null, by: metadata?.by ?? '', message: metadata?.message, since: validity?.from, until: validity?.end, replacedBy: validity?.supersededBy, why: validity?.endedReason ?? metadata?.why
+  /** All that somebody said or was told. What a model made out of these is none of it. */
+  const entries = (owner: Owner, validity: 'current' | 'history') => lyntai.entries({ taskKey: taskOf(owner), validity, where: ({ derived }) => !derived })
+  const all = async (owner: Owner, validity: 'current' | 'history'): Promise<Remembered[]> => (await entries(owner, validity)).map((one) => {
+    const { id, content = '', by = '', note, written, validity } = one
+    return { id, text: content, date: dayOf(whenOf(one)), always: isAlways(one), by, since: validity?.from ?? written, until: validity?.end, replacedBy: validity?.supersededBy, why: validity?.endedReason ?? note }
   })
-  const all = async (owner: Owner, validity: 'current' | 'history') => (await lyntai.recall({ taskKey: taskOf(owner), validity, lens: 'lookup', detail: 'full', limit: ALL })).items.map(read).sort((one, other) => one.id - other.id)
-  const write = async (owner: Owner, { text, date, always, why }: Fact & { always?: boolean | undefined; why?: string | undefined }, by: string, supersedes: readonly number[] = []) =>
-    (await lyntai.remember({ taskKey: taskOf(owner), scope: SCOPE, content: text, grade: always ? 'authoritative' : 'associative', metadata: { by, ...(date ? { date } : {}), ...(why ? { why } : {}) }, ...(supersedes.length ? { supersedes: [...supersedes] } : {}) })).id
+  /** The same words are one thing remembered, whoever says them. `held` is what holds until then. */
+  function put(change: Changes, owner: Owner, held: readonly Remembered[], { text, date, by, always, why, replaces = [] }: New): void {
+    const taskKey = taskOf(owner), now = new Date(), said = new Date(`${date}T12:00`), there = held.find((one) => one.text === text)
+    if (there) {
+      if (always) change.amend(there.id, { taskKey, grade: 'authoritative' })
+      for (const id of replaces) if (id !== there.id) change.end(id, { taskKey, by: there.id, reason: why || by })
+      return
+    }
+    // It holds from now on, whatever day it is said to be of: the same words can have held until a moment ago.
+    change.remember({
+      taskKey, scope: SCOPE, content: text, by, grade: always ? 'authoritative' : 'associative', validFrom: now, ...(date === dayOf(now) || Number.isNaN(said.getTime()) ? {} : { at: said }),
+      ...(replaces.length ? { supersedes: [...replaces], ...(why ? { reason: why } : {}) } : why ? { note: why } : {})
+    })
+  }
+  /** Refuses what there is no room for among what is told every time. */
+  function fits(held: readonly Remembered[], { text, replaces = [] }: Pick<New, 'text' | 'replaces'>): void {
+    const others = held.filter((one) => one.always && one.text !== text && !replaces.includes(one.id))
+    if (others.reduce((sum, one) => sum + one.text.length, text.length) > ALWAYS) throw new Error(`There is no room left for what is told every time, and ${others.length} are already. Put several into one that takes their place, or keep this one to be found when it comes up.`)
+  }
 
   return {
-    /** The page was changed. What went as something about the same came was replaced by it, and what only went holds no longer. */
-    changed: (owner: Owner, { added, removed, by }: { added: readonly Fact[]; removed: readonly Fact[]; by: string }): Promise<void> =>
+    /** The page was changed. What went as something about the same came was replaced by it, and what only went holds no longer. With `corrects` it is known
+     *  what the one that came takes the place of, and why. */
+    changed: (owner: Owner, { added, removed, by, corrects }: { added: readonly Fact[]; removed: readonly Fact[]; by: string; corrects?: { id: number; why?: string | undefined } | undefined }): Promise<void> =>
       inTurn(owner, async () => {
-        const held = await all(owner, 'current'), gone = new Map(held.filter(({ text }) => removed.some((one) => one.text === text) && !added.some((one) => one.text === text)).map(({ id }) => [id, true]))
-        for (const fact of added) {
-          // It can have been remembered without being on the page.
-          if (held.some(({ text }) => text === fact.text)) continue
-          const likely = gone.size ? await lyntai.findUpdates({ taskKey: taskOf(owner), scope: SCOPE, content: fact.text }, 5) : []
+        const taskKey = taskOf(owner), held = await all(owner, 'current'), isIn = (facts: readonly Fact[], text: string) => facts.some((one) => one.text === text), news: New[] = []
+        const gone = new Set(held.flatMap(({ id, text }) => (isIn(removed, text) && !isIn(added, text) ? id : [])))
+        for (const [at, { text, date }] of added.entries()) {
+          const said = at === 0 && held.some(({ id }) => id === corrects?.id) ? corrects : undefined
           // Only the likeliest: a few words in common are enough to be named there.
-          const replaced = likely.find(({ item: { id } }) => gone.delete(id))
-          await write(owner, fact, by, replaced && [replaced.item.id])
+          const likely = said || !gone.size || isIn(held, text) ? [] : (await lyntai.findUpdates({ taskKey, scope: SCOPE, content: text }, 5)).flatMap(({ item: { id } }) => (gone.has(id) ? id : []))
+          const [id = said?.id] = likely
+          if (id !== undefined) gone.delete(id)
+          news.push({ text, date, by, why: said?.why, replaces: id === undefined ? [] : [id] })
         }
-        for (const id of gone.keys()) await lyntai.end(id, { taskKey: taskOf(owner), reason: by })
+        await lyntai.change((change) => {
+          for (const one of news) put(change, owner, held, one)
+          for (const id of gone) change.end(id, { taskKey, reason: by })
+        })
       }),
-    /** What matters to these words and is not on the page. */
-    brings: (owner: Owner, words: string, page: readonly Fact[]): Promise<Remembered[]> =>
+    /** What matters to these words and is not on the page, in words for whoever remembers it. Empty where there is nothing. */
+    brings: (owner: Owner, words: string, page: readonly Fact[]): Promise<string> =>
       inTurn(owner, async () => {
-        const there = new Set(page.map(({ text }) => text)), { items } = await lyntai.recall({ taskKey: taskOf(owner), query: words, detail: 'full', ...BROUGHT, limit: BROUGHT.limit + there.size, charBudget: BROUGHT.charBudget + PAGE })
-        return items.map(read).filter(({ text }) => !there.has(text)).slice(0, BROUGHT.limit)
+        const there = new Set(page.map(({ text }) => text)), { items } = await lyntai.recall({ taskKey: taskOf(owner), query: words, detail: 'full', ...BROUGHT, where: ({ content }) => !there.has(content) })
+        return tellItems(items.map(({ by: _, ...one }) => ({ ...dated(one), grade: 'associative' })), { characters: Infinity, numbers: false, headings: { recalled: 'You also remember this, which is not in MEMORY.md:' } }).text
       }),
 
-    /** Keeps something of a project. Without `replaces` nobody has said yet whether it stands in place of anything. */
-    learn: (owner: Owner, { text, date, always = false, by, why, replaces }: Fact & { always?: boolean | undefined; by: string; why?: string | undefined; replaces?: readonly number[] | undefined }): Promise<Kept> =>
+    /** Keeps something, in place of what it replaces. */
+    learn: (owner: Owner, what: New): Promise<void> =>
       inTurn(owner, async () => {
-        const held = await all(owner, 'current'), known = new Map(held.map((one) => [one.id, one]))
-        if (!replaces && !held.some((one) => one.text === text)) {
-          const likely = (await lyntai.findUpdates({ taskKey: taskOf(owner), scope: SCOPE, content: text }, 5)).flatMap(({ item }) => known.get(item.id) ?? [])
-          if (likely.length) return { mayReplace: likely }
-        }
-        const others = held.filter((one) => one.always && one.text !== text && !replaces?.includes(one.id))
-        if (always && (others.length >= ALWAYS.entries || others.reduce((sum, one) => sum + one.text.length, text.length) > ALWAYS.characters)) {
-          throw new Error(`Not kept: there is no room left for what is told every time. Tell the person so. ${others.length} hold already. Put several into one and name them in \`replaces\`, or keep this one without \`always\`.`)
-        }
-        return { kept: await write(owner, { text, date, always, why }, by, replaces?.filter((id) => known.has(id))) }
+        const held = await all(owner, 'current'), replaces = what.replaces?.filter((id) => held.some((one) => one.id === id))
+        if (what.always) fits(held, what)
+        await lyntai.change((change) => put(change, owner, held, { ...what, replaces }))
       }),
-    /** What is known in a project: all that is told every time, what matters to these words, and the numbers of all that holds. */
-    knows: (owner: Owner, words: string): Promise<{ always: Remembered[]; comes: Remembered[]; holds: ReadonlySet<number> }> =>
+    /** What is known in a project, for somebody who works there and knows these numbers of it already: all that is told every time, and what matters to these
+     *  words. `known` is what they know with that, and `gone` what does not hold any more. */
+    tells: (owner: Owner, words: string, known: ReadonlySet<number>): Promise<{ text: string; known: ReadonlySet<number>; gone: number[] }> =>
       inTurn(owner, async () => {
-        const held = await all(owner, 'current'), always = held.filter((one) => one.always)
-        const { items } = words.trim() && held.length > always.length ? await lyntai.recall({ taskKey: taskOf(owner), query: words, detail: 'full', limit: COMES.limit + always.length, charBudget: COMES.charBudget + ALWAYS.characters }) : { items: [] }
-        return { always, comes: items.map(read).filter((one) => !one.always).slice(0, COMES.limit), holds: new Set(held.map(({ id }) => id)) }
+        const held = await entries(owner, 'current'), always = held.filter(isAlways)
+        // What took the place of something tells what that was. So nothing that is over is hidden.
+        const { items } = words.trim() && held.length > always.length ? await lyntai.recall({ taskKey: taskOf(owner), query: words, detail: 'full', ...COMES, where: (one) => !!one.validity?.end || (!isAlways(one) && !known.has(one.id)) }) : { items: [] }
+        const fresh = [...always.filter(({ id }) => !known.has(id)), ...items], still = [...known].filter((id) => held.some((one) => one.id === id))
+        const { text } = tellItems(fresh.map(dated), { characters: Infinity, exact: Infinity, headings: { exact: 'This always holds here, each by its number:', recalled: 'This may have to do with it:' } })
+        return { text, known: new Set([...still, ...fresh.map(({ id }) => id)]), gone: [...known].filter((id) => !still.includes(id)) }
       }),
+    /** With which somebody's agent goes through all that is known in a project, adds to it and puts it right. What they say is wrong comes to its end at
+     *  once: it stays as history with the reason, and the person can take it back. */
+    tools(owner: Owner, by: string): Tool[] {
+      const taskKey = taskOf(owner), whose = { taskKey, scope: SCOPE, prefix: 'project' }, [remember, ...others] = writingTools(lyntai, { ...whose, stamp: { by }, approve: () => true })
+      const always = { type: 'boolean', description: 'True for what holds every time, such as a convention: it is told to everybody who works here. Otherwise it is found when it comes up.' }
+      return [
+        ...readingTools(lyntai, whose),
+        {
+          ...remember!, parameters: { ...remember!.parameters, properties: { ...remember!.parameters.properties, always } },
+          async run(given: unknown) {
+            const { always, ...fact } = record(given)
+            if (always === true) fits(await all(owner, 'current'), { text: String(fact.content), replaces: (Array.isArray(fact.supersedes) ? fact.supersedes : []).map((one) => Number(record(one).id)) })
+            const told = await remember!.run(fact), { id } = JSON.parse(told) as { id?: number }
+            if (always === true && id !== undefined) await lyntai.amend(id, { taskKey, grade: 'authoritative' })
+            return told
+          }
+        },
+        ...others
+      ].map((tool) => ({ ...tool, run: (given) => inTurn(owner, () => tool.run(given)) }))
+    },
 
     /** Holds no longer. Nothing happens where it did not any more. */
-    end: (owner: Owner, id: number, by: string): Promise<boolean> => inTurn(owner, () => lyntai.end(id, { taskKey: taskOf(owner), reason: by })),
+    end: (owner: Owner, id: number, why: string): Promise<boolean> => inTurn(owner, () => lyntai.end(id, { taskKey: taskOf(owner), reason: why })),
     /** Everything there ever was, the newest last. */
     history: (owner: Owner): Promise<Remembered[]> => inTurn(owner, () => all(owner, 'history')),
+    /** Says of everything that is there what was only noted beside it before: who said it, when, and why. */
+    restate: (owner: Owner, say: (noted: Readonly<Record<string, string>>, written: Date) => Pick<Amendment, 'by' | 'at' | 'note'>): Promise<void> =>
+      inTurn(owner, async () => {
+        const taskKey = taskOf(owner), held = await entries(owner, 'history')
+        await lyntai.change((change) => { for (const { id, metadata = {}, written } of held) change.amend(id, { taskKey, ...say(metadata, written) }) })
+      }),
 
     /** What a model is asked at night, and the day it is asked about, which stands last. `fresh` is how much may come to the page in one night. What is on
      *  the page and not known here yet is taken down first. */
     ask: (owner: Owner, { page, said, today, fresh }: { page: readonly Fact[]; said: readonly Said[]; today: string; fresh: number }): Promise<{ question: string; day: string }> =>
       inTurn(owner, async () => {
-        const known = new Set((await all(owner, 'current')).map(({ text }) => text))
-        for (const fact of page) if (!known.has(fact.text)) await write(owner, fact, 'the page')
+        const held = await all(owner, 'current')
+        await lyntai.change((change) => { for (const fact of page) put(change, owner, held, { ...fact, by: 'the page' }) })
         const there = new Set(page.map(({ text }) => text)), kept = await all(owner, 'current')
         return nightOf(kept.map((one) => ({ ...one, isOnPage: there.has(one.text) })), said, today, fresh)
       }),
@@ -113,7 +164,7 @@ export function openMemories(file: string, taskOf: (owner: Owner) => string = (o
     read: (owner: Owner, reply: string, { page, today, fresh, leaves }: { page: readonly Fact[]; today: string; fresh: number; leaves: number }) =>
       inTurn(owner, async () => {
         const night = answerIn(reply), held = new Map((await all(owner, 'current')).map((one) => [one.id, one])), onPage = new Map(page.map((one) => [one.text, one]))
-        const replaced = new Set<string>(), learned: { text: string; replaces: number[] }[] = [], ended: { id: number; why: string }[] = [], back: Fact[] = []
+        const replaced = new Set<string>(), learned: Night['keep'] = [], ended: Night['end'] = [], back: Fact[] = []
         let room = leaves, left = fresh
         /** Takes those off the page, all of them or none. */
         const take = (ids: readonly number[]): boolean => {
@@ -123,27 +174,29 @@ export function openMemories(file: string, taskOf: (owner: Owner) => string = (o
           for (const line of lines) replaced.add(line)
           return true
         }
-        for (const { text, replaces } of night.keep) if (left && !onPage.has(text) && take(replaces)) { left--; learned.push({ text, replaces }) }
+        for (const one of night.keep) if (left && !onPage.has(one.text) && take(one.replaces)) { left--; learned.push(one) }
         for (const one of night.end) if (held.has(one.id) && take([one.id])) ended.push(one)
         const wanted = new Set(night.page.flatMap((id) => held.get(id)?.text ?? [])), over = new Set([...learned.flatMap(({ replaces }) => replaces), ...ended.map(({ id }) => id)])
         for (const id of night.page) { const one = held.get(id); if (left && one && !over.has(id) && !onPage.has(one.text)) { left--; back.push(one) } }
         const gone = new Set(replaced)
         for (const { text, date } of page.toReversed()) if (room && date && !gone.has(text) && !wanted.has(text)) { room--; gone.add(text) }
         return {
-          comes: [...learned.map(({ text }): Fact => ({ text, date: today })), ...back],
+          comes: [...learned.map(({ text }): Fact => ({ text, date: today })), ...back.map(({ text, date }): Fact => ({ text, date }))],
           gone, replaced,
-          /** Has it hold what the page came to: a line that stayed after all holds on, and one that never came was not learned. */
+          /** Has it hold what the page came to, all of that or none: a line that stayed after all holds on, and one that never came was not learned. */
           keep: (made: { added: readonly Fact[]; removed: readonly Fact[] }): Promise<void> =>
             inTurn(owner, async () => {
-              const now = new Map((await all(owner, 'current')).map((one) => [one.id, one.text])), came = new Set(made.added.map(({ text }) => text)), went = new Set(made.removed.map(({ text }) => text))
-              const isOver = (id: number) => { const text = now.get(id); return text !== undefined && (!onPage.has(text) || went.has(text)) }
-              for (const { text, replaces } of learned) {
-                if (!came.has(text)) continue
-                const before = replaces.filter(isOver)
-                await write(owner, { text, date: today }, 'a night', before)
-                for (const id of before) now.delete(id)
-              }
-              for (const { id, why } of ended) if (isOver(id)) await lyntai.end(id, { taskKey: taskOf(owner), reason: why || 'a night' })
+              const now = await all(owner, 'current'), came = new Set(made.added.map(({ text }) => text)), went = new Set(made.removed.map(({ text }) => text)), done = new Set<number>()
+              const isOver = (id: number) => now.some((one) => one.id === id && !done.has(id) && (!onPage.has(one.text) || went.has(one.text)))
+              await lyntai.change((change) => {
+                for (const { text, why, replaces } of learned) {
+                  if (!came.has(text)) continue
+                  const before = replaces.filter(isOver)
+                  put(change, owner, now, { text, date: today, by: 'a night', why, replaces: before })
+                  for (const id of before) done.add(id)
+                }
+                for (const { id, why } of ended) if (isOver(id)) change.end(id, { taskKey: taskOf(owner), reason: why || 'a night' })
+              })
             })
         }
       }),
@@ -168,8 +221,8 @@ Keep what will still matter in a month: what they told you to remember, how they
 The page is what you have with you in every conversation, and there is room for about ${PAGE} characters on it. On it belongs what matters whatever is spoken of. The rest is not lost: it comes back to you when somebody speaks of it. Only a part of the page changes in one night, and what is left over is for the next.
 
 Answer with JSON alone, in this form:
-{"keep":[{"text":"...","replaces":[3]}],"end":[{"id":7,"why":"..."}],"page":[12,5]}
-\`keep\` is what is new. It goes on the page by itself. \`replaces\` names what it stands in place of, and is empty for what is altogether new. \`page\` names all that is to be on the page from what you remember already, what matters most first. Any part may be empty.
+{"keep":[{"text":"...","replaces":[3],"why":"..."}],"end":[{"id":7,"why":"..."}],"page":[12,5]}
+\`keep\` is what is new. It goes on the page by itself. \`replaces\` names what it stands in place of, and is empty for what is altogether new. \`why\` is what made it otherwise, in a few words, where the day says so: you see it later beside the new one. Leave it out where nobody said. \`page\` names all that is to be on the page from what you remember already, what matters most first. Any part may be empty.
 
 ## What you remember
 ${kept.map(({ id, text, date, isOnPage }) => `[${id}]${isOnPage ? ' (on the page)' : ''}${date ? ` ${date}:` : ''} ${text}`).join('\n') || 'Nothing yet.'}
@@ -179,7 +232,7 @@ ${kept.map(({ id, text, date, isOnPage }) => `[${id}]${isOnPage ? ' (on the page
   return { question, day: day.join('\n\n') || 'Nothing was said.' }
 }
 
-type Night = { keep: { text: string; replaces: number[] }[]; end: { id: number; why: string }[]; page: number[] }
+type Night = { keep: { text: string; replaces: number[]; why: string }[]; end: { id: number; why: string }[]; page: number[] }
 /** What a model answered, as far as it is of the form that was asked for. */
 function answerIn(reply: string): Night {
   const from = reply.indexOf('{'), to = reply.lastIndexOf('}')
@@ -192,7 +245,7 @@ function answerIn(reply: string): Night {
   const { keep, end, page } = record(given), list = (what: unknown) => (Array.isArray(what) ? what : []), ids = (what: unknown) => list(what).filter((id): id is number => Number.isInteger(id))
   if (!Array.isArray(page)) throw new Error('the night says nothing of the page')
   return {
-    keep: list(keep).map(record).flatMap(({ text, replaces }) => (typeof text === 'string' && text.trim() ? { text: text.trim().replace(/\s*\n\s*/g, ' '), replaces: ids(replaces) } : [])),
+    keep: list(keep).map(record).flatMap(({ text, replaces, why }) => (typeof text === 'string' && text.trim() ? { text: text.trim().replace(/\s*\n\s*/g, ' '), replaces: ids(replaces), why: typeof why === 'string' ? why.trim() : '' } : [])),
     end: list(end).map(record).flatMap(({ id, why }) => (Number.isInteger(id) ? { id: id as number, why: typeof why === 'string' ? why : '' } : [])),
     page: ids(page)
   }

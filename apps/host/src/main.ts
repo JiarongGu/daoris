@@ -19,7 +19,7 @@ async function main(): Promise<void> {
   const { endPrograms, FolderInUse, holdFolder } = await import('./folder.ts')
   const { openOrca } = await import('./orca.ts')
   const { openAccounts, placeAccounts } = await import('./accounts.ts')
-  const { accountsBefore, bringAlong, taskOf } = await import('./before.ts')
+  const { accountsBefore, bringAlong, copyMemory, taskOf } = await import('./before.ts')
   const { openMemories } = await import('@daoris/character')
   const { agentNamed, onComputer, prepareAgents } = await import('./agents.ts')
   const { openArranging } = await import('./arranging.ts')
@@ -81,6 +81,7 @@ async function main(): Promise<void> {
   const places = placeAccounts({ data: DATA, computer }), usage = openUsage(STATE)
   const { providerAccountOrder, ...before } = accountsBefore(DATA, STATE, settings.now.before)
   let orca: Orca, arranged: Arranged
+  await copyMemory(DATA)
   const memories = openMemories(join(DATA, 'memory.db'), (owner) => taskOf(settings.now.before, owner))
   open.push(memories.close)
   const companions = openCompanions({ memories, orca: () => orca }), projects = openProjects({ data: DATA, orca: () => orca, settings, memories }), tools = openTools(projects)

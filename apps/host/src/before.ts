@@ -3,9 +3,9 @@
 // its files as it was, and what of it is not here is told. This can go once nobody has such a folder any more.
 import type { Memories, Owner } from '@daoris/character'
 import type { PermissionMode, Settings as OrcaSettings } from '@daoris/refs/orca'
-import { existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs'
+import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { backup, DatabaseSync } from 'node:sqlite'
 import type { Actions } from './actions.ts'
 import type { Companions } from './companions.ts'
 import { folderKey, type Projects } from './projects.ts'
@@ -21,8 +21,8 @@ export type Before = {
 }
 /** What is not here any more, or is otherwise than it was, for the person to know. */
 export type Left = {
-  /** Where all of it still is. */
-  file: string
+  /** Where all of it still is as it was. */
+  files: string[]
   rooms: { id: number; name: string; sessions: string[]; /** Words of the person's that nobody had heard yet. */ unsaid: { text: string; files: string[] }[] }[]
   roles: { name: string; work: string }[]
   /** Those who ask first now since they did so before, by name, and what everybody may do where a role alone was kept to less. */
@@ -41,6 +41,20 @@ export function taskOf({ companions, projects }: Before, owner: Owner): string {
   const [, is, name] = /^(companion|project)\/([^]*)$/.exec(owner)!
   const [was] = is === 'companion' ? (Object.entries(companions).find(([, { id }]) => id === name) ?? []) : (Object.entries(projects).find(([, { folder }]) => folderKey(folder) === name) ?? [])
   return was === undefined ? owner : `${is}/${was}`
+}
+
+/** Lyntai brings its file up to date as it is opened, and no earlier version can open it then. So it is copied first, as it stands. */
+export async function copyMemory(data: string): Promise<void> {
+  const file = join(data, 'memory.db'), copy = `${file}.before`
+  if (!existsSync(join(data, 'daoris.db')) || !existsSync(file) || existsSync(copy)) return
+  rmSync(`${copy}.new`, { force: true })
+  const db = new DatabaseSync(file, { readOnly: true })
+  try {
+    await backup(db, `${copy}.new`)
+  } finally {
+    db.close()
+  }
+  renameSync(`${copy}.new`, copy)
 }
 
 /** The accounts as they were kept then. Their folders are where they were. */
@@ -78,8 +92,8 @@ export async function bringAlong({ data, settings, memories, companions, project
   const db = new DatabaseSync(file, { readOnly: true }), rows = db.prepare('SELECT id, attributes FROM identities WHERE version IN (SELECT max(version) FROM identities GROUP BY id) ORDER BY id').all() as { id: number; attributes: string }[]
   const said = new Map((db.prepare('SELECT seq, at FROM messages').all() as { seq: number; at: number }[]).map(({ seq, at }) => [String(seq), at]))
   db.close()
-  /** A page has each with its day, which was not written down then but for the message it came of. */
-  const dateOf = ({ message = '' }: { message?: string | undefined }) => new Date(said.get(message) ?? Date.now()).toLocaleDateString('sv')
+  /** Lyntai had no place then for who said something and why, and when that was is only known of the message it came of. */
+  const restate = (owner: Owner) => memories.restate(owner, ({ by, message = '', why }, written) => ({ ...(by ? { by } : {}), at: new Date(said.get(message) ?? written), ...(why ? { note: why } : {}) }))
   const all = new Map(rows.map(({ id, attributes }) => [id, JSON.parse(attributes) as Was])), of = (is: string) => [...all].filter(([, one]) => one.is === is && !one.removed)
   const seats = of('seat').map(([, one]) => one), [[, person] = []] = of('person'), everybody: PermissionMode = person?.permissions ?? 'full-access'
   /** What somebody was kept to there: the person's word for one room goes before the role's, and that before the one for everybody. */
@@ -99,8 +113,9 @@ export async function bringAlong({ data, settings, memories, companions, project
     if (own !== had) mkdirSync(own, { recursive: true })
     // Two can have had one folder. It is one project now, with what was known in both.
     const twin = Object.entries(before().projects).some(([other, one]) => other !== String(id) && one.done && folderKey(one.folder) === folderKey(own))
-    if (twin) for (const { text, always, by, date, why, until } of await memories.history(`project/${id}`)) { if (until === undefined) await memories.learn(`project/${folderKey(own)}`, { text, always, by, date, why, replaces: [] }) }
+    if (twin) for (const { text, always, by, date, why, until } of await memories.history(`project/${id}`)) { if (until === undefined) await memories.learn(`project/${folderKey(own)}`, { text, always, by, date, why }) }
     else note({ projects: { ...before().projects, [id]: { folder: own } } })
+    if (!twin) await restate(`project/${folderKey(own)}`)
     const other = twin ? projects.saysOf(own) : {}, both = [other.rules, rules].filter((one, at, all) => one?.trim() && all.indexOf(one) === at).join('\n')
     projects.say(own, { memory: memory ?? 'daoris', rules: both })
     const { project } = await actions['project.open']({ path: own })
@@ -125,11 +140,12 @@ export async function bringAlong({ data, settings, memories, companions, project
     await companions.change({ id: made, ...more })
     await save()
     note({ companions: { ...before().companions, [id]: { name, id: made } } })
-    await companions.writePage(made, dateOf)
+    await restate(`companion/${made}`)
+    await companions.writePage(made)
     note({ companions: { ...before().companions, [id]: { name, id: made, done: true } } })
   }
 
   const rooms = of('room').map(([id, { name, title, queue = [] }]) => ({ id, name: name ?? title ?? '', sessions: seats.flatMap(({ room, session }) => (room === id && session ? session.id : [])), unsaid: queue.map(({ text, files = [] }) => ({ text, files })) }))
-  note({ left: { file: `${file}.before`, rooms, roles: roles.map(([, { name = '', work = '' }]) => ({ name, work })), kept, renamed, folders } })
+  note({ left: { files: [file, join(data, 'memory.db')].map((one) => `${one}.before`), rooms, roles: roles.map(([, { name = '', work = '' }]) => ({ name, work })), kept, renamed, folders } })
   renameSync(file, `${file}.before`)
 }
