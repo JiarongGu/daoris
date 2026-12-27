@@ -142,7 +142,7 @@ function roomsOf({ statuses, groups, companions, projects, home, makers, setting
     if (status.status === null || inRooms.has(sessionId) || (companion ? !companion.chats.includes(sessionId) : workspaceId.startsWith("folder:"))) return [];
     const isBefore = !workspaceId.includes("::") && !workspaceId.startsWith("folder:") || undefined;
     return [same(sessionId, [status, companion, where?.project, its, makers, named.get(sessionId)], () => ({
-      id: sessionId, isBefore, name: companion && sessionId === companion.chat ? companion.name : (isBefore && named.get(sessionId)) || status.conversationName, first: isBefore ? saidThere(status.latestPrompt) : status.latestPrompt, folder: its?.folder ?? companion?.folder ?? where?.place.folder ?? workspaceId.replace(/^[^:]{2,}::/, ""),
+      id: sessionId, isBefore, name: companion && sessionId === companion.chat ? companion.name : isBefore && status.conversationNameSource !== "user" ? named.get(sessionId) || undefined : status.conversationName, first: isBefore ? saidThere(status.latestPrompt) : status.latestPrompt, folder: its?.folder ?? companion?.folder ?? where?.place.folder ?? workspaceId.replace(/^[^:]{2,}::/, ""),
       project: its?.id ?? (where && where.project !== home ? where.project.id : undefined), seats: [seatOf(status, companion, makers)], last: { at: status.updatedAt, text: status.lastAssistantMessage ?? "", failed: status.turnOutcome === "failure" },
     }))];
   });

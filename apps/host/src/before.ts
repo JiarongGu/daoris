@@ -91,6 +91,8 @@ export async function bringAlong({ data, settings, memories, companions, project
   }
   const db = new DatabaseSync(file, { readOnly: true }), rows = db.prepare('SELECT id, attributes FROM identities WHERE version IN (SELECT max(version) FROM identities GROUP BY id) ORDER BY id').all() as { id: number; attributes: string }[]
   const said = new Map((db.prepare('SELECT seq, at FROM messages').all() as { seq: number; at: number }[]).map(({ seq, at }) => [String(seq), at]))
+  /** How each room began, which it goes by where it was given no name. */
+  const began = new Map((db.prepare("SELECT about, body, min(seq) FROM messages WHERE kind = 'said' AND refused IS NULL GROUP BY about").all() as { about: number; body: string }[]).map(({ about, body }) => [about, String(JSON.parse(body)?.text ?? '').trim().split('\n')[0]!.slice(0, 80)]))
   db.close()
   /** Lyntai had no place then for who said something and why, and when that was is only known of the message it came of. */
   const restate = (owner: Owner) => memories.restate(owner, ({ by, message = '', why }, written) => ({ ...(by ? { by } : {}), at: new Date(said.get(message) ?? written), ...(why ? { note: why } : {}) }))
@@ -145,7 +147,7 @@ export async function bringAlong({ data, settings, memories, companions, project
     note({ companions: { ...before().companions, [id]: { name, id: made, done: true } } })
   }
 
-  const rooms = of('room').map(([id, { name, title, queue = [] }]) => ({ id, name: name ?? title ?? '', sessions: seats.flatMap(({ room, session }) => (room === id && session ? session.id : [])), unsaid: queue.map(({ text, files = [] }) => ({ text, files })) }))
+  const rooms = of('room').map(([id, { name, title, queue = [] }]) => ({ id, name: name || title || began.get(id) || '', sessions: seats.flatMap(({ room, session }) => (room === id && session ? session.id : [])), unsaid: queue.map(({ text, files = [] }) => ({ text, files })) }))
   note({ left: { files: [file, join(data, 'memory.db')].map((one) => `${one}.before`), rooms, roles: roles.map(([, { name = '', work = '' }]) => ({ name, work })), kept, renamed, folders } })
   renameSync(file, `${file}.before`)
 }

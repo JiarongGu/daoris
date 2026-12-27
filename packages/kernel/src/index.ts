@@ -89,14 +89,9 @@ export function openKernel(failed: (error: unknown) => void = console.error) {
       changed.abort()
       changed = new AbortController()
     },
-    /** Something is said. Asked once for each, and answers whom it goes to. */
-    pass(said: Said, usual: readonly string[]): readonly string[] {
-      const to = choose(said, usual)
-      tell(said, to)
-      return to
-    },
-    /** Both of that by themselves: whom it is to go to, and later, once it was said, that it went to these. */
+    /** Something is to be said. Asked once for each, and answers whom it goes to. Nobody hears of it by that. */
     choose,
+    /** It was said, and went to these. Whoever listens hears it, once. */
     tell,
     /** Settles once a turn may begin. */
     async begin(turn: Turn): Promise<void> {

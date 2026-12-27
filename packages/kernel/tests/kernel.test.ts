@@ -6,27 +6,33 @@ const said = (what: Partial<Said> = {}): Said => ({
   kind: 'post', place: 'kitchen', from: 'person', text: 'Dinner?', named: false,
   among: [{ id: 'ann', name: 'Ann', busy: false }, { id: 'kai', name: 'Kai', busy: false }], ...what
 })
+/** It is asked whom something goes to, and said. */
+const pass = (kernel: ReturnType<typeof openKernel>, what: Said, usual: readonly string[]) => {
+  const to = kernel.choose(what, usual)
+  kernel.tell(what, to)
+  return to
+}
 
 test('it goes to whom it would go to, until things are arranged another way', () => {
   const kernel = openKernel()
-  assert.deepEqual(kernel.pass(said(), ['ann']), ['ann'])
+  assert.deepEqual(pass(kernel, said(), ['ann']), ['ann'])
   kernel.arrange(ARRANGEMENTS.turns())
-  assert.deepEqual([1, 2, 3].map(() => kernel.pass(said(), ['ann'])), [['ann'], ['kai'], ['ann']])
-  assert.deepEqual(kernel.pass(said({ named: true }), ['ann']), ['ann'], 'whoever is named does it')
+  assert.deepEqual([1, 2, 3].map(() => pass(kernel, said(), ['ann'])), [['ann'], ['kai'], ['ann']])
+  assert.deepEqual(pass(kernel, said({ named: true }), ['ann']), ['ann'], 'whoever is named does it')
   kernel.arrange(ARRANGEMENTS.free())
-  assert.deepEqual(kernel.pass(said(), ['ann']), ['ann'])
+  assert.deepEqual(pass(kernel, said(), ['ann']), ['ann'])
   const among = said().among.map((one) => ({ ...one, busy: one.id === 'ann' }))
-  assert.deepEqual(kernel.pass(said({ among }), ['ann']), ['kai'])
-  assert.deepEqual(kernel.pass(said({ kind: 'answer', from: 'kai', among }), []), [], 'an answer that hands on to nobody is the end of it')
-  assert.deepEqual(kernel.pass(said({ among: [] }), ['somebody']), ['somebody'], 'what is settled stays so')
+  assert.deepEqual(pass(kernel, said({ among }), ['ann']), ['kai'])
+  assert.deepEqual(pass(kernel, said({ kind: 'answer', from: 'kai', among }), []), [], 'an answer that hands on to nobody is the end of it')
+  assert.deepEqual(pass(kernel, said({ among: [] }), ['somebody']), ['somebody'], 'what is settled stays so')
 })
 
 test('an arrangement that fails, or names somebody who is not there, changes nothing', () => {
   const errors: unknown[] = [], kernel = openKernel((error) => errors.push(error))
   kernel.arrange({ who: () => ['nobody'] })
-  assert.deepEqual(kernel.pass(said(), ['ann']), ['ann'])
+  assert.deepEqual(pass(kernel, said(), ['ann']), ['ann'])
   kernel.arrange({ who: () => { throw new Error('no') } })
-  assert.deepEqual(kernel.pass(said(), ['ann']), ['ann'])
+  assert.deepEqual(pass(kernel, said(), ['ann']), ['ann'])
   assert.equal(errors.length, 2)
 })
 
@@ -34,11 +40,11 @@ test('whoever listens hears it once, named or not', () => {
   const kernel = openKernel(), all: string[] = [], answers: string[] = []
   kernel.listen(({ text, to }) => all.push(`${text} ${to}`))
   const stop = kernel.listen(({ text }) => answers.push(text), { place: 'kitchen', kinds: ['answer'] })
-  kernel.pass(said(), ['ann'])
-  kernel.pass(said({ kind: 'answer', from: 'ann', text: 'At six.' }), [])
-  kernel.pass(said({ kind: 'answer', from: 'ann', place: 'garden', text: 'Later.' }), [])
+  pass(kernel, said(), ['ann'])
+  pass(kernel, said({ kind: 'answer', from: 'ann', text: 'At six.' }), [])
+  pass(kernel, said({ kind: 'answer', from: 'ann', place: 'garden', text: 'Later.' }), [])
   stop()
-  kernel.pass(said({ kind: 'answer', from: 'kai', text: 'Yes.' }), [])
+  pass(kernel, said({ kind: 'answer', from: 'kai', text: 'Yes.' }), [])
   assert.deepEqual(all, ['Dinner? ann', 'At six. ', 'Later. ', 'Yes. '])
   assert.deepEqual(answers, ['At six.'])
 })

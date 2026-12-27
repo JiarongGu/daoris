@@ -15,9 +15,10 @@ test('what a folder had before is brought along, once, and nobody may do more th
   settings.close()
   const kernel = new DatabaseSync(at('data', 'daoris.db')), rows = [
     [1, { is: 'person', permissions: 'full-access' }], [2, { is: 'companion', name: 'Ann', nature: 'Calm.' }], [3, { is: 'role', name: 'Writer', work: 'Write.', maker: 'codex', permissions: 'accept-edits' }], [4, { is: 'project', name: 'Kitchen', folder: at('workspace'), rules: 'Keep the negatives.' }],
-    [5, { is: 'room', name: 'Dinner', project: 4, queue: [{ id: 'a', at: 1, text: 'And the wine?' }] }], [6, { is: 'seat', room: 5, role: 3, companion: 2, choice: { permissions: 'ask' }, session: { id: 'old', told: 1 } }], [8, { is: 'companion', name: 'Ann', nature: '' }], [9, { is: 'project', name: 'Ideas', memory: 'none' }], [7, { is: 'companion', name: 'Bo', nature: '', removed: true }], [2, { is: 'companion', name: 'Ann', nature: 'Calm, and exact.' }]
+    [5, { is: 'room', name: 'Dinner', project: 4, queue: [{ id: 'a', at: 1, text: 'And the wine?' }] }], [6, { is: 'seat', room: 5, role: 3, companion: 2, choice: { permissions: 'ask' }, session: { id: 'old', told: 1 } }], [8, { is: 'companion', name: 'Ann', nature: '' }], [9, { is: 'project', name: 'Ideas', memory: 'none' }], [10, { is: 'room' }], [7, { is: 'companion', name: 'Bo', nature: '', removed: true }], [2, { is: 'companion', name: 'Ann', nature: 'Calm, and exact.' }]
   ] as const
-  kernel.exec('CREATE TABLE identities (version INTEGER PRIMARY KEY, id INTEGER NOT NULL, at INTEGER NOT NULL, attributes TEXT NOT NULL) STRICT; CREATE TABLE messages (seq INTEGER PRIMARY KEY, at INTEGER NOT NULL) STRICT')
+  kernel.exec('CREATE TABLE identities (version INTEGER PRIMARY KEY, id INTEGER NOT NULL, at INTEGER NOT NULL, attributes TEXT NOT NULL) STRICT; CREATE TABLE messages (seq INTEGER PRIMARY KEY, at INTEGER NOT NULL, about INTEGER NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL, refused TEXT) STRICT')
+  for (const [about, text] of [[5, 'What shall we eat?'], [10, 'Sort them.\nBy day.'], [10, 'Done.']]) kernel.prepare("INSERT INTO messages (at, about, kind, body) VALUES (1, ?, 'said', ?)").run(about!, JSON.stringify({ text }))
   for (const [id, attributes] of rows) kernel.prepare('INSERT INTO identities (id, at, attributes) VALUES (?, 1, ?)').run(id, JSON.stringify(attributes))
   kernel.close()
   const memories = openMemories(at('data', 'memory.db')), by = 'the person'
@@ -44,7 +45,7 @@ test('what a folder had before is brought along, once, and nobody may do more th
     assert.deepEqual((await host.call('accounts.list'))[0].accounts.map(({ email }: { email: string }) => email), ['wang@example.invalid', 'li@example.invalid'], start)
     const { permissions, left } = await host.call('settings.read')
     assert.equal(permissions, 'full-access', start)
-    assert.deepEqual([left.rooms, left.renamed, left.kept], [[{ id: 5, name: 'Dinner', sessions: ['old'], unsaid: [{ text: 'And the wine?', files: [] }] }], [{ was: 'Ann', name: 'Ann 2' }], { companions: [{ name: 'Ann', permissions: 'ask' }] }], start)
+    assert.deepEqual([left.rooms, left.renamed, left.kept], [[{ id: 5, name: 'Dinner', sessions: ['old'], unsaid: [{ text: 'And the wine?', files: [] }] }, { id: 10, name: 'Sort them.', sessions: [], unsaid: [] }], [{ was: 'Ann', name: 'Ann 2' }], { companions: [{ name: 'Ann', permissions: 'ask' }] }], start)
     await host.close()
   }
   assert.deepEqual(readdirSync(at('data')).filter((name) => name.includes('.before')).sort(), ['daoris.db.before', 'memory.db.before'], 'nothing of it is thrown away')

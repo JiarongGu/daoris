@@ -69,6 +69,11 @@ describe('a companion', { concurrency: true, timeout: 90_000 }, () => {
     assert.ok(!readFileSync(page, 'utf8').includes('Bern'))
     const { memories } = await host.call('companion.remembers', { companion: bot.id })
     assert.deepEqual(memories.map(({ text, replacedBy }: any) => [text, replacedBy]), [['Lives in Bern', 3], ['Likes short answers', undefined], ['Lives in Basel', undefined]])
+
+    // The person puts one right, and says why.
+    await host.call('companion.keep', { companion: bot.id, text: 'Likes to hear all of it', replaces: 2, why: 'short ones left too much out' })
+    const { memories: now } = await host.call('companion.remembers', { companion: bot.id })
+    assert.deepEqual(now.map(({ text, replacedBy, why, isOnPage }: any) => [text, replacedBy, why, isOnPage]).slice(1), [['Likes short answers', 4, 'short ones left too much out', false], ['Lives in Basel', undefined, undefined, true], ['Likes to hear all of it', undefined, undefined, true]])
     await host.close()
   })
 
