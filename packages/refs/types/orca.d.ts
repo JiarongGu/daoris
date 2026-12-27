@@ -178,6 +178,7 @@ export type SessionOptions = {
 export type JournalDatabase = { readonly journal: unique symbol }
 /** What a conversation was told to run on. Orca fills in what nobody chose with what it ran on. */
 export type SessionRecord = {
+  sessionId: string
   provider: string
   location: Location
   accountHome: AccountHome
@@ -209,11 +210,16 @@ export type HostNeeds = {
   resolveEnvironment?(): Promise<NodeJS.ProcessEnv>
   /** Laid over that environment for one maker's agents. */
   resolveAgentLaunchEnv(agent: string): Record<string, string>
+  /** What tools of somebody else's an agent has, asked as it is started. */
+  resolveSessionToolServers?(record: SessionRecord, ...about: readonly never[]): Promise<ToolServers>
   turnContext: Record<'plan' | 'launchUpdate', (sessionId: string, message: SendBody, held?: string | null, ...about: readonly never[]) => Promise<Ahead | null>> & {
     /** What goes with one message of the person's, whatever the turn. */
     mentions?(sessionId: string, message: SendBody): Promise<string | null>
   }
 }
+export type ToolServers = { readonly tools: unique symbol }
+/** With `server` beside them, for an agent of that maker. */
+export declare function withToolServer(theirs: ToolServers | undefined, server?: { name: string; url: string; token: string }, agent?: string): ToolServers
 export declare function setHostNeeds(more: (theirs: HostNeeds) => HostNeeds): void
 
 /** Orca's runtime, as far as Daoris takes it by name. The rest is asked through its dispatcher. */
@@ -262,10 +268,14 @@ export declare function prepareOrcadCliLauncher(): Promise<void>
 export declare function getOrcadCliLauncherPath(): string | null
 
 /** The kernel, as Orca asks it. See ../src/arranging.ts. */
+type Passing = { kind: 'post' | 'answer' | 'mail' | 'work'; place: string; from: string; text: string; named: boolean; among: readonly string[]; there?: readonly string[] }
 export declare function setArranging(how: {
-  pass(said: { kind: 'post' | 'answer' | 'mail' | 'work'; place: string; from: string; text: string; named: boolean; among: readonly string[] }, usual: readonly string[]): readonly string[]
+  choose(said: Passing, usual: readonly string[]): readonly string[]
+  tell(said: Passing, to: readonly string[]): void
   begin(turn: { session: string; from: string }): Promise<void>
 }): void
+/** Whatever is sent to a room meanwhile is for these, whoever its words name. */
+export declare function sendTo<T>(to: readonly string[], send: () => T): T
 /** The makers whose agents a helper can be. */
 export declare function setHelpers(makers: () => readonly string[]): void
 
@@ -294,13 +304,25 @@ export declare function isStarterSoul(soul: string): boolean
 export declare function parseBotMemoryFacts(text: string): { line: number; text: string; date: string | null }[]
 /** Who changed what is remembered. */
 export type MemoryAuthor = { kind: 'chat' | 'kept' | 'owner' | 'bot' | 'undo' | 'tidy-up' }
-export declare function setMemoryHears(hears: (botId: string, by: MemoryAuthor, change: { added: readonly { line: string }[]; removed: readonly { line: string }[] }) => void): void
+export declare function setMemoryHears(hears: (botId: string, by: MemoryAuthor, change: MemoryChange) => void): void
+/** Lines of the page that came, and those that went. */
+export type MemoryChange = { added: readonly { line: string }[]; removed: readonly { line: string }[] }
+/** `memory` is the page as it was read before the night, `fresh` how much a night may put on it, and `leaves` how many of so many lines may only leave it. */
 export declare function setNight(night: {
-  ask(folder: string, chats: readonly { title: string | null; lines: { by: 'owner' | 'bot'; text: string }[] }[], today: string): Promise<string>
-  take(botId: string, reply: string): Promise<{ page: string; learned: string[]; replaced: string[] }>
+  ask(folder: string, given: { memory: string; chats: readonly { title: string | null; lines: { by: 'owner' | 'bot'; text: string }[] }[]; today: string; fresh: number }): Promise<{ question: string; day: string }>
+  read(botId: string, reply: string, given: { memory: string; today: string; fresh: number; leaves(lines: number): number }): Promise<{ page: string; replaced: string[]; keep(made: MemoryChange): Promise<void> }>
 }): void
 export declare const WITH_FILES: string
 
+/** Something a bot has under way, while it needs the person. `text` is all it asks, with each decision and its answers in words. */
+export type BotItem = {
+  uid: string
+  owner: { botId: string }
+  title: string
+  chat: { id: string }
+  question: { eventId: string; text: string; decisions?: { question: string; replies: { label: string; detail?: string; recommended: boolean }[]; multi?: true }[] } | null
+  lastActivityAt: number
+}
 /** One turn that somebody took in a room. Without `reply` it is still at it, and with null it ended without a word. */
 export type RoomTurn = { operationId: string; botId: string; botName: string; agent: string; sessionId: string; error?: string; reply?: string | null; outcome?: string; durationMs?: number; endedAt?: number; answer?: string; continuedBy?: string; openerKeepsTurn?: true; mailbox?: true; workerDispatchIds?: string[] }
 /** One line in a room: the person's, or a member's that woke others. */

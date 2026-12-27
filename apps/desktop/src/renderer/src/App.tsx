@@ -5,7 +5,7 @@ import { ConversationProvider, useConversationSettings, type ConversationEntry, 
 import { Button, Center, Empty, ErrorState, IconButton, Loading, Row, Shortcut, Stack, Text, useTheme } from "@daoris/ui/foundation";
 import { CommandPalette, Dialog, floating, HistoryButtons, Menu, TitleBar, useCommands, useWorkspace, Workspace, type Command, type MenuEntryList, type PaletteSource, type WorkspaceView } from "@daoris/ui/navigation";
 import { joinOutputs, OutputsProvider, withReplyOutputs, type OutputItem, type OutputsView } from "@daoris/ui/outputs";
-import { whole } from "./core/calls.ts";
+import { whole, within } from "./core/calls.ts";
 import { DeskContext, startWith, titleOf, useDesk, type Desk, type Start, type Stop } from "./core/desk.ts";
 import { keep, kept, useKept } from "./core/kept.ts";
 import { usePeople } from "./core/people.ts";
@@ -75,17 +75,18 @@ function Finder({ open, onOpenChange }: { open: boolean; onOpenChange: (open: bo
 }
 
 const nothing: readonly Changed[] = [];
-/** What has changed in the folder that a conversation is about since it began. It is looked at again whenever somebody is done there. */
+/** What has changed since a conversation began, in the folder it is about and in the homes of the companions in it. It is looked at again whenever somebody
+ *  is done there. */
 function useChanged(room: Room | undefined, entries: readonly ConversationEntry[]): readonly Changed[] {
-  const project = useStore(state => room?.project ?? (state.home?.workspaces.some(({ folder }) => folder === room?.folder) ? state.home.id : undefined)), since = Number(entries.find(({ at }) => at !== undefined)?.at), done = entries.findLast(({ kind }) => kind === "turn")?.id, [found, find] = useState<{ project: string; changed: readonly Changed[] }>();
+  const project = useStore(state => room?.project ?? (state.home?.workspaces.some(({ folder }) => folder === room?.folder) ? state.home.id : undefined)), since = Number(entries.find(({ at }) => at !== undefined)?.at), done = entries.findLast(({ kind }) => kind === "turn")?.id, id = room?.id, folder = room?.folder ?? "", whose = room?.seats.flatMap(({ companion }) => companion ?? []).join(), [found, find] = useState<{ id: string; changed: readonly Changed[] }>();
   useEffect(() => {
-    if (project === undefined || done === undefined || Number.isNaN(since)) return;
+    if (id === undefined || !project && !whose || done === undefined || Number.isNaN(since)) return;
     let gone = false;
     // What a program still writes as it ends is there then too.
-    const late = setTimeout(() => void call("project.changed", { project, since }).then(changed => { if (!gone) find({ project, changed }); }, () => {}), 300);
+    const late = setTimeout(() => void call("talk.changed", { project, companions: whose?.split(",").filter(Boolean), since }).then(changed => { if (!gone) find({ id, changed: changed.map(one => ({ ...one, path: within(one.path, folder) })) }); }, () => {}), 300);
     return () => { gone = true; clearTimeout(late); };
-  }, [project, since, done]);
-  return found && found.project === project ? found.changed : nothing;
+  }, [id, project, whose, folder, since, done]);
+  return found && found.id === id ? found.changed : nothing;
 }
 
 /** The conversation of the room on screen, and what was made in it. */
@@ -168,7 +169,7 @@ export function App() {
   const room = at.to === "room" ? rooms.find(({ id }) => id === at.room) : undefined, { entries, outputs } = useTalk(room), folder = room?.folder ?? "";
   const waiting = useStore(state => state.waiting), isTold = useStore(state => state.rooms.length > 0 && state.rooms.every(({ seats }) => seats.every(({ asks, session }) => !asks || !!state.sessions[session])));
   // What was begun as an answer goes with what it was to answer, once it is known what waits.
-  useEffect(() => { const all = Object.entries(kept("replies")), left = all.filter(([id]) => waiting.some(one => one.id === id)); if (isTold && left.length < all.length) keep("replies", Object.fromEntries(left)); }, [waiting, isTold]);
+  useEffect(() => { const all = Object.entries(kept("replies")), left = all.filter(([id]) => waiting.some(one => id.startsWith(`${one.id}/`))); if (isTold && left.length < all.length) keep("replies", Object.fromEntries(left)); }, [waiting, isTold]);
 
   useEffect(() => { showRoom(at.to === "room" ? at.room : undefined); }, [at]);
   // What the keys were on can be gone with the place that was left. They go on from the new one.

@@ -1,14 +1,12 @@
 // The kernel in Orca's place: who does something and when is asked of it wherever Orca would say, and whoever listens hears what is said there.
 // Everything else here is only who there is to choose from, and which arrangement the person wants.
 import { ARRANGEMENTS, openKernel, type ArrangementName, type Heard, type Who } from '@daoris/kernel'
-import { setArranging, setHelpers, tuiAgentDisplayName, type Bot } from '@daoris/refs/orca'
-import type { Orca } from './orca.ts'
+import { setArranging, setHelpers, tuiAgentDisplayName } from '@daoris/refs/orca'
+import { companionIn, conversation, roomOf, workspaceOf, type Orca } from './orca.ts'
 import type { openSettings } from './settings.ts'
 
 /** So much of what a companion overheard is told with the next words to them, the newest. */
 const OVERHEARD = { lines: 40, characters: 600 }
-
-export const workspaceOf = ({ folderWorkspaceId }: Pick<Bot, 'folderWorkspaceId'>) => `folder:${folderWorkspaceId}`
 
 /** `makers` are those whose agents can be used, for a helper that nobody chose one for. */
 export function openArranging({ orca, settings, makers }: { orca: Orca; settings: ReturnType<typeof openSettings>; makers(): readonly string[] }) {
@@ -29,7 +27,18 @@ export function openArranging({ orca, settings, makers }: { orca: Orca; settings
     return bot ? { id, name: bot.name, maker: bot.agent, busy: [...working.values()].includes(workspaceOf(bot)) } : { id, name: tuiAgentDisplayName(id) ?? id, maker: id, busy: false }
   }
   setHelpers(makers)
-  setArranging({ pass: (said, usual) => kernel.pass({ ...said, among: said.among.map(who) }, usual), begin: (turn) => kernel.begin(turn) })
+  /** Whose conversation that is, where it is a companion's. Anybody else goes by the conversation they are in. */
+  const inIt = (session: string): string => companionIn(orca, session)?.id ?? session
+  setArranging({
+    choose: (said, usual) => kernel.choose({ ...said, among: said.among.map(who) }, usual),
+    tell(said, to) {
+      if (said.kind !== 'mail') return kernel.tell({ ...said, among: [] }, to)
+      const [place = said.place] = to
+      // Two members of a room can ask one another by mail. That is said there as well.
+      void roomOf(orca, [said.from, place]).catch(() => undefined).then((room) => kernel.tell({ ...said, place: room ?? place, from: inIt(said.from), among: [] }, to.map(inIt)))
+    },
+    begin: (turn) => kernel.begin(turn)
+  })
   const arrange = (name: ArrangementName) => kernel.arrange(ARRANGEMENTS[name]())
   arrange(settings.now.arrangement)
 
@@ -37,12 +46,16 @@ export function openArranging({ orca, settings, makers }: { orca: Orca; settings
   const overheard = new Map<string, Heard[]>()
   kernel.listen((heard) => {
     for (const [id, places] of Object.entries(settings.now.listens)) {
-      // Whoever is there is told of it by Orca, and nobody of their own words.
-      if (heard.from === id || heard.to.includes(id) || heard.among.some((one) => one.id === id) || !(places === 'all' || places.includes(heard.place))) continue
+      // Whoever it is for or who is there has it already, and nobody is told of their own words.
+      if (heard.from === id || heard.to.includes(id) || heard.there?.includes(id) || !(places === 'all' || places.includes(heard.place))) continue
       overheard.set(id, [...(overheard.get(id) ?? []), heard].slice(-OVERHEARD.lines))
     }
   })
-  const nameOf = (id: string) => (id === 'person' ? 'The person' : (bots().find((one) => one.id === id || id.includes(one.id))?.name ?? id))
+  function nameOf(id: string): string {
+    if (id === 'person') return 'The person'
+    const provider = conversation(id)?.provider
+    return bots().find((one) => one.id === id)?.name ?? tuiAgentDisplayName(provider ?? id) ?? 'a helper'
+  }
 
   return {
     kernel,
@@ -52,6 +65,8 @@ export function openArranging({ orca, settings, makers }: { orca: Orca; settings
       arrange(name)
       settings.change({ arrangement: name })
     },
+    /** The person said this to somebody alone, in that conversation. */
+    said: (session: string, text: string): void => kernel.tell({ kind: 'words', place: session, from: 'person', text, named: true, among: [] }, [inIt(session)]),
     /** Has a companion hear what is said where they are not: in these rooms or conversations, or everywhere. */
     listen({ companion, to }: { companion: string; to: 'all' | string[] }): void {
       const { [companion]: _, ...others } = settings.now.listens

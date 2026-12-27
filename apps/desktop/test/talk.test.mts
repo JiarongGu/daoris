@@ -120,8 +120,8 @@ test("what was chosen for new work stays until it has begun, and it begins with 
     if (name === "settings.read") return { permissions: "auto", listens: {} };
     if (name === "project.open") return { project: "new", workspace: "new-own" };
     if (name === "orca.act") { done.push([params.method, params.fields]); return {}; }
+    if (name === "project.about" || name === "room.say") { done.push([name, params]); return {}; }
     if (name !== "orca.call") return [];
-    if (params.method === "bots.groups.list") return { groups: [{ id: "g", revision: 3 }] };
     done.push([params.method, params.params]);
     return { sessionId: "s", group: { id: "g", revision: 1 } };
   };
@@ -132,9 +132,11 @@ test("what was chosen for new work stays until it has begun, and it begins with 
   const [, nowhere] = await began({});
   assert.deepEqual([nowhere[0]![1].worktree, nowhere[0]![1].options], ["id:home-own", { permissionMode: "auto" }], "what belongs to no project has a folder too, and may do what everybody may");
   const [one, withOne] = await began({ people: ["ann"], place: { project: "photos" } });
-  assert.deepEqual([one, withOne.map(([method]) => method), withOne[0]![1], text(withOne[1]![1])], ["s", ["bots.session.start", "agentSession.send"], { botId: "ann" }, "In photos\n\nGo on."]);
+  assert.deepEqual([one, withOne.map(([method]) => method), withOne[0]![1], withOne[1]![1], text(withOne[2]![1])], ["s", ["bots.session.start", "project.about", "agentSession.send"], { botId: "ann" }, { id: "s", project: "photos" }, "In photos\n\nGo on."]);
+  assert.deepEqual((await began({ people: ["ann"], place: { project: "photos" }, alone: true }))[1][1]![1], { id: "s", project: "photos", alone: true });
+  assert.deepEqual((await began({ people: ["ann"] }))[1][1]![1], { id: "s" }, "a conversation that was begun before and never spoken in is about nothing now");
   const [several, withTwo] = await began({ people: ["ann", "kai"] }, "Dinner on Friday\nfor six");
-  assert.deepEqual([several, withTwo.map(([method, { name, botIds, text, revision }]) => [method, name ?? text, botIds ?? revision])], ["g", [["bots.groups.create", "Dinner on Friday", ["ann", "kai"]], ["bots.groups.send", "Dinner on Friday\nfor six", 3]]]);
+  assert.deepEqual([several, withTwo.map(([method, { name, botIds, text, to, id }]) => [method, name ?? text ?? id, botIds ?? to])], ["g", [["bots.groups.create", "Dinner on Friday", ["ann", "kai"]], ["project.about", "g", undefined], ["room.say", "Dinner on Friday\nfor six", []]]]);
 });
 
 test("models that take long to be read are waited for, and where nothing came of it the person has them read again by looking for one", async () => {
@@ -198,6 +200,37 @@ test("a conversation stays in the list while others are told of, and one that fo
   assert.deepEqual(listed(), [["b", "Do b"]]);
 });
 
+test("what a companion wants decided waits for the person as a question does, and is answered on what it is about", async () => {
+  const { now, readCompanions } = await load("store"), ann = { id: "ann", name: "Ann", maker: "one", folder: "D:/ann", workspace: "folder:ann", chat: "home", chats: ["home"] }, asked: object[] = [];
+  const item = { uid: "u", owner: { botId: "ann" }, title: "Dinner", chat: { id: "home" }, lastActivityAt: 5, question: { eventId: "e2", text: "There is one tree left.\n\nPear or plum?\n   - Pear", decisions: [{ question: "Pear or plum?", replies: [{ label: "Pear", recommended: true }, { label: "Plum", recommended: false }] }] } };
+  host.call = async (name, params) => { if (name === "companion.list") return [ann]; asked.push(params); return { items: [structuredClone(item)] }; };
+  await readCompanions();
+  const [first] = now().waiting;
+  assert.deepEqual([first.room.id, first.seat.name, first.item.body.questions.map(({ question, options }: any) => [question, options.map(({ label }: any) => label)])], ["home", "Ann", [["Pear or plum?", ["Pear", "Plum"]]]]);
+  assert.deepEqual(asked, [{ method: "bots.items.owner.list", params: { botId: "ann", needsYouOnly: true, everyone: true } }]);
+  await readCompanions();
+  assert.equal(now().waiting[0].item, first.item, "an answer that is being written stays with it");
+  host.call = async name => name === "companion.list" ? [ann] : { items: [] };
+  await readCompanions();
+  assert.deepEqual(now().waiting, []);
+});
+
+test("a conversation from before can only be read, and words that were not sent there are kept and go into a new one", async () => {
+  const { now, readSettings } = await load("store"), { kept, keep } = await load("kept"), { goOnFrom, unsentIn } = await load("before"), left = { rooms: [{ id: 12, name: "Holiday", sessions: ["old"], unsaid: [{ text: "And the wine?", files: ["D:/kept/list.txt"] }] }] };
+  host.call = async name => name === "settings.read" ? { permissions: "ask", listens: {}, about: {}, left } : [];
+  await readSettings();
+  notify("orca.told", { id: "status", event: { type: "status", session: { sessionId: "old", workspaceId: "D:\\photos", agent: "one", status: "idle", latestPrompt: "# Your work here\n\nthe person: Sort them.", updatedAt: 1 } } });
+  const room = now().rooms.find(({ id }: { id: string }) => id === "old");
+  assert.equal(room.first, "Sort them.");
+  assert.deepEqual([room.isBefore, room.name, now().rooms.find(({ id }: { id: string }) => id === "b").isBefore], [true, "Holiday", undefined]);
+  keep("drafts", { "room/12": ["Not sent yet"] });
+  keep("files", { "room/12": [{ id: "f", name: "sea.png", path: "D:/kept/sea.png" }] });
+  const unsent = unsentIn(left, kept("drafts"), kept("files"), []);
+  assert.deepEqual(unsent.map(({ id, room, draft, files }: any) => [id, room, draft, files.length]), [["room/12", "Holiday", ["Not sent yet"], 1], ["unsaid/12/0", "Holiday", ["And the wine?"], 1]]);
+  goOnFrom(room, unsent);
+  assert.deepEqual([kept("drafts"), kept("files").start.map(({ path }: { path: string }) => path), kept("before").done], [{ start: ["Not sent yet", "\n", "And the wine?"] }, ["D:/kept/sea.png", "D:/kept/list.txt"], ["unsaid/12/0"]]);
+});
+
 test("steps are read whole, or one by one as Claude's newer programs tell them, and go when something else is asked", () => {
   const step = (name: string, input: object, head = "") => row("a", 120, { kind: "tool-call", name, input, output: { head }, state: "completed" } as unknown as ItemBody), asked = row("b", 200, { kind: "message", role: "user", blocks: [] } as unknown as ItemBody);
   const steps = (...rows: Item[]) => stepsIn(rows).map(({ title, state }: { title: string; state: string }) => [title, state]);
@@ -230,7 +263,7 @@ test("in a room each one's work stands below the words it answers, what one aske
   const took = (botId: string, operationId: string, more = {}) => ({ botId, botName: botId, agent: "one", operationId, ...more }), said = (id: string, createdAt: number, author: object, text: string, turns: object[]) => ({ id, createdAt, author, text, turns });
   const lines = [said("1", 100, { kind: "owner" }, "Dinner on Friday.", [took("w", "t1", { reply: "Fish it is.\n@c Is Friday free?\nTell me.", outcome: "success", endedAt: 200, durationMs: 90 })]), said("2", 201, { kind: "bot", id: "w", name: "w" }, "w asked c", [took("c", "t2")])];
   const among = (turns: object, more = {}) => told(entriesOf({ room: { id: "g", group: {}, folder: "", seats: [{ ...seat, companion: "w" }, { ...checker, since: 202, ...more }] }, lines, sessions: { c: [turn("old", 50), row("old", 60, words("Before.")), turn("now", 202, "running"), row("now", 210, words("Let me look."))] }, turns, people, say }));
-  assert.deepEqual(among({ t1: [row("x", 120, write("completed")), row("x", 190, words("Fish it is."))] }), ["You: Dinner on Friday.", "Writer edit notice.md", "Writer: Fish it is.", "Writer done", "Writer asks Checker: Is Friday free? (working)", "Checker: Let me look.…"]);
+  assert.deepEqual(among({ t1: [row("x", 120, write("completed")), row("x", 190, words("Fish it is."))] }), ["You: Dinner on Friday.", "Writer edit D:\\work\\notice.md", "Writer: Fish it is.", "Writer done", "Writer asks Checker: Is Friday free? (working)", "Checker: Let me look.…"]);
   assert.deepEqual(among({}).slice(1, 3), ["Writer: Fish it is.\n@c Is Friday free?\nTell me.", "Writer done"], "before what is kept of it was read, what it said is there");
 
   // Stopped: its conversation says so first, and the room after that. What waits for the next turn has none of this one's.

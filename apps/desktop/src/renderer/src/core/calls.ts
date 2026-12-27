@@ -7,6 +7,9 @@ import { isCommand } from "./commands.ts";
 import type { Waiting } from "./store.ts";
 import type { Say } from "./words.ts";
 
+/** Before Orca kept the rooms, an agent was told more ahead of what was said there. Nobody said that, and it is not shown as if somebody had. */
+export const saidThere = (text: string) => /(?:^|\n)the person: ([^]*)$/.exec(text)?.[1] ?? text;
+
 /** What somebody asks leave for. */
 export interface Leave { tool?: string | undefined; command?: string | undefined; file?: string | undefined }
 type Made = Extract<ItemBody, { kind: "tool-call" | "diff" }>;

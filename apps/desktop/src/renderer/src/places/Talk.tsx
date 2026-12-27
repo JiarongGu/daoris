@@ -1,12 +1,13 @@
 // A conversation: what was said and done, what waits for the person, and the box to speak in.
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ActivityBar, Conversation, ConversationEmpty, ConversationFind, ConversationFlow, ConversationHeader, ConversationOutline, useConversationFind, useConversationSettings, useReadingPlace, type ConversationEntry, type ConversationFlowHandle, type ReadingPlace } from "@daoris/ui/conversation";
-import { Button, IconButton, useToast } from "@daoris/ui/foundation";
+import { Button, Callout, IconButton, useToast } from "@daoris/ui/foundation";
 import { useWorkspace } from "@daoris/ui/navigation";
 import { outputOfCall, OutputTasks, useOutputs } from "@daoris/ui/outputs";
 import { PromptChip, RecipientPicker, type PromptEditorHandle, type QueuedPrompt } from "@daoris/ui/prompt";
+import { goOnFrom, useUnsent } from "../core/before.ts";
 import { isUnread, mark, optionsOf, rename, roomDraft, setDraft, setPlace, speak, titleOf, useDesk, waitsIn } from "../core/desk.ts";
-import { giveFiles } from "../core/files.ts";
+import { dropFiles, giveFiles } from "../core/files.ts";
 import { kept, useKept } from "../core/kept.ts";
 import { usePeople } from "../core/people.ts";
 import { fillingOf, runsOf, type Runs } from "../core/running.ts";
@@ -16,6 +17,7 @@ import { doing } from "../core/talk.ts";
 import { useSay } from "../core/words.ts";
 import { stop } from "../parts/Beside.tsx";
 import { Box } from "../parts/Box.tsx";
+import { GoBack } from "../parts/GoBack.tsx";
 import { Held } from "../parts/Held.tsx";
 import { Teach, type Lesson } from "../parts/Learned.tsx";
 import { Next, setNext } from "../parts/Next.tsx";
@@ -36,8 +38,9 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
   const working = room.seats.filter(({ since }) => since !== undefined), [first, ...later] = waitsIn(room, waiting);
 
   const toast = useToast(), [lesson, teach] = useState<Lesson>(), failed = (why: Error) => { toast.show({ title: why.message, tone: "danger" }); };
-  /** Somebody can be told to remember something of any words here, whoever said them. Those who are here come first. */
-  const learn = (text: string) => { const here = new Set(room.seats.map(({ companion }) => companion)); teach({ whose: companions.toSorted((one, other) => Number(here.has(other.id)) - Number(here.has(one.id))), quote: text }); };
+  /** Somebody can be told to remember something of any words here, whoever said them, and so can the project. Those who are here come first. */
+  const here = new Set(room.seats.map(({ companion }) => companion)), learners = [...companions.toSorted((one, other) => Number(here.has(other.id)) - Number(here.has(one.id))).map(({ id, name }) => ({ is: "companion" as const, id, name })), ...project?.memory === "daoris" ? [{ is: "project" as const, id: project.id, name: project.name }] : []];
+  const unsent = useUnsent(), [backTo, goBack] = useState<{ item: string; text: string; files: readonly string[] }>();
 
   // What was new when the person came is marked, and with that they have seen it.
   const [readTo] = useState(() => isUnread(room, marks) ? marks[id]?.read ?? kept("since") : undefined), unreadFrom = readTo === undefined ? undefined : entries.find(({ kind, at = 0 }) => kind !== "turn" && Number(at) > readTo)?.id;
@@ -101,7 +104,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
         <OutputTasks />
         {!first && working.map(seat => !seat.waits && <AtWork key={seat.id} seat={seat} folder={room.folder || seat.folder} />)}
         {!first && alone && next?.maker && <Next room={id} seat={alone} maker={next.maker} />}
-        <Box key={id} draftId={draftId} editorRef={editor} placeholder={say.talk.placeholder} run={runs} still={still} now={alone?.maker} choice={next ?? alone} who={alone?.name} filling={filling}
+        {room.isBefore ? <Callout icon="archive" title={say.before.readOnly} actions={<Button size="sm" variant="outline" onClick={() => { goOnFrom(room, unsent); go({ to: "start" }); }}>{say.before.goOn}</Button>}>{unsent.some(({ sessions }) => sessions.includes(id)) ? say.before.withWords : undefined}</Callout> : <Box key={id} draftId={draftId} editorRef={editor} placeholder={say.talk.placeholder} run={runs} still={still} now={alone?.maker} choice={next ?? alone} who={alone?.name} filling={filling}
           onRun={choice => { void runOn(choice).catch(failed); }}
           activity={working.length ? "running" : "idle"} send={{ ways: ["queue", "steer"] }} onStop={() => stop(room)}
           notice={!first && working.map(seat => seat.waits && <Held key={seat.id} seat={seat} waits={seat.waits} />)}
@@ -109,15 +112,20 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
           request={first && <WaitingCard key={first.id} wait={first} more={later.length} drafted={!!draft} overComposer />} requestKey={first?.id}
           end={room.seats.length > 1 && <RecipientPicker people={recipients} everyone={say.talk.everyone} value={to.flatMap(id => recipients.find(one => one.seat === id)?.who.id ?? [])} onChange={ids => { choose(ids.flatMap(id => recipients.find(({ who }) => who.id === id)?.seat ?? [])); editor.current?.focus("end"); }} />}
           footer={project && <PromptChip icon="folder" folds onClick={() => go({ to: "settings", section: "projects" })}>{project.name}</PromptChip>}
-          onSend={send} />
+          onSend={send} />}
       </>}>
       <ConversationFlow key={id} ref={flow} entries={entries} loading={!isRead} folds={folds} together={room.seats.length > 1} unreadFrom={unreadFrom}
-        onOpenTarget={(target, call) => show(call, target)} onOpenChange={(path, call) => show(call, path)} onOpenAttachment={({ id }) => void bridge.open(id)} menu={({ text, state }) => companions.length && state !== "streaming" ? [{ id: "learn", label: say.learn.menu, icon: "bulb", onSelect: () => learn(text) }] : []}
+        onOpenTarget={(target, call) => show(call, target)} onOpenChange={(path, call) => show(call, path)} onOpenAttachment={({ id }) => void bridge.open(id)} menu={({ id: item, from, text, state, attachments }) => [
+          learners.length > 0 && state !== "streaming" && { id: "learn", label: say.learn.menu, icon: "bulb", onSelect: () => teach({ whose: learners, quote: text }) },
+          // Orca goes back in a conversation with one of them. In a room each has their own.
+          from.kind === "person" && !!alone && !room.isBefore && { id: "back", label: say.back.menu, icon: "undo", disabled: working.length > 0, onSelect: () => goBack({ item, text, files: attachments?.map(({ id }) => id) ?? [] }) },
+        ]}
         empty={<ConversationEmpty title={say.talk.empty} />}>
         {finding.open && <ConversationFind {...finding.bar} entries={entries} />}
         {!sidebar.over && <ConversationOutline flow={flow} entries={entries} />}
       </ConversationFlow>
     </Conversation>
+    <GoBack session={id} item={backTo?.item} onClose={() => goBack(undefined)} onBack={() => { setDraft(draftId, [backTo!.text]); dropFiles(draftId); giveFiles(draftId, backTo!.files); editor.current?.focus("end"); }} />
     <Teach lesson={lesson} onClose={() => teach(undefined)} onKept={() => toast.show({ title: say.learn.kept })} />
   </div>;
 }

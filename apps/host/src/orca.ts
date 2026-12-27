@@ -16,7 +16,9 @@ import {
   setAppEnvironment,
   startBackendCore,
   type Answer,
+  type Bot,
   type OrcaRuntime,
+  type Room,
   type SettingsStore
 } from '@daoris/refs/orca'
 import { randomUUID } from 'node:crypto'
@@ -112,6 +114,19 @@ export function conversations() {
   if (!host) throw new Error('the conversations are not open')
   return host
 }
+
+/** The workspace of a companion's home. */
+export const workspaceOf = ({ folderWorkspaceId }: Pick<Bot, 'folderWorkspaceId'>) => `folder:${folderWorkspaceId}`
+/** Whose agent is at work in a conversation, and where. Nothing where there is none of that name. */
+export const conversation = (sessionId: string) => getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)
+/** The companion whose conversation that is. */
+export function companionIn({ runtime }: Pick<Orca, 'runtime'>, sessionId: string): Bot | undefined {
+  const at = conversation(sessionId)?.location.workspaceId
+  return at === undefined ? undefined : runtime.parts.bots.bots.list().find((bot) => workspaceOf(bot) === at)
+}
+/** The room that one of these conversations is a member's of. */
+export const roomOf = async (orca: Pick<Orca, 'call'>, sessions: readonly string[]): Promise<string | undefined> =>
+  sessions.some((one) => one.startsWith('bot-group-member-')) ? ((await orca.call('bots.groups.list')).groups as Room[]).find(({ members }) => members.some(({ sessionId }) => sessions.includes(sessionId)))?.id : undefined
 
 export function value<T>(answer: Answer<T>): T {
   if (answer.ok) return answer.value

@@ -1,23 +1,28 @@
 // What a stand-in does in ./talk.test.ts, ./rooms.test.ts and ./companions.test.ts, whichever maker's it is. It goes by the last line it is told, and
-// writes down all that it hears: RUN[a command], WRITE[a file: a text], HAND[somebody: what they are to do], ASK[a command], SLOWLY. At night it says NIGHT.
+// writes down all that it hears: RUN[a command], WRITE[a file: a text], HAND[somebody: what they are to do], ASK[a command], KEEP[what is
+// to be known in the project], SLOWLY. At night it says what is in STAND_IN_NIGHT, and with STAND_IN_AWAY its page is gone by then.
 import { execFile } from 'node:child_process'
-import { appendFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, renameSync, writeFileSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const did = (what) => appendFileSync(process.env.STAND_IN_LOG, `${JSON.stringify(what)}\n`)
 const run = (command) => new Promise((done) => execFile(command, { shell: true, windowsHide: true }, (error, out, err) => done(`${error ? `exit ${error.code} ` : ''}${out}${err}`)))
 
 /** `told` is what it was started with, where its maker takes that apart from the words. */
-export default async function act({ agent, heard, told, write, mayRun }) {
-  did({ agent, pid: process.pid, session: process.env.ORCA_AGENT_SESSION_ID, cwd: process.cwd(), heard, told })
-  if (heard.startsWith('It is night')) return write(process.env.STAND_IN_NIGHT)
+export default async function act({ agent, heard, told, tools, write, mayRun, tool }) {
+  did({ agent, pid: process.pid, session: process.env.ORCA_AGENT_SESSION_ID, cwd: process.cwd(), heard, told, tools })
+  if (heard.startsWith('It is night')) {
+    if (process.env.STAND_IN_AWAY) renameSync('MEMORY.md', 'MEMORY.away')
+    return write(process.env.STAND_IN_NIGHT)
+  }
   const last = heard.split(/\r?\n/).filter((line) => line.trim()).at(-1) ?? '', order = (name) => new RegExp(`${name}\\[(.*?)\\]`).exec(last)?.[1]
-  const command = order('RUN'), file = order('WRITE'), handed = order('HAND'), asked = order('ASK')
+  const command = order('RUN'), file = order('WRITE'), handed = order('HAND'), asked = order('ASK'), kept = order('KEEP')
   if (command) {
     const out = await run(command)
     did({ agent, command, out })
     return write(`It ran: ${out.trim().slice(0, 300)}`)
   }
+  if (kept) return write(tools.includes('daoris') ? await tool('remember', { text: kept, always: true, replaces: [] }) : 'I have no tool for that.')
   if (asked) return write((await mayRun(asked)) ? 'I may.' : 'I may not.')
   if (file) {
     const [name, text] = file.split(': ')

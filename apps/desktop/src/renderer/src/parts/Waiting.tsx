@@ -8,7 +8,8 @@ import { givenTo, leaveIn, leaveOf } from "../core/calls.ts";
 import { keep, kept, useKept } from "../core/kept.ts";
 import { usePeople } from "../core/people.ts";
 import { askedAbout, type Asked } from "../core/questions.ts";
-import { act, useStore, type Waiting } from "../core/store.ts";
+import { act, orca, readItems, useStore, type Waiting } from "../core/store.ts";
+import { botItemAnswersText } from "@daoris/refs/orca-tools";
 import { useSay, type Say } from "../core/words.ts";
 
 /** What is longer is told by its beginning on the card, and whole below it. */
@@ -40,11 +41,23 @@ export const WaitingCard = (props: CardProps) => props.wait.item.body.kind === "
 
 const answer = ({ item, seat }: Waiting, kind: "Approval" | "Question", fields: object) => act(`respondTo${kind}`, seat.session, { itemId: item.itemId, expectedRevision: item.revision, ...fields });
 
+/** On something a companion has under way it goes there, and Orca has them go on with it. */
+async function answerItem({ of }: Waiting, given: Readonly<Record<string, QuestionAnswer>>) {
+  const { uid, owner: { botId }, question } = of!, { decisions = [], eventId: questionId } = question!, said = (at: number) => { const { options = [], text } = given[at] ?? {}; return [...options, ...text?.trim() ? [text.trim()] : []].join(", ") || null; };
+  await orca("bots.items.owner.comment", { botId, item: uid, questionId, requestId: crypto.randomUUID(), text: decisions.length ? botItemAnswersText({ body: "", decisions }, decisions.map((_, at) => said(at))) : said(0) ?? "" });
+  await readItems();
+}
+/** What is said around the decisions, which stand on the card themselves. */
+function aroundIn({ title, question }: NonNullable<Waiting["of"]>) {
+  const { text, decisions = [] } = question!, [first] = decisions, at = first ? text.indexOf(decisions.length > 1 ? `1. ${first.question}` : first.question) : text.length;
+  return [title, (at < 0 ? text : text.slice(0, at)).trim()].filter(Boolean).join("\n\n");
+}
+
 function Asks({ wait, overComposer, body: { question, questions, options, freeTextQuestionId } }: CardProps & { body: Question }) {
-  const from = usePeople().seat(wait.seat), { reply, write } = useReply(wait.id), asked = questions ?? [{ id: "q1", question, options, freeTextQuestionId }];
-  return <QuestionRequest overComposer={overComposer} questions={asked.map(one => ({ id: one.id, from, title: one.question, state: "waiting", options: one.options.map(({ id, label }) => ({ id, label })), open: !one.options.length || !!one.freeTextQuestionId }))}
+  const from = usePeople().seat(wait.seat), { reply, write } = useReply(wait.id), asked = questions ?? [{ id: "q1", question, options, freeTextQuestionId }], { of } = wait, repliesOf = (at: number) => of?.question?.decisions?.[at];
+  return <QuestionRequest overComposer={overComposer} questions={asked.map((one, at) => ({ id: one.id, from, title: one.question, state: "waiting", ...of && { description: aroundIn(of), multiple: repliesOf(at)?.multi }, options: one.options.map(({ id, label }, n) => ({ id, label, description: repliesOf(at)?.replies[n]?.detail, recommended: repliesOf(at)?.replies[n]?.recommended })), open: !one.options.length || !!one.freeTextQuestionId }))}
     answers={Object.fromEntries(asked.flatMap(({ id }) => { const given = reply(id); return given ? [[id, given]] : []; }))} onAnswersChange={given => { for (const { id } of asked) write(id, given[id]); }}
-    onSubmit={given => answer(wait, "Question", { answers: asked.map(({ id }) => { const { options = [], text } = given[id] ?? {}; return { questionId: id, optionIds: [...options], ...!options.length && text && { other: text } }; }) })} />;
+    onSubmit={given => of ? answerItem(wait, given) : answer(wait, "Question", { answers: asked.map(({ id }) => { const { options = [], text } = given[id] ?? {}; return { questionId: id, optionIds: [...options], ...!options.length && text && { other: text } }; }) })} />;
 }
 
 function Leave({ wait, more, about, overComposer, drafted, item }: CardProps & { item: Item & { body: Approval } }) {

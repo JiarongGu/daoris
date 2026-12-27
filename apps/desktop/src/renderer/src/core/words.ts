@@ -9,7 +9,7 @@ const zh = {
   host: { starting: "正在打开…", gone: "后台停了，正在做的事都停在原处。", closed: "后台自己关了，东西都存好了。", again: "重新打开" },
   start: {
     ask: "今天想一起做什么？", askIn: (project: string) => `在 ${project} 里做什么？`, withWho: (who: string) => `想和${who}聊什么？`, withWhoIn: (who: string, project: string) => `想和${who}在 ${project} 里做什么？`,
-    placeholder: "想聊点什么，或交代一件事…", people: "伙伴", place: "选择项目或文件夹", nowhere: "不归项目", nowhereNote: "文件放在道衍自己的目录里",
+    placeholder: "想聊点什么，或交代一件事…", people: "伙伴", place: "选择项目或文件夹", nowhere: "不归项目", nowhereNote: "文件放在道衍自己的目录里", known: "带上项目的记忆", without: "不带项目的记忆", knownNote: "大家在这个项目里学到的。伙伴自己记得的总带着",
     connect: "登录一个账号就可以开始", manage: "管理账号", needAccount: "先登录一个账号", active: "进行中", results: "结果", all: (n: number) => `全部 ${n} 个`, less: "收起",
     tries: ["帮我把周末要做的事排一下", "写一份给邻居的停水通知", "看看这个项目现在做到哪一步了"], another: "换一个",
   },
@@ -49,9 +49,18 @@ const zh = {
   },
   overview: { title: "概览", steps: "步骤", tasks: "后台", silent: "它没有说输出写在哪里，这里看不到内容。", place: "文件夹", people: "谁在做", ownFolder: "会话文件", made: "产出", git: "仓库", plain: "不是仓库，没有版本可以回去", remembers: "记得什么" },
   learn: {
-    menu: "让伙伴记住", title: "让它记住", about: (words: string) => `由这句话来的：“${words}”`, own: "它自己的，换项目、换厂家都带着", keep: "记住", kept: "记住了，从下一轮起算数", by: { "the person": "你", "they themselves": "它自己", "a night": "夜里整理", "taken back": "撤回来的", "the page": "它自己" } as Record<string, string>,
+    menu: "记住这句", title: "记住", shared: "这个项目的，在里面干活的都看得到", about: (words: string) => `由这句话来的：“${words}”`, own: "它自己的，换项目、换厂家都带着", keep: "记住", kept: "记住了，从下一轮起算数", by: { "the person": "你", "they themselves": "它自己", "a night": "夜里整理", "taken back": "撤回来的", "the page": "它自己" } as Record<string, string>,
   },
-  remove: { action: "移除", ask: (name: string) => `移除“${name}”？`, note: "以后挑不到它了，它记得的也一起没有了。它的文件夹留着。", project: "以后不再列出来。文件夹和里面的文件一个也不动，对话都还在。" },
+  back: {
+    menu: "退回到这句之前", ask: "退回到这句之前？", note: "这句和它后面说的、做的，都从对话里拿掉。这句话会放回输入框里。", action: "退回", files: "文件也放回那时的样子", filesNote: "下面这些会变，你自己后来改的也算在内。", looking: "正在看哪些文件会变…", same: "文件和那时一样，不用放回。", stay: "文件留着现在的样子：这里没有存下那时的。", more: (n: number) => `还有 ${n} 个`,
+    changes: { overwritten: "改回去", deleted: "拿掉", "brought back": "放回来" },
+  },
+  before: {
+    kind: "升级前的", pageNote: "道衍换过底子。哪些和原来不一样，没带过来的在哪儿。", notice: "道衍换了底子，有几样和原来不一样", waits: (n: number) => `有 ${n} 段话你写了没发出去，都留着`, look: "看看", unsent: "没发出去的话", take: "放进新对话", drop: "不要了", files: (n: number) => `${n} 个文件`, onlyFiles: (n: number) => `${n} 个文件，没有写字`, changed: "和原来不一样的",
+    rooms: (n: number) => `原来的 ${n} 段对话都在列表里，只能看。要接着做，在那段对话里点“开新的接着做”。`, kept: (name: string, mode: string) => `${name}能做什么和原来一样：“${mode}”。`, everybody: (roles: string, mode: string) => `你给“${roles}”选过“${mode}”。职责没有了，所以现在谁都照“${mode}”，在“常规”里可以改。`, renamed: (was: string, name: string) => `有两位都叫${was}，后一位现在叫${name}。`, folder: (name: string, folder: string) => `“${name}”原来没有文件夹，或者找不到了，现在用 ${folder}。`,
+    roles: "原来的职责", rolesNote: "现在没有职责这一层了。要用的话，把下面的字放进伙伴的性子里。", records: "原来的记录", listed: "升级前的，只能看", file: "一个字没动，都在这个文件里。", readOnly: "这是升级前的对话，只能看", withWords: "你写了没发出去的话会一起带过去", goOn: "开新的接着做",
+  },
+  remove: { action: "移除", ask: (name: string) => `移除“${name}”？`, note: "以后挑不到它了，它记得的也一起没有了。它的文件夹留着。", project: "以后不再列出来。文件夹和里面的文件一个也不动，对话和记得的都还在，再加回来就又看得到。" },
   members: { title: "成员", companions: "伙伴", resting: "没有在做的事", none: "还没有伙伴。伙伴有自己的名字和性子，记得自己的经历，在哪个项目里都是同一位。" },
   settings: {
     title: "设置", back: "返回",
@@ -79,7 +88,7 @@ const zh = {
   },
   held: { usedUp: (who: string, maker: string) => `${who}停在这里：${maker} 的额度用完了`, any: "有别的账号能用时，自己接着做", goesOn: (at: string) => `${at} 恢复，到点自己接着做`, accounts: "换个账号", again: "现在就再试", stop: "到点别接着做" },
   cast: {
-    name: "名字", nature: "性子", natureHelp: "是谁、做什么、说话和做事的样子。写给它自己看，它自己也会改。", maker: "由谁来做", model: "模型", modelDefault: "用那一家默认的", permission: "能做什么", listens: "旁听", listensHelp: "不在场的会议室和别人之间说的话，它也听得到，下次说话时知道。", listensAll: "哪里的都听", folder: "文件夹", face: "头像", facePick: "选一张图",
+    name: "名字", nature: "性子", natureHelp: "是谁、做什么、说话和做事的样子。写给它自己看，它自己也会改。", maker: "由谁来做", model: "模型", modelDefault: "用那一家默认的", permission: "能做什么", listens: "旁听", listensHelp: "不在场的会议室和别人之间说的话，它也听得到，下次说话时知道。", listensAll: "哪里的都听", rules: "规矩", rulesHelp: "在这个项目里干活都要遵守的。", memory: "学到的存在哪", memories: { daoris: "这台电脑上", documents: "项目自己的文档里", none: "不存" }, memoryHelp: { daoris: "只在道衍里，不动项目的文件。下面是记着的。", documents: "写在项目文件夹的 AGENTS.md 和 docs 里，跟着文件夹走。", none: "什么都不记。原来记着的留着，改回来就又用上。" }, folder: "文件夹", face: "头像", facePick: "选一张图",
     permissions: { ask: ["每次都问", "可以看，改文件、运行命令之前先问"], "accept-edits": ["可以改文件", "改文件不问，运行命令之前先问"], auto: ["自己判断", "多半不问，要不要问由那一家的程序判断"], "full-access": ["完全放行", "哪里的文件都能改，什么命令都能运行，都不问"] } as Record<string, [string, string]>, never: "这一家做事之前从来不问，所以总是完全放行", asEverybody: (what: string) => `照大家的：${what}`,
   },
   find: { placeholder: "搜索对话、项目、成员和设置", talks: "对话", projects: "项目", members: "成员", places: "去往" },
@@ -93,7 +102,7 @@ const en: typeof zh = {
   host: { starting: "Opening…", gone: "The background process has stopped. Everything stands where it was.", closed: "The background process has closed, and everything is kept.", again: "Start it again" },
   start: {
     ask: "What would you like done?", askIn: project => `What would you like done in ${project}?`, withWho: who => `What would you like to say to ${who}?`, withWhoIn: (who, project) => `What would you like done with ${who} in ${project}?`,
-    placeholder: "Ask a question or describe a task…", people: "Companions", place: "Choose a project or folder", nowhere: "No project", nowhereNote: "Files go to a folder of Daoris's own",
+    placeholder: "Ask a question or describe a task…", people: "Companions", place: "Choose a project or folder", nowhere: "No project", nowhereNote: "Files go to a folder of Daoris's own", known: "With the project's memory", without: "Without the project's memory", knownNote: "What was learned in this project by whoever worked in it. What a companion remembers of their own always comes along",
     connect: "Sign in to an account to begin", manage: "Manage accounts", needAccount: "Sign in to an account first", active: "Under way", results: "Results", all: n => `All ${n}`, less: "Show less",
     tries: ["Help me plan the weekend", "Write the neighbours a notice about the water being off", "Tell me how far this project has got"], another: "Another one",
   },
@@ -119,9 +128,18 @@ const en: typeof zh = {
   waiting: { title: "Waiting for you", none: "Nothing is waiting for you.", unsure: "Which step this is about is not certain. It may be one of these:", all: "What it was given", cut: bytes => `Too long: only this beginning was handed over, of ${bytes} bytes.`, given: {} },
   overview: { title: "Overview", steps: "Steps", tasks: "In the background", silent: "It has not said where its output goes, so there is nothing to see here.", place: "Folder", people: "Who is on it", ownFolder: "Conversation files", made: "Results", git: "Repository", plain: "No repository: nothing to go back to", remembers: "What they remember" },
   learn: {
-    menu: "Have a companion remember this", title: "Have it remembered", about: words => `From these words: “${words}”`, own: "Their own, in every project and with every maker", keep: "Remember it", kept: "Remembered. It holds from the next turn", by: { "the person": "You", "they themselves": "They themselves", "a night": "A night", "taken back": "Taken back", "the page": "They themselves" },
+    menu: "Remember this", title: "Have it remembered", shared: "This project's, for whoever works in it", about: words => `From these words: “${words}”`, own: "Their own, in every project and with every maker", keep: "Remember it", kept: "Remembered. It holds from the next turn", by: { "the person": "You", "they themselves": "They themselves", "a night": "A night", "taken back": "Taken back", "the page": "They themselves" },
   },
-  remove: { action: "Remove", ask: name => `Remove “${name}”?`, note: "They cannot be chosen any more, and what they remember goes with them. Their folder stays.", project: "It is not listed any more. Its folder and the files in it are not touched, and the conversations stay." },
+  back: {
+    menu: "Go back to before this", ask: "Go back to before this?", note: "These words and all that was said and done after them go from the conversation. The words are put in the box again.", action: "Go back", files: "Put the files back too", filesNote: "These would change, with what you changed in them yourself since.", looking: "Looking which files would change…", same: "The files are as they were then.", stay: "The files stay as they are now: how they were then was not kept here.", more: n => `and ${n} more`,
+    changes: { overwritten: "Changed back", deleted: "Taken away", "brought back": "Brought back" },
+  },
+  before: {
+    kind: "From before", pageNote: "Daoris runs on something else now. What is otherwise than it was, and where to find what did not come along.", notice: "Daoris runs on something else now, and a few things are otherwise", waits: n => n === 1 ? "Some words you had not sent are kept" : `Words you had not sent are kept, in ${n} places`, look: "Have a look", unsent: "Words not sent", take: "Put in a new chat", drop: "Let go", files: n => n === 1 ? "1 file" : `${n} files`, onlyFiles: n => n === 1 ? "1 file and no words" : `${n} files and no words`, changed: "What is otherwise",
+    rooms: n => `The ${n} conversations from before are in the list, to be read. To go on with one, press “Go on in a new one” there.`, kept: (name, mode) => `What ${name} may do is as it was: “${mode}”.`, everybody: (roles, mode) => `You had chosen “${mode}” for ${roles}. There are no roles any more, so everybody goes by “${mode}” now. It can be changed under General.`, renamed: (was, name) => `Two were called ${was}. The later one is ${name} now.`, folder: (name, folder) => `“${name}” had no folder, or it is gone. It has ${folder} now.`,
+    roles: "The roles there were", rolesNote: "There are no roles any more. What is of use can go into a companion's nature.", records: "The records from before", listed: "From before, to be read", file: "Not a word of them has changed. They are all in this file.", readOnly: "From before, and only to be read", withWords: "What you wrote and had not sent comes along", goOn: "Go on in a new one",
+  },
+  remove: { action: "Remove", ask: name => `Remove “${name}”?`, note: "They cannot be chosen any more, and what they remember goes with them. Their folder stays.", project: "It is not listed any more. Its folder and the files in it are not touched. The conversations and what was learned stay, and are there again once it is added again." },
   members: { title: "Members", companions: "Companions", resting: "At rest", none: "There are no companions yet. A companion has a name and a nature, keeps its own experience and is the same one in every project." },
   settings: {
     title: "Settings", back: "Back",
@@ -149,7 +167,7 @@ const en: typeof zh = {
   },
   held: { usedUp: (who, maker) => `${who} has stopped here: ${maker} is used up`, any: "Goes on by itself when another account has room", goesOn: at => `Back at ${at}, and goes on by itself then`, accounts: "Another account", again: "Try again now", stop: "Do not go on then" },
   cast: {
-    name: "Name", nature: "Nature", natureHelp: "Who they are, what they do, how they speak and go about things. They read this themselves, and change it too.", maker: "Whose agent", model: "Model", modelDefault: "The maker's default", permission: "What it may do", listens: "Listens in", listensHelp: "They also hear what is said in rooms they are not in and between others, and know of it when you next speak to them.", listensAll: "Everywhere", folder: "Folder", face: "Face", facePick: "Choose a picture",
+    name: "Name", nature: "Nature", natureHelp: "Who they are, what they do, how they speak and go about things. They read this themselves, and change it too.", maker: "Whose agent", model: "Model", modelDefault: "The maker's default", permission: "What it may do", listens: "Listens in", listensHelp: "They also hear what is said in rooms they are not in and between others, and know of it when you next speak to them.", listensAll: "Everywhere", rules: "Rules", rulesHelp: "What everybody who works in this project keeps to.", memory: "Where what is learned is kept", memories: { daoris: "On this computer", documents: "In the project's documents", none: "Nowhere" }, memoryHelp: { daoris: "In Daoris alone. The project's files are not touched. What is kept stands below.", documents: "In AGENTS.md and docs of the project folder, and it travels with the folder.", none: "Nothing is kept. What was kept before stays, and is used again once this is changed back." }, folder: "Folder", face: "Face", facePick: "Choose a picture",
     permissions: { ask: ["Asks every time", "May look. Asks before it edits a file or runs a command"], "accept-edits": ["May edit files", "Edits files without asking, asks before it runs a command"], auto: ["Judges for itself", "Hardly asks. The maker's program judges when to"], "full-access": ["Full access", "May edit any file and run any command, and never asks"] }, never: "This maker's agent never asks before it acts, so it always has full access", asEverybody: what => `As for everybody: ${what}`,
   },
   find: { placeholder: "Search conversations, projects, members and settings", talks: "Conversations", projects: "Projects", members: "Members", places: "Go to" },

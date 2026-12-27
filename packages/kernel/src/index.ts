@@ -27,6 +27,8 @@ export type Said = {
   named: boolean
   /** Who could take it. Empty where that is settled, and then the answer changes nothing. */
   among: readonly Who[]
+  /** Who is there, by their ids, and has it anyhow. */
+  there?: readonly string[] | undefined
 }
 
 /** A turn that somebody is about to begin. */
@@ -55,7 +57,7 @@ export function openKernel(failed: (error: unknown) => void = console.error) {
   /** What was changed while something waited to begin lets it go. */
   let changed = new AbortController()
 
-  function decide(said: Said, usual: readonly string[]): readonly string[] {
+  function choose(said: Said, usual: readonly string[]): readonly string[] {
     if (!said.among.length || !arrangement.who) return usual
     try {
       const could = new Set(said.among.map(({ id }) => id)), to = [...new Set(arrangement.who(said, usual))]
@@ -68,6 +70,18 @@ export function openKernel(failed: (error: unknown) => void = console.error) {
     }
   }
 
+  function tell(said: Said, to: readonly string[]): void {
+    const heard = { ...said, to, at: Date.now() }
+    for (const [hear, { place = said.place, from = said.from, kinds = [said.kind] }] of listeners) {
+      if (place !== said.place || from !== said.from || !kinds.includes(said.kind)) continue
+      try {
+        hear(heard)
+      } catch (error) {
+        failed(error)
+      }
+    }
+  }
+
   return {
     /** Has things arranged this way from now on. */
     arrange(next: Arrangement): void {
@@ -77,17 +91,13 @@ export function openKernel(failed: (error: unknown) => void = console.error) {
     },
     /** Something is said. Asked once for each, and answers whom it goes to. */
     pass(said: Said, usual: readonly string[]): readonly string[] {
-      const to = decide(said, usual), heard = { ...said, to, at: Date.now() }
-      for (const [hear, { place = said.place, from = said.from, kinds = [said.kind] }] of listeners) {
-        if (place !== said.place || from !== said.from || !kinds.includes(said.kind)) continue
-        try {
-          hear(heard)
-        } catch (error) {
-          failed(error)
-        }
-      }
+      const to = choose(said, usual)
+      tell(said, to)
       return to
     },
+    /** Both of that by themselves: whom it is to go to, and later, once it was said, that it went to these. */
+    choose,
+    tell,
     /** Settles once a turn may begin. */
     async begin(turn: Turn): Promise<void> {
       const signal = AbortSignal.any([changed.signal, closing.signal])
@@ -112,11 +122,11 @@ export function openKernel(failed: (error: unknown) => void = console.error) {
 export const ARRANGEMENTS = {
   /** As Orca has it. */
   usual: (): Arrangement => ({}),
-  /** One who is at nothing just now, if whoever it would go to is busy. */
+  /** One who is at nothing just now, if whoever it would go to is busy. What goes to nobody goes to nobody. */
   free: (): Arrangement => ({
     who(said, usual) {
       const isBusy = (id: string) => said.among.find((one) => one.id === id)?.busy
-      if (said.named || !usual.every(isBusy)) return usual
+      if (said.named || !usual.length || !usual.every(isBusy)) return usual
       const [free] = said.among.filter(({ busy }) => !busy)
       return free ? [free.id] : usual
     }

@@ -7,9 +7,8 @@ import type { Start } from "./desk.ts";
 import type { KeptFile } from "./files.ts";
 import type { Choice } from "./store.ts";
 
-/** What the person has marked a conversation with. `read` is up to when they have seen it, and `project` what one with companions is about: they
- *  work from homes of their own. */
-export interface Marks { project?: string | undefined; pinned?: boolean | undefined; archived?: boolean | undefined; read?: number | undefined }
+/** What the person has marked a conversation with. `read` is up to when they have seen it. */
+export interface Marks { pinned?: boolean | undefined; archived?: boolean | undefined; read?: number | undefined }
 
 export interface Kept {
   language: "system" | "zh-CN" | "en";
@@ -21,6 +20,8 @@ export interface Kept {
   /** Tells the person when something waits for them and the window is not in front. */
   reminds: boolean;
   drafts: Readonly<Record<string, PromptDraft>>;
+  /** What the person has seen or done with of what came from before Orca kept the rooms: the notice of it, and words that nobody had heard yet. */
+  before: { seen?: true | undefined; done: readonly string[] };
   /** What the new work is to begin with whose words are among them. */
   start: Start;
   /** Answers that were begun, by the id of what they answer. */
@@ -39,7 +40,7 @@ export interface Kept {
 }
 
 const first: Kept = {
-  language: "system", marks: {}, since: Date.now(), next: {}, reminds: true, drafts: {}, start: { people: [] }, replies: {}, files: {}, places: {}, list: { groupBy: "time", sort: "recent", show: "all", projects: [] }, folded: {}, sidebar: true, beside: false, rail: {}, layout: null,
+  language: "system", marks: {}, since: Date.now(), next: {}, reminds: true, drafts: {}, before: { done: [] }, start: { people: [] }, replies: {}, files: {}, places: {}, list: { groupBy: "time", sort: "recent", show: "all", projects: [] }, folded: {}, sidebar: true, beside: false, rail: {}, layout: null,
 };
 const held = new Map<keyof Kept, unknown>(), readers = new Set<() => void>();
 
@@ -60,8 +61,7 @@ export function keep<Name extends keyof Kept>(name: Name, value: Kept[Name]) {
 
 // Everything that was there before this is not new to the person.
 if (localStorage.getItem("daoris.since") === null) keep("since", first.since);
-// Before Orca kept the rooms, these were by numbers that nothing has any more.
-for (const name of ["drafts", "files"] as const) { const all = kept(name), left = Object.entries(all).filter(([id]) => !/^room\/\d+$/.test(id)); if (left.length < Object.keys(all).length) keep(name, Object.fromEntries(left) as never); }
+// Before Orca kept the rooms, whom new work was with was by numbers that nothing has any more. Its words stay, and so do those of every room: see before.ts.
 if (kept("start").people.some(one => typeof one !== "string")) keep("start", first.start);
 
 export function useKept<Name extends keyof Kept>(name: Name): [Kept[Name], (value: Kept[Name]) => void] {

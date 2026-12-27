@@ -15,7 +15,8 @@ type Asked = Parameters<typeof theirs.startWorker>[0]
 function arranged(asked: Asked): Asked {
   const { agent, spec, task, from = '', terminal, retryOf, on } = asked
   if (terminal || retryOf || on) return asked
-  const usual = agent ? [agent] : [], [to] = arranging.pass({ kind: 'work', place: task ?? '', from, text: spec ?? '', named: agent !== undefined, among: makers() }, usual)
+  const usual = agent ? [agent] : [], said = { kind: 'work' as const, place: task ?? '', from, text: spec ?? '', named: agent !== undefined, among: makers() }, [to] = arranging.choose(said, usual)
+  arranging.tell(said, to === undefined ? [] : [to])
   return to === agent || to === undefined ? asked : ({ ...asked, agent: to } as Asked)
 }
 

@@ -14,7 +14,7 @@ export { prepareOrcadSecretStoreAndMigrate } from '../../../refs/orca/src/main/o
 export { DEFAULT_RPC_DISPATCH_CONFIG } from '../../../refs/orca/src/main/runtime/rpc/methods/eager-rpc-method-registry'
 export { ORCHESTRATION_CONTRACT_VERSION } from '../../../refs/orca/src/shared/orchestration/orchestration-runtime-capabilities'
 /** The kernel's way in: who does something, and when. Ours stand in for Orca's where it says so: see ../instead/list.ts. */
-export { setArranging } from './arranging'
+export { sendTo, setArranging } from './arranging'
 export { setHelpers } from '../instead/who-does-the-work'
 /** What a bot remembers, told of every change, and what a night makes of it. Ours stand in for Orca's: see ../instead/list.ts. */
 export { setMemoryHears } from '../instead/memory-record'
@@ -34,6 +34,8 @@ export { isStarterSoul } from '../../../refs/orca/src/shared/bot-soul'
 export { parseBotMemoryFacts } from '../../../refs/orca/src/shared/bot-memory-lines'
 /** What the session host is given beside what the runtime gives it. Ours stands in for Orca's: see ../instead/list.ts. */
 export { setHostNeeds } from '../instead/chat-host'
+/** One more tool server for a single conversation. */
+export { withToolServer } from './tool-server'
 /** A model by the name people know it by, out of what its maker's program calls it. */
 export { unlistedModelLabel as modelName } from '../../../refs/orca/src/shared/agent-session/options/model-catalog/model-id-label'
 /** What each agent is called. */

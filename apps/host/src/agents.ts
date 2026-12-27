@@ -1,12 +1,14 @@
 // The makers and their agents: which there are, what each is started with, what goes ahead of the words to it, and which models it offers.
 import {
   agentChatPermissionModes, modelName, setHostNeeds, STRUCTURED_AGENT_RUNTIME_METADATA, structuredAgentRuntimeMetadata, tuiAgentDisplayName, WITH_FILES,
-  type Bot, type HostNeeds, type Model, type SendBody
+  type HostNeeds, type Model, type SendBody
 } from '@daoris/refs/orca'
 import { createHash } from 'node:crypto'
 import { keepsAccounts } from './accounts.ts'
-import { workspaceOf } from './arranging.ts'
-import { conversations, type Orca } from './orca.ts'
+import type { Companions } from './companions.ts'
+import { companionIn, conversations, type Orca } from './orca.ts'
+import type { Projects } from './projects.ts'
+import type { openTools } from './tools.ts'
 
 export function agentNamed(agent: string): void {
   if (!structuredAgentRuntimeMetadata(agent)) throw new Error(`no agent is called ${agent}`)
@@ -21,7 +23,9 @@ const KEY = createHash('sha256').update(WITH_FILES).digest('hex').slice(0, 16)
 const wordsOf = ({ blocks }: SendBody) => blocks.map(({ text }) => text ?? '').join('\n')
 
 type Ahead = {
-  bots(): readonly Bot[]
+  orca(): Orca
+  projects: Projects
+  tools: ReturnType<typeof openTools>
   /** Whether that is a repository, so that git has what was there before. */
   hasGit(workspaceId: string): boolean
   /** Settles once programs are looked for where the person's shell finds them. */
@@ -30,18 +34,25 @@ type Ahead = {
   /** An agent is about to get words. */
   begins(sessionId: string, agent: string, effort: string | null): void
   /** What a companion is told with the person's words. */
-  brings(bot: Bot, words: string): Promise<(string | undefined)[]>
+  brings(bot: Parameters<Companions['brings']>[0], words: string): Promise<(string | undefined)[]>
 }
 /** Has Orca start and tell every agent as it is to be here. Before Orca is started. */
-export function prepareAgents({ bots, hasGit, programs, startedWith, begins, brings }: Ahead): void {
-  const botIn = (workspaceId: string) => bots().find((bot) => workspaceOf(bot) === workspaceId)
+export function prepareAgents({ orca, projects, tools, hasGit, programs, startedWith, begins, brings }: Ahead): void {
   setHostNeeds((theirs) => {
     const ahead = (which: 'plan' | 'launchUpdate'): HostNeeds['turnContext']['plan'] => async (sessionId, message, held, ...about) => {
       const plan = await theirs.turnContext[which](sessionId, message, held, ...about), { provider, options, location } = conversations().deps.store.getRecord(sessionId)!
       begins(sessionId, provider, options?.effort ?? null)
       // Where there is no git, nobody but the person writes over a file. A companion is told so among all else.
-      if (plan || held !== null || hasGit(location.workspaceId) || botIn(location.workspaceId)) return plan
-      return { text: WITH_FILES, instructionsKey: KEY, given() {} }
+      const goes = plan || held !== null || hasGit(location.workspaceId) || companionIn(orca(), sessionId) ? plan : { text: WITH_FILES, instructionsKey: KEY, given() {} }
+      const more = await projects.tells(sessionId, wordsOf(message)).catch((error) => console.error('an agent was told nothing of its project', error))
+      if (!more) return goes
+      return {
+        ...goes, text: [goes?.text, more.text].filter(Boolean).join('\n\n'),
+        given() {
+          goes?.given()
+          more.given()
+        }
+      }
     }
     return {
       ...theirs,
@@ -50,12 +61,13 @@ export function prepareAgents({ bots, hasGit, programs, startedWith, begins, bri
         return process.env
       },
       resolveAgentLaunchEnv: (agent) => startedWith(agent, theirs.resolveAgentLaunchEnv(agent)),
+      resolveSessionToolServers: tools.equip(theirs.resolveSessionToolServers),
       turnContext: {
         ...theirs.turnContext,
         plan: ahead('plan'),
         launchUpdate: ahead('launchUpdate'),
         async mentions(sessionId, message) {
-          const bot = botIn(conversations().deps.store.getConversation(sessionId)?.location.workspaceId ?? '')
+          const bot = companionIn(orca(), sessionId)
           return [await theirs.turnContext.mentions?.(sessionId, message), ...(bot ? await brings(bot, wordsOf(message)) : [])].filter(Boolean).join('\n\n') || null
         }
       }

@@ -24,6 +24,8 @@ export { editFilesFromToolPair } from '../../../refs/orca/src/shared/native-chat
 export { nativeChatEditFilePatchText } from '../../../refs/orca/src/shared/native-chat/tools/native-chat-edit-cards'
 /** A message in the form a conversation takes. */
 export { structuredAgentSessionSendBody } from '../../../refs/orca/src/shared/agent-session/requests/structured-agent-session-send-mutation'
+/** What the person answered to what a bot wants decided, in the words Orca reads the answers from. */
+export { botItemAnswersText } from '../../../refs/orca/src/shared/bots/items/bot-item-answer-lines'
 /** Whether a tool call may change something, read from its shell command where it has one. */
 export { toolCallHasSideEffects } from '../../../refs/orca/src/shared/agent-session/requests/tool-call-side-effects'
 /** The steps an agent keeps for itself, from a call that tells all of them. */

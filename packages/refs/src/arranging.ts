@@ -2,25 +2,29 @@
 // Without an answer it is as Orca has it.
 import { AsyncLocalStorage } from 'node:async_hooks'
 
-/** Something that is said, as the kernel takes it: see packages/kernel. `among` are the ids of those who could take it. */
-type Passing = { kind: 'post' | 'answer' | 'mail' | 'work'; place: string; from: string; text: string; named: boolean; among: readonly string[] }
+/** Something that is said, as the kernel takes it: see packages/kernel. `among` are the ids of those who could take it, and `there` of those who
+ *  have it anyhow. In a mail `from` and `to` are the conversations it goes between, as Orca names them. */
+export type Passing = { kind: 'post' | 'answer' | 'mail' | 'work'; place: string; from: string; text: string; named: boolean; among: readonly string[]; there?: readonly string[] }
 export type Arranging = {
-  /** Asked once for all that is said between agents and in rooms. Answers whom it goes to. */
-  pass(said: Passing, usual: readonly string[]): readonly string[]
+  /** Asked whom it goes to. Nobody hears of it by that. */
+  choose(said: Passing, usual: readonly string[]): readonly string[]
+  /** It was said, and went to these. Told once for all that is said between agents and in rooms. */
+  tell(said: Passing, to: readonly string[]): void
   /** Settles once somebody may begin a turn. `from` is whoever has them begin it, as Orca names that. */
   begin(turn: { session: string; from: string }): Promise<void>
 }
 
-let ours: Arranging = { pass: (_, usual) => usual, begin: async () => {} }
+let ours: Arranging = { choose: (_, usual) => usual, tell() {}, begin: async () => {} }
 export function setArranging(how: Arranging): void {
   ours = how
 }
-
-/** Mail that was passed on its way to somebody is written down later, and does not pass again there. */
-const passed = new AsyncLocalStorage<true>()
-export const passing = <T>(then: () => T): T => passed.run(true, then)
-
 export const arranging: Arranging = {
-  pass: (said, usual) => (passed.getStore() ? usual : ours.pass(said, usual)),
+  choose: (said, usual) => ours.choose(said, usual),
+  tell: (said, to) => ours.tell(said, to),
   begin: (turn) => ours.begin(turn)
 }
+
+/** Whom the person chose for what is being sent, by their ids. Orca only takes words, so it goes along beside them. */
+const chosen = new AsyncLocalStorage<readonly string[]>()
+export const chosenHere = (): readonly string[] => chosen.getStore() ?? []
+export const sendTo = <T>(to: readonly string[], send: () => T): T => chosen.run(to, send)

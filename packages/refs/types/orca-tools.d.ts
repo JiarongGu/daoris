@@ -29,6 +29,8 @@ export declare function normalizeNativeChatTaskList(name: string, input: unknown
 
 /** A picture is named by its path on this computer. */
 export declare function structuredAgentSessionSendBody(text: string, pictures: readonly { path: string }[]): { kind: 'message'; role: 'user'; blocks: readonly { type: string; text?: string; path?: string }[] }
+/** One answer for each decision, and null for one that was left. */
+export declare function botItemAnswersText(shape: { body: string; decisions: readonly { question: string; replies: readonly { label: string; recommended: boolean }[]; multi?: true }[] }, answers: readonly (string | null)[]): string
 export declare function toolCallHasSideEffects(name: string, input: unknown): boolean
 
 export declare function normalizeToolInput(input: unknown): unknown

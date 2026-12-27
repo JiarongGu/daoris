@@ -1,7 +1,7 @@
 // A companion: what they are told goes on being remembered after a start and with another maker's model, comes back once it has left the page, and a night
 // puts it in order.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { lines, openHost, place, textOf, until } from './host.ts'
@@ -69,6 +69,20 @@ describe('a companion', { concurrency: true, timeout: 90_000 }, () => {
     assert.ok(!readFileSync(page, 'utf8').includes('Bern'))
     const { memories } = await host.call('companion.remembers', { companion: bot.id })
     assert.deepEqual(memories.map(({ text, replacedBy }: any) => [text, replacedBy]), [['Lives in Bern', 3], ['Likes short answers', undefined], ['Lives in Basel', undefined]])
+    await host.close()
+  })
+
+  test('a night that cannot put it on the page changes nothing of what is remembered', async (t) => {
+    const at = place('companion-page-away')
+    const host = await openHost(t, at, played(at, { STAND_IN_AWAY: '1', STAND_IN_NIGHT: JSON.stringify({ keep: [{ text: 'Lives in Basel', replaces: [1] }], end: [], page: [] }) }))
+    const { bot } = await host.orca('bots.create', { name: 'Ann', agent: 'claude', takingOver: true }), page = pageOf(at)
+    await host.orca('bots.memory.edit', { botId: bot.id, text: 'Lives in Bern' })
+    await host.orca('bots.tidyUp.now', { botId: bot.id })
+    const failure = async () => (await host.orca('bots.tidyUp.get', { botId: bot.id })).tidyUp
+    for (const deadline = Date.now() + 30_000; !(await failure()).error; await new Promise((next) => setTimeout(next, 100))) assert.ok(Date.now() < deadline, host.log())
+    renameSync(page.replace(/md$/, 'away'), page)
+    const { memories } = await host.call('companion.remembers', { companion: bot.id })
+    assert.deepEqual(memories.map(({ text, until, isOnPage }: any) => [text, until, isOnPage]), [['Lives in Bern', undefined, true]])
     await host.close()
   })
 })

@@ -17,6 +17,7 @@ test('it goes to whom it would go to, until things are arranged another way', ()
   assert.deepEqual(kernel.pass(said(), ['ann']), ['ann'])
   const among = said().among.map((one) => ({ ...one, busy: one.id === 'ann' }))
   assert.deepEqual(kernel.pass(said({ among }), ['ann']), ['kai'])
+  assert.deepEqual(kernel.pass(said({ kind: 'answer', from: 'kai', among }), []), [], 'an answer that hands on to nobody is the end of it')
   assert.deepEqual(kernel.pass(said({ among: [] }), ['somebody']), ['somebody'], 'what is settled stays so')
 })
 
@@ -40,6 +41,15 @@ test('whoever listens hears it once, named or not', () => {
   kernel.pass(said({ kind: 'answer', from: 'kai', text: 'Yes.' }), [])
   assert.deepEqual(all, ['Dinner? ann', 'At six. ', 'Later. ', 'Yes. '])
   assert.deepEqual(answers, ['At six.'])
+})
+
+test('what is asked beforehand is heard only once it was said', () => {
+  const kernel = openKernel(), all: string[] = []
+  kernel.listen(({ text, to }) => all.push(`${text} ${to}`))
+  assert.deepEqual(kernel.choose(said(), ['ann']), ['ann'])
+  assert.deepEqual(all, [])
+  kernel.tell(said(), ['ann'])
+  assert.deepEqual(all, ['Dinner? ann'])
 })
 
 test('a turn waits until it may begin, and no longer than the arrangement holds', async () => {

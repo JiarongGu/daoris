@@ -1,8 +1,8 @@
 // Several in a room: one hands work to the other and it comes back there, all of them stop, and the arrangement says who does it.
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 import { addAccount, lines, openHost, place, until } from './host.ts'
 
 type Host = Awaited<ReturnType<typeof openHost>>
@@ -15,7 +15,8 @@ async function openRoom(host: Host, ...who: [name: string, agent: string][]) {
   const read = async () => (await host.orca('bots.groups.read', { groupId: group.id, includeReplies: true })).messages as any[]
   return {
     bots, group, read,
-    say: (text: string) => host.orca('bots.groups.send', { groupId: group.id, revision: group.revision, messageId: randomUUID(), text }),
+    /** As the window says it, to those that were chosen there. */
+    say: (text: string, ...to: string[]) => host.call('room.say', { groupId: group.id, text, to: to.map((name) => bots[name].id) }),
     /** All that was answered there, by whom, once it has come to so much. */
     async answers(count: number): Promise<string[]> {
       for (const deadline = Date.now() + 30_000; ; await new Promise((next) => setTimeout(next, 100))) {
@@ -40,6 +41,31 @@ describe('a room', { concurrency: true, timeout: 90_000 }, () => {
     await host.say(sessionId, 'what did you hear?')
     const heard = await until('Lou to be told', () => lines(at('acts.jsonl')).find((one) => one.heard?.includes('what did you hear?')))
     assert.match(heard.heard, /You listen in on others[^]*The person to Ann: @Ann HAND\[Kai: write the notice\]\nAnn to Kai: @Kai write the notice/)
+    await host.close()
+  })
+
+  test('whoever was chosen has the words, whatever names stand in them, and an answer that hands on to nobody is the last', async (t) => {
+    const at = place('room-chosen'), host = await openHost(t, at, played(at)), room = await openRoom(host, ['Ann', 'claude'], ['Kai', 'codex'])
+    await host.call('settings.change', { arrangement: 'free' })
+    await room.say('Please quote "@Ann" as it is', 'Kai')
+    await room.answers(1)
+    await delay(1_500)
+    assert.deepEqual(await room.answers(1), ['Kai: codex heard: Please quote "@Ann" as it is'])
+    await host.close()
+  })
+
+  test('whoever listens everywhere hears a mail between two others once, and what is said to them only from whoever says it', async (t) => {
+    const at = place('room-listens'), host = await openHost(t, at, played(at)), room = await openRoom(host, ['Ann', 'claude'], ['Kai', 'codex'])
+    const { bot: lou } = await host.orca('bots.create', { name: 'Lou', agent: 'claude', takingOver: true })
+    await host.call('companion.listens', { companion: lou.id, to: 'all' })
+    const { sessionId: withAnn } = await host.orca('bots.chat.open', { botId: room.bots.Ann.id }), { sessionId: withLou } = await host.orca('bots.chat.open', { botId: lou.id })
+    await host.say(withAnn, 'RUN[orca orchestration send --to bot:Kai --type question --subject Clock --body "CHECK778"]')
+    await until('Kai to have it', () => lines(at('acts.jsonl')).find((one) => one.agent === 'codex' && one.heard?.includes('CHECK778')), 30_000)
+    await host.say(withLou, 'ListenerB')
+    const { heard } = await until('Lou to be told', () => lines(at('acts.jsonl')).find((one) => one.heard?.endsWith('ListenerB')))
+    assert.match(heard, /You listen in on others[^]*\nAnn to Kai: Clock\n\nCHECK778/)
+    // The first is in what the person had Ann do.
+    assert.deepEqual([heard.match(/CHECK778/g).length, heard.match(/ListenerB/g).length], [2, 1])
     await host.close()
   })
 

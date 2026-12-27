@@ -1,0 +1,72 @@
+// What is known in a project: kept there by one agent, told to the next, and nobody's own. And what a companion makes where no project was chosen.
+import assert from 'node:assert/strict'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { lines, openHost, place, textOf, until } from './host.ts'
+
+type Host = Awaited<ReturnType<typeof openHost>>
+const played = (at: (...path: string[]) => string) => ({ STAND_IN_SCRIPT: join(import.meta.dirname, 'acts.mjs'), STAND_IN_LOG: at('acts.jsonl') })
+const said = (host: Host, sessionId: string, text: string) => until(`"${text}"`, () => host.find('message', (item) => item.sessionId === sessionId && item.body.role === 'assistant' && textOf(item).includes(text)))
+
+test('what one agent has kept in a project the next one is told there, a companion too unless she goes without', { timeout: 90_000 }, async (t) => {
+  const at = place('project-known'), host = await openHost(t, at, played(at)), { project, workspace } = await host.call('project.open', { path: at('workspace') })
+  await host.call('project.change', { project, name: 'Kitchen', rules: 'Keep the negatives.' })
+  /** Says it in a conversation, and gives back what its agent heard. */
+  const tell = async (sessionId: string, words: string): Promise<{ heard: string; tools: string[] }> => {
+    await host.say(sessionId, words)
+    return until(`"${words}" to be heard`, () => lines(at('acts.jsonl')).find((one) => one.session === sessionId && one.heard?.endsWith(words)))
+  }
+  // However tight the person has it, nobody is asked for leave to have something remembered.
+  const first = await host.begin('claude', workspace, { permissionMode: 'ask' })
+  const { heard } = await tell(first, 'KEEP[Dates are written day first.]')
+  assert.match(heard, /## The project: Kitchen\n\nThis holds for all work here, in the person's words:\nKeep the negatives\./)
+  await said(host, first, 'Kept as 1.')
+  const told = /Known here, each by its number:\n\[1\] Dates are written day first\./
+  const second = await host.begin('codex', workspace)
+  assert.match((await tell(second, 'one')).heard, told)
+  assert.doesNotMatch((await tell(second, 'two')).heard, /The project:/, 'it is told once')
+
+  const { id: ann } = await host.call('companion.add', { name: 'Ann', maker: 'claude', nature: 'Calm.' })
+  const open = async (about: object) => {
+    const { sessionId } = await host.orca('bots.session.start', { botId: ann })
+    await host.call('project.about', { id: sessionId, ...about })
+    await host.follow(sessionId)
+    return sessionId
+  }
+  assert.match((await tell(await open({ project }), 'three')).heard, told)
+  const { heard: alone, tools } = await tell(await open({ project, alone: true }), 'four')
+  assert.match(alone, /Keep the negatives\./)
+  assert.doesNotMatch(alone, told)
+  assert.deepEqual(tools, [])
+  assert.doesNotMatch((await tell(await open({}), 'five')).heard, /The project:/)
+  assert.deepEqual((await host.call('companion.remembers', { companion: ann })).memories, [], 'it is not hers')
+
+  // Kept in the project's own documents, or nowhere, there is no more of it, and it is all there again once it is wanted here.
+  await host.call('project.change', { project, memory: 'documents' })
+  const documents = await tell(await host.begin('claude', workspace), 'six')
+  assert.match(documents.heard, /this folder's own AGENTS\.md and docs/)
+  assert.doesNotMatch(documents.heard, told)
+  await host.call('project.change', { project, memory: 'none' })
+  assert.doesNotMatch((await tell(await host.begin('claude', workspace), 'seven')).heard, /AGENTS\.md|Known here|remember/)
+  await host.call('project.change', { project, memory: 'daoris' })
+  await host.call('project.takeBack', { project, id: 1 })
+  await host.call('project.keep', { project, text: 'Dates are written with a dash.' })
+  await host.close()
+
+  const again = await openHost(t, at, played(at)), { projects: [kitchen] } = await again.call('project.list')
+  assert.deepEqual([kitchen.name, kitchen.rules, kitchen.memory], ['Kitchen', 'Keep the negatives.', 'daoris'])
+  assert.deepEqual((await again.call('project.remembers', { project })).memories.map(({ text, by, until }: any) => [text, by, until === undefined]), [['Dates are written day first.', 'Claude', false], ['Dates are written with a dash.', 'the person', true]])
+  await again.close()
+})
+
+test('what a companion makes where no project was chosen is told of, and not what is hers to go by', { timeout: 60_000 }, async (t) => {
+  const at = place('project-none'), host = await openHost(t, at, played(at)), since = Date.now()
+  mkdirSync(at('other'))
+  const { id: ann } = await host.call('companion.add', { name: 'Ann', maker: 'claude', nature: 'Calm.' }), { sessionId } = await host.orca('bots.session.start', { botId: ann })
+  await host.follow(sessionId)
+  await host.say(sessionId, 'WRITE[alone.txt: here]')
+  await said(host, sessionId, 'Wrote alone.txt.')
+  assert.deepEqual((await host.call('talk.changed', { companions: [ann], since })).map(({ path }: { path: string }) => path), [at('data', 'state', 'bots', 'ann', 'alone.txt')])
+  await host.close()
+})

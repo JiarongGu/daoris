@@ -1,6 +1,8 @@
 // What Daoris itself is set to, in one file in its folder. All else is Orca's to keep.
 import { ARRANGEMENTS, type ArrangementName } from '@daoris/kernel'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import type { Before } from './before.ts'
+import type { About, ProjectSays } from './projects.ts'
 
 export type Settings = {
   /** The program of an agent that is not simply on PATH, by maker. */
@@ -11,8 +13,14 @@ export type Settings = {
   arrangement: ArrangementName
   /** Which companions hear what is said where they are not, and where. */
   listens: Readonly<Record<string, 'all' | readonly string[]>>
+  /** What the person said of a project, by its folder: see folderKey in ./projects.ts. */
+  projects: Readonly<Record<string, ProjectSays>>
+  /** Which project a conversation or a room is about that does not work in its folder, by its id. */
+  about: Readonly<Record<string, About>>
+  /** How far a folder from before all of Orca ran here has been brought along, and what of it was not. */
+  before: Before
 }
-const UNSAID: Settings = { commands: {}, computerSignIn: [], arrangement: 'usual', listens: {} }
+const UNSAID: Settings = { commands: {}, computerSignIn: [], arrangement: 'usual', listens: {}, projects: {}, about: {}, before: { companions: {}, projects: {} } }
 
 export function openSettings(file: string) {
   const said = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}, unknown = Object.keys(said).filter((name) => !Object.hasOwn(UNSAID, name))

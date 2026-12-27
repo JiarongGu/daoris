@@ -9,13 +9,17 @@ const TOLD = 200
 
 export type Changed = { path: string; at: number }
 
+/** What a companion's home has from the beginning, and is theirs to go by. All else there is something they made. */
+const OF_HOME = ['SOUL.md', 'MEMORY.md', 'MEMORY.md.new', 'AGENTS.md', 'CLAUDE.md', 'bot.json', 'memory', 'skills']
+
 /** Every file below, but for what programs keep there for themselves. A link is not followed: it can lead anywhere. */
-async function filesIn(folder: string): Promise<string[]> {
+async function filesIn(folder: string, but: readonly string[] = []): Promise<string[]> {
   const files: string[] = [], ahead = ['']
   for (let below = ahead.shift(); below !== undefined && files.length < LOOKED; below = ahead.shift()) {
     for (const one of await readdir(join(folder, below), { withFileTypes: true }).catch(() => [])) {
       if (one.name.startsWith('.') || one.name === 'node_modules') continue
       const path = below ? `${below}/${one.name}` : one.name
+      if (but.includes(path)) continue
       if (one.isDirectory()) ahead.push(path)
       else if (one.isFile()) files.push(path)
     }
@@ -24,6 +28,8 @@ async function filesIn(folder: string): Promise<string[]> {
 }
 
 /** The latest first. Of a repository `known` are the files that Git says are not as they were. */
+export const madeAtHome = async (home: string, since: number): Promise<Changed[]> => changedIn(home, since, await filesIn(home, OF_HOME))
+
 export async function changedIn(folder: string, since: number, known?: readonly string[]): Promise<Changed[]> {
   const files = known ?? (await filesIn(folder)), found: Changed[] = []
   for (let n = 0; n < files.length; n += 200) {

@@ -24,7 +24,7 @@ describe('a conversation begins at once, wherever it is to be', { concurrency: t
     utimesSync(at('pictures', 'one.jpg'), new Date(0), new Date(0))
     await host.say(sessionId, `RUN[copy one.jpg two.jpg]`)
     await said(host, sessionId, 'It ran:')
-    assert.deepEqual((await host.call('project.changed', { project, since })).map(({ path }: { path: string }) => path), ['two.jpg', 'one-smaller.jpg'])
+    assert.deepEqual((await host.call('talk.changed', { project, since })).map(({ path }: { path: string }) => path), ['two.jpg', 'one-smaller.jpg'])
     await host.say(sessionId, 'and now?')
     await said(host, sessionId, 'claude heard: and now?')
     const heard = lines(at('acts.jsonl')).flatMap((one) => one.heard?.includes('nothing brings back a file') ?? [])
@@ -47,7 +47,7 @@ describe('a conversation begins at once, wherever it is to be', { concurrency: t
     await host.say(sessionId, 'WRITE[a.txt: b]')
     await said(host, sessionId, 'Wrote a.txt.')
     assert.ok(!lines(at('acts.jsonl')).some((one) => one.heard.includes('nothing brings back a file')))
-    assert.deepEqual((await host.call('project.changed', { project, since })).map(({ path }: { path: string }) => path), ['a.txt'])
+    assert.deepEqual((await host.call('talk.changed', { project, since })).map(({ path }: { path: string }) => path), ['a.txt'])
     const { itemId } = host.find('message', (item) => item.body.role === 'user')!
     const point = await host.call('talk.rewindCheckpoint', { sessionId, itemId })
     assert.deepEqual([point.canRestoreFiles, point.files], [true, [{ path: 'a.txt', change: 'overwritten' }]])

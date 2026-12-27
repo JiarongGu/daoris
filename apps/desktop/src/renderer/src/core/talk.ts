@@ -4,7 +4,7 @@ import type { Item, ItemBody, RoomMessage, RoomTurn } from "@daoris/refs/orca";
 import { actWords, type ConversationEntry, type ConversationWords, type Participant } from "@daoris/ui/conversation";
 import { isAskUserQuestionTool, isStructuredAgentSessionStopNote, readAgentPermissionNextMessageFrame } from "@daoris/refs/orca-tools";
 import { previewText } from "@daoris/documents";
-import { callOf, gistOf, heldBy, isCall, leaveIn, type CallItem } from "./calls.ts";
+import { callOf, gistOf, heldBy, isCall, leaveIn, saidThere, type CallItem } from "./calls.ts";
 import { attached } from "./files.ts";
 import type { People } from "./people.ts";
 import { keepsSteps } from "./steps.ts";
@@ -80,7 +80,7 @@ function noteOf(text: string, say: Say): string {
   return text;
 }
 
-interface Around { folder: string; people: People; say: Say }
+interface Around { folder: string; people: People; say: Say; isBefore?: true | undefined }
 
 /** The rows that are more than words and steps: what was asked of the person and how they answered, and what somebody was sent off to do. */
 const othersOf = (from: Participant, { folder, people, say }: Around) => (item: Item, put: (item: Item, entry: ConversationEntry) => void, close: () => void): boolean => {
@@ -152,7 +152,7 @@ function aloneIn(rows: readonly Item[], seat: Seat, spent: readonly Spent[], aro
       const { from, automationRun, origin } = item.body, text = textOf(item), sender = from?.senders?.map(({ name }) => name).filter(Boolean).join(", ") || automationRun?.automation.name;
       // Words that are not the person's own: another agent's, those of a time that was kept, or Orca's.
       if (from || automationRun || origin) found.push(once(item, [seat, say], () => ({ kind: "step", id: item.itemId, at: item.observedAt, title: sender ? say.talk.cameFrom(sender) : say.talk.came, from: people.seat(seat) })));
-      else found.push(personSays(item, item.itemId, item.observedAt, text, item.body.blocks.flatMap(({ path }) => path ?? []), people.me));
+      else found.push(personSays(item, item.itemId, item.observedAt, around.isBefore ? saidThere(text) : text, item.body.blocks.flatMap(({ path }) => path ?? []), people.me));
     } else if (is(item, "status") && item.body.harnessSwitch) {
       close();
       found.push(once(item, [seat, say], () => ({ kind: "step", id: item.itemId, at: item.observedAt, title: say.talk.switched(people.seat({ ...seat, maker: item.body.harnessSwitch!.fromAgent ?? "", model: undefined }).maker ?? "", people.seat({ ...seat, maker: item.body.harnessSwitch!.toAgent ?? seat.maker, model: undefined }).maker ?? ""), from: whoAt(item) })));
@@ -194,8 +194,9 @@ function amongIn(lines: readonly RoomMessage[], { seats }: Room, { sessions, tur
 
   function takenIn(turn: RoomTurn, seat: Seat, from: number): ConversationEntry[] {
     if (turn.continuedBy || turn.openerKeepsTurn) return [];
-    // What is kept of it is there a moment after it is over. Until then it stands as it was.
-    const who = people.seat(seat), isOver = isDone(turn), kept = shownIn(turns[turn.operationId] ?? []), rows = kept.length ? kept : begunIn(sessions[seat.session], from, turn.endedAt), folder = around.folder || seat.folder, done = entriesFrom(rows, !isOver && seat.since !== undefined, who, folder, othersOf(who, { ...around, folder }));
+    // What is kept of it is there a moment after it is over. Until then it stands as it was. Where the room has no folder each works in their own, and a
+    // file is told by the whole of its path.
+    const who = people.seat(seat), isOver = isDone(turn), kept = shownIn(turns[turn.operationId] ?? []), rows = kept.length ? kept : begunIn(sessions[seat.session], from, turn.endedAt), done = entriesFrom(rows, !isOver && seat.since !== undefined, who, around.folder, othersOf(who, around));
     if (!isOver) return done;
     const text = turn.answer || turn.reply;
     // Before its rows are read, or where they are too long ago to be kept, what it said in the end stands alone.
@@ -207,7 +208,7 @@ function amongIn(lines: readonly RoomMessage[], { seats }: Room, { sessions, tur
 const isDone = ({ reply, error }: RoomTurn) => reply !== undefined || !!error;
 
 export function entriesOf({ room, lines, sessions, turns, spent, people, say }: Pick<State, "sessions" | "turns"> & { room: Room; lines?: readonly RoomMessage[] | undefined; spent?: State["spent"]; people: People; say: Say }): ConversationEntry[] {
-  const around = { folder: room.folder, people, say }, [seat] = room.seats;
+  const around = { folder: room.folder, people, say, isBefore: room.isBefore }, [seat] = room.seats;
   return room.group ? amongIn(lines ?? [], room, { sessions, turns }, around) : seat ? aloneIn(sessions[seat.session] ?? [], seat, spent?.[seat.session] ?? [], around) : [];
 }
 

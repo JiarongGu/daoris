@@ -58,6 +58,8 @@ async function send(draft: string, { id, file }: Coming, tooLarge: string) {
 /** Puts files the host has already into a draft again. */
 export const giveFiles = (draft: string, paths: readonly string[]) => setKept(draft, [...kept("files")[draft] ?? [], ...paths.map(path => ({ id: path, name: named(path), path }))]);
 
+export const dropFiles = (draft: string) => setKept(draft, []);
+
 const none: readonly never[] = [];
 /** The files of one draft. */
 export function useFiles(draft: string, { tooLarge, blind }: { tooLarge: string; /** What to say of a picture where the agent cannot be shown any. */ blind: string | undefined }) {

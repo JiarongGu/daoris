@@ -36,7 +36,7 @@ function cameIn(room: string, entries: readonly ConversationEntry[], turns: read
   return changed.flatMap(one => {
     const { path, at } = one, turn = turns.findLast(turn => turn.at !== undefined && Number(turn.at) <= at)?.id;
     if (turn === undefined || known.has(`${turn}/${tidy(path)}`) || !spans.some(([from, to]) => at >= from && at <= to)) return [];
-    if (came.get(one)?.turn !== turn) came.set(one, { id: `${turn}/${path}`, session: room, turn, kind: kindOf(path), title: path.split("/").at(-1)!, state: "done", place: path, startedAt: at, endedAt: at, revision: at, series: path });
+    if (came.get(one)?.turn !== turn) came.set(one, { id: `${turn}/${path}`, session: room, turn, kind: kindOf(path), title: path.split(/[\\/]/).at(-1)!, state: "done", place: path, startedAt: at, endedAt: at, revision: at, series: path });
     return came.get(one)!;
   });
 }
