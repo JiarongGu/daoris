@@ -1,4 +1,4 @@
-import { useMergedRef } from "../../foundation/hooks.ts";
+import { useMergedRef, usePointed } from "../../foundation/hooks.ts";
 import type { RootProps } from "../../foundation/utils.ts";
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { hostOf } from "../core/format.ts";
@@ -117,11 +117,12 @@ export function AddressBar({ address, onNavigate, loading, progress, canGoBack, 
   const t = useArtifactWords();
   const id = useId();
   const [draft, setDraft] = useState<string>();
-  const [at, setAt] = useState(-1);
+  // 没有指着建议时，回车去的是自己写的地址；指过的那一条没了，就先不去。
+  const { at, point: setAt, gone } = usePointed(suggestions, (item) => item.id, -1, draft);
   const input = useRef<HTMLInputElement>(null);
   const editing = draft !== undefined;
   const open = editing && suggestions.length > 0;
-  const leave = () => { setDraft(undefined); setAt(-1); };
+  const leave = () => setDraft(undefined);
   const go = (to: string) => { const next = to.trim(); leave(); input.current?.blur(); if (next) onNavigate(next); };
   const host = hostOf(address);
   const from = address.indexOf(host);
@@ -142,10 +143,10 @@ export function AddressBar({ address, onNavigate, loading, progress, canGoBack, 
         <input ref={input} role="combobox" aria-label={t.browser.address} aria-expanded={open} aria-controls={`${id}-list`} aria-autocomplete="list" {...(at >= 0 ? { "aria-activedescendant": `${id}-${at}` } : {})}
           value={draft ?? address} data-quiet={!editing || undefined} readOnly={Boolean(readOnlyReason)} spellCheck={false} autoComplete="off" autoCapitalize="off" inputMode="url"
           onFocus={(event) => { if (readOnlyReason) return; setDraft(address); const node = event.currentTarget; requestAnimationFrame(() => node.select()); }}
-          onBlur={leave} onChange={(event) => { setDraft(event.target.value); setAt(-1); onQueryChange?.(event.target.value); }}
+          onBlur={leave} onChange={(event) => { setDraft(event.target.value); onQueryChange?.(event.target.value); }}
           onKeyDown={(event) => {
             if (isComposing(event)) return;
-            if (event.key === "Enter") { event.preventDefault(); go(suggestions[at]?.address ?? draft ?? ""); }
+            if (event.key === "Enter") { event.preventDefault(); if (!gone) go(suggestions[at]?.address ?? draft ?? ""); }
             else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); leave(); event.currentTarget.blur(); }
             else if (open && (event.key === "ArrowDown" || event.key === "ArrowUp")) { event.preventDefault(); const next = at + (event.key === "ArrowDown" ? 1 : -1); setAt(next < -1 ? suggestions.length - 1 : next >= suggestions.length ? -1 : next); }
           }} />

@@ -11,8 +11,10 @@ import {
   deleteOrcaChat,
   ensureStructuredAgentSessionHost,
   firstStartFellBackToAsk,
+  followModelListings,
   getAgentSessionAttachmentStore,
   getDefaultNativeChatSettings,
+  isLeftOver,
   modelName,
   optionCatalogAgent,
   queuedPickApprovalRefusal,
@@ -117,6 +119,7 @@ export async function openConversations({ data, state, commands, computer }: Ope
   const accounts = await openAccounts({ data, state, commands, computer })
   const programs = { agentCmdOverrides: commands }
   const usage = openUsage(state)
+  followModelListings()
   const equipped = new Map<string, Equipment>()
   setHandoffText(async (journal) => equipped.get(journal.identity.sessionId)?.handOver?.(journal))
   /** What an agent has not been told yet, or not as it is now, goes ahead of the next words to it. Orca keeps what it has been told. */
@@ -215,12 +218,13 @@ export async function openConversations({ data, state, commands, computer }: Ope
   })
 
   /** The models a maker offers in a folder, under the account its conversations use now, as far as they are known at once, and whether they
-   *  are being read. `waitForListing` and `relist` are Orca's. */
-  async function models({ agent, workspace, waitForListing = false, relist }: { agent: string; workspace?: string; waitForListing?: boolean; relist?: true }) {
+   *  are being read, or nothing came of it when they last were. `waitForListing` and `relist` are Orca's. How hard `model` can think is
+   *  asked as well, where its maker says that of one at a time. */
+  async function models({ agent, workspace, model, waitForListing = false, relist }: { agent: string; workspace?: string; model?: string; waitForListing?: boolean; relist?: true }) {
     agentNamed(agent)
-    const { listingInProgress, unavailable, ...list } = await host.readModelCatalog({ agent: optionCatalogAgent(agent), waitForListing, ...(relist ? { relist } : {}), ...(workspace ? { workspacePath: workspace } : {}) })
-    const known = list.origin === 'unknown' ? undefined : list
-    return { models: known?.models.map((model) => offer(agent, model)) ?? [], readAt: known?.fetchedAt, listingInProgress, unavailable: unavailable?.reason }
+    const { listingInProgress, unavailable, ...list } = await host.readModelCatalog({ agent: optionCatalogAgent(agent), waitForListing, ...(relist ? { relist } : {}), ...(model ? { selectedModel: model } : {}), ...(workspace ? { workspacePath: workspace } : {}) })
+    const known = list.origin === 'unknown' ? undefined : list, unread = !listingInProgress && (!known || isLeftOver(known.fetchedAt))
+    return { models: known?.models.map((model) => offer(agent, model)) ?? [], listingInProgress, unread: unread || undefined, unavailable: unavailable?.reason }
   }
   const naming = structuredChatNamingDeps(() => accounts.store, {
     resolveWorkspace: async (path) => ({ path, executionHostId: LOCAL }),

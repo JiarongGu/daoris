@@ -2,7 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Empty } from "../../foundation/Empty.tsx";
 import { Badge } from "../../foundation/Status.tsx";
 import { Button, IconButton } from "../../foundation/Button.tsx";
-import { useLatest } from "../../foundation/hooks.ts";
+import { stride } from "../../foundation/focus.ts";
+import { useLatest, usePointed } from "../../foundation/hooks.ts";
 import { Icon, type IconName } from "../../foundation/Icon.tsx";
 import { cx, isComposing, reasonOf, type RootProps } from "../../foundation/utils.ts";
 import { useWords } from "../../foundation/words.tsx";
@@ -148,7 +149,6 @@ export function RecallSearch({ onSearch, onOpen, onUse, acrossProjects, defaultQ
   const [kind, setKind] = useState<RecallKind | "all">("all");
   const [found, setFound] = useState<{ query: string; hits: readonly RecallHit[] }>();
   const [state, setState] = useState<{ busy: boolean; error?: string }>({ busy: false });
-  const [at, setAt] = useState(0);
   const [again, setAgain] = useState(0);
   const list = useId();
   const search = useLatest(onSearch);
@@ -164,7 +164,6 @@ export function RecallSearch({ onSearch, onOpen, onUse, acrossProjects, defaultQ
       Promise.resolve(search(text, { everywhere, signal: control.signal })).then((hits) => {
         if (control.signal.aborted) return;
         setFound({ query: text, hits: hits ?? [] });
-        setAt(0);
         setState({ busy: false });
       }, (error: unknown) => { if (!control.signal.aborted) setState({ busy: false, error: reasonOf(error, common.notDone) }); });
     }, 220);
@@ -175,26 +174,26 @@ export function RecallSearch({ onSearch, onOpen, onUse, acrossProjects, defaultQ
   const kinds = [...new Set(hits.map((hit) => hit.kind))];
   const only = kind !== "all" && kinds.includes(kind) ? kind : "all";
   const shown = hits.filter((hit) => only === "all" || hit.kind === only);
-  const active = Math.min(at, Math.max(0, shown.length - 1));
+  const { at: active, point, gone } = usePointed(shown, (hit) => hit.id, 0, `${kind}/${everywhere}/${query}`);
   useEffect(() => { rows.current?.querySelector("[data-active]")?.scrollIntoView({ block: "nearest" }); }, [active]);
   const use = (hit: RecallHit) => { if (onUse && !hit.used) void task.run(() => onUse(hit)); };
   return (
     <Section className={className} title={w.title}>
       <div className="du-foundation-field">
         <Icon name="search" size="md" />
-        <input role="combobox" aria-expanded={shown.length > 0} aria-controls={list} aria-activedescendant={shown.length ? `${list}-${active}` : undefined} aria-label={w.label} aria-busy={state.busy || undefined} placeholder={w.placeholder} autoComplete="off" spellCheck={false} value={query} onChange={(event) => setQuery(event.target.value)}
+        <input role="combobox" aria-expanded={shown.length > 0} aria-controls={list} aria-activedescendant={active < 0 ? undefined : `${list}-${active}`} aria-label={w.label} aria-busy={state.busy || undefined} placeholder={w.placeholder} autoComplete="off" spellCheck={false} value={query} onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
             if (isComposing(event)) return;
             const hit = shown[active];
-            if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); if (shown.length) setAt((active + (event.key === "ArrowDown" ? 1 : -1) + shown.length) % shown.length); }
-            else if (event.key === "Enter" && hit) { event.preventDefault(); if (event.ctrlKey || event.metaKey) use(hit); else onOpen(hit); }
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); point(stride(event.key, active, shown.length) ?? -1); }
+            else if (event.key === "Enter" && (hit || gone)) { event.preventDefault(); if (!hit) return; if (event.ctrlKey || event.metaKey) use(hit); else onOpen(hit); }
             else if (event.key === "Escape" && query) { event.preventDefault(); event.stopPropagation(); setQuery(""); }
           }} />
         {query && <IconButton size="xs" round icon="close" label={common.clearSearch} hint={false} onClick={() => setQuery("")} />}
       </div>
       {(acrossProjects || kinds.length > 1) && (
         <div className="du-context-row du-context-wrap">
-          {kinds.length > 1 && <Segments label={common.filter} value={only} onChange={(value) => { setKind(value); setAt(0); }} options={[{ value: "all", label: common.all, count: hits.length }, ...kinds.map((value) => ({ value, label: w.kinds[value], count: hits.filter((hit) => hit.kind === value).length }))]} />}
+          {kinds.length > 1 && <Segments label={common.filter} value={only} onChange={setKind} options={[{ value: "all", label: common.all, count: hits.length }, ...kinds.map((value) => ({ value, label: w.kinds[value], count: hits.filter((hit) => hit.kind === value).length }))]} />}
           <span className="du-context-grow" />
           {acrossProjects && <Segments label={w.scope} value={everywhere ? "all" : "here"} onChange={(value) => setEverywhere(value === "all")} options={[{ value: "here", label: w.here }, { value: "all", label: w.everywhere }]} />}
         </div>
@@ -205,7 +204,7 @@ export function RecallSearch({ onSearch, onOpen, onUse, acrossProjects, defaultQ
       {!query.trim() ? <p className="du-context-note">{w.start}</p> : !found && state.busy ? <SkeletonRows rows={3} /> : found && hits.length === 0 && !state.busy ? <Empty art={<Icon name="search" size="xl" />} title={w.none} description={w.noneHint} /> : shown.length > 0 && (
         <div ref={rows} role="listbox" id={list} aria-label={w.title} className="du-context-lines" data-busy={state.busy || undefined}>
           {shown.map((hit, index) => (
-            <div key={hit.id} role="option" id={`${list}-${index}`} aria-selected={index === active} data-active={index === active || undefined} className="du-context-recall" onPointerMove={() => { if (index !== active) setAt(index); }} onClick={() => onOpen(hit)}>
+            <div key={hit.id} role="option" id={`${list}-${index}`} aria-selected={index === active} data-active={index === active || undefined} className="du-context-recall" onPointerMove={() => { if (index !== active) point(index); }} onClick={() => onOpen(hit)}>
               <Icon name={recallIcon[hit.kind]} size="md" className="du-context-faint" />
               <div className="du-context-grow">
                 <div className="du-context-row"><span className="du-context-strong du-context-clip"><Highlight query={found?.query}>{hit.title}</Highlight></span></div>

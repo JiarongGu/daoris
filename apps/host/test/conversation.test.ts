@@ -4,6 +4,18 @@ import { rmSync, writeFileSync } from 'node:fs'
 import { describe, test } from 'node:test'
 import { AGENTS, lines, openHost, place, textOf, until } from './host.ts'
 
+/** What there is once nothing more is being read. */
+async function settled(host: Awaited<ReturnType<typeof openHost>>, agent: string, how = {}) {
+  for (let now; ; how = {}) if (!(now = await host.call('agentSession.modelCatalog', { agent, waitForListing: true, ...how })).listingInProgress) return now
+}
+
+test('how hard one of its models can think Copilot says only when it is asked about that one', { timeout: 60_000 }, async (t) => {
+  const host = await openHost(t, place('levels'))
+  const levels = async (how = {}) => (await settled(host, 'copilot', how)).models.map(({ id, efforts }: any) => [id, efforts?.map(({ id }: any) => id)])
+  assert.deepEqual(await levels(), [['stand/in', ['low', 'high']], ['stand/mini', undefined]])
+  assert.deepEqual(await levels({ model: 'stand/mini' }), [['stand/in', ['low', 'high']], ['stand/mini', ['low', 'medium']]])
+})
+
 describe('a conversation answers as it writes, asks, stops, and goes on after a restart', { concurrency: true, timeout: 60_000 }, () => {
   for (const agent of AGENTS) test(agent, async (t) => {
     const at = place(`conversation-${agent}`)
@@ -21,17 +33,17 @@ describe('a conversation answers as it writes, asks, stops, and goes on after a 
     const first = await openHost(t, at, env('first'))
     const model = ['codex', 'claude'].includes(agent) ? 'mini' : 'stand/mini'
     const models = (host: typeof first, how = {}) => host.call('agentSession.modelCatalog', { agent, ...how })
-    const read = async (how = {}) => { for (let now; ; how = {}) if (!(now = await models(first, { waitForListing: true, ...how })).listingInProgress) return now }
+    const read = (how = {}) => settled(first, agent, how)
     // Nobody waits for the program to be asked, and that it does not start is no list with nothing in it. Asked for, it is tried again at once.
     assert.deepEqual(await models(first), { models: [], listingInProgress: true })
-    assert.deepEqual(await read(), { models: [] })
+    assert.deepEqual(await read(), { models: [], unread: true })
     rmSync(at('broken'))
     const known = await read({ relist: true })
     assert.ok(known.models.some(({ id }: any) => id === model))
-    // Asked once more for nothing, what was read before is still there, and only its age tells.
+    // Asked once more for nothing, what was read before is still there, and it is said that it is not new, also to whoever asks later.
     writeFileSync(at('broken'), '')
-    const { models: still, readAt } = await read({ relist: true })
-    assert.deepEqual([still.length, readAt], [known.models.length, known.readAt])
+    const now = async (how = {}) => { const { models, unread } = await read(how); return [models.length, unread] }
+    assert.deepEqual([[known.models.length, known.unread], await now({ relist: true }), await now()], [undefined, true, true].map((unread) => [known.models.length, unread]))
     rmSync(at('broken'))
     const { sessionId } = await first.call('agentSession.create', { agent, workspace: at('workspace'), model, permission: 'ask' })
     await first.call('agentSession.subscribe', { sessionId })

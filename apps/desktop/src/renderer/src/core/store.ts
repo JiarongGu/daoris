@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import type { Actions, Bridge, HostState, Notices, Params, Result } from "../../../bridge.ts";
 import type { Beside, Item } from "@daoris/refs/orca";
 import type { Coming } from "./files.ts";
-import { expiresAgentModelListing, EXPIRING_AGENT_MODEL_LISTING_TTL_MS, joinHostModelListingWait } from "@daoris/refs/orca-tools";
+import { joinHostModelListingWait, usesModelSpecificAcpEfforts } from "@daoris/refs/orca-tools";
 
 declare global { interface Window { daoris: Bridge } }
 export const bridge = window.daoris;
@@ -49,6 +49,8 @@ export interface State {
   models: Readonly<Record<string, readonly Model[]>>;
   /** How that went last, also where there are some from before. */
   readings?: Readonly<Record<string, Reading | undefined>>;
+  /** The models, by maker and id, that are being asked how hard they can think. */
+  looks?: Readonly<Record<string, boolean>>;
   /** The files on their way into a draft. */
   coming: Readonly<Record<string, readonly Coming[]>>;
   /** How far each one at work has got, by seat. */
@@ -98,17 +100,32 @@ export function readModels(agent: string, again = false, anew = !!state.readings
 }
 function ask(agent: string, anew = false) {
   asked.get(agent)?.();
-  const began = Date.now(), told = (how: Reading | undefined) => ({ readings: { ...state.readings, [agent]: how } });
-  let how: { relist?: true; waitForListing?: true } = anew ? { relist: true, waitForListing: true } : {};
+  // What was asked about one of them belongs to the list from before, and can be asked again.
+  for (const [key, leave] of looked) if (key.startsWith(`${agent}/`)) { leave(); looked.delete(key); if (state.looks?.[key]) set({ looks: { ...state.looks, [key]: false } }); }
+  const told = (how: Reading | undefined) => ({ readings: { ...state.readings, [agent]: how } });
   set(told("reading"));
-  // The first answer is what is known, and those after it wait for more. Each time has a name of its own: under the same one Orca would go on
-  // with what was asked before, for another account maybe.
-  asked.set(agent, joinHostModelListingWait(`${agent} ${++times}`, () => { const params = { agent, ...how }; how = { waitForListing: true }; return call("agentSession.modelCatalog", params); }, answer => {
-    const { models = [], readAt = began, listingInProgress, unavailable }: Partial<Models> = answer ?? {};
-    // Where the program was asked and gave nothing, the host has what it had, and only its age tells.
-    const isOld = anew ? readAt < began : expiresAgentModelListing(agent) && Date.now() - readAt > EXPIRING_AGENT_MODEL_LISTING_TTL_MS;
-    set({ ...models.length && { models: { ...state.models, [agent]: models } }, ...told(listingInProgress ? "reading" : unavailable ?? (!models.length || isOld ? "unread" : undefined)) });
+  asked.set(agent, wait({ agent, ...anew && { relist: true, waitForListing: true } }, answer => {
+    const { listingInProgress, unavailable, unread } = answer ?? { unread: true };
+    set({ ...take(agent, answer), ...told(listingInProgress ? "reading" : unavailable ?? (unread ? "unread" : undefined)) });
   }));
+}
+/** The first answer is what is known, and those after it wait for more. Each time has a name of its own: under the same one Orca would go on with
+ *  what was asked before, for another account maybe. Gives back how to hear no more. */
+function wait({ agent, ...first }: Params<"agentSession.modelCatalog">[0], hear: (answer: Models | null) => void) {
+  let how = first;
+  return joinHostModelListingWait(`${agent} ${++times}`, () => { const params = { agent, ...how }; how = { ...first.model !== undefined && { model: first.model }, waitForListing: true }; return call("agentSession.modelCatalog", params); }, hear);
+}
+/** What was known goes on being there where an answer has none. */
+const take = (agent: string, answer: Models | null) => answer?.models.length ? { models: { ...state.models, [agent]: answer.models } } : {};
+
+/** The models somebody looked at that had not been said to think harder or less, by maker and id, each with how to hear no more. */
+const looked = new Map<string, () => void>();
+/** Asks how hard a model can think, once, where its maker says that of one at a time. */
+export function readLevels(agent: string, model: string) {
+  const key = `${agent}/${model}`, row = state.models[agent]?.find(({ id }) => id === model), told = (is: boolean) => ({ looks: { ...state.looks, [key]: is } });
+  if (!row || row.efforts || looked.has(key) || state.readings?.[agent] === "reading" || !usesModelSpecificAcpEfforts(agent)) return;
+  set(told(true));
+  looked.set(key, wait({ agent, model }, answer => set({ ...take(agent, answer), ...told(!!answer?.listingInProgress) })));
 }
 
 /** Whose models a maker has: another account, or another person in the same one, has others. */

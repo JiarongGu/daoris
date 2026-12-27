@@ -4,6 +4,7 @@ import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { Spinner } from "../../foundation/Spinner.tsx";
 import { Icon } from "../../foundation/Icon.tsx";
 import { TextButton } from "../../foundation/Button.tsx";
+import { usePointed } from "../../foundation/hooks.ts";
 import { cx, useEvent } from "../core/base.ts";
 import { useWords } from "../core/words.tsx";
 import { canPick } from "./options.ts";
@@ -37,9 +38,11 @@ export interface Walk<V extends OptionValue> {
   rowId: (at: number) => string;
   /** 记一次由键盘引起的移动，列表据此滚动 */
   jump: number;
+  /** 人指过的那一行没了，这时没有 row，回车不起作用 */
+  gone: boolean;
 }
 
-/** 列表里“当前是哪一项”。焦点留在输入框，移动的只是这个标记。 */
+/** 列表里“当前是哪一项”。焦点留在输入框，移动的只是这个标记。名单自己变了怎么办，见 usePointed。 */
 export function useWalk<V extends OptionValue>(rows: readonly Row<V>[], { id, start, reset }: {
   id: string;
   /** 打开时停在哪一项：已选的那个 */
@@ -47,22 +50,10 @@ export function useWalk<V extends OptionValue>(rows: readonly Row<V>[], { id, st
   /** 变了就回到起点：查询词、开合 */
   reset: unknown;
 }): Walk<V> {
-  const [key, setKey] = useState<string | null>(null);
   const [jump, setJump] = useState(0);
-  const origin = () => {
-    const chosen = start ? rows.findIndex((row) => canPick(row) && start(row)) : -1;
-    return chosen >= 0 ? chosen : rows.findIndex(canPick);
-  };
-  const first = useEvent(origin);
-  useLayoutEffect(() => {
-    const at = first();
-    setKey(at < 0 ? null : rows[at]!.key);
-    setJump((last) => last + 1);
-    // 只在查询或开合变化时复位
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reset, first]);
-  let active = key === null ? -1 : rows.findIndex((row) => row.key === key);
-  if (active < 0) active = origin();
+  const chosen = start ? rows.findIndex((row) => canPick(row) && start(row)) : -1;
+  const { at: active, point, gone } = usePointed(rows, (row) => row.key, chosen >= 0 ? chosen : rows.findIndex(canPick), reset);
+  useLayoutEffect(() => setJump((last) => last + 1), [reset]);
   const go = (from: number, way: 1 | -1, loop: boolean) => {
     for (let step = 0, at = from; step < rows.length; step += 1, at += way) {
       if (at < 0 || at >= rows.length) {
@@ -70,7 +61,7 @@ export function useWalk<V extends OptionValue>(rows: readonly Row<V>[], { id, st
         at = way > 0 ? 0 : rows.length - 1;
       }
       if (canPick(rows[at])) {
-        setKey(rows[at]!.key);
+        point(at);
         setJump((last) => last + 1);
         return;
       }
@@ -80,9 +71,9 @@ export function useWalk<V extends OptionValue>(rows: readonly Row<V>[], { id, st
     id, rows,
     active,
     row: rows[active],
-    jump,
+    jump, gone,
     setActive: (at) => {
-      if (canPick(rows[at])) setKey(rows[at]!.key);
+      if (canPick(rows[at])) point(at);
     },
     rowId: (at) => `${id}-${at}`,
     onKey: (event) => {

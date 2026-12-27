@@ -34,7 +34,7 @@ const blank = (words: PromptWords, model?: ModelOption) => model?.efforts?.inclu
 const itemsOf = (words: PromptWords, levels: readonly EffortOption[]) =>
   levels.map(({ id, name, description }) => ({ id, label: id === "default" ? words.effort.reset : name, description }));
 
-interface Note { text: string; wrong?: boolean }
+interface Note { text: string; wrong?: boolean | undefined }
 
 /** 控件下面的一句：这一档是什么，默认是哪一档，或者为什么没有得选。 */
 function noteOf(words: PromptWords, { efforts, value, model }: Omit<EffortPickerProps, "onChange">): Note | undefined {
@@ -54,13 +54,13 @@ const Written = ({ value, onChange, ...rest }: Pick<EffortPickerProps, "value" |
 };
 
 /** 一排档位加一句说明，放在面板里。 */
-export function EffortControl(props: EffortPickerProps & RootProps) {
-  const words = usePromptWords(), { efforts, value, onChange, model } = props, levels = effortsOf(model, efforts), note = noteOf(words, props);
+export function EffortControl(props: EffortPickerProps & Pick<EffortChipProps, "busy"> & RootProps) {
+  const words = usePromptWords(), { efforts, value, onChange, model } = props, levels = effortsOf(model, efforts), busy = !levels && props.busy, note = busy ? { text: words.effort.reading } : noteOf(words, props);
   return (
     <div style={props.style} ref={props.ref} className={cx("du-prompt-effort", props.className)}>
-      {!levels ? <Written size="sm" aria-label={words.effort.title} value={value} onChange={onChange} />
+      {busy ? null : !levels ? <Written size="sm" aria-label={words.effort.title} value={value} onChange={onChange} />
         : levels.length > 0 && <Segments wrap label={words.effort.title} value={value ?? ""} options={[{ value: "", label: blank(words, model) }, ...itemsOf(words, levels).map(({ id, label, description }) => ({ value: id, label, hint: description }))]} onChange={id => onChange(id || undefined)} />}
-      {note && <p className="du-prompt-panel-note" data-tone={note.wrong ? "warning" : undefined}>{note.text}</p>}
+      {note && <p className="du-prompt-panel-note" role={busy ? "status" : undefined} data-tone={note.wrong ? "warning" : undefined}>{note.text}</p>}
     </div>
   );
 }

@@ -214,8 +214,14 @@ async function turn(heard, its) {
   its.end()
 }
 
-/** What it may do is an option of Copilot's conversation. The account here is one that has no `auto`. */
-const optionsOf = () => (agent === 'copilot' ? { configOptions: [{ id: 'allow_all', name: 'Permissions', category: 'permissions', type: 'select', currentValue: (report.mode ??= 'off'), options: ['off', 'on'].map((value) => ({ value, name: value })) }] } : {})
+/** What it may do is an option of Copilot's conversation. The account here is one that has no `auto`. Its model is one too, and how hard that
+ *  thinks, which it says of no other. */
+const LEVELS = { 'stand/in': ['low', 'high'], 'stand/mini': ['low', 'medium'] }
+const optionsOf = () => {
+  if (agent !== 'copilot') return {}
+  const model = report.model ?? 'stand/in', option = (id, category, currentValue, values) => ({ id, name: id, category, type: 'select', currentValue, options: values.map((value) => ({ value, name: value })) })
+  return { configOptions: [option('allow_all', 'permissions', (report.mode ??= 'off'), ['off', 'on']), option('model', 'model', model, Object.keys(LEVELS)), option('reasoning_effort', 'thought_level', 'low', LEVELS[model])] }
+}
 const acp = {
   handle({ id, method, params, result }) {
     if (method === undefined) return waiting.get(id)?.(result)
@@ -230,7 +236,7 @@ const acp = {
     }
     if (method === 'session/new') return reply({ sessionId: `ses_${randomUUID()}`, models, ...optionsOf() })
     if (method === 'session/load') return told({ resumed: true }), reply({ models, ...optionsOf() })
-    if (method === 'session/set_config_option') return (report.mode = params.value), reply(optionsOf())
+    if (method === 'session/set_config_option') return (report[{ allow_all: 'mode', model: 'model' }[params.configId] ?? 'effort'] = params.value), reply(optionsOf())
     if (method === 'session/set_model') return (report.model = params.modelId), reply({})
     if (method === 'session/cancel') return stop()
     if (method === 'session/prompt') {

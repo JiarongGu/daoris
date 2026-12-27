@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, waitFor } from "storybook/test";
-import { ModelCatalogue, type ModelMaker, type ModelOption, type RunChoice } from "./index.ts";
+import { ModelCatalogue, PromptComposer, type ModelMaker, type ModelOption, type PromptDraft, type RunChoice } from "./index.ts";
 
 export default { title: "组织/输入/行为" } satisfies Meta;
 
@@ -37,6 +37,36 @@ export const 指着的那个没了_回车不选别家的: StoryObj<{ onChange: (
     await expect(args.onChange).not.toHaveBeenCalled();
     await userEvent.keyboard("{ArrowDown}{Enter}");
     await expect(args.onChange).toHaveBeenCalledExactlyOnceWith({ model: "b/pro" });
+  },
+};
+
+let arrive: (names: readonly string[]) => void;
+function Naming({ onSubmit }: { onSubmit: () => void }) {
+  const [names, set] = useState<readonly string[]>(["小林", "小周"]), [draft, setDraft] = useState<PromptDraft>([]);
+  arrive = set;
+  return <PromptComposer draft={draft} onDraftChange={setDraft} onSubmit={onSubmit} sources={[{ id: "people", title: "找谁", trigger: "@", items: names.map(name => ({ id: name, label: name })) }]} />;
+}
+
+export const 要叫的那位没了_回车不叫别人也不发出去: StoryObj<{ onSubmit: () => void }> = {
+  args: { onSubmit: fn() },
+  render: args => <Naming {...args} />,
+  play: async ({ args, canvas, userEvent }) => {
+    const box = canvas.getByRole("textbox"), at = () => document.getElementById(box.getAttribute("aria-activedescendant") ?? "")?.textContent;
+    await userEvent.click(box);
+    await userEvent.keyboard("@小");
+    await waitFor(() => expect(at()).toMatch("小林"));
+    await userEvent.keyboard("{ArrowDown}");
+    // 有人排到了前面，指着的还是那一位
+    arrive(["小王", "小林", "小周"]);
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(3));
+    await expect(at()).toMatch("小周");
+    arrive(["小王", "小林"]);
+    await waitFor(() => expect(at()).toBeUndefined());
+    await userEvent.keyboard("{Enter}");
+    await expect(args.onSubmit).not.toHaveBeenCalled();
+    await expect(box).toHaveTextContent(/^@小$/);
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await expect(box).toHaveTextContent("小王");
   },
 };
 

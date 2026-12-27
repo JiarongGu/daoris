@@ -1,4 +1,4 @@
-import { useMergedRef } from "../../foundation/hooks.ts";
+import { useMergedRef, usePointed } from "../../foundation/hooks.ts";
 import type { RootProps } from "../../foundation/utils.ts";
 import { useWords as useCommonWords } from "../../foundation/words.tsx";
 import { Badge } from "../../foundation/Status.tsx";
@@ -6,6 +6,7 @@ import { CheckMark } from "../../foundation/Check.tsx";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, ReactNode, Ref } from "react";
 import { Spinner } from "../../foundation/Spinner.tsx";
+import { stride } from "../../foundation/focus.ts";
 import { Icon } from "../../foundation/Icon.tsx";
 import { IconButton, TextButton } from "../../foundation/Button.tsx";
 import { composing, cx, useControlled, useEvent } from "../core/base.ts";
@@ -106,7 +107,6 @@ export function TreeList(props: TreeListProps) {
     return start;
   });
   const [fetched, setFetched] = useState<ReadonlyMap<string, readonly TreeNode[] | "loading" | "failed">>(new Map());
-  const [active, setActive] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const outer = useMergedRef(box, props.ref);
   const focused = useRef(false);
@@ -146,10 +146,9 @@ export function TreeList(props: TreeListProps) {
     return out;
   }, [nodes, opened, fetched, query]);
 
-  const found = lines.findIndex((line) => line.node.value === active);
-  const here = found >= 0 ? found : Math.max(0, lines.findIndex((line) => picked.has(line.node.value)));
+  const { at: here, point, gone } = usePointed(lines, (line) => line.node.value, Math.max(0, lines.findIndex((line) => picked.has(line.node.value))), query);
   const nodeId = (at: number) => `${base}-${at}`;
-  const report = useEvent(() => onActive?.(lines.length ? nodeId(here) : undefined));
+  const report = useEvent(() => onActive?.(here >= 0 ? nodeId(here) : undefined));
   useLayoutEffect(report, [here, lines.length, report]);
 
   const fetchInto = (node: TreeNode) => {
@@ -187,16 +186,22 @@ export function TreeList(props: TreeListProps) {
   };
 
   const goTo = (at: number) => {
-    const line = lines[at];
-    if (!line) return;
-    setActive(line.node.value);
+    if (!lines[at]) return;
+    point(at);
     const row = box.current?.querySelector<HTMLElement>(`[id="${CSS.escape(nodeId(at))}"]`);
     row?.scrollIntoView({ block: "nearest" });
     if (focused.current) row?.focus({ preventScroll: true });
   };
   const onKey = useEvent((event: KeyboardEvent) => {
     const line = lines[here];
-    if (!line || composing(event)) return;
+    if (composing(event)) return;
+    if (!line) {
+      // 指过的那一项没了：回车不起作用，方向键重新指
+      if (event.key === "ArrowDown") goTo(0);
+      else if (event.key === "ArrowUp") goTo(lines.length - 1);
+      else if (event.key !== "Enter" || !gone) return;
+      return event.preventDefault();
+    }
     const typing = (event.target as HTMLElement).tagName === "INPUT";
     if (event.key === "ArrowDown") goTo(Math.min(here + 1, lines.length - 1));
     else if (event.key === "ArrowUp") goTo(Math.max(here - 1, 0));
@@ -209,7 +214,10 @@ export function TreeList(props: TreeListProps) {
       else return;
     } else if (event.key === "Home" && !typing) goTo(0);
     else if (event.key === "End" && !typing) goTo(lines.length - 1);
-    else if (event.key === "Enter" || (event.key === " " && !typing)) pick(line);
+    else if (event.key === "Enter" || (event.key === " " && !typing)) {
+      point(here);
+      pick(line);
+    }
     else if (event.key === "*" && !typing) {
       // 展开同一层的全部
       setOpened(new Set([...opened, ...lines.filter((one) => one.parent === line.parent && one.branch && !one.node.lazy).map((one) => one.node.value)]));
@@ -253,14 +261,14 @@ export function TreeList(props: TreeListProps) {
             aria-selected={multiple ? undefined : tick === "all"}
             aria-checked={multiple ? (tick === "some" ? "mixed" : tick === "all") : undefined}
             aria-disabled={node.disabled || disabled || undefined}
-            tabIndex={keys || disabled ? -1 : at === here ? 0 : -1}
+            tabIndex={keys || disabled ? -1 : at === Math.max(0, here) ? 0 : -1}
             className={cx("du-forms-item du-forms-tree-item", at === here && "is-active", tick !== "none" && !multiple && "is-picked", (node.disabled || disabled) && "is-disabled")}
             style={{ "--du-forms-depth": line.depth } as CSSProperties}
             onMouseDown={(event) => {
               if (keys) event.preventDefault();
             }}
             onClick={() => {
-              setActive(node.value);
+              point(at);
               pick(line);
             }}
           >
@@ -275,7 +283,7 @@ export function TreeList(props: TreeListProps) {
                 }}
                 onClick={(event) => {
                   event.stopPropagation();
-                  setActive(node.value);
+                  point(at);
                   expand(line, !line.open);
                 }}
               >
@@ -491,7 +499,6 @@ export function Cascader(props: CascaderProps) {
   const [query, setQuery] = useState("");
   // 正在看的路径，最后一个是键盘所在
   const [trail, setTrail] = useState<readonly string[]>([]);
-  const [hit, setHit] = useState(0);
   const outline = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
 
@@ -527,11 +534,11 @@ export function Cascader(props: CascaderProps) {
     visit(nodes, []);
     return out.sort((a, b) => b.score - a.score).slice(0, 60);
   }, [nodes, query]);
+  const { at: hit, point: setHit } = usePointed(flat, (line) => line.label, 0, query);
 
   const start = () => {
     setTrail(now.length ? now : nodes.find((node) => !node.disabled) ? [nodes.find((node) => !node.disabled)!.value] : []);
     setQuery("");
-    setHit(0);
     setOpen(true);
   };
   const finish = (path: readonly TreeNode[]) => {
@@ -556,17 +563,18 @@ export function Cascader(props: CascaderProps) {
       } else return;
       return event.preventDefault();
     }
-    const last = walked[walked.length - 1];
-    const list = (walked.length > 1 ? walked[walked.length - 2]!.children! : nodes).filter((node) => !node.disabled);
-    const at = last ? list.indexOf(last) : -1;
+    // 指着的那一项没了，走得到的路就短了一截：回车不起作用，上下键在它原来那一列重新指
+    const depth = walked.length < trail.length ? walked.length : Math.max(0, walked.length - 1);
+    const last = walked[depth];
+    const list = ((depth ? walked[depth - 1]!.children : nodes) ?? []).filter((node) => !node.disabled);
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      const next = list[(at + (event.key === "ArrowDown" ? 1 : -1) + list.length) % list.length];
-      if (next) setTrail([...trail.slice(0, Math.max(0, walked.length - 1)), next.value]);
+      const next = list[stride(event.key, last ? list.indexOf(last) : -1, list.length) ?? 0];
+      if (next) setTrail([...trail.slice(0, depth), next.value]);
     } else if (event.key === "ArrowRight") {
       const child = last?.children?.find((node) => !node.disabled);
       if (child) setTrail([...trail, child.value]);
     } else if (event.key === "ArrowLeft") {
-      if (walked.length > 1) setTrail(trail.slice(0, -1));
+      if (depth) setTrail(trail.slice(0, depth));
     } else if (event.key === "Enter") {
       const child = last?.children?.find((node) => !node.disabled);
       if (child) setTrail([...trail, child.value]);
@@ -602,7 +610,6 @@ export function Cascader(props: CascaderProps) {
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
-              setHit(0);
             }}
             onKeyDown={onKey}
           />
@@ -636,7 +643,7 @@ export function Cascader(props: CascaderProps) {
                     role="option"
                     aria-selected={now[depth] === node.value}
                     aria-disabled={node.disabled || undefined}
-                    className={cx("du-forms-item", on && (depth === walked.length - 1 ? "is-active" : "is-trail"), now[depth] === node.value && "is-picked", node.disabled && "is-disabled")}
+                    className={cx("du-forms-item", on && (depth === trail.length - 1 ? "is-active" : "is-trail"), now[depth] === node.value && "is-picked", node.disabled && "is-disabled")}
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => {
                       if (node.disabled) return;

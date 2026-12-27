@@ -160,6 +160,8 @@ export interface ModelOption extends ModelFacts {
   minor?: boolean;
   /** 选它会带来什么，选中时说出来：换了一家，账号要重新选。 */
   caution?: string;
+  /** 还在问它能调哪几档。这时 `efforts` 先不写。 */
+  reading?: boolean | undefined;
 }
 
 /** 一家厂商。模型还没有报告时也列出来，说明为什么空着。上次的单子还在时，也能说这次读得怎样。 */

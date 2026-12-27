@@ -14,6 +14,7 @@
     ".": "./src/index.ts",
     "./style.css": "./src/foundation/base.css",
     "./pages/desk": "./pages/desk/Desk.tsx",
+    "./browser": "./browser.ts",
     "./*": "./src/*/index.ts"
   },
   "scripts": {

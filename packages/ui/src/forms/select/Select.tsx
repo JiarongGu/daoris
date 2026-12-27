@@ -116,7 +116,8 @@ export function Select<V extends OptionValue = string>(props: SelectProps<V>) {
     } else if (event.key === "Tab") {
       // 与系统下拉一致：Tab 就是选中当前项
       if (search) event.preventDefault();
-      void pick(walk.row);
+      if (walk.row) void pick(walk.row);
+      else setOpen(false);
     } else if (event.altKey && event.key === "ArrowUp") {
       event.preventDefault();
       setOpen(false);
@@ -585,6 +586,7 @@ export function Combobox(props: ComboboxProps) {
             } else if (event.key === "Tab") setOpen(false);
             else if (event.key === "ArrowDown" && !aimed) {
               event.preventDefault();
+              walk.setActive(walk.active);
               setAimed(true);
             } else if (event.key !== "Home" && event.key !== "End" && walk.onKey(event)) setAimed(true);
           }}

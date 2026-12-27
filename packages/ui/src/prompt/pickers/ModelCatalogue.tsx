@@ -5,12 +5,12 @@
 */
 import { Badge } from "../../foundation/Status.tsx";
 import { Empty } from "../../foundation/Empty.tsx";
-import { memo, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { SearchField } from "../../forms/inputs/Text.tsx";
 import { Avatar } from "../../foundation/Avatar.tsx";
 import { Button, IconButton, TextButton } from "../../foundation/Button.tsx";
 import { isTyping, stride } from "../../foundation/focus.ts";
-import { useLatest, useRoving } from "../../foundation/hooks.ts";
+import { useLatest, usePointed, useRoving } from "../../foundation/hooks.ts";
 import { Icon, renderIcon } from "../../foundation/Icon.tsx";
 import { Shortcut } from "../../foundation/Shortcut.tsx";
 import { Spinner } from "../../foundation/Spinner.tsx";
@@ -47,6 +47,8 @@ export interface ModelCatalogueProps {
   onChange: (choice: RunChoice) => void;
   /** 给了就能照着写名单里没有的名字。归哪一家由 `ModelMaker.named` 决定。choice 里是一起定下的强度和账号。 */
   onName?: ((name: string, maker: string | undefined, choice: RunChoice) => void) | undefined;
+  /** 停在一个没有报告有哪几档的模型上。应用能去问的，问的时候给它 `reading`，问到了补上 `efforts`。 */
+  onLook?: ((model: string) => void) | undefined;
   /** 各档的名字和说明，从轻到重。给了才能调，空的也算：各档照模型报告的名字显示。 */
   efforts?: readonly EffortOption[] | undefined;
   tiers?: readonly TierOption[] | undefined;
@@ -88,20 +90,21 @@ const Mark = ({ maker, makers, size }: { maker: string; makers: readonly ModelMa
 };
 
 function Catalogue({
-  open, onOpenChange, models, makers: given, recent, value, wanted, onChange, onName, efforts: levels, tiers = none, accounts = none, onSignIn, onRefreshAccount, onManageAccounts, end, title, note, start = "", returnFocus,
+  open, onOpenChange, models, makers: given, recent, value, wanted, onChange, onName, onLook, efforts: levels, tiers = none, accounts = none, onSignIn, onRefreshAccount, onManageAccounts, end, title, note, start = "", returnFocus,
 }: ModelCatalogueProps) {
   const words = usePromptWords(), id = useId(), chosen = wanted ?? value;
   const search = useRef<HTMLInputElement>(null), list = useRef<HTMLDivElement>(null), side = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState(start), [maker, setMaker] = useState<string>();
   // 单子可能打开以后才读到，所以现在的选择每次都从单子里认。
   const now = models.find(item => item.id === chosen.model), [pointed, setPicked] = useState<CatalogueRow>(), picked = pointed ?? (now && { key: "", model: now });
-  const [aimed, setAimed] = useState<{ query: string; key: string; model: string | undefined }>();
   // 要的力度和账号一直记着：看过一个调不了的模型，再看别的，还是原来要的那一档。各家记各家的，看别家时从那一家的默认开始。
   const [wished, setWishes] = useState<Readonly<Record<string, Pick<RunChoice, "effort" | "account">>>>({}), wishes = { [now?.maker ?? ""]: chosen, ...wished };
   const [pace, setPace] = useState(chosen.tier), [stepped, setStepped] = useState(false);
   const [page, setPage] = useState<"models" | "setup" | "accounts">("models");
 
   const typed = query.trim(), makers = useMemo(() => makersOf(models, given), [models, given]), efforts = levels ?? none;
+  // 正看着的那一家可能不在了，例如登录失效：回到全部。
+  if (maker !== undefined && !makers.some(({ name }) => name === maker)) setMaker(undefined);
   // 名字后面跟着一档强度时，按名字找，强度照写的；自己动手调过，就听手的。
   const [byHand, setByHand] = useState<string>(), spelt = useMemo(() => levels && levelIn(models, levels, typed), [models, levels, typed]), written = byHand === typed ? undefined : spelt?.level;
   const { sections, counts, total } = useMemo(() => arrange({ models, makers, recent, query: spelt?.query ?? typed, maker, own: !!onName }), [models, makers, recent, spelt?.query ?? typed, maker, !!onName]);
@@ -113,14 +116,10 @@ function Catalogue({
   }, [models]);
 
   // 搜索时最前面的一个就是眼下这个，直到自己挪开。没在搜，看中的一直是它，哪怕正翻着别家。
-  // 名单随时会更新：自己指过的那个没了，就谁也不是眼下这个，等人重新指，回车不会定下别的。
-  const held = picked?.model ? models.find(({ id }) => id === picked.model!.id) : undefined;
-  let at = -1;
-  if (typed) {
-    const aim = aimed?.query === typed ? aimed : undefined;
-    if (aim) at = rows.findIndex(({ key }) => key === aim.key);
-    if (at < 0 && rows.length && (!aim || models.some(({ id }) => id === aim.model))) at = 0;
-  } else if (picked) {
+  // 名单随时会更新：自己指过的那一行没了，就谁也不是眼下这个，等人重新指，回车不会定下别的。
+  const { at: found, point } = usePointed(rows, ({ key }) => key, 0, typed), held = picked?.model ? models.find(({ id }) => id === picked.model!.id) : undefined;
+  let at = typed ? found : -1;
+  if (!typed && picked) {
     at = rows.findIndex(({ key }) => key === picked.key);
     if (at < 0 && held) at = rows.findIndex(({ model }) => model?.id === held.id);
   }
@@ -138,10 +137,18 @@ function Catalogue({
 
   const go = useLatest((row: CatalogueRow) => {
     setPicked(row);
-    setAimed({ query: typed, key: row.key, model: row.model?.id });
+    point(rows.findIndex(({ key }) => key === row.key));
     // 看中了它，写的那一档就算数，清掉搜索框也还在。
     if (written !== undefined) setWishes({ ...wished, [owner(row)]: wishOf(row) });
   });
+  /** 换着看哪一家。眼下这个还在里面就还是它。 */
+  const look = (to: string | undefined) => { setMaker(to); if (to !== undefined && owner(rows[at]) !== to) point(-1); };
+  // 停下来才问，方向键一路走过去的不算。
+  const ask = useLatest(onLook), unsaid = open && model && !model.efforts ? model : undefined;
+  useEffect(() => {
+    const timer = unsaid && setTimeout(() => ask(unsaid.id), 300);
+    return () => clearTimeout(timer);
+  }, [unsaid, ask]);
   const settle = useLatest((row: CatalogueRow | undefined) => {
     if (!row || refusal(row)) return;
     const next = fitted(row);
@@ -194,13 +201,13 @@ function Catalogue({
     event.stopPropagation();
   };
 
-  const roving = useRoving({ selector: "[role=radio]", orientation: "both", onMove: node => setMaker(node.dataset.maker) });
+  const roving = useRoving({ selector: "[role=radio]", orientation: "both", onMove: node => look(node.dataset.maker) });
   /** 正看着的几家里，单子还在读，或者没读到、没读到新的。 */
   const seenMakers = makers.filter(one => maker === undefined || one.name === maker), silent = seenMakers.filter(one => one.note), readable = seenMakers.filter(one => one.onRetry), reading = readable.length > 0 && readable.every(one => one.reading);
   const several = makers.length > 1, two = models.some(({ description, accepts, cost }) => description || accepts?.length || cost);
   const adjustable = !!levels || tiers.length > 0 || accounts.length > 0 || !!end, beside = adjustable || models.some(rich);
   const effort = draft?.effort === undefined ? undefined : effortName(words, efforts, draft.effort), tier = tiers.find(item => item.id === (draft?.tier ?? tiers[0]?.id)), account = accounts.find(item => item.id === draft?.account);
-  const found = maker === undefined ? total : counts.get(maker) ?? 0;
+  const count = maker === undefined ? total : counts.get(maker) ?? 0;
   const canName = !!onName && (makers.length ? makers.some(one => one.named && (maker === undefined || one.name === maker)) : true);
   // 高矮由整份名单定，边搜边变的只有里面的行。
   const tall = Math.min(540, Math.max(beside ? 380 : several ? 220 : 120, models.length * (two ? 48 : 36) + (several ? makers.length * 32 : 0) + 16));
@@ -219,7 +226,7 @@ function Catalogue({
   };
   const tab = (key: string | undefined, label: string, count: number, mark?: ReactNode, busy?: boolean) => (
     <button key={key ?? ""} type="button" role="radio" aria-checked={maker === key} aria-busy={busy || undefined} tabIndex={maker === key ? 0 : -1} data-maker={key} data-empty={count === 0 || undefined}
-      className="du-prompt-model-maker" onMouseDown={event => event.preventDefault()} onClick={() => setMaker(key)}>
+      className="du-prompt-model-maker" onMouseDown={event => event.preventDefault()} onClick={() => look(key)}>
       {mark}<span>{label}</span><small>{busy ? <Spinner size="xs" /> : count || "–"}</small>
     </button>
   );
@@ -245,7 +252,7 @@ function Catalogue({
           {!typed && canName && <p>{words.model.nameIt}</p>}
         </div>}
       </div>
-      {typed && maker !== undefined && total > found && <TextButton className="du-prompt-model-wider" onMouseDown={event => event.preventDefault()} onClick={() => setMaker(undefined)}>{words.model.elsewhere(total)}</TextButton>}
+      {typed && maker !== undefined && total > count && <TextButton className="du-prompt-model-wider" onMouseDown={event => event.preventDefault()} onClick={() => look(undefined)}>{words.model.elsewhere(total)}</TextButton>}
     </div>
   );
 
@@ -266,7 +273,7 @@ function Catalogue({
     </div>
     {draft && levels && <div className="du-prompt-panel-section" onKeyDown={event => { if (event.key === "Enter" && isTyping(event.target)) keys(event); }}>
       <h3 className="du-prompt-panel-title">{words.effort.title}{!!steps?.length && <span className="du-prompt-model-keys"><Shortcut plain keys="mod+up" /><Shortcut plain keys="down" /></span>}</h3>
-      <EffortControl efforts={efforts} value={draft.effort} model={seen} onChange={effort => { hope({ effort }); setStepped(false); }} />
+      <EffortControl efforts={efforts} value={draft.effort} model={seen} busy={model?.reading} onChange={effort => { hope({ effort }); setStepped(false); }} />
     </div>}
     {draft && tiers.length > 0 && <div className="du-prompt-panel-section">
       <h3 className="du-prompt-panel-title">{words.tier.title}</h3>
@@ -297,7 +304,7 @@ function Catalogue({
             <SearchField ref={search} value={query} onChange={setQuery} label={words.model.search} aria-controls={id} aria-autocomplete="list" spellCheck={false} autoComplete="off"
               aria-activedescendant={at >= 0 ? `${id}-${at}` : undefined} onKeyDown={keys} />
             {readable.length > 0 && <IconButton icon="refresh" label={reading ? words.model.reading : words.model.again} busy={reading} onMouseDown={event => event.preventDefault()} onClick={() => { for (const one of readable) if (!one.reading) one.onRetry!(); }} />}
-            <span role="status" className="du-foundation-hidden">{typed ? words.model.found(found) : ""}</span>
+            <span role="status" className="du-foundation-hidden">{typed ? words.model.found(count) : ""}</span>
             <span role="status" className="du-foundation-hidden">{stepped ? words.effort.current(effortName(words, efforts, draft?.effort)) : ""}</span>
           </div>
           <div className="du-prompt-model-columns" style={{ flexBasis: tall }}>

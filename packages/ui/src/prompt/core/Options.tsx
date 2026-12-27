@@ -7,10 +7,10 @@ import { Badge } from "../../foundation/Status.tsx";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { matchText } from "../../forms/core/match.ts";
 import { stride } from "../../foundation/focus.ts";
-import { useLatest, useTypeahead } from "../../foundation/hooks.ts";
+import { useLatest, usePointed, useTypeahead } from "../../foundation/hooks.ts";
 import { Icon, renderIcon, type IconSource } from "../../foundation/Icon.tsx";
 import { findByPrefix } from "../../foundation/search.ts";
-import { clamp, cx, isComposing, type RootProps } from "../../foundation/utils.ts";
+import { cx, isComposing, type RootProps } from "../../foundation/utils.ts";
 import { usePromptWords } from "../words.tsx";
 import "../styles/options.css";
 
@@ -62,18 +62,16 @@ export interface OptionCursor {
   onKeyDown: (event: KeyboardEvent) => boolean;
 }
 
-/** 只管光标在第几行。处理了的按键返回 true。 */
-export function useOptionCursor(count: number, start: number, onPick: (at: number) => void, reset: unknown): OptionCursor {
-  const [active, setActive] = useState(start);
-  const [seen, setSeen] = useState(reset);
-  if (seen !== reset) { setSeen(reset); setActive(start); }
-  const at = count === 0 ? -1 : clamp(active, 0, count - 1);
+/** 只管光标在哪一行，keys 是每一行的名字。名单自己变了怎么办，见 usePointed。处理了的按键返回 true。 */
+export function useOptionCursor(keys: readonly string[], start: number, onPick: (at: number) => void, reset: unknown): OptionCursor {
+  const { at, point: setActive, gone } = usePointed(keys, key => key, start, reset), count = keys.length;
   const pick = useLatest(onPick);
   return {
     active: at, setActive,
     onKeyDown(event) {
-      if (isComposing(event) || event.altKey || event.ctrlKey || event.metaKey || count === 0) return false;
-      if (event.key === "Enter") { event.preventDefault(); pick(at); return true; }
+      if (isComposing(event) || event.altKey || event.ctrlKey || event.metaKey || (count === 0 && !gone)) return false;
+      // 指过的那一行没了，回车到这里为止，不选别的，也不漏给外面当成发送。
+      if (event.key === "Enter") { event.preventDefault(); if (at >= 0) { setActive(at); pick(at); } return true; }
       // Home、End 归搜索框里的光标，没有搜索框的列表另外接。
       const to = event.key === "Home" || event.key === "End" ? null : stride(event.key, at, count, { page: 8 });
       if (to === null) return false;
@@ -175,7 +173,7 @@ export function OptionList({ label, items, value, onSelect, onAlso, multiple, se
     const item = shown[at];
     if (item && !item.unavailable) onSelect(item.id);
   };
-  const cursor = useOptionCursor(shown.length, start, pick, text);
+  const cursor = useOptionCursor(useMemo(() => shown.map(item => item.id), [shown]), start, pick, text);
   useVisibleRow(list, cursor.active, shown);
 
   // 没有搜索框时，打字直接跳到开头相符的一行。
@@ -188,7 +186,9 @@ export function OptionList({ label, items, value, onSelect, onAlso, multiple, se
   };
   const join = (at: number) => {
     const item = shown[at];
-    if (item?.also && (isOn(item.id) || !item.unavailable)) onAlso?.(item.id);
+    if (!item?.also || (!isOn(item.id) && item.unavailable)) return;
+    cursor.setActive(at);
+    onAlso?.(item.id);
   };
   const keys = (event: KeyboardEvent) => {
     if (onAlso && event.key === "Enter" && (event.ctrlKey || event.metaKey) && !isComposing(event)) { event.preventDefault(); join(cursor.active); return; }
@@ -219,7 +219,7 @@ export function OptionList({ label, items, value, onSelect, onAlso, multiple, se
           return (
             <div key={item.id} role="presentation">
               {head && <div className="du-prompt-options-group" role="presentation">{head}</div>}
-              <OptionRow item={item} id={`${id}-${at}`} active={at === cursor.active} selected={isOn(item.id)} multiple={multiple} onSelect={() => pick(at)} onAlso={onAlso && (() => join(at))} onHover={() => cursor.setActive(at)} />
+              <OptionRow item={item} id={`${id}-${at}`} active={at === cursor.active} selected={isOn(item.id)} multiple={multiple} onSelect={() => { cursor.setActive(at); pick(at); }} onAlso={onAlso && (() => join(at))} onHover={() => cursor.setActive(at)} />
             </div>
           );
         })}

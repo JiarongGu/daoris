@@ -138,8 +138,16 @@ test("what was chosen for new work stays until it has begun, whatever else is ch
   }
 });
 
+test("what is taken out of a role is taken away as it is saved: another maker is not given the model of the one before, and what it may do is as for everybody again", async () => {
+  const { plain, whole } = await load("people"), was = { id: 8, name: "Writer", work: "Write.", maker: "one", model: "large", permissions: "full-access", askFirst: 9 };
+  /** As the host gets it: what is undefined does not arrive there, and would stay as it was. */
+  const sent = (change: object) => JSON.parse(JSON.stringify(whole(was, { ...plain(was), ...change })));
+  assert.deepEqual(sent({ maker: "two", model: undefined }), { ...was, maker: "two", model: null });
+  assert.deepEqual(sent({ permissions: undefined, askFirst: undefined }), { ...was, permissions: null, askFirst: null });
+});
+
 test("models that take long to be read are waited for, and where nothing came of it the person has them read again by looking for one", async () => {
-  const { readModels, now } = await load("store"), asked: object[] = [], model = { id: "mini", label: "Mini", isDefault: true }, long = { models: [], listingInProgress: true }, answers: object[] = [long, long, { models: [] }, long, { models: [model] }, { models: [model] }];
+  const { readModels, now } = await load("store"), asked: object[] = [], model = { id: "mini", label: "Mini", isDefault: true }, long = { models: [], listingInProgress: true }, answers: object[] = [long, long, { models: [], unread: true }, long, { models: [model] }, { models: [model] }];
   host.call = async (_, params) => { asked.push(params); return answers.shift()!; };
   const settled = async () => { while (now().readings?.claude === "reading") await new Promise(next => setTimeout(next, 10)); return [now().models.claude, now().readings.claude]; };
   readModels("claude");
@@ -156,8 +164,8 @@ test("models that take long to be read are waited for, and where nothing came of
 });
 
 test("models are those of the account in use, whatever is still on its way, and what was read before goes on beside why nothing came of it since", async () => {
-  const { readModels, now } = await load("store"), { choicesOf, readingOf } = await load("running"), asked: { params: object; answer(list: object): void }[] = [], old = Date.now() - 60_000;
-  const list = (id: string, more = {}) => ({ models: [{ id, label: id, isDefault: true }], readAt: Date.now(), ...more }), use = (accountId: string) => notify("accounts.event", { makers: [{ agent: "claude", accounts: [{ accountId, email: accountId, selected: true }] }] });
+  const { readModels, now } = await load("store"), { choicesOf, readingOf } = await load("running"), asked: { params: object; answer(list: object): void }[] = [];
+  const list = (id: string, more = {}) => ({ models: [{ id, label: id, isDefault: true }], ...more }), use = (accountId: string) => notify("accounts.event", { makers: [{ agent: "claude", accounts: [{ accountId, email: accountId, selected: true }] }] });
   host.call = (name, params) => name === "agentSession.modelCatalog" ? new Promise(answer => asked.push({ params, answer })) : Promise.resolve(name === "cast.list" ? { companions: [], roles: [], projects: [], rooms: [] } : name === "accounts.subscribe" ? now().accounts : name === "person.waiting" ? { waiting: [] } : []);
   const said = async (answer: object) => { asked.at(-1)!.answer(answer); await new Promise(next => setTimeout(next, 0)); return [now().models.claude?.map(({ id }: { id: string }) => id), now().readings.claude]; };
   use("first");
@@ -177,7 +185,7 @@ test("models are those of the account in use, whatever is still on its way, and 
   assert.deepEqual([asked.at(-1)!.params, now().models.claude[0].id], [{ agent: "claude", relist: true, waitForListing: true }, "beta"]);
   assert.deepEqual(await said(list("beta", { unavailable: "notSignedIn" })), [["beta"], "notSignedIn"]);
   readModels("claude", true);
-  assert.deepEqual(await said(list("beta", { readAt: old })), [["beta"], "unread"], "its program gave nothing, and what is told is what was known");
+  assert.deepEqual(await said(list("beta", { unread: true })), [["beta"], "unread"], "its program gave nothing, and what is told is what was known");
   const words = { run: { unread: { unread: "Not read" }, before: (why: string) => `${why}, but before`, unlisted: "Not listed" } }, { note, reading } = readingOf("claude", now(), words);
   assert.deepEqual([note, reading], ["Not read, but before", false]);
 

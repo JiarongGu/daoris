@@ -8,7 +8,7 @@ import { SettingsDraft, SettingsEntry, SettingsPart, SettingsRow, SettingsRows, 
 import { lapsedIn } from "../core/accounts.ts";
 import { useDesk } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
-import { agentOf, usePeople, type Companion, type Project, type Role } from "../core/people.ts";
+import { agentOf, plain, usePeople, whole, type Companion, type Project, type Role } from "../core/people.ts";
 import { choicesOf, mayOf, modesOf, readingOf } from "../core/running.ts";
 import { bridge, call, letAll, readCast, readModels, useStore } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
@@ -56,9 +56,6 @@ function Editor<What extends object>({ of: { was, draft, dirty }, blocked, save,
 }
 
 type Kind<What> = { was?: What & { id: number }; done: () => void };
-const plain = <What extends { id: number }>(what: What | undefined): Omit<What, "id"> | undefined => { if (!what) return; const { id: _, ...rest } = what; return rest; };
-/** What it is to be now, with what it was and is no longer taken away. */
-const whole = <What extends { id: number }, Now extends object>(was: What, now: Now) => ({ ...Object.fromEntries(Object.keys(was).filter(name => (now as Record<string, unknown>)[name] === undefined).map(name => [name, null])), ...now, id: was.id });
 
 function CompanionForm({ was, done }: Kind<Companion>) {
   const all = useSay(), say = all.cast, of = useDraft<Omit<Companion, "id">>(plain(was), { name: "", nature: "" }), { draft, set } = of;

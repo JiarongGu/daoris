@@ -50,7 +50,7 @@ export function readingOf(agent: string, { models, readings }: Pick<State, "mode
 
 /** Every model there is to choose from, of the makers that are signed in, the one already at work and those the person has a role with. */
 export function useModels(run: Runs | undefined, say: Say) {
-  const makers = useStore(state => state.makers), accounts = useStore(state => state.accounts), models = useStore(state => state.models), readings = useStore(state => state.readings), roles = useStore(state => state.cast?.roles), key = [run?.maker, ...roles?.map(({ maker }) => maker) ?? []].join();
+  const makers = useStore(state => state.makers), accounts = useStore(state => state.accounts), models = useStore(state => state.models), readings = useStore(state => state.readings), looks = useStore(state => state.looks), roles = useStore(state => state.cast?.roles), key = [run?.maker, ...roles?.map(({ maker }) => maker) ?? []].join();
   const { maker: own, model: chosen } = run ?? {};
   const offered = useMemo(() => [...new Set([...key.split(",").filter(Boolean), ...accounts.filter(({ accounts }) => accounts.some(({ needsSignIn }) => !needsSignIn)).map(({ agent }) => agent)])], [key, accounts]);
   return useMemo(() => {
@@ -58,12 +58,12 @@ export function useModels(run: Runs | undefined, say: Say) {
     for (const agent of offered) for (const model of models[agent] ?? []) for (const { id, label, description } of model.efforts ?? []) efforts.set(id, { id, name: say.run.efforts[id] ?? label, description });
     return {
       offered, efforts: [...efforts.values()],
-      models: offered.flatMap(agent => choices(agent).map(({ id, label, description, efforts, defaultEffort }): ModelOption => ({ id: modelKey(agent, id), code: id, name: label, maker: makerName(makers, agent), description, efforts: efforts?.map(({ id }) => id), defaultEffort }))),
+      models: offered.flatMap(agent => choices(agent).map(({ id, label, description, efforts, defaultEffort }): ModelOption => ({ id: modelKey(agent, id), code: id, name: label, maker: makerName(makers, agent), description, efforts: efforts?.map(({ id }) => id), defaultEffort, reading: looks?.[modelKey(agent, id)] }))),
       makers: offered.map((agent): ModelMaker => ({ name: makerName(makers, agent), ...readingOf(agent, { models, readings }, say) })),
       /** What a maker takes where nobody names one. */
       usual: (agent: string) => models[agent]?.find(({ isDefault }) => isDefault)?.id,
     };
-  }, [offered, models, readings, makers, own, chosen, say]);
+  }, [offered, models, readings, looks, makers, own, chosen, say]);
 }
 
 /** As the newest turn that was told of it says, or as it was when the conversation was opened. */

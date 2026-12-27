@@ -1,4 +1,5 @@
-import { useMergedRef } from "../foundation/hooks.ts";
+import { stride } from "../foundation/focus.ts";
+import { useMergedRef, usePointed } from "../foundation/hooks.ts";
 import type { RootProps } from "../foundation/utils.ts";
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { IconButton } from "../foundation/Button.tsx";
@@ -394,7 +395,6 @@ export function CanvasFinder({ wordsOf, limit = 8, className, style, ref }: Canv
   const { root, nodes, kinds, text, actions } = useCanvas();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [at, setAt] = useState(0);
   const field = useRef<HTMLInputElement>(null);
   const list = useId();
 
@@ -420,12 +420,11 @@ export function CanvasFinder({ wordsOf, limit = 8, className, style, ref }: Canv
     return `${name}\n${wordsOf?.(node.id) ?? ""}`.toLocaleLowerCase().includes(wanted) ? [{ id: node.id, name, kind: labelIn(kinds[node.type]?.label ?? text.node, text) }] : [];
   }) : [];
   const shown = found.slice(0, limit);
-  const active = shown[Math.min(at, shown.length - 1)];
+  const { at, point } = usePointed(shown, (item) => item.id, 0, query), active = shown[at];
 
   const close = () => {
     setOpen(false);
     setQuery("");
-    setAt(0);
   };
   const go = (id: string) => {
     close();
@@ -440,7 +439,7 @@ export function CanvasFinder({ wordsOf, limit = 8, className, style, ref }: Canv
     } else if (event.key === "Enter") {
       if (active) go(active.id);
     } else if (shown.length > 0 && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
-      setAt((Math.min(at, shown.length - 1) + (event.key === "ArrowDown" ? 1 : -1) + shown.length) % shown.length);
+      point(stride(event.key, at, shown.length)!);
     } else {
       return;
     }
@@ -461,13 +460,13 @@ export function CanvasFinder({ wordsOf, limit = 8, className, style, ref }: Canv
         <Icon name="search" size="md" />
         <input ref={field} value={query} type="text" role="combobox" aria-label={text.finder} placeholder={text.finderPlaceholder} autoComplete="off" spellCheck={false}
           aria-expanded={shown.length > 0} aria-controls={list} aria-autocomplete="list" aria-activedescendant={active ? `${list}-${active.id}` : undefined}
-          onChange={(event) => { setQuery(event.target.value); setAt(0); }} onKeyDown={onKeyDown} />
+          onChange={(event) => setQuery(event.target.value)} onKeyDown={onKeyDown} />
         <IconButton size="sm" icon="close" label={text.close} onClick={() => { close(); actions.focus(); }} />
       </label>
       <ul id={list} role="listbox" aria-label={text.finder} hidden={shown.length === 0}>
         {shown.map((item) => (
           <li key={item.id} id={`${list}-${item.id}`} role="option" aria-selected={item === active}
-            onPointerMove={() => setAt(shown.indexOf(item))} onPointerDown={(event) => event.preventDefault()} onClick={() => go(item.id)}>
+            onPointerMove={() => point(shown.indexOf(item))} onPointerDown={(event) => event.preventDefault()} onClick={() => go(item.id)}>
             <span>{item.name}</span>{item.kind && <small>{item.kind}</small>}
           </li>
         ))}

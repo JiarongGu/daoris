@@ -154,9 +154,9 @@ export function useSuggest(store: RichStore, state: RichState, triggers: readonl
     onKey: (event) => {
       if (!open) return false;
       if (event.key === "Enter" || event.key === "Tab") {
-        if (walk.row?.kind !== "option" || event.shiftKey || event.ctrlKey || event.metaKey) return false;
+        if (event.shiftKey || event.ctrlKey || event.metaKey || (walk.row?.kind !== "option" && !walk.gone)) return false;
         event.preventDefault();
-        pick(walk.row.option);
+        if (walk.row?.kind === "option") pick(walk.row.option);
         return true;
       }
       if (event.key === "Home" || event.key === "End") return false;

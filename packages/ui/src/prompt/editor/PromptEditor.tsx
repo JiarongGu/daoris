@@ -5,7 +5,7 @@
 */
 import { continueList } from "./marks.ts";
 import {
-  useEffect, useId, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState,
+  useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, useState,
   type CSSProperties, type ClipboardEvent, type DragEvent, type KeyboardEvent, type Ref, type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
@@ -250,7 +250,7 @@ export function PromptEditor({
     splice(match.from, match.to, spaced ? [token] : [token, " "], "insert");
   };
   const firstFree = Math.max(0, suggest.flat.findIndex(row => !row.item.unavailable));
-  const cursor = useOptionCursor(suggest.flat.length, firstFree, choose, `${spot}|${match?.query}|${suggest.path.length}|${suggest.flat[0]?.item.id}`);
+  const cursor = useOptionCursor(useMemo(() => suggest.flat.map(({ source, item }) => `${source.id}/${item.id}`), [suggest.flat]), firstFree, choose, `${spot}|${match?.query}|${suggest.path.length}`);
 
   /* ------------------------------------------------ 浅色建议 */
   const end = draftLength(value);

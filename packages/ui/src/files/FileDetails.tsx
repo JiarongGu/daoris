@@ -4,6 +4,8 @@ import { Area } from "../foundation/Input.tsx";
 import { useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Empty } from "../foundation/Empty.tsx";
+import { stride } from "../foundation/focus.ts";
+import { usePointed } from "../foundation/hooks.ts";
 import { Icon } from "../foundation/Icon.tsx";
 import { IconButton, TextButton } from "../foundation/Button.tsx";
 import "./base.css";
@@ -250,21 +252,21 @@ function TagEditor({ label: ownLabel, tags, choices, onChange, onCreate }: TagEd
   const label = ownLabel ?? w.tags;
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
-  const [at, setAt] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const id = useId();
   const word = text.trim().toLocaleLowerCase();
   const left = choices.filter((choice) => !tags.some((tag) => tag.id === choice.id) && choice.label.toLocaleLowerCase().includes(word));
   const fresh = word !== "" && onCreate !== undefined && ![...choices, ...tags].some((tag) => tag.label.toLocaleLowerCase() === word);
   const count = left.length + (fresh ? 1 : 0);
-  const active = Math.min(at, count - 1);
+  const { at: active, point } = usePointed([...left.map((tag) => `tag/${tag.id}`), ...(fresh ? ["new"] : [])], (key) => key, 0, text);
 
   const add = (index: number) => {
+    if (index < 0) return;
     const tag = left[index] ?? (fresh ? onCreate?.(text.trim()) : undefined);
     if (!tag) return;
     onChange?.([...tags, tag]);
     setText("");
-    setAt(0);
+    point(-1);
     input.current?.focus();
   };
 
@@ -296,7 +298,6 @@ function TagEditor({ label: ownLabel, tags, choices, onChange, onCreate }: TagEd
             onBlur={() => setOpen(false)}
             onChange={(event) => {
               setText(event.target.value);
-              setAt(0);
               setOpen(true);
             }}
             onKeyDown={(event) => {
@@ -304,7 +305,7 @@ function TagEditor({ label: ownLabel, tags, choices, onChange, onCreate }: TagEd
               if (event.key === "ArrowDown" || event.key === "ArrowUp") {
                 event.preventDefault();
                 setOpen(true);
-                if (count > 0) setAt((active + (event.key === "ArrowDown" ? 1 : -1) + count) % count);
+                point(stride(event.key, active, count) ?? -1);
               } else if (event.key === "Enter") {
                 event.preventDefault();
                 if (open && count > 0) add(active);

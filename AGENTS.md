@@ -34,7 +34,7 @@
 ```sh
 npm run refs                           # 取回 refs/ 里锁定的版本
 npm ci                                 # 主检出用这两条，工作树用 node tools/worktree-setup.mjs
-npm run browser -w @daoris/ui          # 组件库的测试要的浏览器，装一次，各份工作树共用
+npm run browser -w @daoris/ui          # 组件库和窗口的测试要的浏览器，装一次，各份工作树共用
 npm run dev -w @daoris/ui              # 在 Storybook 里单独看组件
 npm run dev -w @daoris/desktop         # 开窗，改了页面立即刷新
 npm run package -w @daoris/desktop     # 打包到 apps/desktop/dist/win-unpacked

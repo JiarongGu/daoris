@@ -239,6 +239,33 @@ export function useNow(interval = 1000): number {
   return now;
 }
 
+export interface Pointed {
+  /** 眼下指着第几行，-1 是谁也没指。 */
+  at: number;
+  /** 人指到第几行：方向键、鼠标、点。给 -1 是不再指着，回到起点。 */
+  point: (at: number) => void;
+  /** 人指过的那一行没了，等着重新指。这时回车不起作用。 */
+  gone: boolean;
+}
+
+/**
+ * 一列里眼下指着哪一行，回车要的就是它。名单随时会自己变：
+ * 人没动过，停在 start 给的那一行，跟着名单走；人自己指过，认的是那一行，不是第几行，它挪了就跟过去，没了就谁也不指，不换成别的。
+ * reset 变了（换了查询、重新打开）从头来。
+ */
+export function usePointed<T>(rows: readonly T[], keyOf: (row: T) => string, start: number, reset?: unknown): Pointed {
+  const [own, setOwn] = useState<string>();
+  const [seen, setSeen] = useState(reset);
+  const fresh = !Object.is(seen, reset);
+  if (fresh) { setSeen(reset); setOwn(undefined); }
+  const held = fresh ? undefined : own, found = held === undefined ? -1 : rows.findIndex((row) => keyOf(row) === held);
+  return {
+    at: held === undefined ? Math.min(start, rows.length - 1) : found,
+    point: (at) => { const row = rows[at]; setOwn(row === undefined ? undefined : keyOf(row)); },
+    gone: held !== undefined && found < 0,
+  };
+}
+
 export interface Typeahead {
   /** 记下一个字，返回到现在为止连着打的那一串。 */
   (char: string): string;

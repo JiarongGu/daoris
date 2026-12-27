@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "../../foundation/Icon.tsx";
+import { usePointed } from "../../foundation/hooks.ts";
 import { reasonOf } from "../../foundation/utils.ts";
 import { drawIcon } from "../core/icon";
 import { composing } from "../core/keys";
@@ -70,9 +71,9 @@ function Panel({ open, close, registry, placeholder, sources, fallback, footer, 
   open: boolean; close: () => void; registry: ReturnType<typeof useCommandRegistry>; placeholder?: string; sources: readonly PaletteSource[]; fallback?: CommandPaletteProps["fallback"]; footer?: ReactNode; size: Size; className?: string;
 }) {
   const labels = useLabels(), id = useId(), panel = useRef<HTMLDivElement>(null), field = useRef<HTMLInputElement>(null), list = useRef<HTMLDivElement>(null);
-  const [text, setText] = useState(""), [pages, setPages] = useState<Command[]>([]), [at, setAt] = useState<string | null>(null), [got, setGot] = useState<Readonly<Record<string, Got>>>({}), [again, setAgain] = useState(0);
+  const [text, setText] = useState(""), [pages, setPages] = useState<Command[]>([]), [got, setGot] = useState<Readonly<Record<string, Got>>>({}), [again, setAgain] = useState(0);
   const { commands, recent, running } = useCommandSnapshot(), page = pages.at(-1), pointer = useRef({ x: -1, y: -1 }), path = pages.map(page => page.id).join("\n");
-  const { wrap } = useLayer({ open, panel, modal: true, outside: false, focus: () => field.current, onDismiss: () => { if (text) { setText(""); setAt(null); } else close(); } });
+  const { wrap } = useLayer({ open, panel, modal: true, outside: false, focus: () => field.current, onDismiss: () => { if (text) setText(""); else close(); } });
 
   // Which places are looked in for what was typed.
   const typed = text.trimStart(), one = page ? undefined : sources.find(source => source.prefix && typed.startsWith(source.prefix)), only = !page && typed.startsWith(">");
@@ -130,7 +131,8 @@ function Panel({ open, close, registry, placeholder, sources, fallback, footer, 
   const busy = live.some(source => got[source.id]?.busy ?? true);
   const extra = !groups.some(group => group.hits.length) && query && !busy ? fallback?.(query) ?? null : null;
   const lines = useMemo(() => [...groups.flatMap(group => group.hits.map(hit => ({ key: `${group.id}/${hit.command.id}`, command: hit.command }))), ...extra ? [{ key: "fallback", command: extra }] : []], [groups, extra?.id, extra?.title]);
-  const usable = lines.filter(line => !line.command.disabled), current = lines.find(line => line.key === at) ?? usable[0] ?? lines[0];
+  // What somebody went to stays pointed at while results come and go, and nothing takes its place.
+  const { at, point } = usePointed(lines, line => line.key, Math.max(0, lines.findIndex(line => !line.command.disabled)), path + "\n\n" + text), current = lines[at];
 
   useLayoutEffect(() => {
     const on = list.current?.querySelector<HTMLElement>("[data-active]");
@@ -139,13 +141,12 @@ function Panel({ open, close, registry, placeholder, sources, fallback, footer, 
     on.scrollIntoView({ block: "nearest" });
   }, [current?.key]);
 
-  const type = (next: string) => { setText(next); setAt(null); };
-  const back = () => { setPages(pages.slice(0, -1)); setAt(null); setText(""); };
+  const back = () => { setPages(pages.slice(0, -1)); setText(""); };
   const choose = (command: Command, aside = false) => {
     if (command.disabled || running.has(command.id)) return;
     // Functions are read where they are kept: the list was drawn from the last change one could see.
     const now = page || !registry.get(command.id) ? command : registry.get(command.id)!;
-    if (now.children) { setPages([...pages, now]); setText(""); setAt(null); field.current?.focus(); return; }
+    if (now.children) { setPages([...pages, now]); setText(""); field.current?.focus(); return; }
     close();
     const run = { from: "palette" as const, query, aside: aside && !!now.aside };
     if (!page && registry.get(command.id)) registry.run(command.id, run); else { if (pages[0]) registry.note(pages[0].id); registry.perform(now, run); }
@@ -155,8 +156,7 @@ function Panel({ open, close, registry, placeholder, sources, fallback, footer, 
     const move = (by: number, loop = true) => {
       event.preventDefault();
       if (!lines.length) return;
-      const from = current ? lines.indexOf(current) : -1, next = loop ? (from + by + lines.length) % lines.length : Math.min(Math.max(from + by, 0), lines.length - 1);
-      setAt(lines[next]!.key);
+      point(!loop ? Math.min(Math.max(at + by, 0), lines.length - 1) : at < 0 ? by > 0 ? 0 : lines.length - 1 : (at + by + lines.length) % lines.length);
     };
     if (event.key === "ArrowDown" || event.ctrlKey && !event.shiftKey && event.key === "n") move(1);
     else if (event.key === "ArrowUp" || event.ctrlKey && !event.shiftKey && event.key === "p") move(-1);
@@ -174,7 +174,7 @@ function Panel({ open, close, registry, placeholder, sources, fallback, footer, 
         // The list moving under a still pointer is not the pointer choosing.
         if (event.clientX === pointer.current.x && event.clientY === pointer.current.y) return;
         pointer.current = { x: event.clientX, y: event.clientY };
-        if (!on) setAt(key);
+        if (!on) point(lines.findIndex(line => line.key === key));
       }}
       onMouseDown={event => event.preventDefault()} onClick={event => choose(command, event.ctrlKey || event.metaKey)}>
       <span className="du-navigation-palette-icon">{going ? <Spinner /> : drawIcon(command.icon)}</span>
@@ -191,8 +191,8 @@ function Panel({ open, close, registry, placeholder, sources, fallback, footer, 
       {page ? <IconButton size="sm" icon="arrowLeft" label={labels.back} onClick={() => { back(); field.current?.focus(); }} /> : <Icon name="search" className="du-navigation-palette-search" />}
       {pages.map(page => <span key={page.id} className="du-navigation-palette-page">{page.title}</span>)}
       <input ref={field} className="du-navigation-palette-field" value={text} role="combobox" aria-expanded="true" aria-controls={`${id}-list`} aria-autocomplete="list" aria-activedescendant={current ? `${id}-${current.key}` : undefined}
-        aria-label={page?.placeholder ?? placeholder ?? labels.palettePlaceholder} placeholder={page?.placeholder ?? placeholder ?? labels.palettePlaceholder} spellCheck={false} autoComplete="off" onChange={event => type(event.target.value)} onKeyDown={press} />
-      {text && <IconButton size="sm" icon="close" label={labels.clear} tabIndex={-1} onClick={() => { type(""); field.current?.focus(); }} />}
+        aria-label={page?.placeholder ?? placeholder ?? labels.palettePlaceholder} placeholder={page?.placeholder ?? placeholder ?? labels.palettePlaceholder} spellCheck={false} autoComplete="off" onChange={event => setText(event.target.value)} onKeyDown={press} />
+      {text && <IconButton size="sm" icon="close" label={labels.clear} tabIndex={-1} onClick={() => { setText(""); field.current?.focus(); }} />}
       <span className="du-navigation-palette-bar" data-busy={busy && live.length > 0 ? "" : undefined} aria-hidden="true" />
     </div>
     <div ref={list} id={`${id}-list`} role="listbox" aria-label={labels.palette} aria-busy={busy || undefined} className="du-navigation-palette-list du-navigation-scroll">

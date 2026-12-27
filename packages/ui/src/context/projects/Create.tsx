@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { Button } from "../../foundation/Button.tsx";
-import { useRoving } from "../../foundation/hooks.ts";
+import { stride } from "../../foundation/focus.ts";
+import { usePointed, useRoving } from "../../foundation/hooks.ts";
 import { Icon, type IconSource } from "../../foundation/Icon.tsx";
 import { cx, hueOf, isComposing, type RootProps } from "../../foundation/utils.ts";
 import { useTask } from "../core/hooks.ts";
@@ -101,7 +102,6 @@ export function ProjectPicker({ projects, value, onChange, onCreate, allowNone =
   const { project: w, common } = useContextWords();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [at, setAt] = useState(0);
   const anchor = useRef<HTMLButtonElement>(null);
   const task = useTask();
   const now = projects.find((project) => project.id === value);
@@ -112,7 +112,8 @@ export function ProjectPicker({ projects, value, onChange, onCreate, allowNone =
     ...shown.map((project) => ({ kind: "project" as const, project })),
     ...(onCreate ? [{ kind: "create" as const, name: query.trim() }] : []),
   ];
-  const active = Math.min(at, rows.length - 1);
+  const start = query ? 0 : Math.max(0, rows.findIndex((row) => row.kind === "project" ? row.project.id === value : row.kind === "none" && !value));
+  const { at: active, point } = usePointed(rows, (row) => row.kind === "project" ? `project/${row.project.id}` : row.kind, start, `${open}/${query}`);
   const list = `${id ?? "du-context-picker"}-list`;
   const close = () => { setOpen(false); setQuery(""); };
   const choose = (row: (typeof rows)[number] | undefined) => {
@@ -127,7 +128,7 @@ export function ProjectPicker({ projects, value, onChange, onCreate, allowNone =
   return (
     <span style={style} ref={ref} id={id} className={cx("du-context", className)}>
       <Button ref={anchor} size="sm" variant="ghost" icon={now ? <ProjectMark project={now} size="xs" /> : "folder"} end="chevronDown" disabled={disabled} busy={task.pending} aria-haspopup="dialog" aria-expanded={open}
-        aria-label={`${w.current}：${now?.name ?? w.none}`} onClick={() => { setOpen(!open); setAt(Math.max(0, rows.findIndex((row) => row.kind === "project" ? row.project.id === value : row.kind === "none" && !value))); }}>
+        aria-label={`${w.current}：${now?.name ?? w.none}`} onClick={() => setOpen(!open)}>
         {now?.name ?? w.none}
       </Button>
       {task.error && <Callout size="sm" tone="danger" live>{task.error}</Callout>}
@@ -135,20 +136,19 @@ export function ProjectPicker({ projects, value, onChange, onCreate, allowNone =
         <Floating anchor={anchor} label={w.pick} onClose={close} className="du-context-picker">
           <div onKeyDown={(event) => {
             if (isComposing(event)) return;
-            const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
-            if (step) { event.preventDefault(); setAt((active + step + rows.length) % rows.length); }
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); point(stride(event.key, active, rows.length) ?? -1); }
             else if (event.key === "Enter") { event.preventDefault(); choose(rows[active]); }
           }}>
             <div className="du-foundation-field">
               <Icon name="search" size="md" />
-              <input data-autofocus="" role="combobox" aria-expanded="true" aria-controls={list} aria-activedescendant={rows.length ? `${list}-${active}` : undefined} aria-label={w.search} placeholder={w.search} autoComplete="off" spellCheck={false} value={query} onChange={(event) => { setQuery(event.target.value); setAt(0); }} />
+              <input data-autofocus="" role="combobox" aria-expanded="true" aria-controls={list} aria-activedescendant={active < 0 ? undefined : `${list}-${active}`} aria-label={w.search} placeholder={w.search} autoComplete="off" spellCheck={false} value={query} onChange={(event) => setQuery(event.target.value)} />
             </div>
             <div role="listbox" id={list} aria-label={w.library} className="du-context-picker-list">
               {rows.map((row, index) => {
                 const selected = row.kind === "project" ? row.project.id === value : row.kind === "none" && !value;
                 return (
                   <div key={row.kind === "project" ? row.project.id : row.kind} role="option" id={`${list}-${index}`} aria-selected={selected} data-active={index === active || undefined} className="du-context-picker-row"
-                    ref={(node) => { if (index === active) node?.scrollIntoView({ block: "nearest" }); }} onPointerMove={() => { if (index !== active) setAt(index); }} onClick={() => choose(row)}>
+                    ref={(node) => { if (index === active) node?.scrollIntoView({ block: "nearest" }); }} onPointerMove={() => { if (index !== active) point(index); }} onClick={() => choose(row)}>
                     {row.kind === "project" ? <ProjectMark project={row.project} size="sm" /> : <span className="du-context-picker-icon"><Icon name={row.kind === "create" ? "plus" : "chat"} size="md" /></span>}
                     <span className="du-context-grow">
                       <span className="du-context-clip du-context-block">{row.kind === "project" ? <Highlight query={query}>{row.project.name}</Highlight> : row.kind === "create" ? (row.name ? `${w.create}“${row.name}”` : w.create) : w.none}</span>

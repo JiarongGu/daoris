@@ -73,6 +73,38 @@ export const 挑一个: Story = {
   },
 };
 
+let renew: (names: readonly string[]) => void;
+function Renewed() {
+  const [names, set] = useState<readonly string[]>(["上海", "南京", "苏州"]);
+  renew = set;
+  return <Field label="城市"><Select options={names.map((name) => ({ value: name, label: name }))} searchable={false} onChange={change} /></Field>;
+}
+
+export const 挑到一半名单变了: Story = {
+  render: () => <Renewed />,
+  play: async ({ canvas, userEvent }) => {
+    change.mockClear();
+    const box = canvas.getByRole("combobox", { name: /城市/ }), at = () => document.getElementById(box.getAttribute("aria-activedescendant") ?? "")?.textContent;
+    box.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await waitFor(() => expect(at()).toBe("上海"));
+    // 没有自己指过，停在第一项的跟着名单走
+    renew(["杭州", "上海", "南京", "苏州"]);
+    await waitFor(() => expect(at()).toBe("杭州"));
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    renew(["上海", "南京", "苏州"]);
+    await waitFor(() => expect(listed()).toHaveLength(3));
+    await expect(at()).toBe("南京");
+    // 指过的那一项没了，回车不选别的
+    renew(["上海", "苏州"]);
+    await waitFor(() => expect(at()).toBeUndefined());
+    await userEvent.keyboard("{Enter}");
+    await expect(change).not.toHaveBeenCalled();
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await expect(box).toHaveTextContent("上海");
+  },
+};
+
 export const 挑几个: Story = {
   render: () => <MultiSelect aria-label="城市" options={cities} defaultValue={["上海"]} />,
   play: async ({ canvas, userEvent }) => {

@@ -2,6 +2,7 @@
 import { ChangeCount } from "../../foundation/ChangeCount.tsx";
 import { SearchField } from "../../forms/inputs/Text.tsx";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { usePointed } from "../../foundation/hooks.ts";
 import { Icon } from "../../foundation/Icon.tsx";
 import { Button } from "../../foundation/Button.tsx";
 import { cx, type RootProps } from "../../foundation/utils.ts";
@@ -42,7 +43,6 @@ export function ChangeTree({
   const [text, setText] = useState("");
   const [onlyLeft, setOnlyLeft] = useState(false);
   const [ownLayout, setOwnLayout] = useState<"tree" | "list">("tree");
-  const [at, setAt] = useState<string | null>(null);
   const layout = givenLayout ?? ownLayout;
 
   const kept = useMemo(() => {
@@ -54,15 +54,14 @@ export function ChangeTree({
     return { kind: "file", key: file.id, name: file.path.slice(cut), folder: file.path.slice(0, cut), depth: 0, file };
   }), [kept, layout, closed, text]);
 
-  const here = Math.max(0, nodes.findIndex((node) => node.key === (at ?? current)));
-  useEffect(() => setAt(null), [current]);
+  const { at: here, point } = usePointed(nodes, (node) => node.key, Math.max(0, nodes.findIndex((node) => node.key === current)), [current, layout, onlyLeft, text].join("\n"));
   useEffect(() => {
     root.current?.querySelector(`[data-key="${CSS.escape(current ?? "")}"]`)?.scrollIntoView({ block: "nearest" });
   }, [current]);
 
   const go = (index: number) => {
     const to = clamp(index, 0, nodes.length - 1);
-    setAt(nodes[to].key);
+    point(to);
     root.current?.children[to]?.scrollIntoView({ block: "nearest" });
   };
   const toggle = (key: string) => setClosed((before) => {
@@ -73,11 +72,12 @@ export function ChangeTree({
   const allViewed = (node: ChangeNode) => node.kind === "file" ? viewed.has(node.file.id) : node.files.every((file) => viewed.has(file.id));
   const press = (event: KeyboardEvent) => {
     const node = nodes[here];
-    if (!node || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === "ArrowDown") go(here + 1);
     else if (event.key === "ArrowUp") go(here - 1);
     else if (event.key === "Home") go(0);
     else if (event.key === "End") go(nodes.length - 1);
+    else if (!node) return;
     else if (event.key === "ArrowRight") { if (node.kind === "folder") { if (closed.has(node.key)) toggle(node.key); else go(here + 1); } }
     else if (event.key === "ArrowLeft") {
       if (node.kind === "folder" && !closed.has(node.key)) toggle(node.key);
@@ -112,7 +112,7 @@ export function ChangeTree({
       ) : (
         <div
           ref={root} className="du-developer-change-rows" role="tree" tabIndex={0} aria-label={label ?? words.changedFiles}
-          aria-activedescendant={`${id}-${here}`} onKeyDown={press}
+          aria-activedescendant={here < 0 ? undefined : `${id}-${here}`} onKeyDown={press}
         >
           {nodes.map((node, index) => {
             const done = allViewed(node);
@@ -123,7 +123,7 @@ export function ChangeTree({
                 aria-selected={node.key === current} aria-expanded={node.kind === "folder" ? !closed.has(node.key) || !!text : undefined}
                 data-kind={node.kind} data-at={index === here || undefined} data-done={done || undefined}
                 style={{ paddingInlineStart: 8 + node.depth * 16 }} title={node.kind === "file" ? node.file.path : node.key}
-                onClick={() => { setAt(node.key); if (node.kind === "folder") toggle(node.key); else onSelect(node.file); }}
+                onClick={() => { point(index); if (node.kind === "folder") toggle(node.key); else onSelect(node.file); }}
               >
                 {node.kind === "folder" ? (
                   <><Icon name={closed.has(node.key) && !text ? "chevronRight" : "chevronDown"} size="sm" /><Icon name="folder" size="sm" /><span className="du-developer-change-name">{node.name}</span></>

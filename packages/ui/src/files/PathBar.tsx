@@ -1,4 +1,4 @@
-import { useMergedRef } from "../foundation/hooks.ts";
+import { useMergedRef, usePointed } from "../foundation/hooks.ts";
 import type { RootProps } from "../foundation/utils.ts";
 import { useFileWords } from "./words.ts";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
@@ -279,7 +279,8 @@ function PathInput({ text, onSubmit, suggest, onClose }: {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [list, setList] = useState<readonly PathSuggestion[]>([]);
-  const [at, setAt] = useState(-1);
+  // 没有指着建议时，回车去的是自己写的路径；指过的那一条没了，就先不去。
+  const { at, point, gone } = usePointed(list, (one) => one.path, -1, value);
   const input = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
   const id = useId();
@@ -308,7 +309,6 @@ function PathInput({ text, onSubmit, suggest, onClose }: {
         const answer = await suggest(value);
         if (stale) return;
         setList(answer.slice(0, 8));
-        setAt(-1);
       } catch {
         if (!stale) setList([]);
       }
@@ -347,17 +347,19 @@ function PathInput({ text, onSubmit, suggest, onClose }: {
     if ((event.key === "ArrowDown" || event.key === "ArrowUp") && list.length > 0) {
       event.preventDefault();
       const size = list.length + 1;
-      setAt(((at + 1 + (event.key === "ArrowDown" ? 1 : -1) + size) % size) - 1);
+      point(((at + 1 + (event.key === "ArrowDown" ? 1 : -1) + size) % size) - 1);
     } else if (event.key === "Tab" && list.length > 0 && !event.shiftKey) {
       event.preventDefault();
       setValue(list[Math.max(0, at)]?.path ?? value);
     } else if (event.key === "Enter") {
       event.preventDefault();
-      if (!busy) void submit(at >= 0 ? (list[at]?.path ?? value) : value);
+      if (!busy && !gone) void submit(at >= 0 ? (list[at]?.path ?? value) : value);
     } else if (event.key === "Escape") {
       event.preventDefault();
-      if (list.length > 0) setList([]);
-      else onClose(true);
+      if (list.length > 0) {
+        setList([]);
+        point(-1);
+      } else onClose(true);
     }
   };
 

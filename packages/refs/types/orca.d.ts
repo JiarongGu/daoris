@@ -164,7 +164,7 @@ export type SessionOptions = {
   current: { model?: string; fallbackModel?: string; effort?: string; permissionMode?: string }
 }
 /** `listingInProgress` is there as long as it is still being read, also beside what was read before. `unavailable` says why its agent cannot
- *  work here at all, where that is known. That its program was asked and gave nothing is not said: `fetchedAt` is then as it was before. */
+ *  work here at all, where that is known. That its program was asked and gave nothing is not said, but by `isLeftOver`. */
 export type ModelList = ({ origin: 'unknown' } | { origin: 'live-session' | 'probe'; models: readonly Model[]; fetchedAt: number }) & { listingInProgress?: true; unavailable?: { reason: 'notSignedIn' | 'cliMissing' | 'agentCommandNotRunnable' } }
 
 /** What is said in the middle of a turn joins it, or the agent takes it only once Orca has cancelled the turn. */
@@ -203,8 +203,9 @@ export interface ConversationHost {
   subscribeStatus(input: { id: string; emit(event: StatusEvent): void }): () => void
   /** Has the maker's program asked where nothing is known or that is old, and answers at once with what is. `waitForListing` answers when
    *  more of it is known, or after half a minute. Where nothing could be read it holds back for a while, unless it is to
-   *  `relist`, which goes with waiting: without that the answer is as it was before. */
-  readModelCatalog(request: { agent: string; workspacePath?: string; waitForListing?: boolean; relist?: true }): Promise<ModelList>
+   *  `relist`, which goes with waiting: without that the answer is as it was before. With `selectedModel` it is also asked how hard that one
+   *  can think, where its maker says so only then. */
+  readModelCatalog(request: { agent: string; workspacePath?: string; selectedModel?: string; waitForListing?: boolean; relist?: true }): Promise<ModelList>
   readonly usageLimitContinue: {
     /** Whether another account takes over a turn that a limit ended. Answers once that is decided, and null where none could. */
     awaitLimitSwitch(sessionId: string, turnItemId: string): Promise<'moved' | 'stays' | null>
@@ -420,6 +421,10 @@ export declare class SessionMcpTools {
   ): Promise<SessionMcpTools>
 }
 
+/** Begins to hear what comes of it whenever a maker's program is asked for its models. To be called before the host is there. */
+export declare function followModelListings(): void
+/** Whether a list, by when it was read, is only still there, since nothing came of it when it was last to be read anew. */
+export declare function isLeftOver(fetchedAt: number): boolean
 export declare function optionCatalogAgent(agent: string): string
 export declare function modelName(agent: string, model: string): string
 

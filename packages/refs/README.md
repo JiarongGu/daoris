@@ -16,6 +16,7 @@
 | `src/codex-home.ts` | 打包时在 Orca 管 Codex 和统计 Claude 用量的代码里顶替 `node:os`，见下面 |
 | `src/handoff.ts` | 打包时顶替 Orca 写给接手那一家的摘录，见下面 |
 | `src/codex-login.ts` | 打包时顶替 Orca 登录 Codex 的那一个文件，见下面 |
+| `src/model-listings.ts` | 旁听 Orca 存模型单子的那一处，记下最近一次有没有读到。它做的事不变 |
 | [`systems.md`](systems.md) | 对照表：道衍的每个系统用哪一家的 |
 
 ## 取回

@@ -9,6 +9,14 @@ export type Role = Cast["roles"][number];
 export type Companion = Cast["companions"][number];
 export type Project = Cast["projects"][number];
 
+/** One of these as it is written in a form. */
+export const plain = <What extends { id: number }>(what: What | undefined): Omit<What, "id"> | undefined => { if (!what) return; const { id: _, ...rest } = what; return rest; };
+/** What it is to be now, with what it was and is no longer taken away. */
+export const whole = <What extends { id: number }, Now extends object>(was: What, now: Now) => {
+  const { id, ...before } = was, left = Object.fromEntries(Object.entries(now).filter(([, value]) => value !== undefined)) as Now;
+  return { ...Object.fromEntries(Object.keys(before).filter(name => !(name in left)).map(name => [name, null])), ...left, id };
+};
+
 /** Whose agent does somebody's work, and on which model. */
 export const agentOf = ({ maker, model }: Participant) => [maker, model].filter(Boolean).join(" · ");
 export const makerName = (makers: readonly Maker[], agent: string) => makers.find(maker => maker.agent === agent)?.name ?? agent;

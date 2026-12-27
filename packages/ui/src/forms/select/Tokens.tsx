@@ -221,7 +221,8 @@ export function TokenField(props: TokenFieldProps) {
                   add([walk.row.option.value], "pick");
                   setText("");
                   setChosen(false);
-                } else if (text.trim()) {
+                } else if (visible && chosen && walk.gone) event.preventDefault();
+                else if (text.trim()) {
                   event.preventDefault();
                   take(text);
                 }
@@ -247,6 +248,7 @@ export function TokenField(props: TokenFieldProps) {
                 void writeClipboard(now[aimed]!);
               } else if (visible && event.key === "ArrowDown" && !chosen) {
                 event.preventDefault();
+                walk.setActive(walk.active);
                 setChosen(true);
               } else if (visible && event.key !== "Home" && event.key !== "End" && walk.onKey(event)) setChosen(true);
             }}
