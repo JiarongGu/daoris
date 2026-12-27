@@ -40,6 +40,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
   const toast = useToast(), [lesson, teach] = useState<Lesson>(), failed = (why: Error) => { toast.show({ title: why.message, tone: "danger" }); };
   /** Somebody can be told to remember something of any words here, whoever said them, and so can the project. Those who are here come first. */
   const here = new Set(room.seats.map(({ companion }) => companion)), learners = [...companions.toSorted((one, other) => Number(here.has(other.id)) - Number(here.has(one.id))).map(({ id, name }) => ({ is: "companion" as const, id, name })), ...project?.memory === "daoris" ? [{ is: "project" as const, id: project.id, name: project.name }] : []];
+  const helpers = useStore(state => state.helpers), sessions = useStore(state => state.sessions), rowsHere = room.seats.flatMap(({ session }) => sessions[session] ?? []);
   const [asking, ask] = useState<"remove" | "clear">(), unsent = useUnsent(), [backTo, goBack] = useState<{ item: string; text: string; files: readonly string[] }>();
 
   // What was new when the person came is marked, and with that they have seen it.
@@ -151,6 +152,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
           // Orca goes back in a conversation with one of them. In a room each has their own.
           from.kind === "person" && !!alone && !room.isBefore && { id: "back", label: say.back.menu, icon: "undo", disabled: working.length > 0, onSelect: () => goBack({ item, text, files: attachments?.map(({ id }) => id) ?? [] }) },
         ]}
+        onHandoff={handoff => { const row = rowsHere.find(({ itemId }) => itemId === handoff)?.body, helper = row?.kind === "agent-start" && helpers.find(({ id }) => id === row.dispatchId); if (helper && helper.session) go({ to: "room", room: helper.session }); }}
         empty={<ConversationEmpty title={say.talk.empty} />}>
         {finding.open && <ConversationFind {...finding.bar} entries={entries} />}
         {!sidebar.over && <ConversationOutline flow={flow} entries={entries} />}

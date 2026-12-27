@@ -13,7 +13,7 @@ import { attached } from "./files.ts";
 import type { People } from "./people.ts";
 import { keepsSteps } from "./steps.ts";
 import { spentIn, tookOf } from "./spent.ts";
-import type { Room, Seat, Spent, State } from "./store.ts";
+import type { helperStands, Room, Seat, Spent, State } from "./store.ts";
 import type { Say } from "./words.ts";
 
 type Row<Kind extends ItemBody["kind"]> = Item & { body: Extract<ItemBody, { kind: Kind }> };
@@ -106,14 +106,18 @@ function lineOf({ itemId, body }: Item, say: Say): string {
   }
 }
 
-interface Around { folder: string; people: People; say: Say; isBefore?: true | undefined; sent?: readonly Submission[] | undefined }
+/** How each that was sent off stands, by the dispatch. */
+export type Stands = ReadonlyMap<string, ReturnType<typeof helperStands>>;
+const handedOn = { "needs-you": "needs-you", running: "working", waiting: "waiting", done: "returned", failed: "failed" } as const;
+interface Around { stands?: Stands | undefined; folder: string; people: People; say: Say; isBefore?: true | undefined; sent?: readonly Submission[] | undefined }
 
 /** The rows that are more than words and steps: what was asked of the person and how they answered, and what somebody was sent off to do. */
-const othersOf = (from: Participant, { folder, people, say }: Around, session = "") => (item: Item, put: (item: Item, entry: ConversationEntry) => void, close: () => void): boolean => {
+const othersOf = (from: Participant, { folder, people, say, stands }: Around, session = "") => (item: Item, put: (item: Item, entry: ConversationEntry) => void, close: () => void): boolean => {
   const told = (entry: () => ConversationEntry) => { close(); put(item, once(item, [from, say], entry)); return true; };
   const later = is(item, "status") ? readAgentPermissionNextMessageFrame(item.body.providerFrame) : null;
   if (later) return told(() => ({ kind: "step", id: item.itemId, at: item.observedAt, title: say.talk.fromNext(say.cast.permissions[later.mode]?.[0] ?? later.mode), from }));
-  if (is(item, "agent-start")) return told(() => ({ kind: "handoff", id: item.itemId, at: item.observedAt, handoff: { id: item.itemId, from, to: { id: item.itemId, name: item.body.worker.name ?? say.talk.helper }, title: previewText(item.body.task ?? "", 90) || say.talk.helper, note: item.body.task, state: "accepted", actions: [] } }));
+  const stand = is(item, "agent-start") ? stands?.get(item.body.dispatchId ?? "") : undefined;
+  if (is(item, "agent-start")) { close(); put(item, once(item, [from, say, stand], () => ({ kind: "handoff", id: item.itemId, at: item.observedAt, handoff: { id: item.itemId, from, to: { id: item.itemId, name: item.body.worker.name ?? say.talk.helper }, title: previewText(item.body.task ?? "", 90) || say.talk.helper, note: item.body.task, state: stand ? handedOn[stand] : "accepted", actions: stand ? ["open"] : [] } }))); return true; }
   if (is(item, "approval")) {
     const { options, resolution: { state, selectedOptionId, feedback, resolvedAt } } = item.body, choice = options.find(({ id }) => id === selectedOptionId);
     // What still waits stands over the box. Nobody answered one that was withdrawn: where the agent was only cut off, it asks again.
@@ -243,8 +247,8 @@ function amongIn(lines: readonly RoomMessage[], { seats }: Room, { sessions, tur
 }
 const isDone = ({ reply, error }: RoomTurn) => reply !== undefined || !!error;
 
-export function entriesOf({ room, lines, sessions, turns, spent, sent, people, say }: Pick<State, "sessions" | "turns"> & { room: Room; lines?: readonly RoomMessage[] | undefined; spent?: State["spent"]; sent?: State["sent"]; people: People; say: Say }): ConversationEntry[] {
-  const [seat] = room.seats, around = { folder: room.folder, people, say, isBefore: room.isBefore, sent: sent?.[seat?.session ?? ""] };
+export function entriesOf({ room, lines, sessions, turns, spent, sent, stands, people, say }: Pick<State, "sessions" | "turns"> & { room: Room; stands?: Stands | undefined; lines?: readonly RoomMessage[] | undefined; spent?: State["spent"]; sent?: State["sent"]; people: People; say: Say }): ConversationEntry[] {
+  const [seat] = room.seats, around = { stands, folder: room.folder, people, say, isBefore: room.isBefore, sent: sent?.[seat?.session ?? ""] };
   return room.group ? amongIn(lines ?? [], room, { sessions, turns }, around) : seat ? aloneIn(sessions[seat.session] ?? [], seat, spent?.[seat.session] ?? [], around) : [];
 }
 

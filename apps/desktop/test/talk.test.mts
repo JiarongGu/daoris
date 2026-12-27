@@ -264,15 +264,15 @@ test("a conversation stays in the list while others are told of, and one that fo
 
 test("what a companion wants decided waits for the person as a question does, and is answered on what it is about", async () => {
   const { now, readCompanions } = await load("store"), ann = { id: "ann", name: "Ann", maker: "one", folder: "D:/ann", workspace: "folder:ann", chat: "home", chats: ["home"] }, asked: object[] = [];
-  const item = { uid: "u", owner: { botId: "ann" }, title: "Dinner", chat: { id: "home" }, lastActivityAt: 5, question: { eventId: "e2", text: "There is one tree left.\n\nPear or plum?\n   - Pear", decisions: [{ question: "Pear or plum?", replies: [{ label: "Pear", recommended: true }, { label: "Plum", recommended: false }] }] } };
-  host.call = async (name, params) => { if (name === "companion.list") return [ann]; asked.push(params); return { items: [structuredClone(item)] }; };
+  const item = { uid: "u", owner: { botId: "ann" }, title: "Dinner", status: "needs_you", chat: { id: "home" }, lastActivityAt: 5, question: { eventId: "e2", text: "There is one tree left.\n\nPear or plum?\n   - Pear", decisions: [{ question: "Pear or plum?", replies: [{ label: "Pear", recommended: true }, { label: "Plum", recommended: false }] }] } };
+  host.call = async (name, params) => { if (name === "companion.list") return [ann]; if (params.method === "bots.activity") return { activity: { workers: [], completed: [] } }; asked.push(params); return { items: [structuredClone(item), { ...item, uid: "later", snoozedUntil: Date.now() + 60_000 }, { ...item, uid: "other", status: "working", question: null }] }; };
   await readCompanions();
   const [first] = now().waiting;
   assert.deepEqual([first.room.id, first.seat.name, first.item.body.questions.map(({ question, options }: any) => [question, options.map(({ label }: any) => label)])], ["home", "Ann", [["Pear or plum?", ["Pear", "Plum"]]]]);
-  assert.deepEqual(asked, [{ method: "bots.items.owner.list", params: { botId: "ann", needsYouOnly: true, everyone: true } }]);
+  assert.deepEqual([now().waiting.length, now().items.length], [1, 3], "what was put off, and what goes on without the person, is there and does not ask");
   await readCompanions();
   assert.equal(now().waiting[0].item, first.item, "an answer that is being written stays with it");
-  host.call = async name => name === "companion.list" ? [ann] : { items: [] };
+  host.call = async name => name === "companion.list" ? [ann] : { items: [], activity: { workers: [], completed: [] } };
   await readCompanions();
   assert.deepEqual(now().waiting, []);
 });

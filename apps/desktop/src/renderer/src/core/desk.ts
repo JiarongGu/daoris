@@ -78,9 +78,10 @@ function standsAt({ seats, last }: Room, asked: boolean) {
 }
 
 /** A room as a line of the list. */
-export function itemOf(room: Room, { waiting }: Pick<State, "waiting">, marks: Readonly<Record<string, Marks>>, people: People, drafts: Readonly<Record<string, PromptDraft>>, say: Say): ConversationListItem {
+export function itemOf(room: Room, { waiting, companions, ran }: Pick<State, "waiting" | "companions" | "ran">, marks: Readonly<Record<string, Marks>>, people: People, drafts: Readonly<Record<string, PromptDraft>>, say: Say): ConversationListItem {
   const [asks] = waitsIn(room, waiting), draft = drafts[roomDraft(room.id)], { state, held } = standsAt(room, !!asks || room.seats.some(({ asks }) => asks)), { pinned, archived } = marks[room.id] ?? {};
   return {
+    ...room.helps !== undefined ? { origin: say.talk.sentBy(companions.find(({ id }) => id === room.helps)?.name ?? "") } : Object.values(ran).some(runs => runs.some(({ chatSessionId }) => chatSessionId === room.id)) && { origin: say.talk.timed },
     id: room.id, title: titleOf(room), at: room.last?.at, project: room.project, pinned, archived,
     state, now: asks ? wantOf(asks, room.folder, say) : held ? heldUntil(held, say) : room.isBefore ? say.before.listed : undefined, preview: room.isBefore ? say.before.listed : room.last?.text, unread: isUnread(room, marks) ? 1 : 0, draft: !!draft, draftText: draft && draftText(draft), participants: room.seats.map(people.seat),
   };

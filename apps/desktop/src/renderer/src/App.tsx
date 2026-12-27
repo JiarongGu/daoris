@@ -11,8 +11,8 @@ import { keep, kept, useKept } from "./core/kept.ts";
 import { usePeople } from "./core/people.ts";
 import { madeIn, readResult } from "./core/results.ts";
 import { stopTask, tasksIn } from "./core/tasks.tsx";
-import { bridge, call, now, onStatus, showRoom, useStore, type Changed, type Room, type State } from "./core/store.ts";
-import { entriesOf } from "./core/talk.ts";
+import { bridge, call, helperStands, now, onStatus, showRoom, useStore, type Changed, type Room, type State } from "./core/store.ts";
+import { entriesOf, type Stands } from "./core/talk.ts";
 import { useSay } from "./core/words.ts";
 import { Beside } from "./parts/Beside.tsx";
 import { Side } from "./parts/Side.tsx";
@@ -92,13 +92,13 @@ function useChanged(room: Room | undefined, entries: readonly ConversationEntry[
 
 /** The conversation of the room on screen, and what was made in it. */
 function useTalk(room: Room | undefined) {
-  const say = useSay(), { words } = useConversationSettings(), people = usePeople(), folder = room?.folder ?? "", lines = useStore(state => room?.group && state.lines[room.id]), sessions = useStore(state => state.sessions), turns = useStore(state => state.turns), besides = useStore(state => state.besides), spent = useStore(state => state.spent), sent = useStore(state => state.sent), before = useRef<ConversationEntry[]>([]);
+  const say = useSay(), { words } = useConversationSettings(), people = usePeople(), folder = room?.folder ?? "", lines = useStore(state => room?.group && state.lines[room.id]), sessions = useStore(state => state.sessions), turns = useStore(state => state.turns), besides = useStore(state => state.besides), spent = useStore(state => state.spent), sent = useStore(state => state.sent), helpers = useStore(state => state.helpers.map(one => `${one.id} ${helperStands(one, state.statuses)}`).join("\n")), stands = useMemo((): Stands => new Map(helpers.split("\n").map(one => one.split(" ") as [string, never])), [helpers]), before = useRef<ConversationEntry[]>([]);
   const entries = useMemo(() => {
-    const made = room ? entriesOf({ room, lines, sessions, turns, spent, sent, people, say }) : [];
+    const made = room ? entriesOf({ room, lines, sessions, turns, spent, sent, stands, people, say }) : [];
     // Something was said in another conversation.
     if (made.length !== before.current.length || made.some((entry, at) => entry !== before.current[at])) before.current = made;
     return before.current;
-  }, [room, lines, sessions, turns, spent, sent, people, say]);
+  }, [room, lines, sessions, turns, spent, sent, stands, people, say]);
   const changed = useChanged(room, entries), made = useMemo(() => madeIn(room?.id ?? "", entries, changed), [room?.id, entries, changed]);
   const outputs = useMemo(() => {
     const tasks = room ? tasksIn(room.id, room.seats, { besides, sessions }, { turns: made.turns, folder, say, words }) : [], begun = new Set(tasks.map(({ call }) => call));

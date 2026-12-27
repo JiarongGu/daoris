@@ -124,7 +124,7 @@ export type ItemBody =
   /** What a bot did with something it has under way. */
   | { kind: 'bot-item-note'; by: 'bot' | 'owner' | 'other-chat' | 'other-agent' | { chatId: string }; entries: readonly { uid: string; title: string; event: 'made' | 'status' | 'edited' | 'commented' | 'linked'; status: ItemStatus; to?: ItemStatus; note?: string; text?: string; question?: { text: string } }[] }
   /** Somebody was sent off to work. */
-  | { kind: 'agent-start'; worker: { name?: string }; task?: string }
+  | { kind: 'agent-start'; dispatchId?: string; worker: { name?: string }; task?: string }
 /** Rows of one turn share its id. They stand in the order of `sequence`, and those of one write in that of `sequenceIndex`. A row
  *  with an `agentId` is that helper's own. */
 export type Item = { itemId: string; revision: number; body: ItemBody; sequence: number; sequenceIndex?: number; observedAt: number; turnScope?: { kind?: string; turnItemId?: string }; agentId?: string; providerParentRef?: string }
@@ -365,15 +365,30 @@ export declare function setDay(how: (sessionId: string, title: string | null) =>
 export declare function botGroupRoomOfSession(runtime: OrcaRuntime, sessionId: string): { group: { id: string } } | null
 export declare const WITH_FILES: string
 
-/** Something a bot has under way, while it needs the person. `text` is all it asks, with each decision and its answers in words. */
+/** Something a bot has under way. While it needs the person `text` is all it asks, with each decision and its answers in words. */
 export type BotItem = {
   uid: string
   owner: { botId: string }
   title: string
+  status: ItemStatus
+  description?: string | null
+  /** By what one can tell that it is done. */
+  doneMeans?: string | null
+  /** Why it is waited for, or how it came to its end. */
+  wait?: { note?: string | null } | null
+  closeNote?: string | null
+  /** Until then it does not ask for the person. */
+  snoozedUntil?: number | null
+  /** The last that anybody but the person did about it. */
+  othersLastEventId: string
   chat: { id: string }
   question: { eventId: string; text: string; decisions?: { question: string; replies: { label: string; detail?: string; recommended: boolean }[]; multi?: true }[] } | null
   lastActivityAt: number
 }
+/** Something that came about with it. `data` is what each kind has: `text` of a comment, `to` and `note` of how it stands since. */
+export type BotItemEvent = { id: string; kind: string; actor: { kind: 'owner' | 'bot' | 'agent'; botId?: string }; data: { text?: string; to?: string; note?: string; title?: string; comment?: string }; at: number }
+/** Somebody that a bot sent off to work, in a conversation of their own once that has begun. */
+export type BotWorker = { dispatchId: string; title: string; agent: string; state: string; chatSessionId?: string | null; worktreeId?: string; pendingQuestion?: boolean; summary?: string | null; startedAt: number; settledAt: number | null }
 /** Something that is done when its time comes: by a bot, or by an agent alone in a workspace. */
 export type Automation = {
   id: string

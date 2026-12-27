@@ -32,7 +32,7 @@ function AccountMenu() {
 export function Side({ list }: { list: RefObject<ConversationListHandle | null> }) {
   const say = useSay(), people = usePeople(), { at, go, search, openFolder } = useDesk(), { leave } = useWorkspace()!;
   const projects = useStore(state => state.projects), rooms = useStore(state => state.rooms), waiting = useStore(state => state.waiting), [marks] = useKept("marks"), [drafts] = useKept("drafts"), [view, setView] = useKept("list"), [folded, fold] = useKept("folded");
-  const items = useMemo(() => rooms.map(room => itemOf(room, { waiting }, marks, people, drafts, say)), [rooms, waiting, marks, people, drafts, say]);
+  const companions = useStore(state => state.companions), ran = useStore(state => state.ran), items = useMemo(() => rooms.map(room => itemOf(room, { waiting, companions, ran }, marks, people, drafts, say)), [rooms, waiting, companions, ran, marks, people, drafts, say]);
   const to = (stop: Stop) => { go(stop); leave(); }, here = (name: Stop["to"]) => at.to === name;
   const place = ({ project }: { project?: string }) => { startWith({ people: [], place: project ? { project } : undefined }); to({ to: "start" }); };
   return <div className="side">

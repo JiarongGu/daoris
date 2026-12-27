@@ -75,7 +75,7 @@ export const INSTEAD: readonly Instead[] = [
   {
     theirs: 'src/main/runtime/orchestration/mailbox/structured-mail/structured-mail-source.ts',
     ours: 'item-mail.ts',
-    why: 'a companion that is woken with what the person chose is told to answer on the item, where nobody here would see it',
+    why: 'a companion that is woken with what the person chose is told to answer on the item, which the person sees only once they open it',
     adds: ['mustFit'],
     tries: 'mustFit'
   },
