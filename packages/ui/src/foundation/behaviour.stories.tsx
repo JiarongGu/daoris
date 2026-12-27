@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, waitFor } from "storybook/test";
-import { Button, ConfirmButton, Disclosure, DisclosureGroup, IconButton, Segments, Tag, ToastProvider, Truncate, useToast } from "./index.ts";
+import { Button, ConfirmButton, Disclosure, DisclosureGroup, IconButton, Segments, Tag, ToastProvider, Truncate, usePointed, useToast } from "./index.ts";
 
 export default { title: "原子/行为" } satisfies Meta;
 type Story = StoryObj;
@@ -115,6 +115,40 @@ export const 放不下才给全文: Story = {
     const [head, tail] = canvasElement.querySelectorAll<HTMLElement>(".du-foundation-truncate > span");
     await expect(head!.scrollWidth).toBeGreaterThan(head!.clientWidth);
     await expect(tail!).toHaveTextContent("场地图-最终版.pdf");
+  },
+};
+
+const chosen = fn();
+let reverse: () => void;
+function Long() {
+  const [rows, set] = useState(() => Array.from({ length: 40 }, (_, at) => ({ name: `第 ${at + 1} 个` })));
+  reverse = () => set((all) => [...all].reverse());
+  const { id, row, field, keys } = usePointed(rows, { keyOf: ({ name }) => name, start: 0, reset: "", onPick: ({ name }) => chosen(name) });
+  return <><input role="combobox" aria-label="找" aria-expanded="true" {...field} onKeyDown={keys} /><ul id={id} role="listbox" style={{ height: 120, overflow: "auto" }}>{rows.map(({ name }, at) => <li key={name} role="option" {...row(at)}>{name}</li>)}</ul></>;
+}
+
+export const 指到哪一行_就滚到看得见哪一行: Story = {
+  render: () => <Long />,
+  play: async ({ canvas, userEvent }) => {
+    chosen.mockClear();
+    const list = canvas.getByRole("listbox"), at = () => canvas.getByRole("option", { selected: true });
+    const inside = () => { const view = list.getBoundingClientRect(), own = at().getBoundingClientRect(); return own.top >= view.top && own.bottom <= view.bottom; };
+    canvas.getByRole("combobox").focus();
+    await userEvent.keyboard("{PageDown}");
+    await expect(at()).toHaveTextContent("第 9 个");
+    await expect(inside()).toBe(true);
+    // 名单自己倒了过来，指着的还是它，也还看得见
+    reverse();
+    await waitFor(() => expect(list.firstChild).toHaveTextContent("第 40 个"));
+    await expect(at()).toHaveTextContent("第 9 个");
+    await expect(inside()).toBe(true);
+    // 鼠标碰到露出半截的一行，不把它从鼠标下面挪走
+    const top = list.scrollTop, half = [...list.children].find((one) => one.getBoundingClientRect().bottom > list.getBoundingClientRect().bottom)!;
+    await userEvent.hover(half);
+    await expect(at()).toBe(half);
+    await expect(list.scrollTop).toBe(top);
+    await userEvent.keyboard("{Enter}");
+    await expect(chosen).toHaveBeenCalledExactlyOnceWith(half.textContent);
   },
 };
 

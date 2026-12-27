@@ -1,0 +1,11 @@
+/* 选单里指着的那一行，回车要的就是它。只在这里画：记号由 usePointed 铺在行上，名单不各画各的。 */
+@layer du-atoms {
+  /* 鼠标经过不算指着的名单，经过的只叠一层，指着的换主色的软底，看得出回车要的是哪一行。 */
+  [data-pointed], [data-passed]:hover { background-color: var(--du-hover); }
+  [data-passed][data-pointed] { background-color: var(--du-accent-soft); }
+  [data-pointed]:active, [data-passed]:active { background-color: var(--du-active); }
+
+  @media (forced-colors: active) {
+    [data-pointed] { outline: 2px solid Highlight; outline-offset: -2px; }
+  }
+}

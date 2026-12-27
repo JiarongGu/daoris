@@ -222,10 +222,6 @@ button.du-files-info-name:focus-visible {
   cursor: default;
 }
 
-.du-files-info-choices li[data-pointed] {
-  background: var(--du-hover);
-}
-
 .du-files-info-note {
   height: auto;
   min-height: 58px;

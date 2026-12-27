@@ -89,7 +89,7 @@ export function Choosing() {
         <BudgetPicker units={sample.budgetUnits} value={budget} onChange={setBudget} used={budget?.unit === "minutes" ? 52 : undefined} /><PermissionPicker modes={sample.permissionModes} value={permission} onChange={setPermission} folds={false} />
       </Panel>
       <Panel title="对话进行中" note="两枚各换各的。选好以后等这一轮做完，等着时写将要用的那一个。">
-        <RunSwitch label="模型和推理强度" name={of(now.model)?.name ?? now.model} maker={of(now.model)?.maker} next={next && { name: of(next.model)?.name ?? next.model, maker: of(next.model)?.maker }} open={listed} onOpen={() => list(true)}
+        <RunSwitch label="模型和推理强度" name={of(now.model)?.name ?? now.model} model={now.model} maker={of(now.model)?.maker} next={next && { name: of(next.model)?.name ?? next.model, model: next.model, maker: of(next.model)?.maker }} open={listed} onOpen={() => list(true)}
           effort={{ efforts: sample.efforts, model: of(coming.model), value: coming.effort, now: now.effort, strayed: "上一条回答实际用的是低一档", description: "模型不变，从下一条回答起。", onChange: effort => setNext({ ...coming, effort }) }} />
         <ModelCatalogue open={listed} onOpenChange={list} models={sample.models} efforts={sample.efforts} value={now} wanted={next} note={choice => ({ text: choice.model === now.model ? "模型不变，从下一条回答起。" : "它要先读入前面的对话，这一轮做完就换上。" })} onChange={setNext} />
         <RunRoster label="三位的模型" onSelect={() => list(true)} seats={sample.people.slice(0, 3).map((who, i) => ({ who, now: of(now.model)?.name ?? "", ...i === 1 ? { next: "高" } : {}, ...i === 2 ? { unavailable: "已经离开" } : {} }))}>三位的模型</RunRoster>

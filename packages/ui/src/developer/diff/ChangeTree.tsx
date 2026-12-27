@@ -1,7 +1,7 @@
 /** 变更文件清单：目录树或平铺，能筛，标出已看过与评论数。 */
 import { ChangeCount } from "../../foundation/ChangeCount.tsx";
 import { SearchField } from "../../forms/inputs/Text.tsx";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { usePointed } from "../../foundation/hooks.ts";
 import { Icon } from "../../foundation/Icon.tsx";
 import { Button } from "../../foundation/Button.tsx";
@@ -52,14 +52,10 @@ export function ChangeTree({
     return { kind: "file", key: file.id, name: file.path.slice(cut), folder: file.path.slice(0, cut), depth: 0, file };
   }), [kept, layout, closed, text]);
 
-  const { lit: node, at: here, row, field, keys, point, take } = usePointed(nodes, {
+  const { id, lit: node, at: here, row, field, keys, point, take } = usePointed(nodes, {
     keyOf: (one) => one.key, start: Math.max(0, nodes.findIndex((one) => one.key === current)), reset: [current, layout, onlyLeft, text].join("\n"), loop: false, still: true,
-    onMove: (_, to) => root.current?.children[to]?.scrollIntoView({ block: "nearest" }),
     onPick: (one) => { if (one.kind === "folder") toggle(one.key); else onSelect(one.file); },
   });
-  useEffect(() => {
-    root.current?.querySelector(`[data-key="${CSS.escape(current ?? "")}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [current]);
 
   const toggle = (key: string) => setClosed((before) => {
     const next = new Set(before);
@@ -106,7 +102,7 @@ export function ChangeTree({
         <Empty icon="filter" title={files.length ? words.nothingLeft : words.noChanges} actions={files.length > 0 && <Button size="xs" onClick={() => { setText(""); setOnlyLeft(false); }}>{words.clearFilter}</Button>} />
       ) : (
         <div
-          ref={root} className="du-developer-change-rows" role="tree" tabIndex={0} aria-label={label ?? words.changedFiles}
+          ref={root} id={id} className="du-developer-change-rows" role="tree" tabIndex={0} aria-label={label ?? words.changedFiles}
           aria-activedescendant={field["aria-activedescendant"]} onKeyDown={press}
         >
           {nodes.map((node, index) => {

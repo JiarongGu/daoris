@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ComponentPropsWithRe
 import { useAct } from "../core/act.ts";
 import { moved } from "../core/format.ts";
 import { Button, cx, Icon, IconButton, isComposing, useControlled, useElementSize } from "../core/foundation.ts";
-import { revealWithin } from "../core/reveal.ts";
+import { revealWithin } from "../../foundation/reveal.ts";
 import type { ArtifactStatus } from "../types.ts";
 import { useArtifactWords } from "../words.tsx";
 import { SlideShow } from "./Show.tsx";

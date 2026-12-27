@@ -112,7 +112,7 @@ export function ProjectPicker({ projects, value, onChange, onCreate, allowNone =
     ...(onCreate ? [{ kind: "create" as const, name: query.trim() }] : []),
   ];
   const start = query ? 0 : Math.max(0, rows.findIndex((row) => row.kind === "project" ? row.project.id === value : row.kind === "none" && !value));
-  const { id: list, at, row: drawn, field, keys } = usePointed(rows, { keyOf: (row) => row.kind === "project" ? `project/${row.project.id}` : row.kind, start, reset: `${open}/${query}`, onPick: (row) => choose(row) });
+  const { id: list, row: drawn, field, keys } = usePointed(rows, { keyOf: (row) => row.kind === "project" ? `project/${row.project.id}` : row.kind, start, reset: `${open}/${query}`, onPick: (row) => choose(row) });
   const close = () => { setOpen(false); setQuery(""); };
   const choose = (row: (typeof rows)[number]) => {
     close();
@@ -140,8 +140,7 @@ export function ProjectPicker({ projects, value, onChange, onCreate, allowNone =
               {rows.map((row, index) => {
                 const selected = row.kind === "project" ? row.project.id === value : row.kind === "none" && !value;
                 return (
-                  <div key={row.kind === "project" ? row.project.id : row.kind} {...drawn(index)} role="option" aria-selected={selected} className="du-context-picker-row"
-                    ref={(node) => { if (index === at) node?.scrollIntoView({ block: "nearest" }); }}>
+                  <div key={row.kind === "project" ? row.project.id : row.kind} {...drawn(index)} role="option" aria-selected={selected} className="du-context-picker-row">
                     {row.kind === "project" ? <ProjectMark project={row.project} size="sm" /> : <span className="du-context-picker-icon"><Icon name={row.kind === "create" ? "plus" : "chat"} size="md" /></span>}
                     <span className="du-context-grow">
                       <span className="du-context-clip du-context-block">{row.kind === "project" ? <Highlight query={query}>{row.project.name}</Highlight> : row.kind === "create" ? (row.name ? `${w.create}“${row.name}”` : w.create) : w.none}</span>

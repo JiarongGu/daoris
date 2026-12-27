@@ -35,7 +35,7 @@
 .du-forms-list-state.is-failed { color: var(--du-danger-ink); }
 
 .du-forms-item { position: relative; display: flex; align-items: center; gap: var(--du-space-2); min-height: var(--du-control-md); padding: var(--du-space-1) var(--du-space-2); border-radius: var(--du-radius-md); font-size: var(--du-text-md); cursor: pointer; }
-.du-forms-item:is([data-pointed], .is-trail), .is-loose .du-forms-item:hover:not(.is-disabled) { background: var(--du-hover); }
+.du-forms-item.is-trail { background: var(--du-hover); }
 .du-forms-item.is-disabled { color: var(--du-disabled); cursor: not-allowed; }
 .du-forms-item.is-disabled .du-forms-slot { color: var(--du-disabled); }
 .du-forms-item.is-create { color: var(--du-accent-ink); }
@@ -84,7 +84,8 @@
 
 .du-forms-tree { flex: 1 1 auto; min-height: 0; padding: var(--du-space-1); overflow: auto; }
 .du-forms-tree-item { gap: var(--du-space-1h); min-height: var(--du-row-md); padding-inline-start: calc(var(--du-space-1) + var(--du-forms-depth, 0) * var(--du-space-4)); }
-.du-forms-tree-item:hover:not(.is-disabled, [data-pointed]) { background: var(--du-hover); }
+/* 直接摆在页面上的树，键盘不在里面时，它停着的那一行不用标出来 */
+.du-forms-tree-item[tabindex="0"]:not(:focus, :hover) { background: none; }
 .du-forms-tree-item:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--du-accent); }
 .du-forms-twist { flex: none; display: grid; place-items: center; width: 18px; height: 22px; padding: 0; border: 0; border-radius: var(--du-radius-xs); background: none; color: var(--du-subtle); cursor: pointer; }
 button.du-forms-twist:hover { background: var(--du-active); }
@@ -97,4 +98,3 @@ button.du-forms-twist:hover { background: var(--du-active); }
 .du-forms-cascade > .du-forms-list:only-child { flex: 1 1 auto; width: 300px; max-width: 100%; }
 .du-forms-cascade > .du-forms-list + .du-forms-list { border-inline-start: 1px solid var(--du-line); }
 .du-forms-cascade .du-forms-item-label { flex: 1 1 auto; }
-.du-forms-cascade .du-forms-item:hover:not(.is-disabled) { background: var(--du-hover); }

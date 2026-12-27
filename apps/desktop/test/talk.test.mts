@@ -118,6 +118,7 @@ test("what somebody may do is what the person said last: for this conversation, 
   const role = { maker: "one", model: "large", permissions: "auto" }, may = (...how: unknown[]) => runsOf(...how).permissions;
   assert.deepEqual([may(role, { maker: "two", permissions: "ask" }, "full-access"), may(role, { maker: "two" }, "full-access"), may({ maker: "one" }, undefined, "full-access")], ["ask", "auto", "full-access"]);
   assert.deepEqual(["one", "two"].map(at => runsOf({ maker: "two" }, undefined, "ask", { model: "large" }, at).model), [undefined, "large"], "what runs there now is no model of the next maker's");
+  assert.deepEqual(((next: Record<string, unknown>) => [next.effort, next.standing])(runsOf({ maker: "one" }, { maker: "two" }, "ask", { effort: "high" }, "one")), [undefined, "high"], "how hard the one at work thinks is known also while another maker's is chosen");
 });
 
 test("what was chosen for new work stays until it has begun, whatever else is changed about it, and everybody it begins with may do that", async () => {

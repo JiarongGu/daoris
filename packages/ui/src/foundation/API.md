@@ -118,7 +118,7 @@ const { ThemeProvider, ToastProvider, Button } = Foundation;
 
 直接从下面的文件导入，不经过 `index.ts`。
 
-- `hooks.ts`：`useControlled`（受控与自管，可带说明、可传函数）、`useLatest`、`useNow`、`useCopy`、`useWidth`、`useTypeahead`、`useRoving`，`usePointed`（选单里指着哪一行：名单自己变了，人指过的跟着走，没了就谁也不指，回车什么都不做。`row(i)` 整份铺在行上，亮着的标记、鼠标、点都在里面，`field` 铺在握着键盘的那一格，按键先给 `keys`；要对亮着的那一行动手，从 `take()` 拿，拿了就算指过它）。
+- `hooks.ts`：`useControlled`（受控与自管，可带说明、可传函数）、`useLatest`、`useNow`、`useCopy`、`useWidth`、`useTypeahead`、`useRoving`，`usePointed`（选单里指着哪一行：名单自己变了，人指过的跟着走，没了就谁也不指，回车什么都不做。`row(i)` 整份铺在行上，亮着的标记、鼠标、点都在里面，指到哪一行也由它滚到看得见，名单不用自己滚，只要把 `id` 写在装着各行的那一格上；每一行都要是一个对象，“新建一个”这样的也给它自己的值，`field` 铺在握着键盘的那一格，按键先给 `keys`；要对亮着的那一行动手，从 `take()` 拿，拿了就算指过它）。
 - `act.ts`：`useActing`，按下、等结果、说清楚失败；同一时间只做一件。
 - `format.ts`：时间、相对时间、计时、文件大小。只有日期的字符串按本地零点算。
 - `focus.ts`：能停焦点的元素、Tab 转圈、方向键走到第几项、是不是正在打字。

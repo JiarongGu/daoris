@@ -3,7 +3,7 @@ import type { RootProps } from "../../foundation/utils.ts";
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { hostOf } from "../core/format.ts";
 import { CopyButton, cx, Icon, IconButton, isComposing, renderIcon, Spinner, useControlled, useElementSize, type IconSource } from "../core/foundation.ts";
-import { revealWithin } from "../core/reveal.ts";
+import { revealWithin } from "../../foundation/reveal.ts";
 import { useArtifactWords } from "../words.tsx";
 import { useContextMenu } from "../../navigation/overlay/MenuButton.tsx";
 import { Menu, type MenuEntryList } from "../../navigation/overlay/Menu.tsx";

@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode 
 import { useAct } from "../core/act.ts";
 import { findVersion } from "../core/format.ts";
 import { Button, cx, Icon, IconButton, isComposing, useControlled, useCopy, useElementSize, announce, type IconSource } from "../core/foundation.ts";
-import { revealWithin } from "../core/reveal.ts";
+import { revealWithin } from "../../foundation/reveal.ts";
 import type { Artifact, ArtifactSummary, ArtifactVersion } from "../types.ts";
 import { useArtifactWords } from "../words.tsx";
 import { KindMark, useKind } from "./KindMark.tsx";

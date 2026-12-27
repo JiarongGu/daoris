@@ -142,7 +142,7 @@ Storybook 按这四层排。原子和分子各有一张总页，把所有种类�
 |焦点||`:focus-visible`|2 像素主色描边，在 `base.css` 里定；输入框用 `focus-field`|
 |打开|`open`|`aria-expanded` 或 `data-open`|触发它的按钮保持按下的样子|
 |选中|`selected`|`aria-selected`|叠一层 `selected`|
-|选单里眼下指着的一行，回车要的就是它||`data-pointed`，只由 `usePointed` 写|叠一层 `hover`；旁边写着它的说明的，用 `accent-soft`|
+|选单里眼下指着的一行，回车要的就是它||`data-pointed`，只由 `usePointed` 写，只在 `pointed.css` 里画|叠一层 `hover`；鼠标经过不算指着的名单用 `accent-soft`，和经过的那一行分得开|
 |正在看的|`current`|`aria-current`|同上|
 |勾选|`checked`|`aria-checked`|主色填充|
 |不能用|`disabled`，最好给 `disabledReason`|`aria-disabled`|字用 `disabled` 色。给了原因的仍能停焦点，看得到原因|
@@ -166,7 +166,7 @@ Storybook 按这四层排。原子和分子各有一张总页，把所有种类�
 |浮起来的样子和行为|`foundation` 的 `float.css` `float.ts`|
 |拖动、列表调先后、拖分隔线、只画看得见的行|`foundation` 的 `drag.ts` `reorder.ts` `virtual.ts`，`navigation` 的 `ResizeEdge`|
 |按下、等结果、说清楚失败|`foundation` 的 `act.ts`|
-|选单里指着哪一行：鼠标、方向键、回车、点一下，名单自己变了怎么办|`foundation` 的 `usePointed`。亮着的标记和鼠标、点是一整份，铺在行上才亮，自己写一个亮不了|
+|选单里指着哪一行：鼠标、方向键、回车、点一下，名单自己变了怎么办|`foundation` 的 `usePointed`。亮着的标记和鼠标、点、滚到看得见是一整份，铺在行上才亮，自己写一个亮不了|
 |人、时刻、用时、增减几行、命中的字、名字与值|`foundation` 的 `Person` `Timestamp` `Duration` `ChangeCount` `Highlight` `Facts`|
 |等人决定的一件事：许可、提问、网站上的操作|`prompt` 的 `RequestCard` `PermissionRequest` `QuestionRequest`|
 |外面的图|`documents` 的 `OutsidePicture`，正文写 `pictures="ask"`|
@@ -194,7 +194,7 @@ Storybook 按这四层排。原子和分子各有一张总页，把所有种类�
 - 一个类摆在哪（`display` 和 `position`）只在一份样式里说；
 - 样式只引自己组和 `foundation` 的，里面没有断掉的规则；
 - `:has()` 后面写清画的是谁；
-- 选单里指着哪一行只由 `usePointed` 说，自己记着哪一行的只有那几处只看不选的名单和表格。
+- 选单里指着哪一行只由 `usePointed` 说，只在 `pointed.css` 里画，自己记着哪一行的只有那几处只看不选的名单和表格。
 
 `tests/time.test.ts` 守着用时只有一种写法。类型检查（`npm run typecheck`）在 tsc 之外多查一样：对象里有没有谁也不读的名字，回调里和变量里的也查。
 

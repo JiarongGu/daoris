@@ -1,10 +1,9 @@
-import { useRef } from "react";
 import { announce } from "../../foundation/announce.ts";
 import { Icon } from "../../foundation/Icon.tsx";
 import { Kbd } from "../../foundation/Shortcut.tsx";
 import { Spinner } from "../../foundation/Spinner.tsx";
 import type { Pointed } from "../../foundation/hooks.ts";
-import { OptionRow, useCount, useVisibleRow } from "../core/Options.tsx";
+import { OptionRow, useCount } from "../core/Options.tsx";
 import { usePromptWords } from "../words.tsx";
 import type { SuggestState } from "./useSuggest.ts";
 import "../styles/editor.css";
@@ -19,9 +18,7 @@ export interface SuggestPanelProps {
 /** @ 与 / 的面板。焦点一直在编辑器里，这里只画。 */
 export function SuggestPanel({ state, cursor, onLeave }: SuggestPanelProps) {
   const words = usePromptWords();
-  const list = useRef<HTMLDivElement>(null);
   const { groups, flat, path, busy, retry } = state;
-  useVisibleRow(list, cursor.at, flat);
   useCount(flat.length, busy ? "" : words.suggest.count(flat.length), announce);
   const several = groups.length > 1;
   let at = -1;
@@ -33,7 +30,7 @@ export function SuggestPanel({ state, cursor, onLeave }: SuggestPanelProps) {
           {path.map((item, i) => <span key={item.id}>{i > 0 && <i>/</i>}{item.label}</span>)}
         </button>
       )}
-      <div ref={list} id={cursor.id} role="listbox" aria-label={words.suggest.label(words.list(groups.map(group => group.source.title)))} aria-busy={busy || undefined} className="du-prompt-options-list">
+      <div id={cursor.id} role="listbox" aria-label={words.suggest.label(words.list(groups.map(group => group.source.title)))} aria-busy={busy || undefined} className="du-prompt-options-list">
         {groups.map(({ source, items, rest, busy: waiting, failed }) => {
           if (several && !items.length && !waiting && failed === undefined) return null;
           let inner: string | undefined;

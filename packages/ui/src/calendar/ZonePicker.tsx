@@ -75,7 +75,6 @@ function ZoneList({ value, favorites, instant, clock, onSelect }: ZoneListProps)
   const today = dateOf(toWall(instant, settings.timeZone));
   const { id, row: drawn, field, keys } = usePointed(items, {
     keyOf: (entry) => entry.zone, start: 0, reset: search, loop: false, onPick: (entry) => onSelect(entry.zone),
-    onMove: (_, at) => list.current?.children[at]?.scrollIntoView({ block: "nearest" }),
   });
   const row = (entry: ZoneEntry, index: number) => {
     const wall = new Date(instant + entry.offset * 60_000).toISOString().slice(0, 16);

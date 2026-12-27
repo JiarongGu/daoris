@@ -29,8 +29,6 @@ export function Marked({ text, ranges }: { text: string; ranges: readonly [numbe
 
 export interface Walk<V extends OptionValue> extends Pointed<Row<V>> {
   rows: readonly Row<V>[];
-  /** 记一次由键盘引起的移动，列表据此滚动 */
-  jump: number;
 }
 
 /** 列表里“当前是哪一项”。焦点留在输入框，移动的只是这个标记。规矩都在 usePointed。 */
@@ -41,14 +39,11 @@ export function useWalk<V extends OptionValue>(rows: readonly Row<V>[], { start,
   /** 写什么都可以，选项只是建议：用方向键指过才亮，没指过回车归自己写的，鼠标经过也不抢 */
   free?: boolean;
 }): Walk<V> {
-  const [jump, setJump] = useState(0);
   const chosen = start ? rows.findIndex((row) => canPick(row) && start(row)) : -1;
   const pointed = usePointed(rows, {
     keyOf: (row) => row.key, start: free ? -1 : chosen >= 0 ? chosen : rows.findIndex(canPick), reset, still: free, can: canPick, onPick: (row) => onPick(row),
-    onMove: () => setJump((last) => last + 1),
   });
-  useLayoutEffect(() => setJump((last) => last + 1), [reset]);
-  return { ...pointed, rows, jump };
+  return { ...pointed, rows };
 }
 
 export interface OptionListProps<V extends OptionValue> {
@@ -84,34 +79,15 @@ export function OptionList<V extends OptionValue>({ walk, source, query, picked,
     return out;
   }, [rows, sparse, scale]);
 
-  const seen = useRef(-1);
-  useLayoutEffect(() => {
+  const look = () => {
     const node = box.current;
     if (!node) return;
-    setScale(parseFloat(getComputedStyle(node).getPropertyValue("--du-scale")) || 1);
-    setView({ top: node.scrollTop, height: node.clientHeight || 360 });
-  }, []);
-  useLayoutEffect(() => {
-    const node = box.current;
-    if (!node || walk.at < 0 || seen.current === walk.jump) return;
-    seen.current = walk.jump;
-    if (tops) {
-      const top = tops[walk.at]!;
-      const bottom = tops[walk.at + 1]!;
-      if (top < node.scrollTop) node.scrollTop = Math.max(0, top - 8);
-      else if (bottom > node.scrollTop + node.clientHeight) node.scrollTop = bottom - node.clientHeight + 8;
-      setView({ top: node.scrollTop, height: node.clientHeight || 360 });
-    } else {
-      const row = node.querySelector<HTMLElement>("[data-pointed]");
-      if (!row) return;
-      // 第一项前面还有组名，一并露出来
-      const lead = walk.at > 0 && rows[walk.at - 1]?.kind === "group" ? 28 : 4;
-      if (row.offsetTop - lead < node.scrollTop) node.scrollTop = row.offsetTop - lead;
-      else if (row.offsetTop + row.offsetHeight + 4 > node.scrollTop + node.clientHeight) {
-        node.scrollTop = row.offsetTop + row.offsetHeight + 4 - node.clientHeight;
-      }
-    }
-  });
+    const top = node.scrollTop, height = node.clientHeight || 360;
+    setView((last) => last.top === top && last.height === height ? last : { top, height });
+  };
+  useLayoutEffect(() => { if (box.current) setScale(parseFloat(getComputedStyle(box.current).getPropertyValue("--du-scale")) || 1); }, []);
+  // 指着的那一行已经滚到看得见，跟着把它周围的画出来，不等下一帧
+  useLayoutEffect(look, [walk.at, rows]);
 
   const tail = useEvent(() => {
     const node = box.current;
@@ -127,6 +103,8 @@ export function OptionList<V extends OptionValue>({ walk, source, query, picked,
     to = from;
     while (to < rows.length && tops[to]! < view.top + view.height + 200) to += 1;
   }
+  // 指着的那一行总画着，哪怕离得远：滚过去要量它，读屏也要找得到它
+  const near = rows.slice(from, to).map((_, at) => from + at), places = walk.at >= 0 && (walk.at < from || walk.at >= to) ? [...near, walk.at] : near;
   const total = rows.reduce((sum, row) => sum + (row.kind === "group" ? 0 : 1), 0);
 
   const status = source.state === "failed" ? (
@@ -192,12 +170,12 @@ export function OptionList<V extends OptionValue>({ walk, source, query, picked,
         aria-multiselectable={multiple || undefined}
         aria-busy={source.state === "loading" || undefined}
         className={cx("du-forms-list du-forms-scroll", source.state === "loading" && rows.length > 0 && "is-stale")}
-        onScroll={(event) => {
-          if (tops) setView({ top: event.currentTarget.scrollTop, height: event.currentTarget.clientHeight });
+        onScroll={() => {
+          if (tops) look();
           tail();
         }}
       >
-        {tops ? <div style={{ position: "relative", height: tops[rows.length] }}>{rows.slice(from, to).map((row, at) => draw(row, from + at))}</div> : rows.map(draw)}
+        {tops ? <div style={{ position: "relative", height: tops[rows.length] }}>{places.map((at) => draw(rows[at]!, at))}</div> : rows.map(draw)}
         {source.state === "more" ? <div className="du-forms-list-state"><Spinner size="sm" />{words.loading}</div> : null}
       </div>
       {status}

@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type Ref, type RefCallback, type RefObject } from "react";
 import { isTyping, stride } from "./focus.ts";
+import { revealWithin } from "./reveal.ts";
+import "./pointed.css";
 import { isComposing, mergeRefs, writeClipboard } from "./utils.ts";
 
 /** 同 mergeRefs，引用没换时函数也不换，元素不会每次渲染都卸下再装上。refs 的个数要固定。 */
@@ -239,7 +241,7 @@ export function useNow(interval = 1000): number {
   return now;
 }
 
-export interface PointedOptions<T> {
+export interface PointedOptions<T extends object> {
   /** 真正认得出这一行的那个值，例如编号，不是显示的名字：名字会重。 */
   keyOf: (row: T) => string;
   /** 人没动过时停在第几行，跟着名单走。-1 是谁也不指，回车归自己写的，方向键也绕得回来。 */
@@ -248,7 +250,7 @@ export interface PointedOptions<T> {
   reset: unknown;
   /** 定下来：回车，或者点一下。 */
   onPick: (row: T, event: KeyboardEvent | MouseEvent) => void;
-  /** 走到、点到、替它调别的以后还要做的，例如滚过去。鼠标只是经过的不叫。 */
+  /** 走到、点到、替它调别的以后还要做的。鼠标只是经过的不叫。滚到看得见不用写在这里。 */
   onMove?: ((row: T, to: number) => void) | undefined;
   /** 指不到、也要不了的：组名、停用的。不写就都行。 */
   can?: ((row: T) => boolean) | undefined;
@@ -260,10 +262,14 @@ export interface PointedOptions<T> {
   id?: string | undefined;
 }
 
-/** 铺在一行上的一整套，不拆开用。亮着的样子只认 `data-pointed`，它只从这里来，鼠标和点也在里面：少铺了，这一行就不亮。 */
+/** 铺在一行上的一整套，不拆开用。亮着的样子只认 `data-pointed`，它只从这里来，鼠标、点和滚到看得见也在里面：少铺了，这一行就不亮。样子在 pointed.css。 */
 export interface PointedRow {
   id: string;
   "data-pointed": "" | undefined;
+  /** 鼠标经过不算指着它的名单才有：经过的那一行和亮着的分得开，不会像是两行都要。 */
+  "data-passed": "" | undefined;
+  /** 只有亮着的那一行有。 */
+  ref: RefCallback<HTMLElement> | undefined;
   /** 选中另有意思的名单，铺完再写自己的。 */
   "aria-selected": boolean;
   onPointerMove: () => void;
@@ -271,8 +277,8 @@ export interface PointedRow {
   onClick: (event: MouseEvent) => void;
 }
 
-export interface Pointed<T> {
-  /** 名单的编号。 */
+export interface Pointed<T extends object> {
+  /** 名单的编号，写在装着各行的那一格上：指着的一变，就在它里面滚到看得见。 */
   id: string;
   /** 亮着的那一行，写旁边的话用。要对它动手，从 `take` 拿。 */
   lit: T | undefined;
@@ -292,20 +298,25 @@ export interface Pointed<T> {
   take: () => T | undefined;
 }
 
+/** 把一行滚到看得见，名单从里到外都算，上面多露一截，组名和钉住的标题不会盖着它。 */
+function reveal(row: HTMLElement, list: Element) {
+  for (let box = row.parentElement; box; box = box === list ? null : box.parentElement) revealWithin(box, row, 32, 6);
+}
+
 /**
- * 一列里眼下指着哪一行，回车要的就是它。名单随时会自己变：
+ * 一列里眼下指着哪一行，回车要的就是它，所以指到哪一行就把它滚到看得见。名单随时会自己变：
  * 人没动过，停在 start 给的那一行，跟着名单走；人自己指过，认的是那一行，不是第几行，它挪了就跟过去，没了就谁也不指，不换成别的。
  */
-export function usePointed<T>(rows: readonly T[], { keyOf, start, reset, onPick, onMove, can = () => true, still, loop = true, id }: PointedOptions<T>): Pointed<T> {
-  const [own, setOwn] = useState<string>(), [seen, setSeen] = useState(reset), made = useId(), base = id ?? made;
+export function usePointed<T extends object>(rows: readonly T[], { keyOf, start, reset, onPick, onMove, can = () => true, still, loop = true, id }: PointedOptions<T>): Pointed<T> {
+  const [own, setOwn] = useState<{ key: string; /** 走到、点到的，不是鼠标经过的。 */ hand: boolean }>(), [seen, setSeen] = useState(reset), made = useId(), base = id ?? made;
   const fresh = !Object.is(seen, reset);
   if (fresh) { setSeen(reset); setOwn(undefined); }
-  const held = fresh ? undefined : own, found = held === undefined ? -1 : rows.findIndex((row) => keyOf(row) === held);
+  const held = fresh ? undefined : own, found = held === undefined ? -1 : rows.findIndex((row) => keyOf(row) === held.key);
   const at = held === undefined ? Math.min(start, rows.length - 1) : found, gone = held !== undefined && found < 0;
 
   const point = (to: number) => {
     const row = rows[to];
-    setOwn(row === undefined ? undefined : keyOf(row));
+    setOwn(row === undefined ? undefined : { key: keyOf(row), hand: true });
     if (row !== undefined) onMove?.(row, to);
   };
   const take = () => {
@@ -316,7 +327,9 @@ export function usePointed<T>(rows: readonly T[], { keyOf, start, reset, onPick,
   };
   const hover = useLatest((to: number) => {
     const row = rows[to];
-    if (row !== undefined && can(row) && (!still || to === at)) setOwn(keyOf(row));
+    if (row === undefined || !can(row) || still && to !== at) return;
+    const key = keyOf(row);
+    setOwn((last) => last?.key === key ? last : { key, hand: false });
   });
   const click = useLatest((to: number, event: MouseEvent) => {
     const row = rows[to];
@@ -324,8 +337,27 @@ export function usePointed<T>(rows: readonly T[], { keyOf, start, reset, onPick,
     point(to);
     onPick(row, event);
   });
+  // 亮着的那一行一画出来、一换人、一挪位置就叫到这里。鼠标经过的本来就看得见，不动它；人走到的，名单外面的页面也跟着滚；
+  // 起点和名单自己变了的，只在名单里滚。弹出来的名单这时还没摆好，摆好和以后变矮了再看一次。
+  const told = useRef<typeof own>(undefined);
+  const show = useCallback((row: HTMLElement | null) => {
+    if (!row) return;
+    const news = held !== undefined && held !== told.current, list = row.closest(`#${CSS.escape(base)}`) ?? row.parentElement!;
+    told.current = held;
+    if (news && !held.hand) return;
+    reveal(row, list);
+    if (news) row.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const sizes = new ResizeObserver(() => reveal(row, list));
+    sizes.observe(list);
+    return () => sizes.disconnect();
+  }, [base, at, reset, held]);
+  const plain = (to: number): PointedRow => ({
+    id: `${base}-${to}`, "data-pointed": undefined, "data-passed": still && can(rows[to]!) ? "" : undefined, "aria-selected": false, ref: undefined,
+    onPointerMove: () => hover(to), onMouseDown: (event) => event.preventDefault(), onClick: (event) => click(to, event),
+  });
   // 上下走一步只有两行换了样子，其余的拿到的还是原来那一份，不必重画。
-  const drawn = useMemo(() => new Map<number, [PointedRow, PointedRow]>(), [rows, base]);
+  const drawn = useMemo(() => new Map<number, PointedRow>(), [rows, base, still]);
+  const bright = useMemo((): PointedRow | undefined => at < 0 ? undefined : { ...plain(at), "data-pointed": "", "aria-selected": true, ref: show }, [drawn, at, show]);
   const step = (key: string) => {
     const free = rows.flatMap((row, to) => can(row) ? [to] : []), down = key === "ArrowDown";
     if (start < 0 && (down ? at === free.at(-1) : key === "ArrowUp" && at === free[0])) return -1;
@@ -339,12 +371,10 @@ export function usePointed<T>(rows: readonly T[], { keyOf, start, reset, onPick,
   return {
     id: base, lit: rows[at], at, gone, point, take,
     row: (to) => {
-      let pair = drawn.get(to);
-      if (!pair) {
-        const all = { id: `${base}-${to}`, onPointerMove: () => hover(to), onMouseDown: (event: MouseEvent) => event.preventDefault(), onClick: (event: MouseEvent) => click(to, event) };
-        drawn.set(to, pair = [{ ...all, "data-pointed": undefined, "aria-selected": false }, { ...all, "data-pointed": "", "aria-selected": true }]);
-      }
-      return pair[to === at ? 1 : 0];
+      if (to === at && bright) return bright;
+      const one = drawn.get(to) ?? plain(to);
+      drawn.set(to, one);
+      return one;
     },
     field: { "aria-controls": base, "aria-activedescendant": at < 0 ? undefined : `${base}-${at}` },
     keys: (event) => {

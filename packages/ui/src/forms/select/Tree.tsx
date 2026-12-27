@@ -1,4 +1,5 @@
 import { useMergedRef, usePointed } from "../../foundation/hooks.ts";
+import { revealWithin } from "../../foundation/reveal.ts";
 import type { RootProps } from "../../foundation/utils.ts";
 import { useWords as useCommonWords } from "../../foundation/words.tsx";
 import { Badge } from "../../foundation/Status.tsx";
@@ -146,11 +147,7 @@ export function TreeList(props: TreeListProps) {
 
   const { id: base, lit, at: here, row, field, keys: walk, point, take } = usePointed(lines, {
     id, keyOf: (line) => line.node.value, start: Math.max(0, lines.findIndex((line) => picked.has(line.node.value))), reset: query, loop: false, still: true, onPick: (line) => pick(line),
-    onMove: (_, at) => {
-      const own = box.current?.querySelector<HTMLElement>(`[id="${CSS.escape(`${base}-${at}`)}"]`);
-      own?.scrollIntoView({ block: "nearest" });
-      if (focused.current) own?.focus({ preventScroll: true });
-    },
+    onMove: (_, at) => { if (focused.current) box.current?.querySelector<HTMLElement>(`[id="${CSS.escape(`${base}-${at}`)}"]`)?.focus({ preventScroll: true }); },
   });
   const report = useEvent(() => onActive?.(field["aria-activedescendant"]));
   useLayoutEffect(report, [here, lines.length, report]);
@@ -546,8 +543,9 @@ export function Cascader(props: CascaderProps) {
     set(valuesOf(path), { reason: "pick" });
     setOpen(false);
   };
+  // 走过来的那几级，在各自那一列里也看得见
   useLayoutEffect(() => {
-    panel.current?.querySelectorAll("[data-pointed], .is-trail").forEach((node) => node.scrollIntoView({ block: "nearest", inline: "nearest" }));
+    panel.current?.querySelectorAll(".is-trail").forEach((node) => revealWithin(node.parentElement, node));
   }, [own, hit, open]);
 
   const onKey = (event: KeyboardEvent) => {

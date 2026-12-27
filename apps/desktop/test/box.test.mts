@@ -19,10 +19,13 @@ before(async () => {
 });
 after(() => browser?.close());
 
-/** Opens the box for somebody who runs on `model` of Claude's, or of the maker named, with these lists. How hard another can think is said `once` that is over. */
-async function open({ lists, maker = "claude", model, effort, roles = [maker], signedIn = [], once }: { lists: Record<string, Listed[]>; maker?: string; model: string; effort?: string; roles?: string[]; signedIn?: string[]; once?: Promise<unknown> }) {
+/** Opens the box for somebody who runs on `model` of Claude's, or of the maker named, with these lists, where the agent at work thinks as hard as `standing`. How hard another can think is said `once` that is over. */
+async function open({ lists, maker = "claude", model, effort, standing, roles = [maker], signedIn = [], once }: { lists: Record<string, Listed[]>; maker?: string; model: string; effort?: string; standing?: string; roles?: string[]; signedIn?: string[]; once?: Promise<unknown> }) {
   const page = await browser.newPage({ locale: "zh-CN", viewport: { width: 1200, height: 800 } }), chosen: object[] = [], asked: object[] = [], accounts = (lapsed = false) => signedIn.map(agent => ({ agent, accounts: [{ accountId: agent, email: agent, selected: true, needsSignIn: lapsed }] }));
   page.setDefaultTimeout(10_000);
+  // A page of its own, as drafts are kept by address.
+  await page.route("http://box.invalid/", route => route.fulfill({ contentType: "text/html", body: "<!doctype html>" }));
+  await page.goto("http://box.invalid/");
   await page.exposeFunction("chose", (choice: object) => void chosen.push(choice));
   await page.exposeFunction("answer", async (name: string, params: { agent: string; model?: string }) => {
     if (name === "cast.list") return { companions: [], projects: [], rooms: [], roles: roles.map((maker, id) => ({ id, maker })) };
@@ -38,7 +41,7 @@ async function open({ lists, maker = "claude", model, effort, roles = [maker], s
   await page.evaluate(run => {
     const told = window as unknown as Record<string, any>;
     Object.assign(window, { run, daoris: { host: { state: async () => ({ phase: "ready" }), call: told.answer, onNotice: (hear: unknown) => { told.notice = hear; }, onState() {} } } });
-  }, { maker, model, effort });
+  }, { maker, model, effort, standing });
   await page.addStyleTag({ content: style });
   await page.addScriptTag({ type: "module", content: script });
   return { page, chosen, asked, lapse: () => page.evaluate(makers => (window as any).notice("accounts.event", { makers }), accounts(true)) };
@@ -131,6 +134,40 @@ test("going back to how hard a model thinks by itself asks for that level, in th
   await look(unknown.page);
   await unknown.page.getByRole("radio", { name: "高" }).waitFor();
   assert.equal(await unknown.page.getByRole("radio", { name: "默认" }).count(), 0);
+});
+
+test("where nobody knows how hard a model thinks by itself the level its agent is at stands in for that, whoever was chosen meanwhile, and also where the model is listed no more", async () => {
+  const both = levels("low", "high"), at = { model: "one", effort: "high", standing: "high" };
+  const { page, chosen } = await open({ ...at, lists: { claude: [{ id: "one", label: "One", efforts: both }], codex: [{ id: "two", label: "Two", efforts: both, defaultEffort: "low" }] }, roles: ["claude", "codex"] });
+  for (const name of [/Two/, /One/]) {
+    const search = await look(page);
+    await page.getByRole("option", { name }).click();
+    if (name.test("One")) assert.deepEqual([await page.getByRole("radio", { name: "高" }).getAttribute("aria-checked"), await page.getByRole("radio", { name: "默认" }).count()], ["true", 0]);
+    await search.press("Enter");
+    await search.waitFor({ state: "detached" });
+  }
+  assert.deepEqual(chosen.at(-1), { maker: "claude", model: "one", effort: "high" });
+
+  const gone = await open({ ...at, lists: { claude: [{ id: "other", label: "Other", efforts: both }] } }), search = await look(gone.page), level = gone.page.getByRole("textbox", { name: "推理强度" });
+  await level.fill("");
+  assert.equal(await level.getAttribute("placeholder"), "高");
+  await level.press("Enter");
+  await search.waitFor({ state: "detached" });
+  assert.deepEqual(gone.chosen, []);
+});
+
+test("after the list of models was opened one goes on writing where one was, and somebody can be called", async () => {
+  const { page } = await open({ lists: { claude: [{ id: "one", label: "One" }] }, model: "one" }), words = page.locator("[contenteditable=true]");
+  await words.click();
+  await page.keyboard.type("draft");
+  await page.keyboard.press("ArrowLeft");
+  const search = await look(page);
+  await search.press("Escape");
+  await search.waitFor({ state: "detached" });
+  await page.keyboard.type("X");
+  assert.equal(await words.innerText(), "drafXt");
+  await page.keyboard.type(" @");
+  await page.getByRole("option", { name: "Zoe" }).waitFor();
 });
 
 test("under the box it is said whose model it is, where two makers have one of the same name", async () => {

@@ -64,7 +64,6 @@
 
 .du-calendar-options { max-height: 300px; padding: var(--du-space-1); overflow-y: auto; }
 .du-calendar-option { display: flex; align-items: center; justify-content: space-between; gap: var(--du-space-4); min-height: var(--du-row-md); padding: var(--du-space-1) var(--du-space-2h); border-radius: var(--du-radius-sm); cursor: pointer; }
-.du-calendar-option[data-pointed] { background: var(--du-hover); }
 .du-calendar-option-detail { color: var(--du-subtle); font-size: var(--du-text-xs); white-space: nowrap; }
 
 .du-calendar-columns { display: flex; padding: var(--du-space-1); }

@@ -151,7 +151,6 @@ export function RecallSearch({ onSearch, onOpen, onUse, acrossProjects, defaultQ
   const [again, setAgain] = useState(0);
   const search = useLatest(onSearch);
   const task = useTask();
-  const rows = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const text = query.trim();
@@ -172,8 +171,7 @@ export function RecallSearch({ onSearch, onOpen, onUse, acrossProjects, defaultQ
   const kinds = [...new Set(hits.map((hit) => hit.kind))];
   const only = kind !== "all" && kinds.includes(kind) ? kind : "all";
   const shown = hits.filter((hit) => only === "all" || hit.kind === only);
-  const { id: list, at, row, field, keys, point, take } = usePointed(shown, { keyOf: (hit) => hit.id, start: 0, reset: `${kind}/${everywhere}/${query}`, onPick: (hit) => onOpen(hit) });
-  useEffect(() => { rows.current?.querySelector("[data-pointed]")?.scrollIntoView({ block: "nearest" }); }, [at]);
+  const { id: list, row, field, keys, point, take } = usePointed(shown, { keyOf: (hit) => hit.id, start: 0, reset: `${kind}/${everywhere}/${query}`, onPick: (hit) => onOpen(hit) });
   const use = (hit: RecallHit) => { if (onUse && !hit.used) void task.run(() => onUse(hit)); };
   return (
     <Section className={className} title={w.title}>
@@ -198,7 +196,7 @@ export function RecallSearch({ onSearch, onOpen, onUse, acrossProjects, defaultQ
       {task.error && <Callout size="sm" tone="danger" live>{task.error}</Callout>}
       <span role="status" className="du-foundation-hidden">{state.busy ? w.searching : found && w.found(hits.length)}</span>
       {!query.trim() ? <p className="du-context-note">{w.start}</p> : !found && state.busy ? <SkeletonRows rows={3} /> : found && hits.length === 0 && !state.busy ? <Empty art={<Icon name="search" size="xl" />} title={w.none} description={w.noneHint} /> : shown.length > 0 && (
-        <div ref={rows} role="listbox" id={list} aria-label={w.title} className="du-context-lines" data-busy={state.busy || undefined}>
+        <div role="listbox" id={list} aria-label={w.title} className="du-context-lines" data-busy={state.busy || undefined}>
           {shown.map((hit, index) => (
             <div key={hit.id} role="option" className="du-context-recall" {...row(index)}>
               <Icon name={recallIcon[hit.kind]} size="md" className="du-context-faint" />

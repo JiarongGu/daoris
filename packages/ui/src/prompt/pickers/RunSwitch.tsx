@@ -18,10 +18,12 @@ export interface RunSwitchProps extends RootProps<HTMLSpanElement> {
   label: string;
   /** 正在用的模型叫什么。 */
   name: string;
+  /** 它的编号。同一家也有名字一样的，换没换靠它认。 */
+  model?: string | undefined;
   /** 是哪一家的，写在名字后面：两家可以有同名的模型。用字写，几家的记号是同一个字母，不能只靠颜色分。 */
   maker?: string | undefined;
   /** 已经选定、还没换上的模型。只换强度时名字和现在的一样。 */
-  next?: { name: string; maker?: string | undefined; /** 已经在换，不再是等着。 */ arriving?: boolean | undefined } | undefined;
+  next?: { name: string; model?: string | undefined; maker?: string | undefined; /** 已经在换，不再是等着。 */ arriving?: boolean | undefined } | undefined;
   /** 停在模型那一枚上时说明它能做什么。 */
   hint?: ReactNode;
   /** 应用的目录正开着。 */
@@ -33,8 +35,8 @@ export interface RunSwitchProps extends RootProps<HTMLSpanElement> {
   start?: ReactNode;
 }
 
-export function RunSwitch({ label, name, maker, next, hint, open = false, onOpen, effort, start, className, style, ref }: RunSwitchProps) {
-  const words = usePromptWords(), moving = !!next && (next.name !== name || next.maker !== maker), shown = moving ? next : { name, maker };
+export function RunSwitch({ label, name, model, maker, next, hint, open = false, onOpen, effort, start, className, style, ref }: RunSwitchProps) {
+  const words = usePromptWords(), moving = !!next && (next.name !== name || next.maker !== maker || next.model !== model), shown = moving ? next : { name, maker };
   const whole = (one: { name: string; maker?: string | undefined }) => [one.name, one.maker].filter(Boolean).join(" · ");
   const { now, strayed, ...level } = effort ?? {}, waits = !!next && !!effort && (moving || now !== effort.value), off = waits || now !== undefined && now !== effort?.value ? undefined : strayed;
   const mark = next?.arriving ? <Spinner size="sm" /> : "clock" as const;

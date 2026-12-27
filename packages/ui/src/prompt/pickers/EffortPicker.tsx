@@ -48,18 +48,18 @@ function noteOf(words: PromptWords, { efforts, value, model }: Omit<EffortPicker
   return text ? { text } : undefined;
 }
 
-const Written = ({ value, onChange, ...rest }: Pick<EffortPickerProps, "value" | "onChange"> & ControlProps) => {
+const Written = ({ value, onChange, placeholder, ...rest }: Pick<EffortPickerProps, "value" | "onChange"> & { placeholder?: string } & ControlProps) => {
   const words = usePromptWords();
-  return <TextField {...rest} value={value ?? ""} placeholder={words.effort.usual} spellCheck={false} autoComplete="off" onChange={text => onChange(text.trim() || undefined)} />;
+  return <TextField {...rest} value={value ?? ""} placeholder={placeholder ?? words.effort.usual} spellCheck={false} autoComplete="off" onChange={text => onChange(text.trim() || undefined)} />;
 };
 
 /** 一排档位加一句说明，放在面板里。 */
-export function EffortControl(props: EffortPickerProps & Pick<EffortChipProps, "busy" | "resettable"> & RootProps) {
-  const words = usePromptWords(), { efforts, value, onChange, model, resettable = true } = props, levels = effortsOf(model, efforts), busy = !levels && props.busy, note = busy ? { text: words.effort.reading } : noteOf(words, props);
+export function EffortControl(props: EffortPickerProps & Pick<EffortChipProps, "busy"> & { /** 不说哪一档时会照它接着做的那一档。写了就回不到“默认”，不列它。 */ standing?: string | undefined } & RootProps) {
+  const words = usePromptWords(), { efforts, value, onChange, model, standing } = props, levels = effortsOf(model, efforts), busy = !levels && props.busy, note = busy ? { text: words.effort.reading } : noteOf(words, props);
   return (
     <div style={props.style} ref={props.ref} className={cx("du-prompt-effort", props.className)}>
-      {busy ? null : !levels ? <Written size="sm" aria-label={words.effort.title} value={value} onChange={onChange} />
-        : levels.length > 0 && <Segments wrap label={words.effort.title} value={value ?? ""} options={[...resettable || value === undefined ? [{ value: "", label: blank(words, model) }] : [], ...itemsOf(words, levels).map(({ id, label, description }) => ({ value: id, label, hint: description }))]} onChange={id => onChange(id || undefined)} />}
+      {busy ? null : !levels ? <Written size="sm" aria-label={words.effort.title} value={value} placeholder={effortName(words, efforts, standing)} onChange={onChange} />
+        : levels.length > 0 && <Segments wrap label={words.effort.title} value={value ?? ""} options={[...standing === undefined || value === undefined ? [{ value: "", label: blank(words, model) }] : [], ...itemsOf(words, levels).map(({ id, label, description }) => ({ value: id, label, hint: description }))]} onChange={id => onChange(id || undefined)} />}
       {note && <p className="du-prompt-panel-note" role={busy ? "status" : undefined} data-tone={note.wrong ? "warning" : undefined}>{note.text}</p>}
     </div>
   );
@@ -69,12 +69,14 @@ export function EffortControl(props: EffortPickerProps & Pick<EffortChipProps, "
 function EffortList({ efforts, value, model, onChange, busy, description: more, resettable = true, close }: EffortPickerProps & Pick<EffortChipProps, "busy" | "description" | "resettable"> & { close: () => void }) {
   const words = usePromptWords(), [text, setText] = useState(value ?? ""), levels = effortsOf(model, efforts), note = noteOf(words, { efforts, value: undefined, model });
   const take = (id: string | undefined) => { if (id !== value) onChange(id); close(); };
+  // 回不到“默认”的，清空了还是现在这一档。
+  const kept = resettable ? undefined : value, write = () => take(text.trim() || kept);
   if (!levels && !busy) return (
     <div className="du-prompt-panel-section">
       <h3 className="du-prompt-panel-title">{words.effort.title}</h3>
-      <div className="du-prompt-effort-own" onKeyDown={event => { if (event.key === "Enter" && !isComposing(event)) { event.preventDefault(); take(text.trim() || undefined); } }}>
-        <TextField size="sm" aria-label={words.effort.title} value={text} placeholder={words.effort.usual} spellCheck={false} autoComplete="off" onChange={setText} />
-        <Button size="sm" variant="solid" tone="accent" onClick={() => take(text.trim() || undefined)}>{words.model.use}</Button>
+      <div className="du-prompt-effort-own" onKeyDown={event => { if (event.key === "Enter" && !isComposing(event)) { event.preventDefault(); write(); } }}>
+        <TextField size="sm" aria-label={words.effort.title} value={text} placeholder={effortName(words, efforts, kept)} spellCheck={false} autoComplete="off" onChange={setText} />
+        <Button size="sm" variant="solid" tone="accent" onClick={write}>{words.model.use}</Button>
       </div>
       <p className="du-prompt-panel-note">{note?.text ?? words.effort.unknown}</p>
       {more && <p className="du-prompt-panel-note">{more}</p>}

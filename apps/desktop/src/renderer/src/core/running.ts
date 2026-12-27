@@ -9,14 +9,18 @@ import { readModels, useStore, type Choice, type Maker, type Model, type Run, ty
 import type { Say } from "./words.ts";
 
 /** What is known of it. What is missing nobody has said yet. */
-export interface Runs { maker: string; model?: string | undefined; effort?: string | undefined; permissions?: string | undefined }
+export interface Runs {
+  maker: string; model?: string | undefined; effort?: string | undefined; permissions?: string | undefined;
+  /** How hard the agent at work there thinks until it is told otherwise, also while another maker's is chosen. */
+  standing?: string | undefined;
+}
 
 /** As the person chose it for this conversation, or as its role says, or as its maker does by itself. What it may do is as they said it for
  *  this conversation, or for the role, or for everybody, whoever's agent it is. `run` is what the agent `at` work there runs on, which says
  *  nothing of another maker's. */
 export function runsOf(role: Pick<Role, "maker" | "model" | "permissions"> | undefined, choice: Choice | undefined, everybody?: string, run?: Run, at?: string): Runs {
   const maker = choice?.maker ?? role?.maker ?? "claude", as = role?.maker === maker ? role : undefined, now = at === undefined || at === maker ? run : undefined;
-  return { maker, model: choice?.model ?? as?.model ?? now?.model, effort: choice?.effort ?? now?.effort, permissions: (choice?.permissions ?? role?.permissions ?? everybody) as string | undefined };
+  return { maker, model: choice?.model ?? as?.model ?? now?.model, effort: choice?.effort ?? now?.effort, permissions: (choice?.permissions ?? role?.permissions ?? everybody) as string | undefined, standing: run?.effort };
 }
 
 /** What is chosen for several goes for the first of them. The others may do the same, and run on what is theirs. */

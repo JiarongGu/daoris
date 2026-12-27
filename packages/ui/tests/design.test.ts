@@ -87,6 +87,8 @@ test("which row is pointed at is said by usePointed alone", () => {
   // that out, and Enter then takes a row that nobody meant.
   const code = globSync("src/**/*.{ts,tsx}").map(name => name.replaceAll("\\", "/")).filter(name => !/\/demo\/|\.stories\./.test(name)).map(name => ({ name, text: readFileSync(name, "utf8") }));
   assert.deepEqual(code.filter(({ text }) => /data-pointed["']?\s*[=:]/.test(text)).map(({ name }) => name), ["src/foundation/hooks.ts"]);
+  // Nor does one paint it. Where the mouse does not point, the row under it and the one Enter takes look different, and that is seen to in one sheet.
+  assert.deepEqual(own.filter(file => /\[data-(pointed|passed)[^{};]*\{[^}]*background(-color)?:(?!\s*none)/.test(read(file))), ["src/foundation/pointed.css"]);
   // Nothing is chosen in these: one looks through them, and the row that takes the place of another is current.
   const looked = ["data/detail/DataTree", "data/table/Cards", "data/table/Grid", "data/timeline/SpanTimeline", "developer/code/CodeView", "developer/code/ProblemList", "developer/diff/DiffView", "navigation/collections/List", "navigation/collections/Tree"];
   assert.deepEqual(code.filter(({ text }) => text.includes("aria-activedescendant") && !text.includes("usePointed")).map(({ name }) => name).sort(), looked.map(name => `src/${name}.tsx`));

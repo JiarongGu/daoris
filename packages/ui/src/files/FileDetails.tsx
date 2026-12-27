@@ -256,12 +256,12 @@ function TagEditor({ label: ownLabel, tags, choices, onChange, onCreate }: TagEd
   const word = text.trim().toLocaleLowerCase();
   const left = choices.filter((choice) => !tags.some((tag) => tag.id === choice.id) && choice.label.toLocaleLowerCase().includes(word));
   const fresh = word !== "" && onCreate !== undefined && ![...choices, ...tags].some((tag) => tag.label.toLocaleLowerCase() === word);
-  // 最后一行是照写的新建一个，没有标签可给
-  const rows: (FileTag | undefined)[] = [...left, ...(fresh ? [undefined] : [])];
+  // 最后一行是照写的新建一个，还没有标签
+  const rows: { key: string; tag?: FileTag }[] = [...left.map((tag) => ({ key: `tag/${tag.id}`, tag })), ...(fresh ? [{ key: "new" }] : [])];
   const { row, field, keys, point } = usePointed(rows, {
-    id: `${id}-list`, keyOf: (tag) => tag ? `tag/${tag.id}` : "new", start: 0, reset: text,
+    id: `${id}-list`, keyOf: (one) => one.key, start: 0, reset: text,
     onPick: (choice) => {
-      const tag = choice ?? onCreate?.(text.trim());
+      const tag = choice.tag ?? onCreate?.(text.trim());
       if (!tag) return;
       onChange?.([...tags, tag]);
       setText("");
@@ -314,8 +314,8 @@ function TagEditor({ label: ownLabel, tags, choices, onChange, onCreate }: TagEd
         )}
         {open && rows.length > 0 && (
           <ul id={`${id}-list`} role="listbox" aria-labelledby={`${id}-label`} className="du-files-info-choices">
-            {rows.map((tag, index) => (
-              <li key={tag?.id ?? "new"} role="option" {...row(index)}>
+            {rows.map(({ key, tag }, index) => (
+              <li key={key} role="option" {...row(index)}>
                 {tag ? <span className="du-files-dot" style={hueVars(tag.hue)} /> : <Icon name="plus" size="xs" />}
                 <span>{tag ? tag.label : w.newTag(text.trim())}</span>
               </li>

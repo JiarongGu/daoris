@@ -245,11 +245,6 @@
   font-size: var(--du-text-xs);
 }
 
-.du-files-path-option:hover,
-.du-files-path-option[data-pointed] {
-  background: var(--du-hover);
-}
-
 /* ---------- 工具条 ---------- */
 
 .du-files-tools {

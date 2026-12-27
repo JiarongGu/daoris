@@ -575,7 +575,7 @@ export function Combobox(props: ComboboxProps) {
           }}
         />
       </Frame>
-      <Popup open={visible} onClose={() => setOpen(false)} anchor={frame} width="equal" className="du-forms-picker is-loose">
+      <Popup open={visible} onClose={() => setOpen(false)} anchor={frame} width="equal" className="du-forms-picker">
         <OptionList
           walk={walk}
           source={source}

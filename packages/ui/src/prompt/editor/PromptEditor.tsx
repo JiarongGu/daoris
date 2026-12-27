@@ -358,21 +358,40 @@ export function PromptEditor({
     absorb(true);
   });
 
-  useEffect(() => {
+  // 从另一格回来时，浏览器把光标放在最前面。放回离开时的地方，和平常的输入框一样；按着它进来的，光标在按下的地方。
+  const enter = useLatest((pressed: boolean) => {
+    const node = root.current;
+    if (node && !pressed) { writeSelection(node, at.current.start, at.current.end); showCaret(node); }
+    setFocused(true);
+    onFocusChange?.(true);
+  });
+  const exit = useLatest(() => { setFocused(false); undo.current!.seal(); onFocusChange?.(false); });
+
+  // 焦点也用原生事件听：浮层关上时在 React 改页面的当口把焦点还回来，那时它不派发 onFocus。
+  useLayoutEffect(() => {
     const node = root.current;
     if (!node) return;
     watch.current = new MutationObserver(records => changed(records));
     watch.current.observe(node, { childList: true, characterData: true, subtree: true });
     const onBefore = (event: Event) => before(event as InputEvent);
     const onSelection = () => track();
+    let pressed = false;
+    const onPress = () => { pressed = true; setTimeout(() => { pressed = false; }); };
+    const onEnter = () => enter(pressed), onExit = () => exit();
+    node.addEventListener("mousedown", onPress);
+    node.addEventListener("focusin", onEnter);
+    node.addEventListener("focusout", onExit);
     node.addEventListener("beforeinput", onBefore);
     document.addEventListener("selectionchange", onSelection);
     return () => {
       watch.current?.disconnect();
+      node.removeEventListener("mousedown", onPress);
+      node.removeEventListener("focusin", onEnter);
+      node.removeEventListener("focusout", onExit);
       node.removeEventListener("beforeinput", onBefore);
       document.removeEventListener("selectionchange", onSelection);
     };
-  }, [before, track, changed]);
+  }, [before, track, changed, enter, exit]);
 
   // 选区盖住的标记也要看得出被选中。
   useLayoutEffect(() => {
@@ -470,8 +489,6 @@ export function PromptEditor({
         onInput={() => { if (!composing.current) absorb(); }}
         onCompositionStart={() => { composing.current = true; at.current = (root.current && readSelection(root.current)) ?? at.current; setBusyTyping(true); }}
         onCompositionEnd={composed}
-        onFocus={() => { setFocused(true); onFocusChange?.(true); }}
-        onBlur={() => { setFocused(false); undo.current!.seal(); onFocusChange?.(false); }}
         onCopy={copy} onCut={copy} onPaste={paste}
         onDragStart={event => event.preventDefault()} onDrop={drop} />
       {hosts.map(({ key, host, token }) => createPortal(

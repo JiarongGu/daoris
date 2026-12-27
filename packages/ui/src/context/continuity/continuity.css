@@ -56,7 +56,6 @@
 
 .du-context-recall { display: flex; align-items: flex-start; gap: var(--du-space-3); padding: var(--du-space-2h) var(--du-space-3); cursor: pointer; }
 .du-context-recall > svg { margin-top: var(--du-space-1); }
-.du-context-recall[data-pointed] { background-color: var(--du-hover); }
 .du-context-recall-text { display: -webkit-box; overflow: hidden; color: var(--du-subtle); font-size: var(--du-text-sm); line-height: var(--du-leading); -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .du-context-recall > .du-foundation-button { opacity: 0; }
 .du-context-recall[data-pointed] > .du-foundation-button { opacity: 1; }

@@ -4,7 +4,7 @@
   能几个一起要的，行尾有一枚加号：点它或按 Ctrl+回车是加上或去掉，列表不关；点这一行仍是只要它。
 */
 import { Badge } from "../../foundation/Status.tsx";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import { matchText } from "../../forms/core/match.ts";
 import { useLatest, usePointed, useTypeahead, type PointedRow } from "../../foundation/hooks.ts";
 import { Icon, renderIcon, type IconSource } from "../../foundation/Icon.tsx";
@@ -53,26 +53,6 @@ export function Marked({ text, ranges }: { text: string; ranges?: readonly (read
   });
   out.push(text.slice(at));
   return <>{out}</>;
-}
-
-/** 让亮着的那一行看得见，只滚这一列，不带动页面。 */
-export function useVisibleRow(list: RefObject<HTMLElement | null>, at: number, key: unknown) {
-  useLayoutEffect(() => {
-    const box = list.current;
-    const row = box?.querySelector<HTMLElement>("[data-pointed]");
-    if (!box || !row) return;
-    const reveal = () => {
-      const view = box.getBoundingClientRect(), own = row.getBoundingClientRect();
-      if (!view.height || !own.height) return;
-      if (own.top < view.top + 28) box.scrollTop -= view.top + 28 - own.top;
-      else if (own.bottom > view.bottom - 4) box.scrollTop += own.bottom - view.bottom + 6;
-    };
-    reveal();
-    // 窄窗里筛选栏移到列表上方，列表变短时选中项本身并没有变。
-    const sizes = new ResizeObserver(reveal);
-    sizes.observe(box);
-    return () => sizes.disconnect();
-  }, [list, at, key]);
 }
 
 export interface OptionRowProps {
@@ -128,7 +108,6 @@ export interface OptionListProps extends RootProps {
 
 export function OptionList({ label, items, value, onSelect, onAlso, multiple, search, query, onQueryChange, filter = true, empty, busy, header, footer, className, style, ref }: OptionListProps) {
   const words = usePromptWords();
-  const list = useRef<HTMLDivElement>(null);
   const [own, setOwn] = useState("");
   const text = query ?? own;
   const shown = useMemo(() => filter ? filterOptions(items, text) : [...items] as OptionItem[], [items, text, filter]);
@@ -137,7 +116,6 @@ export function OptionList({ label, items, value, onSelect, onAlso, multiple, se
   // 不能选的也走得到，看得到原因。
   const pick = (item: OptionItem) => { if (!item.unavailable) onSelect(item.id); };
   const cursor = usePointed(shown, { keyOf: item => item.id, start, reset: text, onPick: pick }), { id, at: here, field } = cursor;
-  useVisibleRow(list, here, shown);
 
   // 没有搜索框时，打字直接跳到开头相符的一行。
   const typed = useTypeahead();
@@ -161,7 +139,7 @@ export function OptionList({ label, items, value, onSelect, onAlso, multiple, se
         </label>
       )}
       {header}
-      <div ref={list} id={id} role="listbox" aria-label={label} aria-multiselectable={multiple || !!onAlso || undefined} aria-busy={busy || undefined} className="du-prompt-options-list"
+      <div id={id} role="listbox" aria-label={label} aria-multiselectable={multiple || !!onAlso || undefined} aria-busy={busy || undefined} className="du-prompt-options-list"
         {...(search === undefined ? { tabIndex: 0, "data-autofocus": "", "aria-activedescendant": field["aria-activedescendant"], onKeyDown: keys } : {})}>
         {shown.map((item, at) => {
           const head = !text && item.group !== group ? item.group : undefined;

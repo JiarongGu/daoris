@@ -41,7 +41,8 @@
 .du-developer-change-name > small { margin-inline-start: var(--du-space-2); color: var(--du-faint); font-size: var(--du-text-xs); }
 .du-developer-change-done { display: grid; flex: none; color: var(--du-success); }
 .du-developer-change[data-done] > .du-developer-change-name { color: var(--du-faint); }
-.du-developer-change:hover { background: var(--du-hover); }
+/* 键盘在哪一行由描边说，底色留给正在看的那一份 */
+.du-developer-change[data-pointed] { background: none; }
 .du-developer-change[aria-selected="true"] { background: var(--du-selected); }
 .du-developer-change[aria-selected="true"] > .du-developer-change-name { color: var(--du-ink); font-weight: var(--du-weight-medium); }
 .du-developer-change-rows:focus-visible > .du-developer-change[data-pointed] { outline: 2px solid var(--du-accent); outline-offset: -2px; }

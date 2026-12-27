@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "../../foundation/Icon.tsx";
 import { usePointed } from "../../foundation/hooks.ts";
 import { reasonOf } from "../../foundation/utils.ts";
@@ -70,7 +70,7 @@ export function CommandPalette({ open: held, defaultOpen = false, onOpenChange, 
 function Panel({ open, close, registry, placeholder, sources, fallback, footer, size, className }: {
   open: boolean; close: () => void; registry: ReturnType<typeof useCommandRegistry>; placeholder?: string; sources: readonly PaletteSource[]; fallback?: CommandPaletteProps["fallback"]; footer?: ReactNode; size: Size; className?: string;
 }) {
-  const labels = useLabels(), panel = useRef<HTMLDivElement>(null), field = useRef<HTMLInputElement>(null), list = useRef<HTMLDivElement>(null);
+  const labels = useLabels(), panel = useRef<HTMLDivElement>(null), field = useRef<HTMLInputElement>(null);
   const [text, setText] = useState(""), [pages, setPages] = useState<Command[]>([]), [got, setGot] = useState<Readonly<Record<string, Got>>>({}), [again, setAgain] = useState(0);
   const { commands, recent, running } = useCommandSnapshot(), page = pages.at(-1), path = pages.map(page => page.id).join("\n");
   const { wrap } = useLayer({ open, panel, modal: true, outside: false, focus: () => field.current, onDismiss: () => { if (text) setText(""); else close(); } });
@@ -136,13 +136,6 @@ function Panel({ open, close, registry, placeholder, sources, fallback, footer, 
     keyOf: line => line.key, start: Math.max(0, lines.findIndex(line => !line.command.disabled)), reset: path + "\n\n" + text, onPick: ({ command }, event) => choose(command, event.ctrlKey || event.metaKey),
   });
 
-  useLayoutEffect(() => {
-    const on = list.current?.querySelector<HTMLElement>("[data-pointed]");
-    if (!on || !list.current) return;
-    if (at === 0) { list.current.scrollTop = 0; return; }
-    on.scrollIntoView({ block: "nearest" });
-  }, [lit?.key]);
-
   const back = () => { setPages(pages.slice(0, -1)); setText(""); };
   const choose = (command: Command, aside = false) => {
     if (command.disabled || running.has(command.id)) return;
@@ -184,7 +177,7 @@ function Panel({ open, close, registry, placeholder, sources, fallback, footer, 
       {text && <IconButton size="sm" icon="close" label={labels.clear} tabIndex={-1} onClick={() => { setText(""); field.current?.focus(); }} />}
       <span className="du-navigation-palette-bar" data-busy={busy && live.length > 0 ? "" : undefined} aria-hidden="true" />
     </div>
-    <div ref={list} id={id} role="listbox" aria-label={labels.palette} aria-busy={busy || undefined} className="du-navigation-palette-list du-navigation-scroll">
+    <div id={id} role="listbox" aria-label={labels.palette} aria-busy={busy || undefined} className="du-navigation-palette-list du-navigation-scroll">
       {groups.map(group => <div key={group.id} role="group" aria-label={group.label || undefined} className="du-navigation-palette-group">
         {group.label && <div className="du-navigation-palette-label" aria-hidden="true">{group.label}</div>}
         {group.error && <div className="du-navigation-palette-problem" role="alert"><Icon name="warning" /><span>{group.error}</span><button type="button" className="du-navigation-palette-retry" onClick={() => { setAgain(again + 1); field.current?.focus(); }}>{labels.retry}</button></div>}

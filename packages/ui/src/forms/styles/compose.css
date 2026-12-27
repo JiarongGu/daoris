@@ -2,6 +2,6 @@
 /* 写字的地方不必再亮一圈主色，边线深一点就够 */
 
 @media (forced-colors: active) {
-  .du-forms-frame:focus-within, .du-forms-item:is([data-pointed], .is-active), .du-forms-selectable-item.is-picked { outline: 2px solid Highlight; outline-offset: -2px; }
+  .du-forms-frame:focus-within, .du-forms-item.is-active, .du-forms-selectable-item.is-picked { outline: 2px solid Highlight; outline-offset: -2px; }
   .du-forms-rail-fill { forced-color-adjust: none; background: Highlight; }
 }
