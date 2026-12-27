@@ -5,8 +5,9 @@ import { Button, Callout, IconButton, useToast } from "@daoris/ui/foundation";
 import { ConfirmDialog, useWorkspace } from "@daoris/ui/navigation";
 import { outputOfCall, OutputTasks, useOutputs } from "@daoris/ui/outputs";
 import { PromptChip, RecipientPicker, type PromptDraft, type PromptEditorHandle, type QueuedPrompt } from "@daoris/ui/prompt";
-import { goOnFrom, useUnsent } from "../core/before.ts";
-import { beginAnew, branch, callable, calling, commandsFor, filesFor, goOn, isUnread, letAnswer, mark, optionsOf, pickedIn, remove, rename, roomDraft, setDraft, setPlace, speak, tellTalk, titleOf, useDesk, waitsIn } from "../core/desk.ts";
+import { goOnFrom, hasUnsent, useUnsent } from "../core/before.ts";
+import { beginAnew, branch, callable, calling, commandsFor, filesFor, filesIn, goOn, isUnread, letAnswer, mark, optionsOf, pickedIn, remove, rename, roomDraft, setDraft, setPlace, speak, tellTalk, titleOf, useDesk, waitsIn } from "../core/desk.ts";
+import { treeOf } from "../core/copies.ts";
 import { dropFiles, giveFiles } from "../core/files.ts";
 import { keep, kept, useKept } from "../core/kept.ts";
 import { usePeople } from "../core/people.ts";
@@ -37,7 +38,8 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
   const waiting = useStore(state => state.waiting), project = useStore(state => state.projects.find(one => one.id === room.project)), isRead = useStore(state => room.group ? !!state.lines[id] : !!state.sessions[id]), everybody = useStore(state => state.settings?.permissions), companions = useStore(state => state.companions);
   const [drafts] = useKept("drafts"), draftId = roomDraft(id), draft = drafts[draftId], editor = useRef<PromptEditorHandle>(null), finding = useConversationFind(flow);
   const [places] = useState(() => new Map<string, ReadingPlace>(Object.entries(kept("places")))), folds = useReadingPlace(flow, id, { ready: isRead, skip: !!entry, places, onRest: (at, id) => setPlace(id, at) });
-  const working = room.seats.filter(({ since }) => since !== undefined), [first, ...later] = waitsIn(room, waiting);
+  const working = room.seats.filter(({ since }) => since !== undefined),   // A turn that was cut off says itself that it can go on, and other words are as good.
+    [first, ...later] = waitsIn(room, waiting).filter(({ cut }) => !cut);
 
   const toast = useToast(), [lesson, teach] = useState<Lesson>(), failed = (why: Error) => { toast.show({ title: why.message, tone: "danger" }); };
   /** Somebody can be told to remember something of any words here, whoever said them, and so can the project. Those who are here come first. */
@@ -73,7 +75,9 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
   // What can be written with a sign: who is here, a file of what this is about, and what the agent can be told by its name.
   const commands = useStore(state => state.commands[alone?.session ?? ""]), hint = useStore(state => state.hints[alone?.session ?? ""]), session = alone && !isOver ? alone.session : undefined, isIdle = !working.length;
   useEffect(() => { if (session && isIdle) void readCommands(session).catch(() => {}); }, [session, isIdle, alone?.maker]);
-  const sources = useMemo(() => [...room.group ? callable(recipients, say) : [], ...filesFor(project, room.seats.some(({ companion }) => companion !== undefined), say), ...session ? commandsFor(commands, run, alone?.maker, say) : []], [room.group, recipients, project, room.seats, commands, run, alone?.maker, session, say]);
+  // Whoever works in a copy has the files of that copy.
+  const tree = useStore(state => treeOf(room, state, project)), files = useMemo(() => filesIn(project, say, tree), [project, tree, say]);
+  const sources = useMemo(() => [...room.group ? callable(recipients, say) : [], ...filesFor(files, room.seats.some(({ companion }) => companion !== undefined), say), ...session ? commandsFor(commands, run, alone?.maker, say) : []], [room.group, recipients, files, room.seats, commands, run, alone?.maker, session, say]);
   /** What the person said here, the last first, to be said again or put otherwise. */
   const history = useMemo(() => ({ records: entries.flatMap(entry => entry.kind === "message" && entry.message.from.kind === "person" && entry.message.text.trim() ? { id: entry.id, draft: entry.message.text, ...entry.at !== undefined && { at: entry.at } } : []).toReversed().slice(0, 100) }), [entries]);
   /** What one runs on until its turn is over, where something else was chosen in the middle of it. */
@@ -133,7 +137,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
         <OutputTasks />
         {!first && working.map(seat => !seat.waits && <AtWork key={seat.id} seat={seat} folder={room.folder || seat.folder} />)}
         {!first && alone && next?.maker && <Next room={id} seat={alone} maker={next.maker} />}
-        {isOver ? <Callout icon="archive" title={room.isGone ? say.copies.gone : say.before.readOnly} actions={<Button size="sm" variant="outline" onClick={() => { goOnFrom(room, unsent); go({ to: "start" }); }}>{say.before.goOn}</Button>}>{unsent.some(({ sessions }) => sessions.includes(id)) ? say.before.withWords : undefined}</Callout> : <Box key={id} draftId={draftId} editorRef={editor} placeholder={say.talk.placeholder} run={runs} still={still} now={alone?.maker} choice={next ?? alone} who={alone?.name} filling={filling}
+        {isOver ? <Callout icon="archive" title={room.isGone ? say.copies.gone : say.before.readOnly} actions={<Button size="sm" variant="outline" onClick={() => { goOnFrom(room, unsent); go({ to: "start" }); }}>{say.before.goOn}</Button>}>{hasUnsent(room, unsent) ? say.before.withWords : undefined}</Callout> : <Box key={id} draftId={draftId} editorRef={editor} placeholder={say.talk.placeholder} run={runs} still={still} now={alone?.maker} choice={next ?? alone} who={alone?.name} filling={filling}
           onRun={choice => { void runOn(choice).catch(failed); }}
           activity={working.length ? "running" : "idle"} send={{ ways: ["queue", "steer"] }} onStop={() => stop(room)}
           notice={!first && (working.some(({ waits }) => waits) ? working.map(seat => seat.waits && <Held key={seat.id} seat={seat} waits={seat.waits} />) : <Near seats={room.seats} />)}

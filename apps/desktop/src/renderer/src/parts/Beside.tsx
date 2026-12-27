@@ -7,7 +7,7 @@ import { ConversationStateMark, PlanList, TeamPanel } from "@daoris/ui/conversat
 import { Duration, IconButton, Segments, StatusDot, useToast } from "@daoris/ui/foundation";
 import { MenuButton, useWorkspace } from "@daoris/ui/navigation";
 import { OutputDesk, useOutputs } from "@daoris/ui/outputs";
-import { seat, speak, useDesk } from "../core/desk.ts";
+import { seat, speak, stopHelper, useDesk } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
 import { usePeople } from "../core/people.ts";
 import { stepsIn } from "../core/steps.ts";
@@ -54,7 +54,7 @@ function Overview({ room }: { room: Room }) {
     </RailRows></RailSection>}
     {sent.length > 0 && <RailSection id="sent" title={say.sent} count={sent.length} needed={sent.some(({ session }) => session && statuses[session]?.status === "attention")}><RailRows most={4}>
       {sent.map(one => { const state = helperStands(one, statuses), room = one.session && rooms.find(({ id }) => id === one.session); return <RailRow key={one.id} mark={<ConversationStateMark state={state} />} label={one.title} detail={say.helping[state]} tone={state === "needs-you" ? "warning" : "neutral"} figure={<Duration since={one.startedAt} until={one.endedAt} />} onOpen={room ? () => go({ to: "room", room: room.id }) : undefined}
-        actions={one.endedAt === undefined && <IconButton size="xs" icon="stop" label={say.stop} onClick={() => { orca("orchestration.workerStop", { dispatch: one.id }).catch((why: Error) => toast.show({ title: why.message, tone: "danger" })); }} />} />; })}
+        actions={one.endedAt === undefined && <IconButton size="xs" icon="stop" label={say.stop} onClick={() => { stopHelper(one.id, words).catch((why: Error) => toast.show({ title: why.message, tone: "danger" })); }} />} />; })}
     </RailRows></RailSection>}
     {made.length > 0 && <RailSection id="made" title={say.made} count={made.length}><RailRows most={4}>
       {made.toReversed().map(({ item }) => <RailRow key={item.id} icon="file" label={item.title} detail={item.place === item.title ? undefined : item.place} hint={item.place} onOpen={() => open(item.id)} />)}

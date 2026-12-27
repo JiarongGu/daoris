@@ -18,10 +18,11 @@ import { useSignIn } from "../parts/Directory.tsx";
 const told = (prompt: string, project: Project | undefined, say: Say) => project ? `${inFolder(project.folder, say)}\n\n${prompt}` : prompt;
 const split = (prompt: string, projects: readonly Project[], say: Say) => { const project = projects.find(({ folder }) => prompt.startsWith(`${inFolder(folder, say)}\n\n`)); return { project, prompt: project ? prompt.slice(inFolder(project.folder, say).length + 2) : prompt }; };
 
+const blank: Partial<ScheduleDraft> = { place: "" };
 /** One that is new, or one as it is. What was written and not saved is there again the next time, unless the one it was about has changed since. */
 function Editing({ one, onDone }: { one: Automation | undefined; onDone: () => void }) {
   const say = useSay(), words = say.times, people = usePeople(), projects = useStore(state => state.projects), home = useStore(state => state.home), companions = useStore(state => state.companions), makers = useStore(state => state.makers), accounts = useStore(state => state.accounts), installed = useStore(state => state.installed);
-  const [draft] = useState(() => one && draftOf(one, { projects, ...split(one.prompt, projects, say) }, say)), from = JSON.stringify(draft), [half, keep] = useUnsaid<{ from: string | undefined; draft: ScheduleDraft } | undefined>(`time/${one?.id ?? "new"}`, undefined), [begun] = useState(half?.from === from ? half?.draft : undefined);
+  const [draft] = useState(() => one && draftOf(one, { projects, ...split(one.prompt, projects, say) }, say)), [half, keep] = useUnsaid<Partial<ScheduleDraft>>(`time/${one?.id ?? "new"}`, draft ?? blank), [begun] = useState(half);
   // It is Orca's that one of a companion stays one of theirs, and that one that comes round does not become one that is done once, nor the other way.
   const by = [...one && !one.bot ? [] : companions.map(one => ({ ...people.companion(one), id: one.id })), ...one?.bot ? [] : [...new Set([...one ? [one.agentId] : [], ...readyMakers({ makers, accounts, installed }).map(({ agent }) => agent)])].map(agent => ({ id: agentKey(agent), name: words.agentOf(makerName(makers, agent)) }))];
   const copy = projects.flatMap(({ workspaces }) => workspaces).find(({ id }) => id === one?.workspaceId);
@@ -35,7 +36,7 @@ function Editing({ one, onDone }: { one: Automation | undefined; onDone: () => v
     await readTimes();
     onDone();
   };
-  return <ScheduleEditor value={begun ?? draft ?? { place: "" }} agents={by} places={places} overlaps={[]} kinds={one && (one.once ? one.once.by ? ["once"] : [] : ["daily", "interval", "monthly"])} check={(rule, zone) => checkRule(rule, zone, say)} onDraftChange={next => keep({ from, draft: next })} onCancel={() => { keep(undefined); onDone(); }} onSave={save} />;
+  return <ScheduleEditor value={begun} agents={by} places={places} overlaps={[]} kinds={one && (one.once ? one.once.by ? ["once"] : [] : ["daily", "interval", "monthly"])} check={(rule, zone) => checkRule(rule, zone, say)} onDraftChange={keep} onCancel={() => { keep(undefined); onDone(); }} onSave={save} />;
 }
 
 export function Times() {

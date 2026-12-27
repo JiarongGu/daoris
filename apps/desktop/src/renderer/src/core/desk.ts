@@ -7,6 +7,7 @@ import { structuredAgentSessionSendBody } from "@daoris/refs/orca-tools";
 import { imageType } from "@daoris/documents";
 import { wantOf, whole as inPlace } from "./calls.ts";
 import { keep, kept, type Marks } from "./kept.ts";
+import { branchName } from "./copies.ts";
 import { readyMakers, type People } from "./people.ts";
 import { paceAs } from "./running.ts";
 import type { SlashCommand } from "@daoris/refs/orca";
@@ -58,6 +59,11 @@ export const setPlace = (id: string, place: ReadingPlace) => keep("places", { ..
 /** What the person has marked a conversation with: pinned, put away, or read up to when. */
 export const mark = (ids: readonly string[], what: Marks) => keep("marks", { ...kept("marks"), ...Object.fromEntries(ids.map(id => [id, { ...kept("marks")[id], ...what }])) });
 
+/** Puts words behind those that are being written somewhere already, and never in their place. */
+export function addToDraft(id: string, words: PromptDraft) {
+  const had = kept("drafts")[id] ?? [];
+  if (!isBlank(words)) setDraft(id, isBlank(had) ? words : [...had, "\n\n", ...words]);
+}
 /** What a conversation is called: as the person or Orca named it, or how it began. */
 export function titleOf(room: Room | undefined): string {
   const [line] = (room?.name || room?.first || "").trim().split("\n");
@@ -93,6 +99,18 @@ export function itemOf(room: Room, { waiting, companions, times, ran }: Pick<Sta
 
 export const rename = async (room: Room, name: string) => { const { id, group, thread } = room; await (thread ? orca("bots.groups.renameThread", { ...roomIn(room), title: name }) : group ? orca("bots.groups.update", { groupId: id, revision: group.revision, name }) : orca("agentSession.rename", { sessionId: id, name })); };
 
+/** What is said before these go, where that is more than their number tells: a room goes with all that was begun anew in it. */
+export function removalOf(rooms: readonly Room[], all: readonly Room[], say: Say): string | undefined {
+  const whole = rooms.filter(({ group, thread }) => group && !thread), anew = all.filter(({ group, thread }) => thread && whole.some(room => room.group!.id === group!.id)).length;
+  if (rooms.length === 1 && rooms[0]!.thread) return say.remove.thread;
+  return whole.length ? rooms.length === 1 ? say.remove.sureRoom(anew) : say.remove.sureRooms(rooms.length, whole.length) : undefined;
+}
+/** Several of them. Nothing goes where one of them cannot. */
+export async function removeAll(rooms: readonly Room[], say: Say, gone: (room: Room) => void) {
+  const own = rooms.filter(({ group, thread }) => !thread || !rooms.some(room => !room.thread && room.group?.id === group!.id));
+  if (own.some(({ thread }) => thread)) throw new Error(say.remove.thread);
+  for (const room of own) { await remove(room, say); gone(room); }
+}
 /** All that was said there is gone, with whatever goes on in it. A room goes with all that was begun anew in it. */
 export async function remove(room: Room, say: Say) {
   const { id, group, thread, seats } = room;
@@ -111,6 +129,12 @@ export async function beginAnew(room: Room): Promise<string> {
   const { threadId } = await orca<{ threadId: string }>("bots.groups.newThread", { groupId: room.group!.id });
   await readGroups();
   return threadId;
+}
+/** Has somebody who was sent off stop, with whomever they sent off themselves. What did not stop is said. */
+export async function stopHelper(dispatch: string, say: Say) {
+  const { state, lastError, helperStopError, helpers = [] } = await orca<{ state: string; lastError?: string | null; helperStopError?: string; helpers?: { outcome: string }[] }>("orchestration.workerStop", { dispatch });
+  const isOver = /^(succeeded|failed|stopped|abandoned)$/.test(state), left = helpers.filter(({ outcome }) => !/^(stopped|already_finished)$/.test(outcome)).length, why = lastError || helperStopError;
+  if (!isOver || left || helperStopError) throw new Error([!isOver && say.overview.unstopped, (left > 0 || helperStopError) && say.overview.unstoppedToo(left), why].filter(Boolean).join(" "));
 }
 /** Who is in a room from now on. Whoever answered there alone and is not in it any more leaves nobody to answer what names nobody. */
 export async function seat(groupId: string, botIds: readonly string[]): Promise<{ isNobodys: boolean }> {
@@ -141,20 +165,23 @@ export function commandsFor(commands: readonly SlashCommand[] = [], run: Run | u
   const items = [...own, ...commands.filter(({ name }) => !taken.has(name)).map(({ name, displayName, description, argumentHint, kind, path, unavailableReason }) => ({ id: `${kind}/${path ?? name}`, label: displayName ?? `/${name}`, keywords: [name], icon: kind === "skill" ? "sparkle" as const : "terminal" as const, ...description && { description }, ...argumentHint && { args: argumentHint }, ...unavailableReason && { unavailable: unavailableReason }, token: { label: `/${name}`, text: `${kind === "skill" && maker === "codex" ? "$" : "/"}${name}` } }))];
   return items.length ? [{ id: "commands", trigger: "/", aliases: ["、"], where: "start", title: say.box.does, items }] : [];
 }
-/** The files of a project whose names have these letters in them. */
-export async function findFiles({ workspaces }: Project, query: string) {
-  const { files } = await orca<{ files: { relativePath: string; basename: string }[] }>("files.searchPaths", { worktree: `id:${workspaces.find(({ isMain }) => isMain)!.id}`, query, limit: 12 });
+/** A project's own folder or a copy of it, and what it is called. */
+export interface Files { id: string; folder: string; name: string }
+export const filesIn = (project: Project | undefined, say: Say, tree = project?.workspaces.find(({ isMain }) => isMain)): Files | undefined => project && tree && { id: tree.id, folder: tree.folder, name: tree.isMain ? project.name : `${project.name} · ${say.overview.copy(branchName(tree.branch))}` };
+/** The files there whose names have these letters in them. */
+export async function findFiles({ id }: Files, query: string) {
+  const { files } = await orca<{ files: { relativePath: string; basename: string }[] }>("files.searchPaths", { worktree: `id:${id}`, query, limit: 12 });
   return files;
 }
-/** The lines of a project's files that have these words in them, the first of each file. */
-export async function findLines({ workspaces }: Project, query: string) {
-  const { files } = await orca<{ files: { relativePath: string; matches: { line: number; lineContent: string }[] }[] }>("files.search", { worktree: `id:${workspaces.find(({ isMain }) => isMain)!.id}`, query, maxResults: 60 });
+/** The lines of the files there that have these words in them, the first of each file. */
+export async function findLines({ id }: Files, query: string) {
+  const { files } = await orca<{ files: { relativePath: string; matches: { line: number; lineContent: string }[] }[] }>("files.search", { worktree: `id:${id}`, query, maxResults: 60 });
   return files.slice(0, 12).flatMap(({ relativePath, matches: [first] }) => first ? [{ relativePath, line: first.line, text: first.lineContent.trim().slice(0, 160) }] : []);
 }
 /** The files of the folder that all of this is about. An agent that works there knows them from there, and a companion by the whole of their path. */
-export const filesFor = (project: Project | undefined, whole: boolean, say: Say): readonly PromptSource[] => {
-  return !project?.workspaces.some(({ isMain }) => isMain) ? [] : [{ id: "files", trigger: "@", title: say.box.files(project.name), empty: say.box.noFile, items: async ({ text }) => {
-    return (await findFiles(project, text)).map(({ relativePath, basename }) => ({ id: relativePath, label: basename, icon: "file" as const, description: relativePath === basename ? undefined : relativePath.slice(0, -basename.length - 1), token: { text: `@${whole ? inPlace(relativePath, project.folder) : relativePath}` } }));
+export const filesFor = (there: Files | undefined, whole: boolean, say: Say): readonly PromptSource[] => {
+  return !there ? [] : [{ id: "files", trigger: "@", title: say.box.files(there.name), empty: say.box.noFile, items: async ({ text }) => {
+    return (await findFiles(there, text)).map(({ relativePath, basename }) => ({ id: relativePath, label: basename, icon: "file" as const, description: relativePath === basename ? undefined : relativePath.slice(0, -basename.length - 1), token: { text: `@${whole ? inPlace(relativePath, there.folder) : relativePath}` } }));
   } }];
 };
 /** Goes on from one of the answers there in a conversation of its own. What was there stays as it was. */
@@ -198,7 +225,7 @@ export async function goOn(sessionId: string, turnItemId: string, say: Say) {
 export const tellTalk = (id: string, command: "clear" | "compact", instructions = "") => act("conversationCommand", id, { command, ...instructions && { instructions }, ...command === "compact" && now().statuses[id]?.status === "working" && { delivery: "queue-if-active" } });
 export const optionsOf = ({ model, effort, permissions, pace, plans }: Choice, withPermissions = true, at?: string) => ({ ...model && { model }, ...effort && { effort }, ...paceAs(pace, at), ...plans !== undefined && { interactionMode: plans ? "plan" : "default" }, ...withPermissions && permissions && { permissionMode: permissions } });
 
-/** Where something is to be done, for somebody who works elsewhere. A folder is written as every system reads it: a stroke the other way hides the sign after it. */
+/** Where something is to be done, in words that are kept for a time to come: a companion does it in a conversation that is about no project then. A folder is written as every system reads it: a stroke the other way hides the sign after it. */
 export const inFolder = (path: string, say: Say) => say.talk.inFolder(path.replaceAll("\\", "/"));
 
 /** Begins it, and says the first words there. With several companions it is a room of theirs, and with one a new conversation with them. */
@@ -213,12 +240,12 @@ export async function begin(text: string, files: readonly string[], { people, pl
   }
   // What a project has taught its agents they learn as well, though they work from their own home.
   if (at) await bringSkills(people, at.id).catch(() => {});
-  // A companion works from their own home, so they are told where this is to be done.
-  const path = folder ?? at?.folder, about = async (id: string) => { const its = opened?.project ?? at?.id; await call("project.about", { id, ...its !== undefined && { project: its, ...alone && { alone } } }); await readSettings(); }, words = path ? `${inFolder(path, say)}\n\n${text}` : text;
+  // A companion works from their own home. By this the host tells them where it is to be done, ahead of the words, which stay the person's.
+  const about = async (id: string) => { const its = opened?.project ?? at?.id; await call("project.about", { id, ...its !== undefined && { project: its, ...alone && { alone } } }); await readSettings(); };
   if (people.length === 1) {
     const { sessionId } = await orca<{ sessionId: string }>("bots.session.start", { botId: people[0] });
     await about(sessionId);
-    await speak({ id: sessionId, seats: [] }, words, files);
+    await speak({ id: sessionId, seats: [] }, text, files);
     await readCompanions();
     return sessionId;
   }
@@ -226,7 +253,7 @@ export async function begin(text: string, files: readonly string[], { people, pl
   // Orca has the first of them answer alone. Here everybody does, until the person says otherwise.
   await orca("bots.groups.update", { groupId: group.id, revision: group.revision, replyMode: { kind: "all" } satisfies Answering });
   await about(group.id);
-  await speak({ id: group.id, group, seats: [] }, words, files, { picked });
+  await speak({ id: group.id, group, seats: [] }, text, files, { picked });
   return group.id;
 }
 async function bringSkills(people: readonly string[], project: string) {

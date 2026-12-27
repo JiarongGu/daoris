@@ -7,13 +7,13 @@ import { Dialog } from "@daoris/ui/navigation";
 import { RecipientSeats, type Recipient } from "@daoris/ui/prompt";
 import { startWith, useDesk, usualMaker } from "../core/desk.ts";
 import { agentOf, makerName, readyMakers, usePeople } from "../core/people.ts";
-import { bridge, call, readCompanions, useStore } from "../core/store.ts";
+import { call, readCompanions, useStore } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
-import { useInstalled } from "../places/Programs.tsx";
+import { useInstalled, useRunFor } from "../places/Programs.tsx";
 
 /** What stands under the box until there is an account, whether anybody can be given anything, and what is to be done first where nobody can. */
 export function useSignIn(): { offers: ReactNode; ready: boolean; needs: string; toNeeds: () => void } {
-  const say = useSay(), { go } = useDesk(), accounts = useStore(state => state.accounts), makers = useStore(state => state.makers), installed = useInstalled(), isHere = (agent: string) => !installed || installed.includes(agent), show = () => go({ to: "settings", section: "accounts" });
+  const say = useSay(), { go } = useDesk(), accounts = useStore(state => state.accounts), makers = useStore(state => state.makers), installed = useInstalled(), runFor = useRunFor(), isHere = (agent: string) => !installed || installed.includes(agent), show = () => go({ to: "settings", section: "accounts" });
   const isAny = readyMakers({ makers, accounts, installed }).length > 0, programs = () => go({ to: "settings", section: "programs" }), needs = accounts.some(({ agent }) => isHere(agent)) ? { needs: say.start.needAccount, toNeeds: show } : { needs: say.start.needProgram, toNeeds: programs };
   if (accounts.some(({ accounts }) => accounts.some(({ needsSignIn }) => !needsSignIn))) return { offers: undefined, ready: true, ...needs };
   // It is gone through where the account will be, so that nobody has to look for it afterwards.
@@ -26,7 +26,7 @@ export function useSignIn(): { offers: ReactNode; ready: boolean; needs: string;
       <TextButton onClick={show}>{say.start.manage}</TextButton></Row>}
     {others.length > 0 && <Row justify="center" wrap><Text tone="subtle">{say.start.orUse}</Text>{others.map(({ agent, name }) => <Button key={agent} variant="ghost" icon={mark(agent)} onClick={() => startWith({ choice: { maker: agent } })}>{name}</Button>)}</Row>}
     {!ready.length && <Row justify="center" wrap><Text tone="subtle">{others.length ? say.start.orGet : say.start.getOne}</Text>
-      {away.map(({ agent }) => <Button key={agent} icon="download" action={() => bridge.runFor(agent, "install")}>{say.programs.get(makerName(makers, agent))}</Button>)}
+      {away.map(({ agent }) => <Button key={agent} icon="download" action={() => runFor(agent, "install")}>{say.programs.get(makerName(makers, agent))}</Button>)}
       <TextButton onClick={programs}>{say.programs.title}</TextButton></Row>}
   </Stack> };
 }

@@ -131,7 +131,7 @@ function reset() {
 }
 
 const questions = JSON.parse(process.env.STAND_IN_QUESTIONS ?? 'null')
-const report = { pid: process.pid, account, email, planted, path: process.env.PATH, proxy: process.env.HTTPS_PROXY, model: undefined, effort: undefined, knows: [], resumed: false, heard: [], answer: null, stopped: false }
+const report = { pid: process.pid, account, email, planted, path: process.env.PATH, proxy: process.env.HTTPS_PROXY, args, model: undefined, effort: undefined, knows: [], resumed: false, heard: [], answer: null, stopped: false }
 function told(what) {
   Object.assign(report, what)
   // Orca also starts an agent to list its models or commands; that one is in no conversation.

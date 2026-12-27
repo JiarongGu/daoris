@@ -7,7 +7,7 @@ import type { Result } from "../../../bridge.ts";
 import { call, orca, useStore, type Project, type Room, type State } from "./store.ts";
 
 export type Tree = Project["workspaces"][number];
-/** A branch as people call it. */
+/** A branch as people call it, wherever it is. */
 export const branchName = (ref = "") => ref.replace(/^refs\/(heads|remotes)\//, "");
 
 /** The folder that a conversation is about, by its project: the one an agent works in, or where a companion was told to do it. None once that is gone. */

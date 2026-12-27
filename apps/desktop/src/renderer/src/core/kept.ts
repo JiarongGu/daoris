@@ -37,8 +37,8 @@ export interface Kept {
   remarks: Readonly<Record<string, readonly Remark[]>>;
   /** What sends the words. The other way of pressing Enter begins a line. */
   sendKey: "enter" | "mod+enter";
-  /** What the person has written somewhere and not handed in, by where that is. */
-  unsaid: Readonly<Record<string, unknown>>;
+  /** What the person has written somewhere and not handed in, by where that is, with how it was there before. */
+  unsaid: Readonly<Record<string, { from: string; value: unknown }>>;
   /** The projects whose skills the person has taken from a companion, who does not learn them again by working there. */
   unlearned: Readonly<Record<string, readonly string[]>>;
   /** Answers that were begun, by the id of what they answer. */
@@ -85,8 +85,18 @@ export function useKept<Name extends keyof Kept>(name: Name): [Kept[Name], (valu
   const value = useSyncExternalStore(read => { readers.add(read); return () => { readers.delete(read); }; }, () => kept(name));
   return [value, useCallback(next => keep(name, next), [name])];
 }
-/** Something that is being written, there again however the person left it. Once it is what it was at first, nothing is kept of it. */
-export function useUnsaid<What>(id: string, first: What): [What, (value: What) => void] {
-  const [all] = useKept("unsaid");
-  return [id in all ? all[id] as What : first, useCallback(value => { const { [id]: _, ...rest } = kept("unsaid"); if (id in kept("unsaid") || value !== first) keep("unsaid", value === first ? rest : { ...rest, [id]: value }); }, [id, first])];
+/** Something that is being written, there again however the person left it. Nothing is kept of it once it is as it was at `first`, or given up with
+ *  `undefined`. Where that is not what it was any more, what was written was about something else and is not brought back. */
+export function useUnsaid<What>(id: string, first: What): [What, (value: What | undefined) => void] {
+  useKept("unsaid");
+  const from = JSON.stringify(first);
+  return [unsaidAt(id, first), useCallback(value => leaveUnsaid(id, from, value), [id, from])];
+}
+export function unsaidAt<What>(id: string, first: What): What {
+  const one = kept("unsaid")[id];
+  return one?.from === JSON.stringify(first) ? one.value as What : first;
+}
+export function leaveUnsaid(id: string, from: string, value: unknown) {
+  const { [id]: was, ...rest } = kept("unsaid"), isSame = value === undefined || JSON.stringify(value) === from;
+  if (was || !isSame) keep("unsaid", isSame ? rest : { ...rest, [id]: { from, value } });
 }

@@ -2,16 +2,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { canOpen, type Edit } from "../../bridge.ts";
 import { ConversationProvider, useConversationSettings, type ConversationEntry, type ConversationFlowHandle, type ConversationListHandle } from "@daoris/ui/conversation";
-import { Button, Center, Empty, ErrorState, IconButton, Loading, Row, Shortcut, Stack, Text, useTheme } from "@daoris/ui/foundation";
+import { Button, Center, Empty, ErrorState, IconButton, Loading, Row, Shortcut, Stack, Text, useTheme, useToast } from "@daoris/ui/foundation";
 import { CommandPalette, Dialog, floating, HistoryButtons, Menu, TitleBar, useCommands, useWorkspace, Workspace, type Command, type MenuEntryList, type PaletteSource, type WorkspaceView } from "@daoris/ui/navigation";
 import { joinOutputs, OutputsProvider, withReplyOutputs, type OutputItem, type OutputsView } from "@daoris/ui/outputs";
 import { whole, within } from "./core/calls.ts";
-import { DeskContext, findFiles, findLines, startWith, titleOf, useDesk, type Desk, type Start, type Stop } from "./core/desk.ts";
+import { DeskContext, filesIn, findFiles, findLines, startWith, titleOf, useDesk, type Desk, type Start, type Stop } from "./core/desk.ts";
+import { treeOf } from "./core/copies.ts";
 import { keep, kept, useKept } from "./core/kept.ts";
 import { usePeople } from "./core/people.ts";
 import { madeIn, readResult } from "./core/results.ts";
 import { stopTask, tasksIn } from "./core/tasks.tsx";
-import { bridge, call, helperStands, now, onStatus, searchSaid, showRoom, useStore, type Changed, type Room, type State } from "./core/store.ts";
+import { askId, bridge, call, helperStands, isPutOff, now, onStatus, searchSaid, showRoom, useStore, type Changed, type Room, type State } from "./core/store.ts";
 import { entriesOf, type Stands } from "./core/talk.ts";
 import { useSay } from "./core/words.ts";
 import { Beside } from "./parts/Beside.tsx";
@@ -21,7 +22,7 @@ import { Told } from "./parts/Told.tsx";
 import { Home } from "./places/Home.tsx";
 import { Inbox } from "./places/Inbox.tsx";
 import { Members } from "./places/Members.tsx";
-import { Settings } from "./places/Settings.tsx";
+import { Settings, settingsIn } from "./places/Settings.tsx";
 import { Talk } from "./places/Talk.tsx";
 import { Times } from "./places/Times.tsx";
 
@@ -64,19 +65,20 @@ function Bar({ trail, step, help }: { trail: { stops: Stop[]; at: number }; step
 function Finder({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const say = useSay(), { at, go, start } = useDesk(), rooms = useStore(state => state.rooms), projects = useStore(state => state.projects), companions = useStore(state => state.companions), [marks] = useKept("marks");
   // The files of what is at hand: what the conversation on screen is about, or what new work is to be.
-  const here = at.to === "room" ? rooms.find(({ id }) => id === at.room)?.project : start.place?.project, project = projects.find(({ id }) => id === here);
+  const room = at.to === "room" ? rooms.find(({ id }) => id === at.room) : undefined, here = room ? room.project : start.place?.project, project = projects.find(({ id }) => id === here), tree = useStore(state => room && treeOf(room, state, project)), files = useMemo(() => filesIn(project, say, tree), [project, tree, say]);
   const sources = useMemo((): PaletteSource[] => {
     const holds = (query: string, ...texts: (string | undefined)[]) => { const all = texts.join("\n").toLowerCase(); return query.toLowerCase().split(/\s+/).every(word => all.includes(word)); };
     return [
       { id: "talks", label: say.find.talks, always: true, search: query => rooms.filter(room => room.last && holds(query, titleOf(room), room.first, room.last.text)).sort((a, b) => Number(!!marks[a.id]?.archived) - Number(!!marks[b.id]?.archived) || b.last!.at - a.last!.at).slice(0, 20)
         .map((room): Command => ({ id: `room/${room.id}`, title: titleOf(room), icon: "chat", description: projects.find(({ id }) => id === room.project)?.name, run: () => go({ to: "room", room: room.id }) })) },
       { id: "said", label: say.find.said, delay: 250, search: async query => query.trim().length < 2 ? [] : (await searchSaid(query.trim())).slice(0, 12).map(({ room, said }): Command => ({ id: `said/${room.id}`, title: said || titleOf(room), icon: "quote", description: titleOf(room), run: () => go({ to: "room", room: room.id }) })) },
-      ...project ? [{ id: "files", label: say.find.files(project.name), delay: 200, search: async (query: string) => query.trim().length < 2 ? [] : (await findFiles(project, query.trim())).map(({ relativePath, basename }): Command => ({ id: `file/${relativePath}`, title: basename, icon: "file", description: relativePath, run: () => void bridge.open(whole(relativePath, project.folder)) })) },
-        { id: "lines", label: say.find.lines(project.name), delay: 350, search: async (query: string) => query.trim().length < 2 ? [] : (await findLines(project, query.trim())).map(({ relativePath, line, text }): Command => ({ id: `line/${relativePath}`, title: text, icon: "quote", description: `${relativePath}:${line}`, run: () => void bridge.open(whole(relativePath, project.folder)) })) }] : [],
+      ...files ? [{ id: "files", label: say.find.files(files.name), delay: 200, search: async (query: string) => query.trim().length < 2 ? [] : (await findFiles(files, query.trim())).map(({ relativePath, basename }): Command => ({ id: `file/${relativePath}`, title: basename, icon: "file", description: relativePath, run: () => void bridge.open(whole(relativePath, files.folder)) })) },
+        { id: "lines", label: say.find.lines(files.name), delay: 350, search: async (query: string) => query.trim().length < 2 ? [] : (await findLines(files, query.trim())).map(({ relativePath, line, text }): Command => ({ id: `line/${relativePath}`, title: text, icon: "quote", description: `${relativePath}:${line}`, run: () => void bridge.open(whole(relativePath, files.folder)) })) }] : [],
       { id: "projects", label: say.find.projects, search: query => projects.filter(({ name, folder }) => holds(query, name, folder)).map((one): Command => ({ id: `project/${one.id}`, title: one.name, icon: "folder", description: one.folder, run: () => { startWith({ people: [], place: { project: one.id } }); go({ to: "start" }); } })) },
       { id: "members", label: say.find.members, search: query => companions.filter(({ name, nature }) => holds(query, name, nature)).map((one): Command => ({ id: `companion/${one.id}`, title: one.name, icon: "heart", description: one.nature, run: () => go({ to: "settings", section: "companions", id: one.id }) })) },
+      { id: "settings", label: say.nav.settings, search: query => settingsIn(say).filter(({ title, page, more }) => holds(query, title, page, ...more)).slice(0, 12).map(({ section, title, page }): Command => ({ id: `setting/${section}/${title}`, title, icon: "sliders", description: page === title ? undefined : page, run: () => go({ to: "settings", section }) })) },
     ];
-  }, [say, rooms, projects, companions, marks, go, project]);
+  }, [say, rooms, projects, companions, marks, go, files]);
   return <CommandPalette open={open} onOpenChange={onOpenChange} shortcut="" placeholder={say.find.placeholder} sources={sources} />;
 }
 
@@ -188,7 +190,16 @@ export function App() {
   const room = at.to === "room" ? rooms.find(({ id }) => id === at.room) : undefined, { entries, outputs } = useTalk(room), folder = room?.folder ?? "";
   const waiting = useStore(state => state.waiting), isTold = useStore(state => state.rooms.length > 0 && state.rooms.every(({ seats }) => seats.every(({ asks, session }) => !asks || !!state.sessions[session])));
   // What was begun as an answer goes with what it was to answer, once it is known what waits.
-  useEffect(() => { const all = Object.entries(kept("replies")), left = all.filter(([id]) => waiting.some(one => id.startsWith(`${one.id}/`))); if (isTold && left.length < all.length) keep("replies", Object.fromEntries(left)); }, [waiting, isTold]);
+  const items = useStore(state => state.items);
+  useEffect(() => { const all = Object.entries(kept("replies")), asked = [...waiting.map(({ id }) => id), ...items.filter(isPutOff).map(askId)], left = all.filter(([id]) => asked.some(one => id.startsWith(`${one}/`))); if (isTold && left.length < all.length) keep("replies", Object.fromEntries(left)); }, [waiting, items, isTold]);
+
+  // Whatever the person had done that came to nothing is said, wherever nobody else says it. Without a host the page says that itself.
+  const toast = useToast();
+  useEffect(() => {
+    const tell = ({ reason }: PromiseRejectionEvent) => { if (reason instanceof Error && reason.name !== "AbortError" && now().host.phase === "ready") toast.show({ id: reason.message, title: say.undone, description: reason.message, tone: "danger" }); };
+    window.addEventListener("unhandledrejection", tell);
+    return () => window.removeEventListener("unhandledrejection", tell);
+  }, [toast, say]);
 
   useEffect(() => { showRoom(at.to === "room" ? at.room : undefined); }, [at]);
   // What the keys were on can be gone with the place that was left. They go on from the new one.
@@ -210,7 +221,7 @@ export function App() {
     });
   }, [go, say]);
   // What the system is to know while the person looks elsewhere. An agent at work is one that writes or does something, and none that waits.
-  const isBusy = useStore(state => Object.values(state.statuses).some(({ status }) => status === "working")), [staysAwake] = useKept("awake"), [stays] = useKept("stays");
+  const isBusy = useStore(state => state.host.phase === "ready" && Object.values(state.statuses).some(({ status }) => status === "working")), [staysAwake] = useKept("awake"), [stays] = useKept("stays");
   useEffect(() => bridge.window.stands({ awake: staysAwake && isBusy, badge: waiting.length ? { picture: badgeOf(waiting.length), words: say.nav.needs(waiting.length) } : undefined, stays: stays ? { name: say.name, ...say.tray } : undefined }), [staysAwake, isBusy, stays, waiting.length, say, theme]);
   useEffect(() => {
     const leave = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented && !floating() && at.to === "settings" && !(event.target as Element).closest?.("input, textarea")) (desk.back ?? (() => go({ to: "home" })))(); };

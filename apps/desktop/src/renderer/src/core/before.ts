@@ -1,7 +1,7 @@
 // What this window had from before Orca kept the rooms: words the person had not sent, and words that nobody there had heard yet. Those rooms can only be
 // read now, so the words go into a new conversation.
-import { draftText, type PromptDraft } from "@daoris/ui/prompt";
-import { roomDraft, setDraft, startWith } from "./desk.ts";
+import { draftText, isBlank, type PromptDraft } from "@daoris/ui/prompt";
+import { addToDraft, roomDraft, setDraft, startWith } from "./desk.ts";
 import { dropFiles, giveFiles } from "./files.ts";
 import { keep, kept, useKept } from "./kept.ts";
 import { useStore, type Room, type Settings } from "./store.ts";
@@ -28,14 +28,22 @@ export function letGo({ id }: Unsent) {
 }
 /** Puts them where new work begins, behind what is there already. */
 export function takeAlong(one: Unsent) {
-  const had = kept("drafts").start ?? [];
-  setDraft("start", [...had, ...had.length ? ["\n"] : [], ...one.draft]);
+  addToDraft("start", one.draft);
   giveFiles("start", one.files);
   letGo(one);
 }
-/** Begins anew where that one was, with what the person had written there. */
+const isEmpty = (id: string) => isBlank(kept("drafts")[id] ?? []) && !kept("files")[id]?.length && !kept("quotes")[id]?.length;
+/** Whether the person has words there that were not sent. */
+export const hasUnsent = (room: Room, unsent: readonly Unsent[]) => !isEmpty(roomDraft(room.id)) || unsent.some(({ sessions }) => sessions.includes(room.id));
+/** Begins anew where that one was, with what the person had written there. Whom new work is for stays, where they are writing to somebody already. */
 export function goOnFrom(room: Room, unsent: readonly Unsent[]) {
-  startWith({ people: [], place: room.project ? { project: room.project } : undefined });
+  if (isEmpty("start")) startWith({ people: [], place: room.project ? { project: room.project } : undefined });
   for (const one of unsent) if (one.sessions.includes(room.id)) takeAlong(one);
+  const id = roomDraft(room.id), { [id]: quoted = [], ...quotes } = kept("quotes");
+  addToDraft("start", kept("drafts")[id] ?? []);
+  giveFiles("start", (kept("files")[id] ?? []).map(({ path }) => path));
+  if (quoted.length) keep("quotes", { ...quotes, start: [...quotes.start ?? [], ...quoted] });
+  setDraft(id, []);
+  dropFiles(id);
 }
 export const wordsOf = ({ draft }: Unsent) => draftText(draft);

@@ -4,11 +4,11 @@ import type { Approval, Choice, Item, Question } from "@daoris/refs/orca";
 import { MessageDiff, type PermissionData } from "@daoris/ui/conversation";
 import { Facts, Stack, Text } from "@daoris/ui/foundation";
 import { PermissionRequest, QuestionRequest, type QuestionAnswer } from "@daoris/ui/prompt";
-import { givenTo, leaveIn, leaveOf } from "../core/calls.ts";
+import { cutAt, givenTo, leaveIn, leaveOf } from "../core/calls.ts";
 import { keep, kept, useKept } from "../core/kept.ts";
 import { usePeople } from "../core/people.ts";
 import { askedAbout, type Asked } from "../core/questions.ts";
-import { act, orca, readItems, useStore, type Waiting } from "../core/store.ts";
+import { act, orca, readCuts, readItems, useStore, type Cut, type Waiting } from "../core/store.ts";
 import { botItemAnswersText } from "@daoris/refs/orca-tools";
 import { useSay, type Say } from "../core/words.ts";
 
@@ -37,7 +37,14 @@ function useReply(id: string) {
 const none: readonly Item[] = [];
 
 interface CardProps { wait: Waiting; more?: number; about?: ReactNode; overComposer?: boolean; drafted?: boolean }
-export const WaitingCard = (props: CardProps) => props.wait.item.body.kind === "question" ? <Asks {...props} body={props.wait.item.body} /> : <Leave {...props} item={props.wait.item as Item & { body: Approval }} />;
+export const WaitingCard = (props: CardProps) => props.wait.cut ? <CutOff {...props} cut={props.wait.cut} /> : props.wait.item.body.kind === "question" ? <Asks {...props} body={props.wait.item.body} /> : <Leave {...props} item={props.wait.item as Item & { body: Approval }} />;
+
+/** A turn that ended as Daoris was closed. What it asked then is gone with it: told to go on, it asks again. */
+function CutOff({ wait: { id, seat }, cut, more, about, overComposer }: CardProps & { cut: Cut }) {
+  const say = useSay().cut, from = usePeople().seat(seat), { sessionId, latestPrompt, reason } = cut, said = latestPrompt.trim().split("\n")[0]!.slice(0, 120);
+  return <PermissionRequest waiting={more} about={about} overComposer={overComposer} permission={{ id, from, title: say.titles[cutAt(cut)], reason: [said && say.said(said), reason && say.failed(reason)].filter(Boolean).join(" "), state: "waiting", choices: [{ id: "on", label: say.on, effect: "allow" }, { id: "drop", label: say.drop, effect: "refuse" }] }}
+    onAnswer={async ({ choice }) => { await orca(choice === "on" ? "agentSession.restartContinue" : "agentSession.restartResumableDismiss", { sessionIds: [sessionId] }); await readCuts(); }} />;
+}
 
 const answer = ({ item, seat }: Waiting, kind: "Approval" | "Question", fields: object) => act(`respondTo${kind}`, seat.session, { itemId: item.itemId, expectedRevision: item.revision, ...fields });
 

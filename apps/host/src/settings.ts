@@ -7,6 +7,9 @@ import type { About, ProjectSays } from './projects.ts'
 export type Settings = {
   /** The program of an agent that is not simply on PATH, by maker. */
   commands: Readonly<Record<string, string>>
+  /** What the person has it started with besides, as they would write it in a command line, and the variables it is given, by maker. */
+  args: Readonly<Record<string, string>>
+  env: Readonly<Record<string, Readonly<Record<string, string>>>>
   /** The makers of one account whose own sign-in on this computer may be used. */
   computerSignIn: readonly string[]
   /** How it is said who does something, and when. */
@@ -22,7 +25,7 @@ export type Settings = {
   /** How far a folder from before all of Orca ran here has been brought along, and what of it was not. */
   before: Before
 }
-const UNSAID: Settings = { commands: {}, computerSignIn: [], arrangement: 'usual', listens: {}, projects: {}, about: {}, welcomed: [], before: { companions: {}, projects: {} } }
+const UNSAID: Settings = { commands: {}, args: {}, env: {}, computerSignIn: [], arrangement: 'usual', listens: {}, projects: {}, about: {}, welcomed: [], before: { companions: {}, projects: {} } }
 
 export function openSettings(file: string) {
   const said = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}, unknown = Object.keys(said).filter((name) => !Object.hasOwn(UNSAID, name))

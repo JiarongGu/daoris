@@ -38,7 +38,10 @@ test('what one agent has kept in a project the next one is told there, a compani
     await host.follow(sessionId)
     return sessionId
   }
-  assert.match((await tell(await open({ project }), 'three')).heard, told)
+  const hers = (await tell(await open({ project }), 'three')).heard
+  assert.match(hers, told)
+  assert.ok(hers.includes(`in this folder, and not in your own: ${at('workspace').replaceAll('\\', '/')}`), 'she works from her own home')
+  assert.ok(!heard.includes('not in your own'))
   const { heard: alone, tools } = await tell(await open({ project, alone: true }), 'four')
   assert.match(alone, /Keep the negatives\./)
   assert.doesNotMatch(alone, told)

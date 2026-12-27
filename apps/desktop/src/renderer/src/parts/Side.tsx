@@ -4,7 +4,7 @@ import { ConversationList, type ConversationListHandle } from "@daoris/ui/conver
 import { Button, Shortcut, StatusDot, Text } from "@daoris/ui/foundation";
 import { Menu, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, Sidebar, SidebarItem, useWorkspace } from "@daoris/ui/navigation";
 import { nameOf, speaksFor, standOf, tightnessOf } from "../core/accounts.ts";
-import { beginAnew, itemOf, mark, remove, rename, startWith, useDesk, type Stop } from "../core/desk.ts";
+import { beginAnew, itemOf, mark, removalOf, removeAll, rename, startWith, useDesk, type Stop } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
 import { makerName, usePeople } from "../core/people.ts";
 import { call, useStore } from "../core/store.ts";
@@ -50,7 +50,7 @@ export function Side({ list }: { list: RefObject<ConversationListHandle | null> 
       projects={[...view.groupBy === "project" ? [{ id: "", title: say.find.talks, icon: "chat" as const }] : [], ...projects.map(({ id, name, folder }) => ({ id, title: name, description: folder }))]} onOpenProject={openFolder}
       view={view} onViewChange={setView} closed={folded} onClosedChange={fold} ordered={false} onOpen={(id, { entry }) => to({ to: "room", room: id, entry })} onCreate={place}
       menu={({ id }) => { const room = rooms.find(room => room.id === id), quiet = marks[id]?.quiet; return room ? [!!room.group && { id: "anew", label: say.talk.anew, icon: "edit", onSelect: () => void beginAnew(room).then(room => to({ to: "room", room })) }, { id: "quiet", label: quiet ? say.talk.loud : say.talk.quiet, icon: quiet ? "bell" : "bellOff", onSelect: () => mark([id], { quiet: !quiet }) }] : []; }}
-      onDelete={async ids => { for (const id of ids) { await remove(rooms.find(room => room.id === id)!, say); if (at.to === "room" && at.room === id) go({ to: "home" }); } }}
+      removal={ids => removalOf(rooms.filter(({ id }) => ids.includes(id)), rooms, say)} onDelete={ids => removeAll(rooms.filter(({ id }) => ids.includes(id)), say, ({ id }) => { if (at.to === "room" && at.room === id) go({ to: "home" }); })}
       onRename={(id, name) => rename(rooms.find(room => room.id === id)!, name)} onPin={(id, pinned) => mark([id], { pinned })} onArchive={(ids, archived) => mark(ids, { archived })}
       onUnread={(ids, unread) => { for (const id of ids) mark([id], { read: unread ? 0 : rooms.find(room => room.id === id)?.last?.at }); }} />
     <div className="side-foot">

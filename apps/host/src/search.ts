@@ -1,33 +1,40 @@
 // What was said in any conversation, found by any part of a word. Orca can search too, but what it makes ready for that takes a sentence of Chinese for one
 // word, so that nothing within it is found, and is made of all that the person said to any agent on this computer. Every conversation that is Daoris's
-// stands in Orca's own book, whoever it is with, and that is gone through here. It is only read.
-import { getProfileUserDataPath, journalDomainDatabasePath } from '@daoris/refs/orca'
-import { DatabaseSync } from 'node:sqlite'
+// stands in Orca's own book, whoever it is with, and that is gone through here. What a window does not show is not found either.
+import { getProfileUserDataPath, journalDomainDatabasePath, quietBotAnswer, type ItemBody, type Room, type RoomMessage } from '@daoris/refs/orca'
+import { rowsWith } from './book.ts'
+import { companionIn, isInRoom, type Orca } from './orca.ts'
 
-/** The row that holds in each conversation, and not one from before the person went back in it. */
-const SAID = `SELECT i.session_id AS session, i.payload_json AS row FROM journal_items i JOIN journal_chat_state c ON c.session_id = i.session_id AND c.epoch = i.epoch
-  WHERE i.hidden = 0 AND i.root = 1 AND i.kind = 'message' AND i.message_role IN ('user', 'assistant')`
 /** So much of a message is told, with the words in it. */
 const BEFORE = 24, WHOLE = 160
 
-/** So many conversations, the one with the latest word first, each by its last message that has all of these words. */
-export function searchSaid(query: string, most = 40): { session: string; said: string }[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean), found = new Map<string, { at: number; said: string }>()
+/** So many conversations, the one with the latest word first, each by its last message that has all of these words. `among` are the only ones that count. */
+export async function searchSaid(orca: Orca, { query, among }: { query: string; among?: readonly string[] }, most = 40): Promise<{ session: string; said: string }[]> {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean), found = new Map<string, { at: number; said: string }>(), wanted = among && new Set(among), companions = new Map<string, boolean>()
   if (!words.length) return []
-  const db = new DatabaseSync(journalDomainDatabasePath(getProfileUserDataPath()), { readOnly: true })
-  try {
-    // As the row has it, where a quote and a new line are written otherwise. What stands around the words there is looked at below.
-    const like = words.map((word) => `%${JSON.stringify(word).slice(1, -1).replace(/[\\%_]/g, '\\$&')}%`)
-    for (const { session, row } of db.prepare(`${SAID}${" AND i.payload_json LIKE ? ESCAPE '\\'".repeat(words.length)}`).iterate(...like) as Iterable<{ session: string; row: string }>) {
-      const { observedAt: at, body } = JSON.parse(row) as { observedAt: number; body: { blocks: { type: string; text?: string }[] } }
-      if ((found.get(session)?.at ?? 0) > at) continue
-      const text = body.blocks.flatMap((block) => (block.type === 'text' ? (block.text ?? '') : [])).join('\n').replace(/\s+/g, ' ').trim(), low = text.toLowerCase()
-      if (!words.every((word) => low.includes(word))) continue
-      const from = Math.max(0, low.indexOf(words[0]!) - BEFORE)
-      found.set(session, { at, said: `${from ? '…' : ''}${text.slice(from, from + WHOLE)}${from + WHOLE < text.length ? '…' : ''}` })
-    }
-  } finally {
-    db.close()
+  const take = (session: string, at: number, whole: string) => {
+    if ((found.get(session)?.at ?? 0) > at) return
+    const text = whole.replace(/\s+/g, ' ').trim(), low = text.toLowerCase()
+    if (!words.every((word) => low.includes(word))) return
+    const from = Math.max(0, low.indexOf(words[0]!) - BEFORE)
+    found.set(session, { at, said: `${from ? '…' : ''}${text.slice(from, from + WHOLE)}${from + WHOLE < text.length ? '…' : ''}` })
+  }
+  const isCompanions = (session: string) => companions.get(session) ?? companions.set(session, isInRoom(session) || !!companionIn(orca, session)).get(session)!
+
+  for await (const { session, row } of rowsWith(journalDomainDatabasePath(getProfileUserDataPath()), words, wanted)) {
+    const { observedAt: at, body } = JSON.parse(row) as { observedAt: number; body: Extract<ItemBody, { kind: 'message' }> }
+    // Orca's words, those of a set time, and those of another agent are told in a line of their own. Somebody in a room is told all of it at once, with more.
+    if (body.role === 'user' && (isInRoom(session) || body.from || body.automationRun || body.origin || body.command)) continue
+    const text = body.blocks.flatMap((block) => (block.type === 'text' ? (block.text ?? '') : [])).join('\n')
+    take(session, at, body.role === 'assistant' ? quietBotAnswer(text, { botAnswer: isCompanions(session), streaming: false, inAutomationTurn: false, inActingTurn: false }).words : text)
+  }
+  // What the person said in a room stands with the room.
+  const { groups } = (await orca.call('bots.groups.list')) as { groups: Room[] }
+  for (const { id: groupId, members, threads = [] } of groups) for (const { threadId, sessions } of [{ threadId: undefined, sessions: members }, ...threads.map(({ id, members }) => ({ threadId: id, sessions: members }))]) {
+    const session = sessions.find(({ sessionId }) => !wanted || wanted.has(sessionId))?.sessionId
+    if (!session) continue
+    const { messages } = (await orca.call('bots.groups.read', { groupId, ...(threadId && { threadId }) })) as { messages: RoomMessage[] }
+    for (const { createdAt, text } of messages) take(session, createdAt, text)
   }
   return [...found].sort(([, one], [, other]) => other.at - one.at).slice(0, most).map(([session, { said }]) => ({ session, said }))
 }

@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerSaveBlocker, screen, shell, Tray, type IpcMainEvent, type Rectangle } from "electron";
@@ -120,13 +121,15 @@ ipcMain.handle("folder.open", async (_, program: Program, path: string) => {
   if (program === "code") return shell.openExternal(pathToFileURL(folder).href.replace(/^file:\/\/\//, "vscode://file/"));
   await commandLine(folder);
 });
+/** The files of the lines that were run in a command line. Each has its own: a second one can be asked for before the first was read. */
+const lines = join(kept, "run");
 /** The system opens a command line in the one the person has chosen for it, and it goes on after this window. With a line to run, that runs first, out of a
  *  file: on its way there a line would be read by two others, each with marks of its own. */
 async function commandLine(folder: string, first?: { line: string; env: Record<string, string> }) {
-  const isMac = process.platform === "darwin", file = join(folder, isMac ? "run.command" : "run.cmd");
+  const isMac = process.platform === "darwin", name = `${randomUUID()}${isMac ? ".command" : ".cmd"}`, file = join(folder, name);
   if (first && isMac) writeFileSync(file, ["#!/bin/sh", ...Object.entries(first.env).map(([name, value]) => `export ${name}='${value.replaceAll("'", "'\\''")}'`), first.line, ""].join("\n"), { mode: 0o755 });
   else if (first) writeFileSync(file, `${first.line}\r\n`);
-  const [command, ...given] = isMac ? ["open", "-a", "Terminal", first ? file : folder] : [process.env.ComSpec ?? "cmd.exe", "/d", "/c", "start", "", "/D", folder, "cmd.exe", ...first ? ["/d", "/k", "run.cmd"] : []];
+  const [command, ...given] = isMac ? ["open", "-a", "Terminal", first ? file : folder] : [process.env.ComSpec ?? "cmd.exe", "/d", "/c", "start", "", "/D", folder, "cmd.exe", ...first ? ["/d", "/k", name] : []];
   const begun = spawn(command!, given, { cwd: folder, detached: true, stdio: "ignore", windowsHide: true, env: { ...process.env, ...first?.env } });
   await new Promise<void>((done, fail) => { begun.once("spawn", done); begun.once("error", fail); });
   begun.unref();
@@ -134,7 +137,8 @@ async function commandLine(folder: string, first?: { line: string; env: Record<s
 ipcMain.handle("maker.run", async (_, agent: string, what: string) => {
   const first = await host!.call("makers.command", { agent, what }) as Partial<{ line: string; env: Record<string, string> }>;
   if (!first.line) throw new Error(`there is no line to ${what} ${agent}`);
-  await commandLine(kept, { line: first.line, env: first.env ?? {} });
+  mkdirSync(lines, { recursive: true });
+  await commandLine(lines, { line: first.line, env: first.env ?? {} });
 });
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -152,5 +156,10 @@ else {
     host = undefined;
     void leaving.close().then(() => { if (again) app.relaunch(); app.quit(); });
   });
-  void app.whenReady().then(() => { startHost(); openWindow(); });
+  void app.whenReady().then(() => {
+    // Whatever was run a day ago is over. One that runs still can hold on to its own.
+    if (existsSync(lines)) for (const name of readdirSync(lines)) try { const path = join(lines, name); if (statSync(path).mtimeMs < Date.now() - 86_400_000) rmSync(path); } catch { /* the next time */ }
+    startHost();
+    openWindow();
+  });
 }

@@ -1,6 +1,6 @@
 // All a window can ask of the host, by name, and all the host says by itself. A window takes its types from here, so both sides have one way to say a
 // thing. What Orca has a name for goes through to it as it is: see orca.call, orca.act and orca.follow.
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES as READABLE, getAgentSessionAttachmentStore, inTalk, normalizeProxyUrl, openLocalRegularFile, readFileHandleRange, readLocalFileBounded, sendTo, type PermissionMode, type Room } from '@daoris/refs/orca'
+import { AGENT_SESSION_ATTACHMENT_MAX_BYTES as READABLE, getAgentSessionAttachmentStore, inTalk, normalizeProxyUrl, openLocalRegularFile, readFileHandleRange, readLocalFileBounded, sendTo, structuredAgentConfiguredArgs, type PermissionMode, type Room } from '@daoris/refs/orca'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
@@ -135,20 +135,22 @@ export function actionsOf({ orca, places, accounts, companions, projects, arrang
     'makers.list': () => makers(orca, { places, settings }),
     /** What is to be run in a command line for a maker's program, and with what. */
     'makers.command': (asked: Parameters<typeof commandFor>[2]) => commandFor(orca, { places, settings }, asked),
-    /** Which program is a maker's, where it is not simply on PATH, and whether the sign-in that it has on this computer may be used. It holds from the next
-     *  time that its program is started. */
-    async 'makers.change'({ agent, program, usesComputer }: { agent: string; program?: string | null; usesComputer?: boolean }): Promise<void> {
+    /** Which program is a maker's, where it is not simply on PATH, what it is started with besides, and whether the sign-in that it has on this computer may be
+     *  used. It holds from the next time that its program is started. */
+    async 'makers.change'({ agent, program, args, env, usesComputer }: { agent: string; program?: string | null; args?: string; env?: Record<string, string>; usesComputer?: boolean }): Promise<void> {
       agentNamed(agent)
       if (usesComputer !== undefined) {
         onComputer(agent)
         const others = settings.now.computerSignIn.filter((one) => one !== agent)
         settings.change({ computerSignIn: usesComputer ? [...others, agent] : others })
       }
-      if (program !== undefined) {
-        const { [agent]: _, ...others } = settings.now.commands
-        settings.change({ commands: program ? { ...others, [agent]: program } : others })
-      }
-      orca.store.updateSettings({ agentCmdOverrides: settings.now.commands, agentDefaultEnv: places.folders() }, { notifyListeners: true })
+      // One that cannot be read would keep its agent from being started at all.
+      if (args) structuredAgentConfiguredArgs(agent, { agentDefaultArgs: { [agent]: args } })
+      const put = <Value>(all: Readonly<Record<string, Value>>, value: Value | null | undefined, isAny: boolean) => { const { [agent]: _, ...others } = all; return isAny ? { ...others, [agent]: value as Value } : others }
+      if (program !== undefined) settings.change({ commands: put(settings.now.commands, program, !!program) })
+      if (args !== undefined) settings.change({ args: put(settings.now.args, args.trim(), !!args.trim()) })
+      if (env) settings.change({ env: put(settings.now.env, env, Object.keys(env).length > 0) })
+      orca.store.updateSettings({ agentCmdOverrides: settings.now.commands, agentDefaultArgs: settings.now.args, agentDefaultEnv: places.folders() }, { notifyListeners: true })
       await orca.store.flushPendingOrThrowAsync()
     },
     'makers.models': (asked: Parameters<typeof models>[1]) => models(orca, asked),
@@ -175,8 +177,8 @@ export function actionsOf({ orca, places, accounts, companions, projects, arrang
     /** Keeps a file that is to come with somebody's words: what is in it, or what is in the one at `from` now. */
     'file.keep': async ({ name, from, base64 = '' }: { name: string; from?: string; base64?: string }) => ({ path: await getAgentSessionAttachmentStore()!.storeFile(name, from ? await readFile(from) : Buffer.from(base64, 'base64')) }),
 
-    /** The conversations in which all of these words were said, by the last that has them. */
-    'talk.search': ({ query }: { query: string }) => searchSaid(query),
+    /** The conversations in which all of these words were said, by the last that has them: of all there are, or `among` these. */
+    'talk.search': (what: Parameters<typeof searchSaid>[1]) => searchSaid(orca, what),
     'talk.rewindCheckpoint': previewRewind,
     'talk.rewind': (what: Parameters<typeof rewind>[1]) => rewind(orca, what),
     /** Whose agent and which model gave each reply in a conversation, how hard it thought and how many tokens that took. */

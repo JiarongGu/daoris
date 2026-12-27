@@ -70,6 +70,8 @@ export interface RowProps {
   selected: boolean;
   naming: boolean;
   removing: boolean;
+  /** What is asked then, where that is more than usual. */
+  removal?: string;
   carried: boolean;
   /** Where a carried conversation would land beside this one. */
   landing?: "before" | "after";
@@ -85,14 +87,14 @@ export interface RowProps {
 
 const few = 3, minute = 60_000;
 
-export const Row = memo(function Row({ item, project, apart, now, say: own, actions, current, picking, selected, naming, removing, carried, landing, menuOpen, dated, query, preview, end, hits, hitsOpen }: RowProps) {
+export const Row = memo(function Row({ item, project, apart, now, say: own, actions, current, picking, selected, naming, removing, removal, carried, landing, menuOpen, dated, query, preview, end, hits, hitsOpen }: RowProps) {
   const words = useWords(), { locale } = useConversationSettings(), say = words.conversations, { id, title, state, unread = 0, draft, participants = [], background = 0, origin } = item;
   const at = moment(item.at), remove = useAction(actions.remove), keep = useRef<HTMLButtonElement>(null), shown = title || say.untitled;
   const live = state === "needs-you" || state === "running" || state === "failed" || state === "waiting" || state === "queued", doing = live && item.now ? previewText(item.now, 120) : undefined;
   useEffect(() => { if (removing) keep.current?.focus(); }, [removing]);
 
-  if (removing) return <li className="du-conversation-row" data-removing role="alertdialog" aria-label={say.confirmRemove(1)} onKeyDown={event => { event.stopPropagation(); if (event.key === "Escape") { event.preventDefault(); actions.keep(id); } }}>
-    <p>{say.confirmRemove(1)}</p><Problem>{remove.error}</Problem><div className="du-conversation-acts"><Button size="xs" tone="danger" busy={remove.busy} onClick={() => void remove.run(id)}>{say.remove}</Button><Button size="xs" variant="ghost" ref={keep} disabled={remove.busy} onClick={() => actions.keep(id)}>{words.cancel}</Button></div></li>;
+  if (removing) return <li className="du-conversation-row" data-removing role="alertdialog" aria-label={removal ?? say.confirmRemove(1)} onKeyDown={event => { event.stopPropagation(); if (event.key === "Escape") { event.preventDefault(); actions.keep(id); } }}>
+    <p>{removal ?? say.confirmRemove(1)}</p><Problem>{remove.error}</Problem><div className="du-conversation-acts"><Button size="xs" tone="danger" busy={remove.busy} onClick={() => void remove.run(id)}>{say.remove}</Button><Button size="xs" variant="ghost" ref={keep} disabled={remove.busy} onClick={() => actions.keep(id)}>{words.cancel}</Button></div></li>;
   if (naming && actions.rename) return <li className="du-conversation-row" data-naming><InlineField value={title} label={words.header.renameLabel} onCommit={next => actions.rename!(id, next)} onClose={byKey => actions.named(id, byKey)} /></li>;
 
   const said = item.preview ? query ? around(item.preview, query) : previewText(item.preview, 120) : undefined, draftText = draft && item.draftText ? previewText(item.draftText, 120) : undefined;

@@ -20,7 +20,7 @@ const AHEAD = [
 const NOT_HERE: readonly (readonly [RegExp, string])[] = [
   [/Use these directly; run `orca bot connectors --offer <[^`]+` [^\n]*? never say click Add connector\./, 'Use these directly. What is not connected there cannot be connected here: never offer to, say so in a word and do without it, or go by an MCP server where there is one.'],
   [/if GitHub isn't connected, `orca bot connectors --offer github` and never promise to watch/, "if GitHub isn't connected, never promise to watch"],
-  [/- `google-setup` · `composio` · `bot-import` · (`orca skills get orchestration`) — [^\n]*/, '- $1 — multi-worker.']
+  [/- `google-setup` · `composio` · (`bot-import` · `orca skills get orchestration`) — [^\n]*Composio, (bot import, multi-worker\.)/, '- $1 — $2']
 ]
 const NOT_AT_FIRST = /when it needs Slack, Linear, GitHub or Google and `[^`]+` shows it isn't connected, run `[^`]+`; /
 function without(text: string, ...away: readonly (readonly [RegExp, string])[]): string {

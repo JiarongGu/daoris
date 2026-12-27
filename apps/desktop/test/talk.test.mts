@@ -238,7 +238,7 @@ test("what was chosen for new work stays until it has begun, and it begins with 
   const [, nowhere] = await began({});
   assert.deepEqual([nowhere[0]![1].worktree, nowhere[0]![1].options], ["id:home-own", { permissionMode: "auto" }], "what belongs to no project has a folder too, and may do what everybody may");
   const [one, withOne] = await began({ people: ["ann"], place: { project: "photos" } });
-  assert.deepEqual([one, withOne.map(([method]) => method), withOne[0]![1], withOne[1]![1], text(withOne[2]![1])], ["s", ["bots.session.start", "project.about", "agentSession.send"], { botId: "ann" }, { id: "s", project: "photos" }, "In photos\n\nGo on."]);
+  assert.deepEqual([one, withOne.map(([method]) => method), withOne[0]![1], withOne[1]![1], text(withOne[2]![1])], ["s", ["bots.session.start", "project.about", "agentSession.send"], { botId: "ann" }, { id: "s", project: "photos" }, "Go on."], "where it is to be done the host tells her, and the words stay the person's");
   assert.deepEqual((await began({ people: ["ann"], place: { project: "photos" }, alone: true }))[1][1]![1], { id: "s", project: "photos", alone: true });
   assert.deepEqual((await began({ people: ["ann"] }))[1][1]![1], { id: "s" }, "a conversation that was begun before and never spoken in is about nothing now");
   const [several, withTwo] = await began({ people: ["ann", "kai"] }, "Dinner on Friday\nfor six");
@@ -365,7 +365,87 @@ test("a conversation from before can only be read, and words that were not sent 
   const unsent = unsentIn(left, kept("drafts"), kept("files"), []);
   assert.deepEqual(unsent.map(({ id, room, draft, files }: any) => [id, room, draft, files.length]), [["room/12", "Holiday", ["Not sent yet"], 1], ["unsaid/12/0", "Holiday", ["And the wine?"], 1]]);
   goOnFrom(room, unsent);
-  assert.deepEqual([kept("drafts"), kept("files").start.map(({ path }: { path: string }) => path), kept("before").done], [{ start: ["Not sent yet", "\n", "And the wine?"] }, ["D:/kept/sea.png", "D:/kept/list.txt"], ["unsaid/12/0"]]);
+  assert.deepEqual([kept("drafts"), kept("files").start.map(({ path }: { path: string }) => path), kept("before").done], [{ start: ["Not sent yet", "\n\n", "And the wine?"] }, ["D:/kept/sea.png", "D:/kept/list.txt"], ["unsaid/12/0"]]);
+});
+
+test("words that were not sent go along where a conversation can only be read, behind what is being written to somebody else", async () => {
+  const { goOnFrom, hasUnsent } = await load("before"), { kept, keep } = await load("kept"), { addToDraft } = await load("desk"), gone = { id: "gone", project: "p", seats: [] };
+  keep("start", { people: ["ann"] });
+  keep("drafts", { start: ["Dear Ann"], "room/gone": ["Try it once more"] });
+  keep("files", { start: [], "room/gone": [{ id: "f", name: "a.png", path: "D:/kept/a.png" }] });
+  keep("quotes", { "room/gone": [{ id: "q", text: "As it was" }] });
+  assert.ok(hasUnsent(gone, []));
+  goOnFrom(gone, []);
+  assert.deepEqual([kept("start").people, kept("drafts"), kept("files").start.map(({ path }: { path: string }) => path), Object.keys(kept("quotes"))], [["ann"], { start: ["Dear Ann", "\n\n", "Try it once more"] }, ["D:/kept/a.png"], ["start"]]);
+  assert.ok(!hasUnsent(gone, []));
+  addToDraft("room/new", ["Water them."]);
+  assert.deepEqual(kept("drafts")["room/new"], ["Water them."]);
+  for (const name of ["drafts", "files", "quotes"]) keep(name, {});
+  goOnFrom(gone, []);
+  assert.deepEqual([kept("start").people, kept("start").place], [[], { project: "p" }]);
+});
+
+test("what is written and not handed in is there again, unless what it was about has changed", async () => {
+  const { kept, leaveUnsaid, unsaidAt } = await load("kept"), was = { nature: "Calm" }, write = (value: unknown) => leaveUnsaid("companion/ann", JSON.stringify(was), value);
+  write({ nature: "Calm, and dry" });
+  assert.deepEqual(unsaidAt("companion/ann", was), { nature: "Calm, and dry" });
+  assert.deepEqual(unsaidAt("companion/ann", { nature: "Calm. Likes tea" }), { nature: "Calm. Likes tea" }, "she changed it herself since");
+  write({ nature: "Calm" });
+  assert.deepEqual(kept("unsaid"), {});
+  write({ nature: "" });
+  write(undefined);
+  assert.deepEqual(kept("unsaid"), {});
+});
+
+test("what was put off asks again once its time has come though nobody tells of it, and what cannot be read now is not gone", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+  const { now, readCompanions } = await load("store"), ann = { id: "ann", name: "Ann", maker: "one", folder: "D:/ann", workspace: "folder:ann", chat: "home", chats: ["home"] }, item = { uid: "u", owner: { botId: "ann" }, title: "Dinner", status: "needs_you", chat: { id: "home" }, lastActivityAt: 5, snoozedUntil: 1_090_000, question: { eventId: "e2", text: "Pear?" } };
+  let isAway = false;
+  host.call = async (name, { method } = {}) => { if (name === "companion.list") return [ann]; if (isAway) throw new Error("away"); return method === "bots.activity" ? { activity: { workers: [{ kind: "worker", worker: { dispatchId: "d", title: "Bake", agent: "one", state: "stopped", startedAt: 1, settledAt: 2 } }], completed: [] } } : { items: [item] }; };
+  await readCompanions();
+  assert.deepEqual([now().waiting.length, now().helpers.map(({ came }: { came: string }) => came)], [0, ["stopped"]]);
+  t.mock.timers.tick(60_000);
+  assert.equal(now().waiting.length, 0);
+  t.mock.timers.tick(30_000);
+  assert.equal(now().waiting.length, 1);
+  isAway = true;
+  await readCompanions();
+  assert.deepEqual([now().items.length, now().helpers.length], [1, 1]);
+  host.call = async name => name === "companion.list" ? [] : {};
+  await readCompanions();
+  assert.deepEqual([now().items.length, now().helpers.length], [0, 0]);
+});
+
+test("a turn that waited for the person as Daoris was closed waits for them still, until it is gone on with", async () => {
+  const { now, readCuts } = await load("store"), { wantOf } = await load("calls"), wants = { cut: { wants: { approval: "leave", work: "work" } } }, session = (status: string) => ({ sessionId: "cut", workspaceId: "photos::D:/photos", agent: "one", status, latestPrompt: "Change it.", updatedAt: 1 });
+  let sessions: object[] = [{ sessionId: "cut", latestPrompt: "Change it.", recordedAt: 7, activity: { state: "blocked", prompts: [{ kind: "approval", label: "Edit" }] } }, { sessionId: "nowhere", latestPrompt: "", recordedAt: 8 }];
+  host.call = async (_, params) => params?.method === "agentSession.restartResumable" ? { sessions, failed: [] } : {};
+  notify("orca.told", { id: "status", event: { type: "status", session: session("idle") } });
+  await readCuts();
+  const [one, ...more] = now().waiting;
+  assert.deepEqual([one.room.id, wantOf(one, "", wants), more], ["cut", "leave", []]);
+  sessions = [];
+  notify("orca.told", { id: "status", event: { type: "status", session: session("working") } });
+  await new Promise(next => setTimeout(next, 0));
+  assert.deepEqual(now().waiting, []);
+});
+
+test("nothing of several is deleted where one of them cannot be, and a helper that did not stop is told of", async () => {
+  const { removalOf, removeAll, stopHelper } = await load("desk"), group = { id: "g", revision: 1 }, room = { id: "g", group, seats: [] }, anew = { id: "t", thread: "t", group, seats: [] }, other = { id: "h/t", thread: "h/t", group: { id: "h", revision: 1 }, seats: [] }, alone = { id: "a", seats: [] }, done: string[] = [];
+  const words = { remove: { thread: "not alone", sureRoom: String, sureRooms: (n: number, rooms: number) => `${n}/${rooms}` }, overview: { unstopped: "still at it", unstoppedToo: (n: number) => `${n} too` } };
+  host.call = async (_, params) => { done.push(params?.method); return params?.method === "agentSession.delete" ? { outcome: "deleted" } : { groups: [] }; };
+  await assert.rejects(removeAll([alone, other], words, () => {}), /not alone/);
+  assert.deepEqual(done, []);
+  const gone: string[] = [];
+  await removeAll([room, anew, alone], words, ({ id }: { id: string }) => gone.push(id));
+  assert.deepEqual([gone, done.filter(name => name !== "bots.groups.list")], [["g", "a"], ["bots.groups.delete", "agentSession.delete"]]);
+  assert.deepEqual([removalOf([room], [room, anew], words), removalOf([room, alone], [room, anew], words), removalOf([alone], [], words)], ["1", "2/1", undefined]);
+  host.call = async () => ({ state: "stopped", helpers: [{ outcome: "stopped" }, { outcome: "unconfirmed" }] });
+  await assert.rejects(stopHelper("d", words), /1 too/);
+  host.call = async () => ({ state: "stopping", lastError: "no answer" });
+  await assert.rejects(stopHelper("d", words), /still at it no answer/);
+  host.call = async () => ({ state: "stopped" });
+  await stopHelper("d", words);
 });
 
 test("steps are read whole, or one by one as Claude's newer programs tell them, and go when something else is asked", () => {

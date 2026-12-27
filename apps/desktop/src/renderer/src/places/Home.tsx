@@ -5,11 +5,11 @@ import { ConversationStateMark, ParticipantMark, ParticipantStack } from "@daori
 import { Button, Heading, IconButton, Section, Text, Timestamp } from "@daoris/ui/foundation";
 import { List } from "@daoris/ui/navigation";
 import { PlacePicker, PromptChip, RecipientPicker, type PromptEditorHandle } from "@daoris/ui/prompt";
-import { baseName, begin, callable, filesFor, isUnread, itemOf, mark, pickedIn, setDraft, startWith, useDesk, usualMaker, waitsIn } from "../core/desk.ts";
+import { addToDraft, baseName, begin, callable, filesFor, filesIn, isUnread, itemOf, mark, pickedIn, roomDraft, setDraft, startWith, useDesk, usualMaker, waitsIn } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
 import { makerName, usePeople } from "../core/people.ts";
 import { runsOf } from "../core/running.ts";
-import { orca, readHelpers, useStore, type Idea, type Room } from "../core/store.ts";
+import { homeOf, orca, readHelpers, useStore, type Idea, type Room } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
 import { BeforeNotice } from "../parts/Before.tsx";
 import { Box } from "../parts/Box.tsx";
@@ -33,21 +33,23 @@ function Rooms({ title, rooms: every, fresh = false }: { title: string; rooms: r
   </Section>;
 }
 
-/** What the companions thought could be done next, as they looked around. Taken up it is in the box, to be read and said by the person. */
-function Ideas({ onTake }: { onTake: () => void }) {
-  const say = useSay().start, people = usePeople(), ideas = useStore(state => state.ideas), companions = useStore(state => state.companions);
+/** What the companions thought could be done next, as they looked around. Taken up it is in the box of the conversation there always is with that one, behind
+ *  what the person has there already, to be read and said by them. */
+function Ideas() {
+  const say = useSay().start, { go } = useDesk(), people = usePeople(), ideas = useStore(state => state.ideas), companions = useStore(state => state.companions);
   if (!ideas.length) return null;
   const answer = async ({ companion, id }: Idea, how: "start" | "dismiss") => { await orca(`bots.suggestions.${how}`, { botId: companion, suggestionId: id }); await readHelpers(); };
+  const take = async (idea: Idea) => { const room = await homeOf(idea.companion); addToDraft(roomDraft(room), [idea.ask]); go({ to: "room", room }); await answer(idea, "start"); };
   return <Section title={say.ideas} description={say.ideasNote}>
     <List label={say.ideas} activateOnPress items={ideas.map(one => { const who = companions.find(({ id }) => id === one.companion); return { id: `${one.companion}/${one.id}`, label: one.title, description: one.why, start: who && <ParticipantMark who={people.companion(who)} size="sm" />, data: one }; })}
-      onOpen={({ data }) => { startWith({ people: [data!.companion], place: undefined }); setDraft("start", [data!.ask]); void answer(data!, "start"); onTake(); }} actions={({ data }) => <IconButton size="sm" icon="close" label={say.noIdea} action={() => answer(data!, "dismiss")} />} />
+      onOpen={({ data }) => void take(data!)} actions={({ data }) => <IconButton size="sm" icon="close" label={say.noIdea} action={() => answer(data!, "dismiss")} />} />
   </Section>;
 }
 
 function Greeting({ alone }: { alone: boolean }) {
   const say = useSay(), people = usePeople(), { start } = useDesk(), companions = useStore(state => state.companions), projects = useStore(state => state.projects);
   const who = start.people.flatMap(id => { const one = companions.find(one => one.id === id); return one ? people.companion(one) : []; });
-  const { place } = start, project = projects.find(({ id }) => id === place?.project)?.name ?? (place?.folder && baseName(place.folder)), names = new Intl.ListFormat(document.documentElement.lang).format(who.map(({ name }) => name));
+  const { place } = start, project = projects.find(({ id }) => id === place?.project)?.name ?? (place?.folder && baseName(place.folder)), names = say.start.names(who.map(({ name }) => name));
   return <Heading level={1} size="3xl" className="greeting" data-alone={alone || undefined}>
     {who.length > 1 ? <ParticipantStack people={who} size={alone ? "lg" : "md"} /> : who[0] ? <ParticipantMark who={who[0]} size={alone ? "lg" : "md"} /> : alone && <Mark />}
     <span>{who.length ? project ? say.start.withWhoIn(names, project) : say.start.withWho(names) : project ? say.start.askIn(project) : say.start.ask}</span>
@@ -63,7 +65,7 @@ export function Home({ fresh }: { fresh: boolean }) {
   // Signed in just now, one can go on to say what it is about.
   useEffect(() => { if (ready) editor.current?.focus("end"); }, [ready]);
   const chosen = start.people.flatMap(id => { const one = companions.find(one => one.id === id); return one ? { who: people.companion(one) } : []; });
-  const calls = useMemo(() => start.people.length > 1 ? callable(start.people.flatMap(id => { const one = companions.find(one => one.id === id); return one ? { id, who: people.companion(one) } : []; }), say) : [], [start.people, companions, people, say]), files = useMemo(() => filesFor(projects.find(({ id }) => id === place.project), start.people.length > 0, say), [projects, place.project, start.people, say]);
+  const calls = useMemo(() => start.people.length > 1 ? callable(start.people.flatMap(id => { const one = companions.find(one => one.id === id); return one ? { id, who: people.companion(one) } : []; }), say) : [], [start.people, companions, people, say]), files = useMemo(() => filesFor(filesIn(projects.find(({ id }) => id === place.project), say), start.people.length > 0, say), [projects, place.project, start.people, say]);
   // An agent alone is of the maker that was chosen last, or of the first there is an account with. A companion has theirs.
   const makers = useStore(state => state.makers), maker = start.choice?.maker ?? usualMaker(), can = ready, run = can && !chosen.length ? runsOf({ maker }, start.choice, everybody) : undefined;
   // A companion has a memory of their own, and can go without what is known in the project.
@@ -87,7 +89,7 @@ export function Home({ fresh }: { fresh: boolean }) {
       {!alone && <>
         <Inbox inline />
         <Rooms title={say.start.active} rooms={active} />
-        <Ideas onTake={focus} />
+        <Ideas />
         <Rooms title={say.start.results} rooms={back} fresh />
       </>}
     </div>

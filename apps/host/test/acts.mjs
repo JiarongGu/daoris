@@ -1,6 +1,6 @@
 // What a stand-in does in ./talk.test.ts, ./rooms.test.ts and ./companions.test.ts, whichever maker's it is. It goes by the last line it is told, and
 // writes down all that it hears: RUN[a command], WRITE[a file: a text], HAND[somebody: what they are to do], ASK[a command], KEEP[what is
-// to be known in the project], SLOWLY. At night it says what is in STAND_IN_NIGHT, and with STAND_IN_AWAY its page is gone by then.
+// to be known in the project], SAY[an answer], SLOWLY. At night it says what is in STAND_IN_NIGHT, and with STAND_IN_AWAY its page is gone by then.
 import { execFile } from 'node:child_process'
 import { appendFileSync, renameSync, writeFileSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -16,13 +16,14 @@ export default async function act({ agent, heard, told, tools, write, mayRun, to
     return write(process.env.STAND_IN_NIGHT)
   }
   const last = heard.split(/\r?\n/).filter((line) => line.trim()).at(-1) ?? '', order = (name) => new RegExp(`${name}\\[(.*?)\\]`).exec(last)?.[1]
-  const command = order('RUN'), file = order('WRITE'), handed = order('HAND'), asked = order('ASK'), kept = order('KEEP')
+  const command = order('RUN'), file = order('WRITE'), handed = order('HAND'), asked = order('ASK'), kept = order('KEEP'), said = order('SAY')
   if (command) {
     const out = await run(command)
     did({ agent, command, out })
     return write(`It ran: ${out.trim().slice(0, 300)}`)
   }
   if (kept) return write(tools.includes('daoris') ? await tool('project_remember', { content: kept, always: true }) : 'I have no tool for that.')
+  if (said) return write(said)
   if (asked) return write((await mayRun(asked)) ? 'I may.' : 'I may not.')
   if (file) {
     const [name, text] = file.split(': ')

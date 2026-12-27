@@ -60,7 +60,7 @@ describe('a companion', { concurrency: true, timeout: 90_000 }, () => {
   test('what was said here is found by any word of it, whoever it was said to, and nothing that was said outside Daoris', async (t) => {
     const at = place('companion-search')
 
-    const host = await openHost(t, at, { STAND_IN_SCRIPT: join(import.meta.dirname, 'acts.mjs') }), { workspace } = await host.call('project.open', { path: at('workspace') })
+    const host = await openHost(t, at, played(at)), { workspace } = await host.call('project.open', { path: at('workspace') })
     const { id } = await host.call('companion.add', { name: 'Ann', maker: 'claude' }), { sessionId: hers } = await host.orca('bots.session.start', { botId: id }), alone = await host.begin('codex', workspace)
     await host.follow(hers)
     await host.say(hers, 'Marmalade for the hall, 周五带橘子酱')
@@ -71,6 +71,21 @@ describe('a companion', { concurrency: true, timeout: 90_000 }, () => {
     assert.deepEqual(await find('marmalade'), [hers, alone].toSorted())
     assert.deepEqual([await find('private'), await find('橘子'), await find('"marm'), await find('0% BOAT'), await find('hall boat'), await find('blocks')], [[], [hers], [alone], [alone], [], []])
     assert.match((await host.call('talk.search', { query: '橘子' }))[0]!.said, /周五带橘子酱/)
+    assert.deepEqual((await host.call('talk.search', { query: 'marmalade', among: [alone] })).map(({ session }: { session: string }) => session), [alone])
+
+    // Written as it was said it is found, whatever letters those are, and what no window shows is not.
+    await host.say(alone, 'the ÉCOLE is shut')
+    await answered(host, alone, 'the ÉCOLE is shut')
+    await host.say(hers, 'SAY[NO_REPLY]')
+    await until('her to say nothing', () => host.find('message', (item) => item.sessionId === hers && item.body.role === 'assistant' && textOf(item) === 'NO_REPLY'))
+    assert.deepEqual([await find('ÉCOLE'), await find('école'), await find('NO_REPLY')], [[alone], [alone], [hers]], 'the person said that word, and it is found as theirs')
+    assert.match((await host.call('talk.search', { query: 'NO_REPLY' }))[0]!.said, /SAY/)
+    // In a room everybody is told more than was said there, and only what was said counts.
+    const { id: kai } = await host.call('companion.add', { name: 'Kai', maker: 'codex' }), { group } = await host.orca('bots.groups.create', { name: 'Books', botIds: [id, kai] })
+    await host.call('room.say', { groupId: group.id, text: 'Receipts go in the blue box.', to: [id] })
+    const member = group.members[0].sessionId
+    await until('her to answer', () => host.statuses.get(member)?.lastAssistantMessage)
+    assert.deepEqual([await find('receipts'), await find('responding in the shared group')], [[member], []])
     await host.close()
   })
 

@@ -51,5 +51,7 @@ export { parseSchedule } from '../../../refs/orca/src/shared/automations/schedul
 export { nextAutomationOccurrenceAfter } from '../../../refs/orca/src/shared/automations/scheduling/automation-schedule-occurrences'
 /** A proxy as everything Orca starts is given it, or what is wrong with it. */
 export { normalizeProxyUrl } from '../../../refs/orca/src/shared/network/network-proxy'
+/** The variables of a program as one line that a person writes, and back. */
+export { parseAgentDefaultEnvDraft, stringifyAgentDefaultEnvDraft } from '../../../refs/orca/src/renderer/src/components/agent/launch-settings/agent-default-env-draft'
 /** A model by the name people know it by, out of what its maker's program calls it. */
 export { unlistedModelLabel as modelName } from '../../../refs/orca/src/shared/agent-session/options/model-catalog/model-id-label'

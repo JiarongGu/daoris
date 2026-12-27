@@ -43,8 +43,8 @@ Orca 有的，照它自己的窗口问它的名字和参数，原样转过去，
 | `tree.send` | `workspace`、`seen`，可省的 `publish` | 推送 `seen` 那条分支。答 `sent`，换了分支或者又有提交就答 `moved` |
 | `tree.sign` | `workspace`、`name`、`email` | 谁在这个仓库里提交。只写在这个仓库自己的设置里 |
 | `time.stop` | `automation`、`run` | 停下定时的这一次，同一段对话里别的都不动：排着队的撤回来，正在做的停那一轮。答 `stopped`，还没开始答 `waiting`，已经不在做了答 `over` |
-| `makers.command` | `agent`，`what`：`install`、`signIn` 或 `update` | 装那一家的程序、登录、更新，要在命令行里跑的一行（`line`）和它要的环境变量（`env`）。没有的答空。Claude 和 Codex 的登录不在这里 |
-| `makers.change` | `agent`，可省的 `program`、`usesComputer` | 用哪个程序启动那一家，`null` 是命令行里找得到的那一个；许不许用这台电脑上本来的登录，从它下次启动起。Claude 和 Codex 不行，见[下面](#账号和登录) |
+| `makers.command` | `agent`，`what`：`install`、`signIn` 或 `update` | 装那一家的程序、登录、更新，要在命令行里跑的一行（`line`）和它要的环境变量（`env`），设了代理就带着代理。没有的答空。Claude 和 Codex 的登录不在这里 |
+| `makers.change` | `agent`，可省的 `program`、`args`、`env`、`usesComputer` | 用哪个程序启动那一家，`null` 是命令行里找得到的那一个；启动时另加什么参数、给什么环境变量，引号没关上的不收；许不许用这台电脑上本来的登录，从它下次启动起。Claude 和 Codex 不行，见[下面](#账号和登录) |
 | `settings.read`、`change` | 无；可省的 `permissions`、`arrangement`、`proxy` | 大家默认能做什么，没点名时谁来做，和经过哪个代理连各家，空的照系统的。答的还有谁旁听哪里，每段对话做的是哪个项目，和升级时没带过来的（`left`） |
 
 ### 账号
@@ -133,13 +133,13 @@ Orca 里要定这件事的几处，打包时都换成先问一声内核，[清�
 
 给过没有，认的是 agent 现在的那一段上下文，和 Orca 认它自己那几样一个办法：换了一家、退回、清空、那一家把对话压缩过，都算新的一段，后台重开也算，就从头给一遍。前一段里可能还留着后来撤掉的约定，所以新的一段里也说一句，这段对话开始以后哪几条不算数了。
 
-人写的规矩（`rules`）和这个分开，哪一种都给。伙伴在自己的家里干活，所以窗口用 `project.about` 说明做的是哪个项目；带 `alone` 时它只看得到规矩。
+人写的规矩（`rules`）和这个分开，哪一种都给。伙伴在自己的家里干活，所以窗口用 `project.about` 说明做的是哪个项目，后台把在哪个文件夹做一起告诉它，不写进人说的话里；带 `alone` 时它只看得到规矩和文件夹。
 
 存在这里的，agent 用灵台自己的五个工具去查、去添、去改（`project_lookup`、`project_wander`、`project_open`、`project_remember`、`project_end`），改口要说原因。改了马上算数，不问人：旧的留着，人在设置里看得到是谁改的、为什么，能撤回。Orca 没有只给一段对话的工具的口子，所以多一个只听本机的 MCP 服务（[`src/tools.ts`](src/tools.ts)），每段对话一个口令。许可再严，用它们也不来问人：不碰人的文件，也不往外发。
 
 ## 搜说过的话
 
-`talk.search` 给几个词，答哪几段对话里有一句话全带着它们，最近的在前，一段一句。直接在 Orca 的账本（`journalDomainDatabasePath`）里找，只读。
+`talk.search` 给几个词，答哪几段对话里有一句话全带着它们，最近的在前，一段一句；给了 `among` 就只在这几段里找。直接在 Orca 的账本（`journalDomainDatabasePath`）里找，只读，一次只看一小段（[`src/book.ts`](src/book.ts)）：五万条一共要 0.1 到 0.2 秒，中间别的请求最多等 8 毫秒。窗口不显示的不算说过：伙伴没话说时写的 `NO_REPLY`，定时和别的 agent 交来的话，会议室里 Orca 替成员加的那一大段。
 
 不用 Orca 自己的搜索，两个原因都量过：它按空格切词，一整句中文算一个词，搜“橘子”搜不到“记得带橘子酱”；它备索引时扫主目录里各家留下的全部对话，人在道衍外面说的也在内，写死在代码里，没有设置能只扫道衍的。`bots.chats.search` 在索引关着时只比标题和最后一句。升级前的对话不在账本里，搜不到。
 
@@ -222,7 +222,7 @@ $env:XDG_DATA_HOME = '<数据目录>\accounts\opencode\data'; opencode auth logi
 
 所有东西都写在 `--data` 指的目录里，临时文件也是，除非某一家选用了本机的登录，或者用的是 Antigravity。Orca 的在 `state`，伙伴的家在里面的 `bots`；登录信息在 `accounts`、`state` 和 `.orca` 里，这个目录不要给别人；伙伴和项目记得的在 `memory.db`；仓库另开的副本在 `copies`。Orca 原来会往主目录的 `.orca`、`.codex` 和 `orca/workspaces` 写，都改到了这里；它往各家设置里装的钩子关掉了，用量上报也关掉了。
 
-`host.json` 只认八样：`commands` 指定某家 agent 用哪个程序启动，`computerSignIn` 列出选用本机登录的 agent，`arrangement` 是排法，`listens` 是谁旁听哪里，`projects` 是人给每个项目定的，`about` 是哪段对话做的是哪个项目，`welcomed` 是哪几位伙伴已经照道衍的开头设过，`before` 是升级走到哪一步。写了别的，或者写错了名字，后台说明原因，不启动。
+`host.json` 只认十样：`commands` 指定某家 agent 用哪个程序启动，`args` 和 `env` 是启动它时另加的参数和环境变量，原样写在这里，`computerSignIn` 列出选用本机登录的 agent，`arrangement` 是排法，`listens` 是谁旁听哪里，`projects` 是人给每个项目定的，`about` 是哪段对话做的是哪个项目，`welcomed` 是哪几位伙伴已经照道衍的开头设过，`before` 是升级走到哪一步。写了别的，或者写错了名字，后台说明原因，不启动。
 
 换到这一版以前的目录，第一次打开时带过来（[`src/before.ts`](src/before.ts)），一步一步做，做完一步在 `host.json` 里记一步，中途被关掉，再开从那一步接着：
 

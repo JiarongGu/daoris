@@ -34,6 +34,9 @@ export declare function structuredAgentSessionSendBody(text: string, pictures: r
 /** One answer for each decision, and null for one that was left. */
 export declare function botItemAnswersText(shape: { body: string; decisions: readonly { question: string; replies: readonly { label: string; recommended: boolean }[]; multi?: true }[] }, answers: readonly (string | null)[]): string
 /** While it is `streaming`, what may yet become that mark is held back. */
+/** What has no `=` in it is left out. */
+export declare function parseAgentDefaultEnvDraft(line: string): { env: Record<string, string>; invalidReason: 'too-large' | 'unclosed-quote' | null }
+export declare function stringifyAgentDefaultEnvDraft(env: Readonly<Record<string, string>>): string
 export declare function quietBotAnswer(words: string, row: { botAnswer: boolean; streaming: boolean; inAutomationTurn: boolean; inActingTurn: boolean }): { words: string }
 export declare function toolCallHasSideEffects(name: string, input: unknown): boolean
 

@@ -118,6 +118,10 @@ export { listPopulatedSubmodules } from '../../../refs/orca/src/main/native-chat
 export { buildCheckpointEnv, runCheckpointGit } from '../../../refs/orca/src/main/native-chat/checkpoints/git-checkpoint-env'
 export { treeNow } from './tree-now'
 export { inTalk, setProjectOf } from './whose-tools'
+export { quietBotAnswer } from '../../../refs/orca/src/shared/bot-quiet-result'
+/** What a maker's program is started with besides, taken apart as a command line would, and the proxy as a program is given it. */
+export { structuredAgentConfiguredArgs } from '../../../refs/orca/src/main/native-chat/agent-launch/structured-agent-configured-args'
+export { buildLaunchProxyEnv } from '../../../refs/orca/src/shared/network/network-proxy'
 /** What a run of something that is done at its time is known by in its conversation, and taking back words that wait there. */
 export { automationRunOperationId } from '../../../refs/orca/src/main/automations/launch/automation-run-operation'
 export { withdrawUnsettledQueuedMessages } from '../../../refs/orca/src/main/native-chat/agent-session-wire/delivery/structured-agent-session-queued-stop'

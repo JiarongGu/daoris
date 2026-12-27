@@ -53,8 +53,8 @@ const LONGEST = 2 ** 31 - 1
 const isOpenCode = (agent: string) => agent === 'opencode' || agent === 'opencode2'
 
 /** Says where the accounts are, before Orca is there to look. `computer` gives the makers of one account whose own sign-in on this computer the person
- *  lets Daoris use now. */
-export function placeAccounts({ data, computer }: { data: string; computer(): readonly string[] }) {
+ *  lets Daoris use now, and `own` the variables they want a maker's agent to have, which win over any other. */
+export function placeAccounts({ data, computer, own }: { data: string; computer(): readonly string[]; own(): Readonly<Record<string, Readonly<Record<string, string>>>> }) {
   const folder = (name: string) => {
     const path = join(data, 'accounts', name)
     mkdirSync(path, { recursive: true })
@@ -94,15 +94,16 @@ export function placeAccounts({ data, computer }: { data: string; computer(): re
   return {
     programs,
     /** Where the program of a maker of one account finds its sign-in, and nothing where that is this computer's. */
-    signInPlace: (agent: string): Record<string, string> => (computer().includes(agent) ? {} : foldersOf(agent)),
+    signInPlace: (agent: string): Record<string, string> => ({ ...(computer().includes(agent) ? {} : foldersOf(agent)), ...own()[agent] }),
     /** Whether that is apart from the one its program has on this computer. */
     isApart: (agent: string): boolean => Object.keys(foldersOf(agent)).length > 0,
-    /** The folders alone, as Orca writes them down with its settings. A key is given to an agent as it is started, and never kept. */
-    folders: (): Settings['agentDefaultEnv'] => Object.fromEntries(STRUCTURED_AGENT_RUNTIME_METADATA.map(({ definition: { agent } }) => [agent, computer().includes(agent) ? {} : { ...foldersOf(agent), ...(agent === 'codex' ? orcasHome : {}) }])),
+    /** The folders, and what the person has written down for it, as Orca keeps them with its settings. A key of the computer's is given to an agent as it is
+     *  started, and never kept. */
+    folders: (): Settings['agentDefaultEnv'] => Object.fromEntries(STRUCTURED_AGENT_RUNTIME_METADATA.map(({ definition: { agent } }) => [agent, { ...(computer().includes(agent) ? {} : foldersOf(agent)), ...(agent === 'codex' ? orcasHome : {}), ...own()[agent] }])),
     /** What an agent is started with, where Orca would give it `theirs`. */
     startedWith(agent: string, theirs: Readonly<Record<string, string>>): Record<string, string> {
       const kept = agent === 'codex' ? Object.fromEntries(Object.entries(theirs).filter(([name]) => !Object.hasOwn(orcasHome, name))) : theirs
-      return { ...kept, ...environmentOf(agent) }
+      return { ...kept, ...environmentOf(agent), ...own()[agent] }
     }
   }
 }

@@ -18,7 +18,7 @@ function Talks({ of: { id, name } }: { of: Companion }) {
   useEffect(() => {
     if (words.length < 2) return;
     let gone = false;
-    const late = setTimeout(() => void searchSaid(words).then(found => { if (!gone) tell({ query: words, found }); }, () => { if (!gone) tell({ query: words, found: [] }); }), 250);
+    const late = setTimeout(() => void searchSaid(words, rooms).then(found => { if (!gone) tell({ query: words, found }); }, () => { if (!gone) tell({ query: words, found: [] }); }), 250);
     return () => { gone = true; clearTimeout(late); };
   }, [words]);
   const passages = new Map(found?.query === words ? found.found.map(({ room, said }) => [room.id, said]) : []), holds = (room: Room) => passages.has(room.id) || `${titleOf(room)}\n${room.last!.text}`.toLowerCase().includes(words.toLowerCase()), shown = words ? rooms.filter(holds) : rooms;

@@ -37,6 +37,8 @@ export interface RequestListProps extends RootProps<HTMLElement> {
   onOpenChange?: (id: string | undefined) => void;
   /** 最后一件也办完了，而键盘原本在这里：由应用给它一个去处。 */
   onEmpty?: () => void;
+  /** 这一页就是来答复的：一出现，键盘就在展开的那一件上，数字键直接能选。正在别处写字时不抢。 */
+  autoFocus?: boolean;
   /** 展开的那一件。用 PermissionRequest、QuestionRequest 或 RequestCard 画。 */
   children: (item: RequestItem) => ReactNode;
 }
@@ -48,7 +50,7 @@ export function nextRequest(ids: readonly string[], open: string | undefined, be
   return before.slice(at + 1).find(id => ids.includes(id)) ?? before.slice(0, Math.max(at, 0)).findLast(id => ids.includes(id)) ?? ids[0];
 }
 
-export function RequestList({ items, title, openId, onOpenChange, onEmpty, children, className, style, ref }: RequestListProps) {
+export function RequestList({ items, title, openId, onOpenChange, onEmpty, autoFocus = false, children, className, style, ref }: RequestListProps) {
   const words = usePromptWords();
   const root = useRef<HTMLElement>(null);
   const outer = useMergedRef(root, ref);
@@ -58,7 +60,8 @@ export function RequestList({ items, title, openId, onOpenChange, onEmpty, child
   const shown = nextRequest(ids, open, before.current);
   // 键盘是不是在这里，以及有没有人刚点开一件。
   const inside = useRef(false);
-  const called = useRef(false);
+  const called = useRef(autoFocus);
+  const begins = useRef(autoFocus);
   const now = useNow(items.some(item => item.deadline !== undefined) ? 1000 : 30_000);
 
   useLayoutEffect(() => {
@@ -66,6 +69,9 @@ export function RequestList({ items, title, openId, onOpenChange, onEmpty, child
     if (shown !== open) setOpen(shown);
     // 办完的那件带着焦点一起消失，焦点会掉到页面上。人自己移到别处的不去抢。
     const lost = inside.current && (document.activeElement === null || document.activeElement === document.body);
+    const busy = begins.current && !document.activeElement?.contains(root.current);
+    begins.current = false;
+    if (busy) called.current = false;
     if (!called.current && !lost) return;
     called.current = false;
     if (shown === undefined) { inside.current = false; onEmpty?.(); return; }

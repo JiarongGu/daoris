@@ -80,13 +80,14 @@ export function openProjects({ data, orca, settings, memories }: Parts) {
       settings.change({ about: project === undefined ? others : { ...others, [id]: { project, ...(alone ? { alone } : {}) } } })
     },
     /** What an agent is told of the project it works in, ahead of these words: all that it has not been told in this context, and what does not hold any more.
+     *  A companion works from their own home, and so is told where that is.
      *  `began` is when the conversation did: something of the contexts before can have come along. `given` is called once it has it. */
     async tells(sessionId: string, words: string, { context, began }: { context: string; began: Date }): Promise<{ text: string; given(): void } | undefined> {
       const about = aboutOf(sessionId)
       if (!about) return
-      const { memory = 'daoris', rules } = saysOf(about.folder), last = told.get(sessionId), was = last?.context === context ? last : undefined, isKept = memory === 'daoris' && !about.alone
+      const { memory = 'daoris', rules } = saysOf(about.folder), last = told.get(sessionId), was = last?.context === context ? last : undefined, isKept = memory === 'daoris' && !about.alone, isAway = !!companionIn(orca(), sessionId)
       const { text: known, gone, ...now } = isKept ? await memories.tells(ownerOf(about.folder), words, was?.known ?? { since: began }) : { text: '', gone: [], known: was?.known }
-      const standing = [rules && `This holds for all work here, in the person's words:\n${rules}`, !about.alone && memory === 'documents' && IN_DOCUMENTS, memory === 'none' && NOWHERE, isKept && BY_TOOL].filter(Boolean).join('\n\n')
+      const standing = [isAway && `What you are asked here is to be done in this folder, and not in your own: ${about.folder.replaceAll('\\', '/')}`, rules && `This holds for all work here, in the person's words:\n${rules}`, !about.alone && memory === 'documents' && IN_DOCUMENTS, memory === 'none' && NOWHERE, isKept && BY_TOOL].filter(Boolean).join('\n\n')
       const text = [standing !== (was?.standing ?? '') && standing, known, gone.length > 0 && `This does not hold here any more: ${gone.map((id) => `[${id}]`).join(', ')}`].filter(Boolean).join('\n\n')
       if (!text) return
       return { text: `## The project: ${nameOf(about)}\n\n${text}`, given: () => void told.set(sessionId, { context, standing, known: now.known }) }

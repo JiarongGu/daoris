@@ -7,11 +7,11 @@ import { ConfirmDialog } from "@daoris/ui/navigation";
 import { SettingsDraft, SettingsEntry, SettingsPart, SettingsRow, SettingsRows, SettingsShell } from "@daoris/ui/preferences";
 import { lapsedIn } from "../core/accounts.ts";
 import { startWith, useDesk, usualMaker } from "../core/desk.ts";
-import { useKept } from "../core/kept.ts";
+import { useKept, useUnsaid } from "../core/kept.ts";
 import { agentOf, usePeople } from "../core/people.ts";
 import { choicesOf, mayOf, modesOf, readingOf } from "../core/running.ts";
 import { bridge, call, changeSettings, letRest, now, orca, readCompanions, readInstalled, readModels, readProjects, readSettings, setCompanion, useStore, type Companion, type Project } from "../core/store.ts";
-import { useSay } from "../core/words.ts";
+import { useSay, type Say } from "../core/words.ts";
 import { useUnsent } from "../core/before.ts";
 import { Before } from "../parts/Before.tsx";
 import { branchName } from "../core/copies.ts";
@@ -63,13 +63,22 @@ function General() {
   </Stack>;
 }
 
+/** What can be set and where, by the words it goes by there and those of its choices, to be looked for. */
+export function settingsIn(say: Say): readonly { section: string; page: string; title: string; more: readonly string[] }[] {
+  const { settings: words, cast, box } = say, general = ([title, ...more]: string[]) => ({ section: "general", page: words.general, title: title!, more }), page = (section: string, title: string, ...more: string[]) => ({ section, page: title, title, more });
+  return [
+    ...[[words.language, "English", "简体中文"], [words.theme, words.light, words.dark], [words.density, words.comfortable, words.compact], [words.textSize, words.small, words.medium, words.large], [words.may, words.mayNote, ...modes.flatMap(id => cast.permissions[id]!)], [words.arrange, ...arrangements.flatMap(id => words.arrangements[id]!)], [box.sendKey, ...Object.values(box.sendKeys)], [words.proxy, words.proxyNote], [words.awake], [words.stays, words.staysNote], [words.alerts, words.tellsNeeds, words.tellsDone]].map(general),
+    page("accounts", words.accounts, words.accountsNote), page("programs", say.programs.title, say.programs.note), page("usage", words.usage, words.usageNote), page("companions", words.companions, words.companionsNote), page("projects", words.projects, words.projectsNote, cast.rules, cast.memory), page("tools", say.tools.title, say.tools.note),
+  ];
+}
+
 type Draft = Pick<Companion, "name" | "nature" | "maker" | "model" | "effort" | "permissions" | "face">;
 const partOf = ({ name, nature, maker, model, effort, permissions, face }: Draft): Draft => ({ name, nature, maker, model, effort, permissions, face });
 
 /** One of them while it is written, saved whole. Beside that stands what is theirs already. */
 function CompanionForm({ was, done }: { was?: Companion | undefined; done: () => void }) {
   const all = useSay(), say = all.cast, { go } = useDesk(), everybody = useStore(state => state.settings!.permissions), makers = useStore(state => state.makers), models = useStore(state => state.models), readings = useStore(state => state.readings), [before] = useState<Draft>(() => was ? partOf(was) : { name: "", nature: "", maker: usualMaker(), model: undefined, effort: undefined, permissions: undefined, face: undefined });
-  const [draft, change] = useState(before), set = (next: Partial<Draft>) => change(draft => ({ ...draft, ...next })), [busy, work] = useState(false), [error, fail] = useState<string>(), [removing, ask] = useState(false);
+  const [draft, change] = useUnsaid(`companion/${was?.id ?? "new"}`, before), set = (next: Partial<Draft>) => change({ ...draft, ...next }), [busy, work] = useState(false), [error, fail] = useState<string>(), [removing, ask] = useState(false);
   const dirty = JSON.stringify(draft) !== JSON.stringify(before), maker = makers.find(({ agent }) => agent === draft.maker), isNever = !!maker && !maker.permissions.length, read = readingOf(draft.maker, { models, readings }, all);
   useEffect(() => readModels(draft.maker, true), [draft.maker]);
   // One can have been installed meanwhile.
@@ -83,13 +92,14 @@ function CompanionForm({ was, done }: { was?: Companion | undefined; done: () =>
       if (was) await call("companion.change", { id: was.id, ...said, ...name !== before.name && { name: name.trim() } });
       const added = was ? undefined : await call("companion.add", { ...said, name: name.trim() }), isFirst = !!added && !now().companions.length;
       await readCompanions();
+      change(undefined);
       done();
       // With the first of all what comes next is to say something to them.
       if (isFirst) { startWith({ people: [added.id] }); go({ to: "start" }); }
     } catch (why) { fail((why as Error).message); } finally { work(false); }
   };
   return <Stack gap={5}>
-    <SettingsDraft dirty={dirty} busy={busy} blocked={!draft.name.trim() ? say.name : !dirty && was ? "" : undefined} onSave={() => void save()} onDiscard={done}><Stack gap={4}>
+    <SettingsDraft dirty={dirty} busy={busy} blocked={!draft.name.trim() ? say.name : !dirty && was ? "" : undefined} onSave={() => void save()} onDiscard={() => { change(undefined); done(); }}><Stack gap={4}>
       <Field label={say.name}><TextField value={draft.name} onChange={name => set({ name })} /></Field>
       <Field label={say.face} group><FacePicker who={{ id: `companion/${was?.id ?? ""}`, name: draft.name || " " }} face={draft.face} onChange={face => set({ face })} /></Field>
       <Field label={say.nature} description={say.natureHelp}><TextArea minRows={4} maxRows={20} value={draft.nature} onChange={nature => set({ nature })} /></Field>
@@ -140,14 +150,14 @@ function useBases({ id, kind }: Project) {
 
 /** A project while it is written, saved whole. Where what is learned there is kept is the person's to say, and what is kept here stands below. */
 function ProjectForm({ was, done }: { was: Project; done: () => void }) {
-  const all = useSay(), say = all.cast, [before] = useState(() => ({ name: was.name, rules: was.rules ?? "", memory: was.memory, base: was.base ?? null })), [draft, change] = useState(before), set = (next: Partial<typeof before>) => change(draft => ({ ...draft, ...next })), [busy, work] = useState(false), [error, fail] = useState<string>(), [removing, ask] = useState(false), isGit = was.kind === "git", bases = useBases(was);
+  const all = useSay(), say = all.cast, [before] = useState(() => ({ name: was.name, rules: was.rules ?? "", memory: was.memory, base: was.base ?? null })), [draft, change] = useUnsaid(`project/${was.id}`, before), set = (next: Partial<typeof before>) => change({ ...draft, ...next }), [busy, work] = useState(false), [error, fail] = useState<string>(), [removing, ask] = useState(false), isGit = was.kind === "git", bases = useBases(was);
   const save = async () => {
     work(true);
     fail(undefined);
-    try { await call("project.change", { project: was.id, rules: draft.rules, memory: draft.memory, ...draft.base !== before.base && { base: draft.base }, ...draft.name !== before.name && { name: draft.name.trim() } }); await readProjects(); done(); } catch (why) { fail((why as Error).message); } finally { work(false); }
+    try { await call("project.change", { project: was.id, rules: draft.rules, memory: draft.memory, ...draft.base !== before.base && { base: draft.base }, ...draft.name !== before.name && { name: draft.name.trim() } }); await readProjects(); change(undefined); done(); } catch (why) { fail((why as Error).message); } finally { work(false); }
   };
   return <Stack gap={5}>
-    <SettingsDraft dirty={JSON.stringify(draft) !== JSON.stringify(before)} busy={busy} blocked={!draft.name.trim() ? say.name : undefined} onSave={() => void save()} onDiscard={done}><Stack gap={4}>
+    <SettingsDraft dirty={JSON.stringify(draft) !== JSON.stringify(before)} busy={busy} blocked={!draft.name.trim() ? say.name : undefined} onSave={() => void save()} onDiscard={() => { change(undefined); done(); }}><Stack gap={4}>
       <Field label={say.name}><TextField value={draft.name} onChange={name => set({ name })} /></Field>
       <Field label={say.rules} description={say.rulesHelp}><TextArea minRows={2} maxRows={20} value={draft.rules} onChange={rules => set({ rules })} /></Field>
       <Field label={say.memory} help={say.memoryHelp[draft.memory]}><Segmented aria-label={say.memory} value={draft.memory} onChange={memory => set({ memory })} options={(["daoris", "documents", "none"] as const).map(value => ({ value, label: say.memories[value] }))} /></Field>

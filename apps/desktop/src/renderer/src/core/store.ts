@@ -39,13 +39,16 @@ export interface Seat {
 export interface Idea extends Suggestion { companion: string }
 /** How that went last, and when. */
 export interface Looked { running: boolean; lastLookedAt?: number; error?: string }
-/** One that a companion sent off. `session` is where they work, once they are at it. */
-export interface Helper { id: string; companion: string; title: string; maker: string; session?: string | undefined; startedAt: number; endedAt?: number | undefined; isFailed: boolean }
+/** One that a companion sent off. `session` is where they work, once they are at it, and `came` how that ended. */
+export interface Helper { id: string; companion: string; title: string; maker: string; session?: string | undefined; startedAt: number; endedAt?: number | undefined; came?: "done" | "failed" | "stopped" | undefined }
+/** A turn that was cut off as Daoris was closed and that Orca does not go on with by itself, or could not, for the `reason` it gives. `prompts` are what it
+ *  waited to be told then. */
+export interface Cut { sessionId: string; latestPrompt: string; recordedAt: number; activity?: { state: string; prompts: { kind: "approval" | "question"; label: string }[] }; reason?: string }
 /** A conversation as a list shows it without opening it. `group` is there where several are in it. */
 export interface Room { /** Whose helper is at work in it. */ helps?: string | undefined; id: string; group?: Group | undefined; /** One of those its several have begun anew. `id` is its own then. */ thread?: string | undefined; /** From before Orca kept them. It can be read, and nobody goes on with it. */ isBefore?: true | undefined; /** The copy of a repository it was at work in is not there any more. It can be read, and nobody goes on with it. */ isGone?: true | undefined; /** The one that the person always has with a companion. */ isAlways?: true | undefined; name?: string | undefined; first?: string | undefined; folder: string; project?: string | undefined; seats: readonly Seat[]; last?: { at: number; text: string; failed?: boolean } | undefined }
 /** Something that waits for the person: an approval or a question, in the conversation of `seat`. With `of` it is on something a companion has under way,
- *  who need not be at work meanwhile. */
-export interface Waiting { id: string; at: number; room: Room; seat: Seat; item: Item; of?: BotItem | undefined }
+ *  who need not be at work meanwhile, and with `cut` it is whether that turn is to go on at all. */
+export interface Waiting { id: string; at: number; room: Room; seat: Seat; item: Item; of?: BotItem | undefined; cut?: Cut | undefined }
 
 export interface State {
   host: HostState;
@@ -62,7 +65,10 @@ export interface State {
   groups: readonly Group[];
   /** What the companions have under way or had, also what only the person can decide, and whom they sent off to work. */
   items: readonly BotItem[];
+  /** There are more that are done with than those. */
+  hasOlderItems: boolean;
   helpers: readonly Helper[];
+  cuts: readonly Cut[];
   ideas: readonly Idea[];
   looked: Readonly<Record<string, Looked | undefined>>;
   /** The tools from elsewhere that every agent can use. */
@@ -93,13 +99,15 @@ export interface State {
   readings?: Readonly<Record<string, Reading | undefined>>;
   /** The makers whose program is on this computer, once that was looked for. */
   installed?: readonly string[];
+  /** That it could not be looked for the last time. */
+  isInstalledUnread?: boolean;
   /** The models, by maker and id, that are being asked how hard they can think. */
   looks?: Readonly<Record<string, boolean>>;
   /** The files on their way into a draft. */
   coming: Readonly<Record<string, readonly Coming[]>>;
 }
 
-let state: State = { host: { phase: "starting" }, companions: [], projects: [], makers: [], accounts: [], statuses: {}, groups: [], items: [], helpers: [], ideas: [], looked: {}, tools: [], rooms: [], waiting: [], times: [], ran: {}, lines: {}, sessions: {}, turns: {}, besides: {}, queues: {}, runs: {}, commands: {}, hints: {}, sent: {}, spent: {}, models: {}, coming: {} };
+let state: State = { host: { phase: "starting" }, companions: [], projects: [], makers: [], accounts: [], statuses: {}, groups: [], items: [], hasOlderItems: false, helpers: [], cuts: [], ideas: [], looked: {}, tools: [], rooms: [], waiting: [], times: [], ran: {}, lines: {}, sessions: {}, turns: {}, besides: {}, queues: {}, runs: {}, commands: {}, hints: {}, sent: {}, spent: {}, models: {}, coming: {} };
 const readers = new Set<() => void>();
 /** An agent that writes is told of many times a second. The page is drawn once for all that came meanwhile, so that something else gets its turn too. */
 const soon = 16;
@@ -107,12 +115,20 @@ let due = false;
 function set(change: Partial<State>) {
   state = { ...state, ...change };
   if (change.statuses || change.groups || change.companions || change.projects || change.settings || change.helpers) state.rooms = roomsOf(state);
-  if (change.sessions || change.items || state.rooms !== roomsWere) { state.waiting = waitingOf(state); roomsWere = state.rooms; }
+  if (change.sessions || change.items || change.cuts || state.rooms !== roomsWere) { state.waiting = waitingOf(state); roomsWere = state.rooms; }
+  if (change.items) wakeItems();
   if (due) return;
   due = true;
   setTimeout(() => { due = false; for (const read of readers) read(); }, soon);
 }
-let roomsWere: readonly Room[] = state.rooms;
+let roomsWere: readonly Room[] = state.rooms, alarm: ReturnType<typeof setTimeout> | undefined;
+/** What was put off waits for the person again once its time has come, though nothing else tells of that. It is looked at each minute: a computer that slept
+ *  counts no time. */
+function wakeItems() {
+  clearTimeout(alarm);
+  const next = Math.min(...state.items.filter(isPutOff).map(({ snoozedUntil }) => snoozedUntil!));
+  if (Number.isFinite(next)) alarm = setTimeout(() => set({ items: [...state.items] }), Math.min(Math.max(next - Date.now(), 0), 60_000));
+}
 export const put = (change: Pick<Partial<State>, "coming">) => set(change);
 const follow = (read: () => void) => { readers.add(read); return () => { readers.delete(read); }; };
 
@@ -175,11 +191,14 @@ function roomsOf({ statuses, groups, companions, helpers, projects, home, copies
   });
   return [...several, ...alone];
 }
+export const isPutOff = ({ status, snoozedUntil }: BotItem) => status === "needs_you" && (snoozedUntil ?? 0) > Date.now();
 const asksMade = new WeakMap<BotItem, Item>();
+/** What an answer to it is kept under while it is written, also while it is put off. */
+export const askId = ({ uid, question }: BotItem) => `${uid}/${question?.eventId ?? ""}`;
 /** What a companion wants decided, as a question like any other, so that it is shown and answered as one. */
 function askOf(of: BotItem): Item {
-  const { uid, title, question, lastActivityAt } = of, { eventId = "", text = "", decisions = [] } = question ?? {}, open = !decisions.length;
-  const item = asksMade.get(of) ?? { itemId: `${uid}/${eventId}`, revision: 1, sequence: 0, observedAt: lastActivityAt, body: { kind: "question", question: title, options: [], resolution: { state: "pending" },
+  const { title, question, lastActivityAt } = of, { text = "", decisions = [] } = question ?? {}, open = !decisions.length;
+  const item = asksMade.get(of) ?? { itemId: askId(of), revision: 1, sequence: 0, observedAt: lastActivityAt, body: { kind: "question", question: title, options: [], resolution: { state: "pending" },
     questions: open ? [{ id: "0", question: text.split("\n")[0] || title, options: [], freeTextQuestionId: "0" }] : decisions.map(({ question, replies }, at) => ({ id: String(at), question, options: replies.map(({ label }) => ({ id: label, label })), freeTextQuestionId: String(at) })) } } satisfies Item;
   asksMade.set(of, item);
   return item;
@@ -187,31 +206,37 @@ function askOf(of: BotItem): Item {
 /** It stands in the conversation it came up in, or else in the one that the person always has with that companion. */
 function waitsOn(of: BotItem, rooms: readonly Room[], companions: readonly Companion[]): Waiting[] {
   const whose = companions.find(({ id }) => id === of.owner.botId);
-  if (!whose || !of.question || of.status !== "needs_you" || (of.snoozedUntil ?? 0) > Date.now()) return [];
+  if (!whose || !of.question || of.status !== "needs_you" || isPutOff(of)) return [];
   const item = askOf(of), seatIn = (id: string | undefined) => rooms.flatMap(room => room.seats.flatMap(seat => seat.session === id ? [{ room, seat }] : []))[0];
   const seat: Seat = { id: of.chat.id, session: of.chat.id, companion: whose.id, name: whose.name, maker: whose.maker, folder: whose.folder };
   return [{ id: item.itemId, at: item.observedAt, item, of, ...seatIn(of.chat.id) ?? seatIn(whose.chat) ?? { room: { id: whose.chat ?? of.chat.id, name: whose.name, folder: whose.folder, seats: [seat] }, seat } }];
 }
+const cutsMade = new WeakMap<Cut, Item>();
+function waitsCut(cut: Cut, rooms: readonly Room[]): Waiting[] {
+  const { sessionId, latestPrompt, recordedAt } = cut, item = cutsMade.get(cut) ?? { itemId: `cut/${sessionId}`, revision: 1, sequence: 0, observedAt: recordedAt, body: { kind: "approval", title: latestPrompt, detail: null, options: [], resolution: { state: "pending" } } } satisfies Item;
+  cutsMade.set(cut, item);
+  return rooms.flatMap(room => room.isGone ? [] : room.seats.flatMap(seat => seat.session === sessionId && seat.since === undefined ? [{ id: item.itemId, at: recordedAt, room, seat, item, cut }] : [])).slice(0, 1);
+}
 /** What each one that waits for the person is waiting to be told. Its conversation is followed for as long as it does. */
-function waitingOf({ rooms, sessions, waiting, items, companions }: State): readonly Waiting[] {
-  const all = [...items.flatMap(one => waitsOn(one, rooms, companions)), ...rooms.flatMap(room => room.seats.flatMap(seat => seat.asks ? (sessions[seat.session] ?? []).flatMap((item): Waiting[] => (item.body.kind === "approval" || item.body.kind === "question") && item.body.resolution.state === "pending" ? [{ id: item.itemId, at: item.observedAt, room, seat, item }] : []) : []))].sort((one, other) => one.at - other.at);
+function waitingOf({ rooms, sessions, waiting, items, cuts, companions }: State): readonly Waiting[] {
+  const all = [...items.flatMap(one => waitsOn(one, rooms, companions)), ...cuts.flatMap(one => waitsCut(one, rooms)), ...rooms.flatMap(room => room.seats.flatMap(seat => seat.asks ? (sessions[seat.session] ?? []).flatMap((item): Waiting[] => (item.body.kind === "approval" || item.body.kind === "question") && item.body.resolution.state === "pending" ? [{ id: item.itemId, at: item.observedAt, room, seat, item }] : []) : []))].sort((one, other) => one.at - other.at);
   const next = all.map(one => waiting.find(was => was.item === one.item && was.room === one.room) ?? one);
   return next.length === waiting.length && next.every((one, at) => one === waiting[at]) ? waiting : next;
 }
 
 export const readCompanions = async () => { set({ companions: await call("companion.list") }); await Promise.all([readItems(), readHelpers()]); };
 /** How one of them stands, by the conversation they are at work in. */
-export function helperStands({ session, endedAt, isFailed }: Helper, statuses: State["statuses"]) {
+export function helperStands({ session, came }: Helper, statuses: State["statuses"]) {
   const status = session ? statuses[session]?.status : undefined;
-  return status === "attention" ? "needs-you" as const : endedAt !== undefined ? isFailed ? "failed" as const : "done" as const : status === "working" ? "running" as const : "waiting" as const;
+  return status === "attention" ? "needs-you" as const : came ?? (status === "working" ? "running" as const : "waiting" as const);
 }
 type Activity = { workers: object[]; completed: object[]; upNext?: { state: Looked; items: Suggestion[] } };
 /** Whom the companions sent off, at work and done, and what they thought could be done next. */
 export async function readHelpers() {
-  const told = await Promise.all(state.companions.map(({ id: botId }) => orca<{ activity: Activity }>("bots.activity", { botId }).then(({ activity }) => ({ botId, activity }), () => undefined))), known = told.filter(one => one !== undefined);
+  const told = await Promise.all(state.companions.map(({ id: botId }) => orca<{ activity: Activity }>("bots.activity", { botId }).then(({ activity }) => ({ botId, activity }), () => undefined))), known = told.filter(one => one !== undefined), unread = state.helpers.filter(({ companion }) => state.companions.some(({ id }) => id === companion) && !known.some(({ botId }) => botId === companion));
   const ideas = known.flatMap(({ botId, activity: { upNext } }) => upNext?.items.map((one): Idea => ({ ...one, companion: botId })) ?? []), looked = Object.fromEntries(known.map(({ botId, activity: { upNext } }) => [botId, upNext?.state]));
   if (JSON.stringify([ideas, looked]) !== JSON.stringify([state.ideas, state.looked])) set({ ideas, looked });
-  const all = known.map(({ botId, activity: { workers, completed } }) => (([...workers, ...completed] as { kind: string; worker: BotWorker }[]).filter(({ kind, worker }) => kind === "worker" && worker)).map(({ worker }): Helper => ({ id: worker.dispatchId, companion: botId, title: worker.title, maker: worker.agent, session: worker.chatSessionId ?? undefined, startedAt: worker.startedAt, endedAt: worker.settledAt ?? undefined, isFailed: /fail|lost|unverif/.test(worker.state) }))), helpers = [...new Map(all.flat().map(one => [one.id, one])).values()];
+  const all = known.map(({ botId, activity: { workers, completed } }) => (([...workers, ...completed] as { kind: string; worker: BotWorker }[]).filter(({ kind, worker }) => kind === "worker" && worker)).map(({ worker }): Helper => ({ id: worker.dispatchId, companion: botId, title: worker.title, maker: worker.agent, session: worker.chatSessionId ?? undefined, startedAt: worker.startedAt, endedAt: worker.settledAt ?? undefined, ...worker.settledAt !== null && { came: /^(stopped|abandoned)$/.test(worker.state) ? "stopped" : /fail|lost|unverif/.test(worker.state) ? "failed" : "done" } }))), helpers = [...new Map([...unread, ...all.flat()].map(one => [one.id, one])).values()];
   if (JSON.stringify(helpers) !== JSON.stringify(state.helpers)) set({ helpers });
 }
 /** Something of a companion that is not written with the rest of them, but holds at once. */
@@ -224,10 +249,31 @@ export async function homeOf(botId: string): Promise<string> {
 }
 /** While they rest nothing is begun by them: no time of theirs is kept, they look around at nothing and tidy nothing up. */
 export const letRest = (id: string, paused: boolean) => setCompanion(id, { paused });
-/** What was there already stays the same object, so that an answer that is being written stays with it. */
+/** So many pages of what is done with are read. */
+let pages = 1, readings = 0;
+/** What was there already stays the same object, so that an answer that is being written stays with it, and all that is known of a companion stays where it
+ *  could not be read now. */
 export async function readItems() {
-  const all = await Promise.all(state.companions.map(({ id: botId }) => orca<{ items?: BotItem[] }>("bots.items.owner.list", { botId, everyone: true, closedLimit: 30 }).then(({ items = [] }) => items, () => []))), items = all.flat().map(one => { const was = state.items.find(({ uid }) => uid === one.uid); return was && JSON.stringify(was) === JSON.stringify(one) ? was : one; });
-  if (items.length !== state.items.length || items.some((one, at) => one !== state.items[at])) set({ items });
+  const mine = ++readings;
+  const all = await Promise.all(state.companions.map(async ({ id: botId }) => {
+    type Page = { items?: BotItem[]; nextClosedCursor?: string };
+    try {
+      const read = await orca<Page>("bots.items.owner.list", { botId, everyone: true }), items = [...read.items ?? []];
+      let next = read.nextClosedCursor;
+      for (let page = 1; page < pages && next; page++) { const more = await orca<Page>("bots.items.owner.list", { botId, everyone: true, closedOnly: true, closedCursor: next }); items.push(...more.items ?? []); next = more.nextClosedCursor; }
+      return { items, hasOlder: !!next };
+    } catch { return { items: state.items.filter(({ owner }) => owner.botId === botId), hasOlder: false }; }
+  }));
+  // Asked once more meanwhile, that answer is the newer one.
+  if (mine !== readings) return;
+  const items = [...new Map(all.flatMap(({ items }) => items).map(one => [one.uid, one])).values()].map(one => { const was = state.items.find(({ uid }) => uid === one.uid); return was && JSON.stringify(was) === JSON.stringify(one) ? was : one; }), hasOlderItems = all.some(({ hasOlder }) => hasOlder);
+  if (hasOlderItems !== state.hasOlderItems || items.length !== state.items.length || items.some((one, at) => one !== state.items[at])) set({ items, hasOlderItems });
+}
+export const readOlderItems = () => { pages++; return readItems(); };
+/** What was cut off as Daoris was closed, and is not gone on with. */
+export async function readCuts() {
+  const { sessions, failed } = await orca<{ sessions: Cut[]; failed: Cut[] }>("agentSession.restartResumable", {});
+  set({ cuts: [...new Map([...sessions, ...failed].map(one => [one.sessionId, one])).values()] });
 }
 /** What is done when its time comes, with the last few times of each. */
 export async function readTimes() {
@@ -238,7 +284,9 @@ export const readTools = async () => set({ tools: (await orca<{ servers: SharedT
 export const readProjects = async () => set(await call("project.list"));
 export const readMakers = async () => set({ makers: await call("makers.list") });
 /** Which programs are on this computer. One can be installed while the window is open. */
-export const readInstalled = async () => { const { agents } = await orca<{ agents: string[] }>("preflight.installedAgents", {}); set({ installed: agents }); };
+export async function readInstalled() {
+  try { const { agents } = await orca<{ agents: string[] }>("preflight.installedAgents", {}); set({ installed: agents, isInstalledUnread: false }); } catch (why) { set({ isInstalledUnread: true }); throw why; }
+}
 /** A room as Orca wants it named. */
 export const roomIn = ({ id, group, thread }: Pick<Room, "id" | "group" | "thread">) => ({ groupId: group?.id ?? id, ...thread && { threadId: thread } });
 export const readGroups = async () => set({ groups: (await orca<{ groups: Group[] }>("bots.groups.list")).groups });
@@ -298,11 +346,11 @@ function hearAccounts(accounts: readonly MakerAccounts[], all = false) {
 }
 
 export interface Found { room: Room; /** What was said there that has the words. */ said?: string | undefined }
-/** The conversations in which all of these words were said, by anybody, the latest first. */
-export async function searchSaid(query: string): Promise<readonly Found[]> {
+/** The conversations in which all of these words were said, by anybody, the latest first: of all there are, or `among` these. */
+export async function searchSaid(query: string, among?: readonly Room[]): Promise<readonly Found[]> {
   const found = new Map<string, Found>();
-  for (const { session, said } of await call("talk.search", { query })) {
-    const room = state.rooms.find(room => room.id === session || room.seats.some(one => one.session === session) || room.group?.formerSessionIds?.includes(session));
+  for (const { session, said } of await call("talk.search", { query, ...among && { among: among.flatMap(({ seats, group }) => [...seats.map(({ session }) => session), ...group?.formerSessionIds ?? []]) } })) {
+    const room = state.rooms.find(room => room.id === session || room.seats.some(one => one.session === session)) ?? state.rooms.find(({ group }) => group?.formerSessionIds?.includes(session));
     if (room && !found.has(room.id)) found.set(room.id, { room, said });
   }
   return [...found.values()];
@@ -403,6 +451,7 @@ function hearStatus(event: StatusEvent) {
   set({ statuses });
   // One that a companion has begun meanwhile, by themselves or with somebody.
   if (news.some(({ sessionId, workspaceId }) => { const one = state.companions.find(({ workspace }) => workspace === workspaceId); return one && !one.chats.includes(sessionId); })) void readCompanions();
+  if (state.cuts.some(({ sessionId }) => sessionIds.includes(sessionId) || news.some(one => one.sessionId === sessionId))) void readCuts();
   followAll();
   for (const hear of others) for (const status of event.type === "status" ? news : []) hear(status);
 }
@@ -432,6 +481,8 @@ async function begin() {
   void Promise.all([readInstalled(), readTools()]).catch(() => {});
   await Promise.all([call("orca.follow", { id: "status", method: "agentSession.subscribeStatus" }), call("orca.follow", { id: "orca", method: "runtime.clientEvents.subscribe", params: {} })]);
   showRoom(shown);
+  // Orca goes on by itself with what was only at work, and answers once that is settled.
+  void orca("agentSession.restartLaunchSettled", {}).then(readCuts).catch(() => {});
 }
 function stands(host: HostState) {
   set({ host });

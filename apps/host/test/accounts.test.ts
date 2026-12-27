@@ -336,7 +336,36 @@ test('a proxy is given to a sign-in and to every agent, and one that is none is 
   for (const agent of AGENTS) await host.say(await host.begin(agent), JSON.stringify({ writes: {} }))
   const told = await until('all of them to be told', () => { const all = lines(at('report.json')), told = all.filter(({ heard }) => heard.length); return told.length >= AGENTS.length && all })
   assert.deepEqual(told.filter((one) => one.proxy !== proxy), [])
+  // What is run in a command line of the person's has it as well.
+  for (const [agent, what] of [['claude', 'install'], ['grok', 'signIn']]) assert.equal((await host.call('makers.command', { agent, what })).env.HTTPS_PROXY, proxy, what)
   await host.close()
+})
+
+test('a maker\'s program is started with what the person says besides, also after a start, and not with what cannot be read', { timeout: 60_000 }, async (t) => {
+  const at = place('started-with'), begun = async (host: Awaited<ReturnType<typeof openHost>>, agent: string) => {
+    const before = lines(at('report.json')).length
+    await host.say(await host.begin(agent), JSON.stringify({ writes: {} }))
+    return until(`${agent} to be told`, () => lines(at('report.json')).slice(before).find(({ heard }) => heard.length))
+  }
+  const host = await openHost(t, at, { ...env(at), XAI_API_KEY: 'the computer\'s', STAND_IN_LIMITS: '' }), of = async (one: typeof host, name: string) => (await one.call('makers.list')).find(({ agent }: { agent: string }) => agent === name)!
+  await add(host, at, 'claude', ONE)
+  await host.call('makers.change', { agent: 'claude', args: ' --add-dir "D:/our photos" ', env: { MY_NOTE: 'planted' } })
+  await assert.rejects(host.call('makers.change', { agent: 'claude', args: '--add-dir "D:/our' }), /invalid/)
+  const { args, planted } = await begun(host, 'claude')
+  assert.match(JSON.stringify(args), /--add-dir[^-]*D:\/our photos/)
+  assert.deepEqual(planted, ['MY_NOTE'])
+  assert.deepEqual((await begun(host, 'grok')).planted, [], 'it is no other maker\'s')
+  // A key that the person writes down is meant, whatever the computer has.
+  await host.call('makers.change', { agent: 'grok', env: { XAI_API_KEY: 'planted' } })
+  assert.deepEqual((await begun(host, 'grok')).planted, ['XAI_API_KEY'])
+  await host.close()
+
+  const again = await openHost(t, at, { ...env(at), STAND_IN_LIMITS: '' })
+  assert.deepEqual([(await of(again, 'claude')).args, (await begun(again, 'claude')).planted], ['--add-dir "D:/our photos"', ['MY_NOTE']])
+  await again.call('makers.change', { agent: 'claude', args: '', env: {} })
+  const { args: none, planted: nothing } = await begun(again, 'claude')
+  assert.deepEqual([JSON.stringify(none).includes('our photos'), nothing, (await of(again, 'claude')).args], [false, [], undefined])
+  await again.close()
 })
 
 describe('nothing signs an agent in but what was chosen', { concurrency: true, timeout: 90_000 }, () => {

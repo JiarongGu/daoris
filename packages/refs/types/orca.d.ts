@@ -394,8 +394,8 @@ export type BotItem = {
   description?: string | null
   /** By what one can tell that it is done. */
   doneMeans?: string | null
-  /** Why it is waited for, or how it came to its end. */
-  wait?: { note?: string | null } | null
+  /** What it is waited for, or how it came to its end. */
+  wait?: { text: string } | null
   closeNote?: string | null
   /** Until then it does not ask for the person. */
   snoozedUntil?: number | null
@@ -501,6 +501,11 @@ export declare function createStructuredAgentSessionOperationId(randomUuid: () =
 export declare const AGENT_SESSION_ATTACHMENT_MAX_BYTES: number
 /** The file in which every conversation stands, from the folder of the one who uses Orca. */
 export declare function journalDomainDatabasePath(folder: string): string
+/** Throws where a quote is not closed. */
+export declare function structuredAgentConfiguredArgs(agent: string, settings: Pick<Settings, 'agentDefaultArgs'>): string[]
+export declare function buildLaunchProxyEnv(settings: Settings, explicit: undefined): Record<string, string>
+/** What a bot said, without the mark Orca gave it for having nothing to say. */
+export declare function quietBotAnswer(words: string, row: { botAnswer: boolean; streaming: boolean; inAutomationTurn: boolean; inActingTurn: boolean }): { words: string }
 export declare function getProfileUserDataPath(): string
 /** Keeps the bytes under this name and says where. */
 export declare function getAgentSessionAttachmentStore(): { storeFile(name: string, bytes: Buffer): Promise<string> } | null
@@ -597,6 +602,8 @@ export type Settings = {
   /** What an agent's program gets in its environment, by maker. */
   agentDefaultEnv?: Readonly<Record<string, Readonly<Record<string, string>>>>
   agentCmdOverrides: Readonly<Record<string, string>>
+  /** What it is started with besides, as in a command line. */
+  agentDefaultArgs?: Readonly<Record<string, string>>
   agentStatusHooksEnabled: boolean
   agentWorkspaceTrustEnabled: boolean
   automaticAccountSwitching: boolean

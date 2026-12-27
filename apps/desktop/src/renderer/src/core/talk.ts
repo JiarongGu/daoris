@@ -113,7 +113,7 @@ function lineOf({ itemId, body }: Item, say: Say): string {
 
 /** How each that was sent off stands, by the dispatch. */
 export type Stands = ReadonlyMap<string, ReturnType<typeof helperStands>>;
-const handedOn = { "needs-you": "needs-you", running: "working", waiting: "waiting", done: "returned", failed: "failed" } as const;
+const handedOn = { "needs-you": "needs-you", running: "working", waiting: "waiting", done: "returned", failed: "failed", stopped: "failed" } as const;
 interface Around { stands?: Stands | undefined; folder: string; people: People; say: Say; isBefore?: true | undefined; sent?: readonly Submission[] | undefined }
 
 /** The rows that are more than words and steps: what was asked of the person and how they answered, and what somebody was sent off to do. */

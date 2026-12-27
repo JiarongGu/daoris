@@ -79,7 +79,7 @@ async function main(): Promise<void> {
   const settings = openSettings(join(DATA, 'host.json')), { commands, computerSignIn } = settings.now
   Object.keys(commands).forEach(agentNamed)
   computerSignIn.forEach(onComputer)
-  const places = placeAccounts({ data: DATA, computer: () => settings.now.computerSignIn }), usage = openUsage(STATE)
+  const places = placeAccounts({ data: DATA, computer: () => settings.now.computerSignIn, own: () => settings.now.env }), usage = openUsage(STATE)
   const { providerAccountOrder, ...before } = accountsBefore(DATA, STATE, settings.now.before)
   let orca: Orca, arranged: Arranged
   await copyMemory(DATA)
@@ -102,7 +102,7 @@ async function main(): Promise<void> {
         ...before,
         // Copies of a repository would go into the person's home folder.
         workspaceDir: join(DATA, 'copies'),
-        agentDefaultEnv: places.folders(), agentCmdOverrides: commands, agentWorkspaceTrustEnabled: true, automaticAccountSwitching: true,
+        agentDefaultEnv: places.folders(), agentDefaultArgs: settings.now.args, agentCmdOverrides: commands, agentWorkspaceTrustEnabled: true, automaticAccountSwitching: true,
         // A helper is a conversation as any other, and nobody has to look for it in a terminal. What Orca's hooks would tell of agents in terminals they
         // would write into the person's own folders.
         agentDefaultSurface: 'chat', agentStatusHooksEnabled: false,

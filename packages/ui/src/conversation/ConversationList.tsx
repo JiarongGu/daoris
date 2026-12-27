@@ -80,6 +80,8 @@ export interface ConversationListProps extends Pick<RootProps, "className" | "st
   onArchive?: (ids: string[], archived: boolean) => Handled;
   /** 删除，先在原处确认，可以一次多个。 */
   onDelete?: (ids: string[]) => Handled;
+  /** 确认删除时说的话，例如会连带删掉什么。不给，或者没有给出话，就只说删几个。 */
+  removal?: (ids: string[]) => string | undefined;
   /** 自建的分区，照给的先后显示在置顶之后。 */
   sections?: ConversationSection[];
   /** 全部项目。按项目分组时，还没有对话的也有自己的一行；不给就只有对话里写到的那些。 */
@@ -145,7 +147,7 @@ const undoable = 7000, nowhere: ConversationSection[] = [], unlisted: Conversati
 type Asked = { at: Box | Element; keyed: boolean } & ({ of: "row"; id: string } | { of: "group"; id: string } | { of: "picked" });
 
 export function ConversationList({
-  items, current, onOpen, onCreate, showCreateButton = true, onRename, onPin, onUnread, onArchive, onDelete, sections = nowhere, projects = unlisted, onOpenProject, onCreateRoom, onRemoveRoom, onArrange, ordered = true, menu, end, groupBy = "time", groupings = plainGroupings, view: givenView, defaultView, onViewChange, preview = false,
+  items, current, onOpen, onCreate, showCreateButton = true, onRename, onPin, onUnread, onArchive, onDelete, removal, sections = nowhere, projects = unlisted, onOpenProject, onCreateRoom, onRemoveRoom, onArrange, ordered = true, menu, end, groupBy = "time", groupings = plainGroupings, view: givenView, defaultView, onViewChange, preview = false,
   loading, error, onRetry, query: held, onQueryChange, search = true, searched, hits, searching, hasMore, onLoadMore, most: given, closed: folded, onClosedChange, footer, size, label, words: changes, ref, className, style,
 }: ConversationListProps) {
   const status = error !== undefined ? "failed" : loading ? "loading" : "ready";
@@ -456,7 +458,7 @@ export function ConversationList({
   const plenty = items.length + projects.filter(({ id, archived }) => id && !archived).length > handful, findable = search && plenty, arranging = looks && (items.length > 0 || sections.length > 0 || filtered(view)), creating = !!onCreate && showCreateButton;
   const glances = looks && plenty && status === "ready" && !asking ? glanced(items, view, current) : [];
   const landing = carrying?.landing, over = landing && "group" in landing ? landing.group : undefined;
-  const row = (item: ConversationListItem, apart?: boolean, dated?: boolean) => <Row key={item.id} item={item} project={titles.get(item.project ?? "") ?? item.project} apart={apart} dated={dated} now={now} say={own} actions={acts} current={item.id === current} picking={picking} selected={picked.has(item.id)} naming={naming === item.id} removing={removing === item.id} carried={!!carrying?.ids.includes(item.id)}
+  const row = (item: ConversationListItem, apart?: boolean, dated?: boolean) => <Row key={item.id} item={item} project={titles.get(item.project ?? "") ?? item.project} apart={apart} dated={dated} now={now} say={own} actions={acts} current={item.id === current} picking={picking} selected={picked.has(item.id)} naming={naming === item.id} removing={removing === item.id} removal={removing === item.id ? removal?.([item.id]) : undefined} carried={!!carrying?.ids.includes(item.id)}
     landing={ordered && landing?.on === "place" && landing.row === item.id ? landing.after ? "after" : "before" : undefined} menuOpen={asked?.of === "row" && asked.id === item.id} query={asking ? wanted : ""} preview={preview} end={end?.(item)} hits={byTalk.get(item.id)} hitsOpen={spread.has(item.id)} />;
   const failure = archive.error ?? pin.error ?? read.error ?? place.error ?? more.error, picks = items.filter(({ id }) => picked.has(id)), back = picks.length > 0 && picks.every(({ archived }) => archived), unseen = picks.some(({ unread }) => unread);
   const wantedMenu = asked?.of === "row" ? items.find(({ id }) => id === asked.id) : undefined, wantedGroup = asked?.of === "group" ? groups.find(({ id }) => id === asked.id) : undefined, together: MenuEntryList = asked?.of !== "picked" ? [] : [
@@ -552,7 +554,7 @@ export function ConversationList({
       {carrying && <div className="du-conversation-list-zone" data-drop="new" data-over={landing?.on === "new" || undefined}><Icon name="folderPlus" size="sm" />{own.dropNew}</div>}
     </div>
     {failure && <div className="du-conversation-list-note"><Problem>{failure}</Problem></div>}
-    {picking ? <div className="du-conversation-list-note" role="group" aria-label={say.selected(picked.size)}>{sure ? <><span>{say.confirmRemove(picked.size)}</span><Problem>{remove.error}</Problem><div className="du-conversation-acts"><Button size="xs" tone="danger" busy={remove.busy} onClick={() => void remove.run([...picked]).then(done => { if (done) setPicked(new Set()); })}>{say.remove}</Button><Button size="xs" variant="ghost" autoFocus onClick={() => setSure(false)}>{words.cancel}</Button></div></>
+    {picking ? <div className="du-conversation-list-note" role="group" aria-label={say.selected(picked.size)}>{sure ? <><span>{removal?.([...picked]) ?? say.confirmRemove(picked.size)}</span><Problem>{remove.error}</Problem><div className="du-conversation-acts"><Button size="xs" tone="danger" busy={remove.busy} onClick={() => void remove.run([...picked]).then(done => { if (done) setPicked(new Set()); })}>{say.remove}</Button><Button size="xs" variant="ghost" autoFocus onClick={() => setSure(false)}>{words.cancel}</Button></div></>
       : <><span>{say.selected(picked.size)}</span><div className="du-conversation-acts">{onUnread && <IconButton size="xs" icon={unseen ? "check" : "circleDot"} label={unseen ? own.markRead : own.markUnread} busy={read.busy} onClick={() => void unread([...picked], !unseen)} />}{onArrange && <IconButton size="xs" icon="folder" label={own.moveTo} aria-haspopup="menu" onClick={event => { const at = event.currentTarget, keyed = event.detail === 0; setAsked({ of: "picked", at, keyed }); }} />}{onArchive && <IconButton size="xs" icon={back ? "unarchive" : "archive"} label={back ? say.unarchive : say.archive} busy={archive.busy} onClick={() => void putAway([...picked], !back)} />}{onDelete && <IconButton size="xs" tone="danger" icon="trash" label={say.remove} onClick={() => setSure(true)} />}<IconButton size="xs" icon="close" label={words.cancel} shortcut="Esc" onClick={() => setPicked(new Set())} /></div></>}</div>
       : undo && <div className="du-conversation-list-note" role="status" onPointerEnter={() => setResting(true)} onPointerLeave={() => setResting(false)} onFocus={() => setResting(true)} onBlur={() => setResting(false)}><span title={undo.title}>{undo.title}</span><Button size="xs" variant="ghost" busy={archive.busy} onClick={() => { const { ids } = undo; refocus.current = ids[0]; void archive.run(ids, false).then(done => { if (done) setUndo(undefined); }); }}>{words.undo}</Button></div>}
     {footer && <div className="du-conversation-list-foot">{footer}</div>}
