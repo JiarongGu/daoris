@@ -278,6 +278,8 @@ export type HostNeeds = {
 export type ToolServers = { readonly tools: unique symbol }
 /** By which project the companion in a conversation has the tools there are for everybody. Where that is none it goes by their home. */
 export declare function setProjectOf(how: (sessionId: string) => string | undefined): void
+/** Which folder an agent may look in as in its own, beside that one. */
+export declare function setFolderAtHand(how: (sessionId: string) => string | undefined): void
 /** Whatever is asked of those tools meanwhile is for this conversation. */
 export declare function inTalk<T>(sessionId: string | undefined, act: () => T): T
 /** With `server` beside them, for an agent of that maker. */
@@ -390,6 +392,7 @@ export declare function setDay(how: (sessionId: string, title: string | null) =>
 /** Null also for a member's of a room that is gone, or that they have left. */
 export declare function botGroupRoomOfSession(runtime: OrcaRuntime, sessionId: string): { group: { id: string } } | null
 export declare const WITH_FILES: string
+export declare const IN_THEIR_WORDS: string
 
 /** Something a bot has under way. While it needs the person `text` is all it asks, with each decision and its answers in words. */
 export type BotItem = {

@@ -1,7 +1,7 @@
 // What is known in a project: kept there by one agent, told to the next, and nobody's own. And what a companion makes where no project was chosen.
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { lines, openHost, place, textOf, until } from './host.ts'
 
@@ -109,6 +109,25 @@ test('another maker\'s agent is told of the project anew, and one that was taken
   assert.match(await tell(withAnn, 'nine'), /Albums are in English\./)
   assert.doesNotMatch(await tell(withAnn, 'ten'), /The project:/, 'and it is told once')
   assert.doesNotMatch(host.log(), /delivering a queued message failed/)
+  await host.close()
+})
+
+test('the folder that was chosen for a companion is hers to look at as her own is, beside what came with the words, and no other is', { timeout: 60_000 }, async (t) => {
+  const at = place('project-folder'), host = await openHost(t, at, played(at)), { project } = await host.call('project.open', { path: at('workspace') })
+  const { id: ann } = await host.call('companion.add', { name: 'Ann', maker: 'claude', nature: 'Calm.' }), folder = (path: string) => resolve(path).toLowerCase()
+  const { path: picture } = await host.call('file.keep', { name: 'dot.png', base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' })
+  const hers = async (about: object) => { const { sessionId } = await host.orca('bots.session.start', { botId: ann }); await host.call('project.about', { id: sessionId, ...about }); await host.follow(sessionId); return sessionId }
+  /** What Claude was last told that it may look at as it heard this. */
+  const told = async (sessionId: string, words: string, ...paths: string[]): Promise<string[]> => {
+    await host.act('agentSession.send', sessionId, { body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: words }, ...paths.map((path) => ({ type: 'image-ref', path }))] } })
+    const { folders = [] } = await until(`"${words}" to be heard`, () => lines(at('acts.jsonl')).find((one) => one.session === sessionId && one.heard?.includes(words)))
+    await until('the turn to end', () => host.statuses.get(sessionId)?.status === 'idle')
+    return folders.map(folder)
+  }
+  const there = await hers({ project })
+  assert.deepEqual(await told(there, 'one'), [folder(at('workspace'))])
+  assert.deepEqual(await told(there, 'two', picture), [at('workspace'), dirname(picture)].map(folder))
+  assert.deepEqual(await told(await hers({}), 'three'), [])
   await host.close()
 })
 

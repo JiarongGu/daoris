@@ -214,7 +214,7 @@ $env:XDG_DATA_HOME = '<数据目录>\accounts\opencode\data'; opencode auth logi
 
 ## 许可
 
-`ask`（每次都问）、`accept-edits`、`auto` 和 `full-access`（完全放行），各家支持其中几种，都照 Orca。先看这段对话里选的，再看伙伴的，最后看人给大家定的（`settings.change`）；都没有定过，就是 Orca 的默认，完全放行。Pi 和 Auggie 从来不问，总是完全放行。
+`ask`（每次都问）、`accept-edits`、`auto` 和 `full-access`（完全放行），各家支持其中几种，都照 Orca。先看这段对话里选的，再看伙伴的，最后看人给大家定的（`settings.change`）；都没有定过，就是 Orca 的默认，完全放行。Pi 和 Auggie 从来不问，总是完全放行。伙伴去做一个项目时，那个文件夹也算她能看的，和她自己的家一样；这是说给 Claude 听的，见 `packages/refs/instead/folder-at-hand.ts`。
 
 完全放行时什么都不拦。目录变量为空的删除命令，例如 `rm -rf "$BUILD_DIR"/*`，会照样执行；每次都问时，整条命令原样给人看，也不会另外提醒变量是空的。
 

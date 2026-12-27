@@ -11,3 +11,8 @@ export function inTalk<T>(sessionId: string | undefined, act: () => T): T {
   return project === undefined ? act() : at.run(project, act)
 }
 export const projectNow = (): string | undefined => at.getStore()
+
+let folderOf: (sessionId: string) => string | undefined = () => undefined
+/** The folder that a companion is at work in, where that is not their own. */
+export const setFolderAtHand = (how: typeof folderOf): void => void (folderOf = how)
+export const folderAtHand = (sessionId: string): string | undefined => folderOf(sessionId)

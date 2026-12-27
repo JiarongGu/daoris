@@ -23,7 +23,7 @@ export { setDay } from '../instead/tidy-up-day'
 /** The room that a conversation is a member's of, and nothing for any other. */
 export { botGroupRoomOfSession } from '../../../refs/orca/src/main/bots/groups/bot-group-runtime'
 /** What every agent is told of the person's files where there is no git. */
-export { WITH_FILES } from './with-files'
+export { IN_THEIR_WORDS, WITH_FILES } from './with-files'
 /** How many tokens the makers' files say were used, by day and by model, and what that would cost at the makers' prices. */
 export { invokeHostUsageAnalytics } from '../../../refs/orca/src/main/usage/host-usage-analytics'
 export { RpcDispatcher } from '../../../refs/orca/src/main/runtime/rpc/dispatcher'
@@ -117,7 +117,7 @@ export { listPopulatedSubmodules } from '../../../refs/orca/src/main/native-chat
 /** Git, run as it runs it for these points. */
 export { buildCheckpointEnv, runCheckpointGit } from '../../../refs/orca/src/main/native-chat/checkpoints/git-checkpoint-env'
 export { treeNow } from './tree-now'
-export { inTalk, setProjectOf } from './whose-tools'
+export { inTalk, setFolderAtHand, setProjectOf } from './whose-tools'
 export { quietBotAnswer } from '../../../refs/orca/src/shared/bot-quiet-result'
 export { withoutNativeChatVisualDirectiveLines } from '../../../refs/orca/src/shared/native-chat/visuals/native-chat-visual-directive'
 /** What a maker's program is started with besides, taken apart as a command line would, and the proxy as a program is given it. */

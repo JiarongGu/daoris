@@ -124,6 +124,12 @@ describe('a companion', { concurrency: true, timeout: 90_000 }, () => {
     await host.close()
   })
 
+  test('goes over nothing at night where the person had it turned off as she came', async (t) => {
+    const at = place('companion-no-nights'), host = await openHost(t, at, played(at)), nights = async (more: object) => { const { id } = await host.call('companion.add', { name: 'Ann', maker: 'claude', ...more }); return (await host.orca('bots.tidyUp.get', { botId: id })).tidyUp.setting.on }
+    assert.deepEqual([await nights({ nights: false }), await nights({ name: 'Kai' })], [false, true])
+    await host.close()
+  })
+
   test('goes over the day at night, and it can be taken back', async (t) => {
     const at = place('companion-night')
     const host = await openHost(t, at, played(at, { STAND_IN_NIGHT: JSON.stringify({ keep: [{ text: 'Lives in Basel', replaces: [1] }], end: [], page: [2] }) }))

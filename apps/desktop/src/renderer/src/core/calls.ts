@@ -15,7 +15,7 @@ export const saidOnItems = (text: string) => !/^\W*From: ORCA:ITEMS[^\n]*\nSubje
   [...text.matchAll(/^- item \d+ "(.*)": (?:answered your question|commented)[^\n]*:\n(?:The question:\n<{3,}\n[^]*?\n>{3,}\nThe answer:\n)?<{3,}\n([^]*?)\n>{3,}/gm)].map(([, title, said]) => ({ title: title!, said: said! }));
 
 /** What somebody asks leave for. */
-export interface Leave { tool?: string | undefined; command?: string | undefined; file?: string | undefined; plan?: string | undefined; page?: string | undefined }
+export interface Leave { tool?: string | undefined; command?: string | undefined; /** What a command does, as whoever runs it says, in the person's language. */ says?: string | undefined; file?: string | undefined; plan?: string | undefined; page?: string | undefined }
 type Made = Extract<ItemBody, { kind: "tool-call" | "diff" }>;
 export type CallItem = Item & { body: Made };
 export const isCall = (item: Item): item is CallItem => item.body.kind === "tool-call" || item.body.kind === "diff";
@@ -45,11 +45,13 @@ export function briefly(command: string, folder: string): string {
 /** The server and the tool, without what a program puts around them. */
 const plainly = (tool: string) => tool.replace(/^mcp__(.+?)__/, "$1 ");
 
+/** Whether somebody who has the window in their language can read this. */
+export const isReadable = (text: string) => /\p{Script=Han}/u.test(text) === document.documentElement.lang.startsWith("zh");
 /** What leave was asked for, in the person's language. Where it is not certain what that is, in the maker's own words. */
-export function leaveOf({ tool = "", command, file, plan, page }: Leave, folder: string) {
+export function leaveOf({ tool = "", command, says, file, plan, page }: Leave, folder: string): { kind: "plan" | "page" | "command" | "tool" | "read" | "edit"; what: string; says?: string | undefined } | undefined {
   if (plan !== undefined) return { kind: "plan" as const, what: previewText(plan.trim().split("\n")[0]!) };
   if (page !== undefined) return { kind: "page" as const, what: URL.canParse(page) ? new URL(page).host : page };
-  if (command !== undefined) return { kind: "command" as const, what: command };
+  if (command !== undefined) return { kind: "command" as const, what: command, says };
   if (file === undefined) return tool ? { kind: "tool" as const, what: plainly(tool) } : undefined;
   return { kind: nativeChatToolCategory(tool) === "read" ? "read" as const : "edit" as const, what: within(file, folder) };
 }
@@ -58,7 +60,8 @@ export function leaveIn({ toolName: tool, detail, description, subject }: Approv
   if (subject?.kind === "plan") return { plan: subject.text };
   if (subject?.kind === "url") return { page: subject.url };
   const given = normalizeToolInput(detail ?? undefined), file = toolFilePath(given) ?? (nativeChatToolCategory(tool ?? "") === "fileChange" ? description : undefined);
-  return { tool, file, command: file || typeof given === "object" && !isCommand(tool ?? "", given) ? undefined : commandOf(given) ?? undefined };
+  const { description: said } = (typeof given === "object" && given !== null ? given : {}) as { description?: unknown };
+  return { tool, file, command: file || typeof given === "object" && !isCommand(tool ?? "", given) ? undefined : commandOf(given) ?? undefined, says: typeof said === "string" && said.trim() && isReadable(said) ? said.trim().replace(/[。.]+$/, "") : undefined };
 }
 /** Which of the steps under way leave is asked for. The question holds what the step was given, or the command alone, and can stand
  *  on either side of it. Where several are under way and none is like it, that is not known. */
@@ -69,7 +72,7 @@ export function heldBy({ detail, title }: Approval, under: readonly CallItem[]):
 }
 /** What the person is asked, on one line. */
 export function gistOf(text: string, leave: Leave | undefined, folder: string, say: Say) {
-  const about = leave && leaveOf(leave, folder), line = (about ? say.leave.line[about.kind](about.kind === "command" ? briefly(about.what, folder) : about.what) : previewText(text)).trim().replace(/\s*\n\s*/g, " ");
+  const about = leave && leaveOf(leave, folder), line = (about ? about.says ?? say.leave.line[about.kind](about.kind === "command" ? briefly(about.what, folder) : about.what) : previewText(text)).trim().replace(/\s*\n\s*/g, " ");
   return line.length > 90 ? `${line.slice(0, 90)}…` : line;
 }
 

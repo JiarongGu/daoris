@@ -19,6 +19,10 @@ html, body, #root { height: 100%; overflow: hidden; }
 .side-talks { flex: 1; min-height: 0; padding-inline: var(--du-space-2); }
 .side-foot { flex: none; padding-block-end: var(--du-space-2); border-block-start: 1px solid var(--du-line); }
 .side-foot > :last-child { margin-inline-start: var(--du-space-2); }
+.side-account { max-width: calc(100% - var(--du-space-4)); }
+/* A long address gives way, and how much is left of the account does not. */
+.side-account > .du-foundation-button-label { display: flex; gap: var(--du-space-1h); min-width: 0; white-space: nowrap; }
+.side-account-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 .mark { width: 1.1em; height: 1.1em; fill: var(--du-accent); }
 
@@ -46,6 +50,9 @@ html, body, #root { height: 100%; overflow: hidden; }
 .beside-room { flex: 1; min-height: 0; overflow-y: auto; }
 .beside-team { padding-inline: var(--du-space-2); }
 .beside-plan { padding-inline: var(--du-space-4); }
+
+/* What stands folded away on a card keeps its distance from the line around it. */
+.folded { padding: var(--du-space-3); }
 
 /* What a companion does by themselves: a word that is written there takes the whole line, and a long address gives way to what can be done with it. */
 .talks { margin: var(--du-space-1) 0 var(--du-space-4) var(--du-space-12); }

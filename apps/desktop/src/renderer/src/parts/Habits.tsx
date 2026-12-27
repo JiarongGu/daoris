@@ -91,4 +91,10 @@ function Tools({ of: { id, tools } }: { of: Companion }) {
   </Stack></Field>;
 }
 
+/** As somebody new comes: what they are going to do by themselves at night, which takes a little of what the person pays for. */
+export function NightsFirst({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  const say = useSay().habits;
+  return <Switch side label={say.atNight} description={say.nightsFirst} checked={on} onChange={onChange} />;
+}
+
 export const Habits = ({ of }: { of: Companion }) => <><Looks of={of} /><Nights of={of} /><Skills of={of} /><Tools of={of} /></>;

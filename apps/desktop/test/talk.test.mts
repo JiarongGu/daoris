@@ -114,6 +114,13 @@ test("a plan and a page that wait for the person are told as what they are, and 
   assert.equal(wantOf(wait({ subject: { kind: "url", url: "https://maps.example/sign-in?x=1" } }), "D:/work", say), "Open maps.example");
 });
 
+test("a command is asked about in the sentence of whoever wants to run it, where the person can read that, and by what it is otherwise", async () => {
+  const { leaveIn, wantOf } = await load("calls"), wait = (description?: string) => ({ item: { body: { ...leave, title: "Allow Bash?", toolName: "Bash", detail: JSON.stringify({ command: "ls -la photos", ...description && { description } }) } } });
+  assert.deepEqual([wantOf(wait("See which photos there are."), "D:/work", say), wantOf(wait("看看有哪些照片"), "D:/work", say), wantOf(wait(), "D:/work", say)], ["See which photos there are", "Run ls -la photos", "Run ls -la photos"]);
+  // All of it is still there to be read.
+  assert.equal(leaveIn(wait("See which photos there are.").item.body).command, "ls -la photos");
+});
+
 test("a time that the person chooses is kept as Orca can keep it and read back as they chose it, and what it cannot keep is said", async () => {
   const { keptAs, nextOf, ruleOf } = await load("times"), cannot = { minutes: "one minute for all", every: "not so often", past: "gone", lastDay: "no last day" }, words = { times: { cannot, waits: "waits", hourly: String } }, zone = "Europe/Zurich", now = Date.UTC(2026, 11, 28, 12);
   for (const rule of [

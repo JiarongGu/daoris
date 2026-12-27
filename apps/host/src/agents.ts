@@ -1,6 +1,6 @@
 // The makers and their agents: which there are, what each is started with, what goes ahead of the words to it, and which models it offers.
 import {
-  agentChatPermissionModes, agentSessionInstallCommand, agentSessionInstructionsContext, agentSessionSetupFor, agentSessionSignInCommand, agentSessionSignInEnv, buildLaunchProxyEnv, inTalk, modelName, setHostNeeds, STRUCTURED_AGENT_RUNTIME_METADATA, structuredAgentRuntimeMetadata, tuiAgentDisplayName, WITH_FILES,
+  agentChatPermissionModes, agentSessionInstallCommand, agentSessionInstructionsContext, agentSessionSetupFor, agentSessionSignInCommand, agentSessionSignInEnv, buildLaunchProxyEnv, inTalk, modelName, setHostNeeds, STRUCTURED_AGENT_RUNTIME_METADATA, structuredAgentRuntimeMetadata, tuiAgentDisplayName, IN_THEIR_WORDS, WITH_FILES,
   type HostNeeds, type Model, type SendBody
 } from '@daoris/refs/orca'
 import { createHash } from 'node:crypto'
@@ -20,7 +20,8 @@ export function onComputer(agent: string): void {
   if (keepsAccounts(agent)) throw new Error(`${agent} cannot use the sign-in this computer has: Orca would keep Daoris's conversations in the person's own folder then. Sign in with accounts.add instead, to the same subscription if it is to be that one`)
 }
 
-const KEY = createHash('sha256').update(WITH_FILES).digest('hex').slice(0, 16)
+/** What an agent alone is told as it begins. A companion is told so among all else. */
+const told = (...parts: string[]) => ({ text: parts.join('\n\n'), instructionsKey: createHash('sha256').update(parts.join()).digest('hex').slice(0, 16), given() {} })
 const wordsOf = ({ blocks }: SendBody) => blocks.map(({ text }) => text ?? '').join('\n')
 
 type Ahead = {
@@ -47,8 +48,8 @@ export function prepareAgents({ orca, projects, tools, hasGit, programs, started
       const context = `${agentSessionInstructionsContext(recordOf())} ${theirs.turnContext.compactionGeneration?.(sessionId) ?? 0}`
       const plan = await theirs.turnContext[which](sessionId, message, held, ...about), { provider, options, location, createdAt } = recordOf()
       begins(sessionId, provider, options?.effort ?? null)
-      // Where there is no git, nobody but the person writes over a file. A companion is told so among all else.
-      const goes = plan || held !== null || hasGit(location.workspaceId) || companionIn(orca(), sessionId) ? plan : { text: WITH_FILES, instructionsKey: KEY, given() {} }
+      // Where there is no git, nobody but the person writes over a file.
+      const goes = plan || held !== null || companionIn(orca(), sessionId) ? plan : told(...(hasGit(location.workspaceId) ? [] : [WITH_FILES]), IN_THEIR_WORDS)
       const more = await projects.tells(sessionId, wordsOf(message), { context, began: new Date(createdAt) }).catch((error) => console.error('an agent was told nothing of its project', error))
       if (!more) return goes
       return {

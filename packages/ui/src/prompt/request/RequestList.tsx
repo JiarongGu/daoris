@@ -69,7 +69,7 @@ export function RequestList({ items, title, openId, onOpenChange, onEmpty, autoF
     if (shown !== open) setOpen(shown);
     // 办完的那件带着焦点一起消失，焦点会掉到页面上。人自己移到别处的不去抢。
     const lost = inside.current && (document.activeElement === null || document.activeElement === document.body);
-    const busy = begins.current && !document.activeElement?.contains(root.current);
+    const busy = begins.current && !!document.activeElement?.closest("input,textarea,[contenteditable='true']");
     begins.current = false;
     if (busy) called.current = false;
     if (!called.current && !lost) return;

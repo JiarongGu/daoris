@@ -4,19 +4,31 @@ import { ConversationList, type ConversationListHandle } from "@daoris/ui/conver
 import { Button, Shortcut, StatusDot, Text } from "@daoris/ui/foundation";
 import { Menu, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, Sidebar, SidebarItem, useWorkspace } from "@daoris/ui/navigation";
 import { nameOf, speaksFor, standOf, tightnessOf } from "../core/accounts.ts";
-import { beginAnew, itemOf, mark, removalOf, removeAll, rename, startWith, useDesk, type Stop } from "../core/desk.ts";
+import { beginAnew, itemOf, mark, removalOf, removeAll, rename, startWith, useDesk, usualMaker, type Stop } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
 import { makerName, usePeople } from "../core/people.ts";
 import { call, useStore } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
 
-/** Each maker with its accounts, whoever is nearest to having none left first. One that is pressed is used from then on. */
+/** Whose agents are at hand: those in the conversation on screen, or whoever new work would be with. */
+function useAtHand(): readonly string[] {
+  const { at, start } = useDesk(), rooms = useStore(state => state.rooms), companions = useStore(state => state.companions);
+  const makers = at.to === "room" ? rooms.find(({ id }) => id === at.room)?.seats.map(({ maker }) => maker) : at.to !== "start" && at.to !== "home" ? [] : start.people.length ? companions.filter(({ id }) => start.people.includes(id)).map(({ maker }) => maker) : [usualMaker()];
+  return [...new Set(makers)].filter(Boolean);
+}
+
+/** Each maker with its accounts, whoever is nearest to having none left first. One that is pressed is used from then on. It names the account that whoever is
+ *  at hand works with, and where nobody is, the one nearest to having nothing left. */
 function AccountMenu() {
   const say = useSay(), { go } = useDesk(), makers = useStore(state => state.makers), accounts = useStore(state => state.accounts), to = (section: string, account?: string) => () => go({ to: "settings", section, account });
   const listed = accounts.filter(({ accounts }) => accounts.length).map(one => ({ ...one, name: makerName(makers, one.agent), speaks: speaksFor(one.accounts) })).sort((one, other) => tightnessOf(other.speaks, say.accounts) - tightnessOf(one.speaks, say.accounts));
-  const [first] = listed, tight = first?.speaks && standOf(first.speaks, say.accounts);
-  return <Menu side="top" align="end" label={say.nav.accounts} trigger={<Button variant="ghost" size="sm" className="side-account" end="chevronUp" icon={tight?.tone ? <StatusDot tone={tight.tone} /> : undefined} aria-label={[say.nav.accounts, first?.name, tight?.text].filter(Boolean).join(" · ")}>
-    {tight?.short ? <>{first!.name} <Text tone={tight.tone ?? "subtle"}>{tight.short}</Text></> : say.nav.accounts}</Button>}>
+  const hand = useAtHand(), used = listed.filter(({ agent }) => hand.includes(agent)), [first] = used.length ? used : listed, tight = first?.speaks && standOf(first.speaks, say.accounts);
+  const accountOf = ({ name, speaks }: (typeof listed)[number]) => [name, speaks && nameOf(speaks), speaks && standOf(speaks, say.accounts).text].filter(Boolean).join(" · ");
+  // One that works with a sign-in of its own program has no account here.
+  const own = !used.length && hand[0] !== undefined && makers.some(({ agent, accounts }) => agent === hand[0] && !accounts) ? makerName(makers, hand[0]) : undefined;
+  const all = own ? say.accounts.hereOwn(own) : used.length ? say.accounts.here(used.map(accountOf)) : [say.nav.accounts, first?.name, tight?.text].filter(Boolean).join(" · ");
+  return <Menu side="top" align="end" label={say.nav.accounts} trigger={<Button variant="ghost" size="sm" className="side-account" end="chevronUp" icon={!own && tight?.tone ? <StatusDot tone={tight.tone} /> : undefined} aria-label={all} title={all}>
+    {own ?? (used.length > 1 ? used.map(({ name }) => name).join(say.accounts.comma) : used.length ? <>{first!.name}<Text tone="subtle" className="side-account-name">{first!.speaks && nameOf(first!.speaks)}</Text>{tight?.short && <Text tone={tight.tone ?? "subtle"}>{tight.short}</Text>}</> : tight?.short ? <>{first!.name}<Text tone={tight.tone ?? "subtle"}>{tight.short}</Text></> : say.nav.accounts)}</Button>}>
     {listed.map(({ agent, name, accounts }) => <MenuRadioGroup key={agent} label={name} value={accounts.find(({ selected }) => selected)?.accountId} onChange={accountId => void call("accounts.select", { agent, accountId })}>
       {accounts.filter(({ off, sameAs, selected }) => !off && (!sameAs || selected)).map(one => { const { text, tone } = standOf(one, say.accounts); return one.needsSignIn
         ? <MenuItem key={one.accountId} icon="alert" description={<Text size="xs" tone="warning">{text}</Text>} onSelect={to("accounts", one.accountId)}>{nameOf(one)}</MenuItem>

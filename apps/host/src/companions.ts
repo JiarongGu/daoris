@@ -101,10 +101,12 @@ export function openCompanions({ memories, settings, orca }: { memories: Memorie
           chats: (chats as { id: string }[]).map(({ id }) => id)
         }
       })),
-    async add({ name, maker, model, effort, permissions, ...more }: Said & { name: string }) {
+    /** Without `nights` nobody goes over what they remember until the person has them do it. */
+    async add({ name, maker, model, effort, permissions, nights = true, ...more }: Said & { name: string; nights?: boolean | undefined }) {
       const launch = launchOf(model, effort)
       // Without the last, Orca has them say hello by themselves right away.
       const { bot } = await orca().call('bots.create', { name, ...(maker ? { agent: maker } : {}), ...(launch ? { launch } : {}), ...(permissions ? { permissionMode: permissions } : {}), takingOver: true })
+      if (!nights) await orca().call('bots.update', { botId: bot.id, updates: { tidyUp: { on: false } } })
       await welcome()
       await shape(bot, more)
       return { id: bot.id as string }

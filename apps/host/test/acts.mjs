@@ -8,9 +8,9 @@ import { setTimeout as delay } from 'node:timers/promises'
 const did = (what) => appendFileSync(process.env.STAND_IN_LOG, `${JSON.stringify(what)}\n`)
 const run = (command) => new Promise((done) => execFile(command, { shell: true, windowsHide: true }, (error, out, err) => done(`${error ? `exit ${error.code} ` : ''}${out}${err}`)))
 
-/** `told` is what it was started with, where its maker takes that apart from the words. */
-export default async function act({ agent, heard, told, tools, write, mayRun, tool }) {
-  did({ agent, pid: process.pid, session: process.env.ORCA_AGENT_SESSION_ID, cwd: process.cwd(), heard, told, tools })
+/** `told` is what it was started with, where its maker takes that apart from the words, and `folders` those that it may look in beside its own. */
+export default async function act({ agent, heard, told, tools, folders, write, mayRun, tool }) {
+  did({ agent, pid: process.pid, session: process.env.ORCA_AGENT_SESSION_ID, cwd: process.cwd(), heard, told, tools, folders })
   if (heard.startsWith('It is night')) {
     if (process.env.STAND_IN_AWAY) renameSync('MEMORY.md', 'MEMORY.away')
     return write(process.env.STAND_IN_NIGHT)

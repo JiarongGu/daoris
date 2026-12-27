@@ -4,7 +4,7 @@ import type { Approval, Choice, Item, Question } from "@daoris/refs/orca";
 import { MessageDiff, type PermissionData } from "@daoris/ui/conversation";
 import { Facts, Stack, Text } from "@daoris/ui/foundation";
 import { PermissionRequest, QuestionRequest, RequestCard, RequestChoices, useChoiceKeys, type QuestionAnswer } from "@daoris/ui/prompt";
-import { cutAt, givenTo, leaveIn, leaveOf } from "../core/calls.ts";
+import { cutAt, givenTo, isReadable, leaveIn, leaveOf } from "../core/calls.ts";
 import { keep, kept, useKept } from "../core/kept.ts";
 import { usePeople } from "../core/people.ts";
 import { askedAbout, type Asked } from "../core/questions.ts";
@@ -29,8 +29,11 @@ function Whole({ asked: { calls, certain }, shown, folder }: { asked: Asked; sho
   </Stack>;
 }
 
-/** Why it has to ask, in the person's language as far as that is known. */
-const whyOf = (text: string | undefined, say: Say) => text && (say.leave.reasons.find(([says]) => says.test(text))?.[1] ?? text);
+/** Why it has to ask, in the person's language as far as that is known. What they may not be able to read is `raw`, and stands with what is folded away. */
+function whyOf(text: string | undefined, say: Say): { told?: string | undefined; raw?: string | undefined } {
+  const known = text && say.leave.reasons.find(([says]) => says.test(text))?.[1];
+  return !text || known ? { told: known } : isReadable(text) ? { told: text } : { raw: text };
+}
 
 /** An answer that was begun is kept as a draft is, until nothing waits for it. */
 function useReply(id: string) {
@@ -74,20 +77,23 @@ function Asks({ wait, overComposer, body: { question, questions, options, freeTe
 }
 
 function Leave({ wait, more, about, overComposer, drafted, item }: CardProps & { item: Item & { body: Approval } }) {
-  const say = useSay(), { seat, room } = wait, { body } = item, from = usePeople().seat(seat), rows = useStore(state => state.sessions[seat.session]) ?? none, { reply, write } = useReply(wait.id), folder = seat.folder || room.folder, asked = useMemo(() => askedAbout(item, rows), [item, rows]);
+  const say = useSay(), { seat, room } = wait, { body } = item, from = usePeople().seat(seat), rows = useStore(state => state.sessions[seat.session]) ?? none, { reply, write } = useReply(wait.id), folder = room.folder || seat.folder, asked = useMemo(() => askedAbout(item, rows), [item, rows]);
   // A plan and a page say all there is themselves, and what the tool was given is the same once more.
   const { subject } = body, [only] = asked.calls, one = !subject && only && asked.calls.length === 1 ? givenTo(only.name, only.input, folder) : undefined, leave = leaveOf({ ...leaveIn(body), ...asked.command !== undefined && { command: asked.command } }, folder);
-  const opensPage = (id: string | undefined) => subject?.kind === "url" && id === "open";
+  const opensPage = (id: string | undefined) => subject?.kind === "url" && id === "open", why = whyOf(body.decisionReason, say);
+  // A command that is said in a sentence is asked about in that sentence, and stands folded away with all that goes with it.
+  const says = asked.certain ? leave?.says : undefined, rest = (one?.rest ?? []).filter(({ name }) => !says || name !== "description");
+  const facts = rest.length > 0 && <Facts items={rest.map(({ name, value }) => ({ term: nameOf(name, say), key: name, value: <Text as="pre" size="sm" mono>{value.length > brief ? `${value.slice(0, brief)}…` : value}</Text> }))} />;
   const permission: PermissionData = {
-    id: wait.id, from, title: one?.kind === "tool" ? say.leave.may.tool : leave ? say.leave.may[leave.kind] : body.title.split("\n")[0]!, reason: subject?.kind === "url" ? body.description : whyOf(body.decisionReason, say), state: "waiting", call: subject?.kind === "url" ? { kind: "web", target: subject.url } : one ? { kind: one.kind, target: one.target } : asked.command ? { kind: "command", target: asked.command } : undefined,
+    id: wait.id, from, title: says ? say.leave.asks(says) : one?.kind === "tool" ? say.leave.may.tool : leave ? say.leave.may[leave.kind] : body.title.split("\n")[0]!, reason: subject?.kind === "url" ? body.description : why.told, state: "waiting", call: subject?.kind === "url" ? { kind: "web", target: subject.url } : says ? undefined : one ? { kind: one.kind, target: one.target } : asked.command ? { kind: "command", target: asked.command } : undefined,
     choices: body.options.map(({ id, label, intent }) => ({ id, label: say.leave.answers[label] ?? label, effect: intent?.startsWith("allow") || opensPage(id) ? "allow" : "refuse" })),
   };
   // All that is asked for stands on the card, but for what a file would hold and what is long. That is opened on it.
-  const opens = !subject && (!asked.certain || !!one?.changes.length || one?.rest.some(({ value }) => value.length > brief)), once = body.options.find(({ intent }) => intent === "reject_once")?.id;
-  return <PermissionRequest permission={permission} waiting={more} about={about} overComposer={overComposer} drafted={drafted} reading={subject?.kind === "plan" ? subject.text : undefined} note={reply("")?.text ?? ""} onNoteChange={text => write("", text ? { options: [], text } : undefined)} details={opens && asked.calls.length > 0 && <Whole asked={asked} shown={body.detail} folder={folder} />}
+  const opens = !subject && (!asked.certain || !!one?.changes.length || rest.some(({ value }) => value.length > brief)) && asked.calls.length > 0, once = body.options.find(({ intent }) => intent === "reject_once")?.id;
+  return <PermissionRequest permission={permission} waiting={more} about={about} overComposer={overComposer} drafted={drafted} reading={subject?.kind === "plan" ? subject.text : undefined} note={reply("")?.text ?? ""} onNoteChange={text => write("", text ? { options: [], text } : undefined)} details={says || why.raw ? <Stack gap={3} className="folded">{says && <Text as="pre" size="sm" mono>{leave!.what}</Text>}{says && facts}{why.raw && <Text as="p" size="sm" tone="subtle">{why.raw}</Text>}{opens && <Whole asked={asked} shown={body.detail} folder={folder} />}</Stack> : opens && <Whole asked={asked} shown={body.detail} folder={folder} />}
     // Words in place of a choice are no permission.
     onAnswer={({ choice = once, note }) => { if (subject?.kind === "url" && opensPage(choice)) window.open(subject.url); return answer(wait, "Approval", { optionId: choice, ...note && body.declineFeedback && choice === once && { feedback: note } }); }}>
-    {one && one.rest.length > 0 && <Facts items={one.rest.map(({ name, value }) => ({ term: nameOf(name, say), key: name, value: <Text as="pre" size="sm" mono>{value.length > brief ? `${value.slice(0, brief)}…` : value}</Text> }))} />}
+    {says ? <Text as="p" size="sm" tone="subtle">{say.leave.byThem}</Text> : facts}
     {one?.cut !== undefined && <Text as="p" size="sm" tone="warning">{say.waiting.cut(one.cut)}</Text>}
   </PermissionRequest>;
 }

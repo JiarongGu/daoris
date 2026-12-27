@@ -119,6 +119,11 @@ export const INSTEAD: readonly Instead[] = [
     why: 'a night\'s question is made without a word of whose night it is',
     adds: ['WHOSE']
   },
+  {
+    theirs: 'src/main/claude/structured/permissions/claude-attachment-folder-grant.ts',
+    ours: 'folder-at-hand.ts',
+    why: 'a companion works from their own home, and nobody tells Claude of the folder the person chose for the work: it would ask before it looks at each file there'
+  },
   // What Orca does with the person's own folders, and what it starts.
   {
     theirs: 'node:os',
