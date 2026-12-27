@@ -31,7 +31,7 @@ async function open({ lists, maker = "claude", model, effort, standing, busy = f
     if (name === "companion.list") return withThem.map(maker => ({ id: maker, name: maker, maker, nature: "", chats: [] }));
     if (name === "project.list") return { projects: [] };
     if (name === "orca.call") return { groups: [] };
-    if (name === "makers.list") return Object.keys(lists).map(agent => ({ agent, name: agent, permissions: [] }));
+    if (name === "makers.list") return Object.keys(lists).map(agent => ({ agent, name: agent, permissions: [], accounts: signedIn.includes(agent) }));
     if (name === "accounts.subscribe") return accounts();
     if (name !== "makers.models") return {};
     asked.push(params);
