@@ -1,21 +1,21 @@
 // What waits for the person, as a card they can answer where it stands: over the box of its conversation, or in the inbox.
 import { Fragment, useMemo, type ReactNode } from "react";
-import type { Detail } from "../../../../../host/src/turns.ts";
+import type { Approval, Item, Question } from "@daoris/refs/orca";
 import { MessageDiff, type PermissionData } from "@daoris/ui/conversation";
 import { Facts, Stack, Text } from "@daoris/ui/foundation";
 import { PermissionRequest, QuestionRequest, type QuestionAnswer } from "@daoris/ui/prompt";
-import { givenTo, leaveOf } from "../core/calls.ts";
+import { givenTo, leaveIn, leaveOf } from "../core/calls.ts";
 import { keep, kept, useKept } from "../core/kept.ts";
 import { usePeople } from "../core/people.ts";
-import { call, useStore, type Waiting } from "../core/store.ts";
+import { askedAbout, type Asked } from "../core/questions.ts";
+import { act, useStore, type Waiting } from "../core/store.ts";
 import { useSay, type Say } from "../core/words.ts";
 
-type Leave = Extract<Detail, { kind: "leave" }>;
 /** What is longer is told by its beginning on the card, and whole below it. */
 const brief = 240;
 const nameOf = (name: string, say: Say) => say.waiting.given[name] ?? (name || say.waiting.all);
 
-function Whole({ detail: { calls, certain, shown }, folder }: { detail: Leave; folder: string }) {
+function Whole({ asked: { calls, certain }, shown, folder }: { asked: Asked; shown: string | null; folder: string }) {
   const say = useSay();
   return <Stack gap={3}>
     {!certain && <Text tone="warning">{say.waiting.unsure}</Text>}
@@ -29,27 +29,37 @@ function Whole({ detail: { calls, certain, shown }, folder }: { detail: Leave; f
 }
 
 /** An answer that was begun is kept as a draft is, until nothing waits for it. */
-function useReply(seq: number) {
-  const [replies] = useKept("replies"), reply = replies[seq];
-  return { reply, write: (next: QuestionAnswer | undefined) => { const { [seq]: _, ...rest } = kept("replies"); keep("replies", next ? { ...rest, [seq]: next } : rest); } };
+function useReply(id: string) {
+  const [replies] = useKept("replies"), reply = (of: string) => replies[`${id}/${of}`];
+  return { reply, write: (of: string, next: QuestionAnswer | undefined) => { const { [`${id}/${of}`]: _, ...rest } = kept("replies"); keep("replies", next ? { ...rest, [`${id}/${of}`]: next } : rest); } };
+}
+const none: readonly Item[] = [];
+
+interface CardProps { wait: Waiting; more?: number; about?: ReactNode; overComposer?: boolean; drafted?: boolean }
+export const WaitingCard = (props: CardProps) => props.wait.item.body.kind === "question" ? <Asks {...props} body={props.wait.item.body} /> : <Leave {...props} item={props.wait.item as Item & { body: Approval }} />;
+
+const answer = ({ item, seat }: Waiting, kind: "Approval" | "Question", fields: object) => act(`respondTo${kind}`, seat.session, { itemId: item.itemId, expectedRevision: item.revision, ...fields });
+
+function Asks({ wait, overComposer, body: { question, questions, options, freeTextQuestionId } }: CardProps & { body: Question }) {
+  const from = usePeople().seat(wait.seat), { reply, write } = useReply(wait.id), asked = questions ?? [{ id: "q1", question, options, freeTextQuestionId }];
+  return <QuestionRequest overComposer={overComposer} questions={asked.map(one => ({ id: one.id, from, title: one.question, state: "waiting", options: one.options.map(({ id, label }) => ({ id, label })), open: !one.options.length || !!one.freeTextQuestionId }))}
+    answers={Object.fromEntries(asked.flatMap(({ id }) => { const given = reply(id); return given ? [[id, given]] : []; }))} onAnswersChange={given => { for (const { id } of asked) write(id, given[id]); }}
+    onSubmit={given => answer(wait, "Question", { answers: asked.map(({ id }) => { const { options = [], text } = given[id] ?? {}; return { questionId: id, optionIds: [...options], ...!options.length && text && { other: text } }; }) })} />;
 }
 
-export function WaitingCard({ wait, more, about, overComposer, drafted }: { wait: Waiting; more?: number; about?: ReactNode; overComposer?: boolean; drafted?: boolean }) {
-  const say = useSay(), people = usePeople(), room = useStore(state => state.rooms.find(({ seats }) => seats.some(({ id }) => id === wait.from))), seat = room?.seats.find(({ id }) => id === wait.from), folder = room?.folder ?? "", { reply, write } = useReply(wait.seq);
-  const from = useMemo(() => seat ? people.seat(seat) : { id: String(wait.from), name: wait.name }, [seat, people, wait]), detail = wait.detail as Detail | undefined;
-  const answer = (given: { choice?: string; text?: string }) => call("person.answer", { question: wait.seq, ...given });
-  if (detail?.kind !== "leave") return <QuestionRequest overComposer={overComposer} questions={[{ id: String(wait.seq), from, title: wait.text, state: "waiting", options: wait.options?.map(({ id, label }) => ({ id, label })) ?? [], open: !wait.options?.length || detail?.open }]}
-    answers={reply ? { [wait.seq]: reply } : {}} onAnswersChange={given => write(given[wait.seq])} onSubmit={async given => { const { options: [choice], text } = given[wait.seq]!; await answer(choice === undefined ? { text } : { choice }); }} />;
-  const [only] = detail.calls, one = only && detail.calls.length === 1 ? givenTo(only.name, only.input, folder) : undefined, refuses = new Set(detail.refusals), leave = leaveOf(detail, folder);
+function Leave({ wait, more, about, overComposer, drafted, item }: CardProps & { item: Item & { body: Approval } }) {
+  const say = useSay(), { seat, room } = wait, { body } = item, from = usePeople().seat(seat), rows = useStore(state => state.sessions[seat.session]) ?? none, { reply, write } = useReply(wait.id), folder = seat.folder || room.folder, asked = useMemo(() => askedAbout(item, rows), [item, rows]);
+  const [only] = asked.calls, one = only && asked.calls.length === 1 ? givenTo(only.name, only.input, folder) : undefined, leave = leaveOf({ ...leaveIn(body), ...asked.command !== undefined && { command: asked.command } }, folder);
   const permission: PermissionData = {
-    id: String(wait.seq), from, title: one?.kind === "tool" ? say.leave.may.tool : leave ? say.leave.may[leave.kind] : wait.text.split("\n")[0]!, reason: detail.reason, state: "waiting", call: one ? { kind: one.kind, target: one.target } : detail.command ? { kind: "command", target: detail.command } : undefined,
-    choices: wait.options?.map(({ id, label }) => ({ id, label: say.leave.answers[label] ?? label, effect: refuses.has(id) ? "refuse" : "allow" })),
+    id: wait.id, from, title: one?.kind === "tool" ? say.leave.may.tool : leave ? say.leave.may[leave.kind] : body.title.split("\n")[0]!, reason: body.decisionReason, state: "waiting", call: one ? { kind: one.kind, target: one.target } : asked.command ? { kind: "command", target: asked.command } : undefined,
+    choices: body.options.map(({ id, label, intent }) => ({ id, label: say.leave.answers[label] ?? label, effect: intent?.startsWith("allow") ? "allow" : "refuse" })),
   };
   // All that is asked for stands on the card, but for what a file would hold and what is long. That is opened on it.
-  const opens = !detail.certain || !!one?.changes.length || one?.rest.some(({ value }) => value.length > brief);
-  return <PermissionRequest permission={permission} waiting={more} about={about} overComposer={overComposer} drafted={drafted} note={reply?.text ?? ""} onNoteChange={text => write(text ? { options: [], text } : undefined)} details={opens && detail.calls.length > 0 && <Whole detail={detail} folder={folder} />} onAnswer={({ choice, note }) => answer({ choice, text: note })}>
+  const opens = !asked.certain || !!one?.changes.length || one?.rest.some(({ value }) => value.length > brief), once = body.options.find(({ intent }) => intent === "reject_once")?.id;
+  return <PermissionRequest permission={permission} waiting={more} about={about} overComposer={overComposer} drafted={drafted} note={reply("")?.text ?? ""} onNoteChange={text => write("", text ? { options: [], text } : undefined)} details={opens && asked.calls.length > 0 && <Whole asked={asked} shown={body.detail} folder={folder} />}
+    // Words in place of a choice are no permission.
+    onAnswer={({ choice = once, note }) => answer(wait, "Approval", { optionId: choice, ...note && body.declineFeedback && choice === once && { feedback: note } })}>
     {one && one.rest.length > 0 && <Facts items={one.rest.map(({ name, value }) => ({ term: nameOf(name, say), key: name, value: <Text as="pre" size="sm" mono>{value.length > brief ? `${value.slice(0, brief)}…` : value}</Text> }))} />}
     {one?.cut !== undefined && <Text as="p" size="sm" tone="warning">{say.waiting.cut(one.cut)}</Text>}
-    {wait.notes.map(({ name, text }) => <Text key={name} as="p" size="sm"><b>{say.waiting.said(name)}</b> {text}</Text>)}
   </PermissionRequest>;
 }

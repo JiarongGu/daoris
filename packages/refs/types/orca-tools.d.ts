@@ -27,6 +27,10 @@ export declare function nativeChatEditFilePatchText(lines: readonly EditLine[]):
 export declare function nativeChatTaskListTool(name: string): string | null
 export declare function normalizeNativeChatTaskList(name: string, input: unknown): { tasks: { content: string; activeForm?: string; status: 'pending' | 'in_progress' | 'completed' | 'skipped' | 'failed' }[] } | null
 
+/** A picture is named by its path on this computer. */
+export declare function structuredAgentSessionSendBody(text: string, pictures: readonly { path: string }[]): { kind: 'message'; role: 'user'; blocks: readonly { type: string; text?: string; path?: string }[] }
+export declare function toolCallHasSideEffects(name: string, input: unknown): boolean
+
 export declare function normalizeToolInput(input: unknown): unknown
 export declare function toolFilePath(input: unknown): string | null
 export declare function toolInputCommand(input: unknown): string | null

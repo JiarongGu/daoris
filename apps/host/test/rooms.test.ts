@@ -3,10 +3,10 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
-import { lines, openHost, place, until } from './host.ts'
+import { addAccount, lines, openHost, place, until } from './host.ts'
 
 type Host = Awaited<ReturnType<typeof openHost>>
-const played = (at: (...path: string[]) => string) => ({ STAND_IN_SCRIPT: join(import.meta.dirname, 'acts.mjs'), STAND_IN_LOG: at('acts.jsonl') })
+const played = (at: (...path: string[]) => string) => ({ STAND_IN_SCRIPT: join(import.meta.dirname, 'acts.mjs'), STAND_IN_LOG: at('acts.jsonl'), STAND_IN_PERSON: at('person.txt') })
 
 async function openRoom(host: Host, ...who: [name: string, agent: string][]) {
   const bots: Record<string, any> = {}
@@ -43,6 +43,20 @@ describe('a room', { concurrency: true, timeout: 90_000 }, () => {
     await host.close()
   })
 
+  test('a companion hands work to a helper with the `orca` command, the arrangement says whose agent that is, and what came of it wakes them', async (t) => {
+    const at = place('room-helper'), host = await openHost(t, at, played(at))
+    await host.call('project.open', { path: at('workspace') })
+    for (const agent of ['claude', 'codex']) await addAccount(host, at, agent, 'one@example.invalid')
+    const { id: botId } = await host.call('companion.add', { name: 'Ann', maker: 'claude', nature: 'Calm.' }), { sessionId } = await host.orca('bots.chat.open', { botId })
+    await host.follow(sessionId)
+    const start = (more: string) => host.say(sessionId, `RUN[orca orchestration worker-start --worktree name:workspace ${more}--task-title notice --spec "The notice"]`)
+    const helpers = () => lines(at('acts.jsonl')).filter(({ cwd, heard }) => cwd === at('workspace') && heard.includes('The notice'))
+    await start('--agent codex ')
+    assert.equal((await until('the helper to be told', () => helpers()[0], 30_000)).agent, 'codex')
+    await until('Ann to hear of it', () => lines(at('acts.jsonl')).find(({ heard, cwd }) => cwd?.endsWith('ann') && !heard.includes('RUN[') && /notice/.test(heard)), 30_000)
+    await host.close()
+  })
+
   test('stopped, all of them stop', async (t) => {
     const at = place('room-stops'), host = await openHost(t, at, played(at)), room = await openRoom(host, ['Ann', 'claude'], ['Kai', 'codex'])
     await room.say('@Ann @Kai SLOWLY')
@@ -59,7 +73,7 @@ describe('a room', { concurrency: true, timeout: 90_000 }, () => {
     const at = place('room-arranged'), host = await openHost(t, at, played(at)), room = await openRoom(host, ['Ann', 'claude'], ['Kai', 'codex'])
     await room.say('one')
     const [usual] = await room.answers(1)
-    await host.call('arrangement.choose', { name: 'turns' })
+    await host.call('settings.change', { arrangement: 'turns' })
     for (const [n, words] of ['two', 'three', 'four'].entries()) {
       await room.say(words)
       await room.answers(n + 2)
@@ -70,7 +84,7 @@ describe('a room', { concurrency: true, timeout: 90_000 }, () => {
     assert.deepEqual(all.slice(1), ['Ann: claude heard: two', 'Kai: codex heard: three', 'Ann: claude heard: four', 'Ann: claude heard: @Ann five'])
     await host.close()
     const again = await openHost(t, at, played(at))
-    assert.equal((await again.call('arrangement.read')).arrangement, 'turns')
+    assert.equal((await again.call('settings.read')).arrangement, 'turns')
     await again.close()
   })
 })

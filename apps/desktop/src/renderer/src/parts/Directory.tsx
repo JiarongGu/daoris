@@ -1,16 +1,16 @@
-// Whom new work is with: companions and roles in one place, looked through and chosen at once. And the way in for somebody who
-// has not signed in anywhere yet.
+// Whom new work is with: the companions, looked through and chosen at once. With several it is a room of theirs. And the way in for somebody who has not
+// signed in anywhere yet.
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { SearchField } from "@daoris/ui/forms";
-import { Avatar, Button, Row, Segments, Stack, Text, TextButton } from "@daoris/ui/foundation";
+import { Avatar, Button, Row, Stack, Text, TextButton } from "@daoris/ui/foundation";
 import { Dialog } from "@daoris/ui/navigation";
-import { RecipientParts, RecipientSeats, type Recipient } from "@daoris/ui/prompt";
-import { startWith, useDesk, type Chosen } from "../core/desk.ts";
+import { RecipientSeats, type Recipient } from "@daoris/ui/prompt";
+import { startWith, useDesk } from "../core/desk.ts";
 import { agentOf, makerName, usePeople } from "../core/people.ts";
-import { call, readCast, useStore } from "../core/store.ts";
+import { call, readCompanions, useStore } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
 
-/** What stands under the box until there is an account, and whether the team can be given anything. */
+/** What stands under the box until there is an account, and whether anybody can be given anything. */
 export function useSignIn(): { offers: ReactNode; ready: boolean } {
   const say = useSay(), { go } = useDesk(), accounts = useStore(state => state.accounts), makers = useStore(state => state.makers), show = () => go({ to: "settings", section: "accounts" });
   if (accounts.some(({ accounts }) => accounts.some(({ needsSignIn }) => !needsSignIn))) return { offers: undefined, ready: true };
@@ -21,45 +21,21 @@ export function useSignIn(): { offers: ReactNode; ready: boolean } {
     <TextButton onClick={show}>{say.start.manage}</TextButton></Row> };
 }
 
-/** Everybody there is, as the lists that offer them want it. */
-export function useRecipients() {
-  const people = usePeople(), cast = useStore(state => state.cast)!, say = useSay();
-  const companions = cast.companions.map((one): Recipient & { companion: number } => ({ who: people.companion(one), duty: one.nature, note: say.people.companion, companion: one.id }));
-  const roles = cast.roles.map((one): Recipient & { role: number } => ({ who: people.role(one), duty: one.work.split("\n")[0], note: agentOf(people.role(one)), alone: true, role: one.id }));
-  return { companions, roles };
-}
-
 export function Directory({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const say = useSay(), { start, go } = useDesk(), { companions, roles } = useRecipients(), cast = useStore(state => state.cast)!;
-  const [group, show] = useState<"all" | "companions" | "roles">("all"), [query, seek] = useState("");
-  const usual = (companion: number) => cast.projects.find(({ id }) => id === start.place?.project)?.companions?.find(one => one.companion === companion)?.role ?? cast.roles[0]?.id;
-  const visible = ({ who, duty, note }: Recipient) => [who.name, who.role, who.maker, who.model, duty, note].join("\n").toLowerCase().includes(query.trim().toLowerCase());
-  const mates = companions.filter(visible), parts = roles.filter(visible), shown: Recipient[] = [...group === "roles" ? [] : mates, ...group === "companions" ? [] : parts];
-  const chosen = start.people.flatMap(({ companion, role }) => (companion === undefined ? roles.find(one => one.role === role) : companions.find(one => one.companion === companion))?.who.id ?? []);
-  const choose = (ids: string[]) => startWith({ people: ids.flatMap((id): Chosen[] => {
-    const mate = companions.find(({ who }) => who.id === id), part = roles.find(({ who }) => who.id === id), role = mate && (start.people.find(one => one.companion === mate.companion)?.role ?? usual(mate.companion));
-    return part ? [{ role: part.role }] : mate ? [{ companion: mate.companion, role }] : [];
-  }) });
-  const come = start.people.flatMap(({ companion, role }) => { const mate = companions.find(one => one.companion === companion); return mate && role !== undefined ? [{ who: mate.who, part: cast.roles.find(({ id }) => id === role)?.name ?? "" }] : []; });
-  const wanted = query.trim(), isNew = !!wanted && group !== "roles" && !companions.some(({ who }) => who.name.toLowerCase() === wanted.toLowerCase());
+  const say = useSay().people, people = usePeople(), { start, go } = useDesk(), companions = useStore(state => state.companions), [query, seek] = useState("");
+  const all = companions.map((one): Recipient & { companion: string } => ({ who: people.companion(one), duty: one.nature.split("\n")[0], note: agentOf(people.companion(one)), companion: one.id })), wanted = query.trim();
+  const shown = all.filter(({ who, duty, note }) => [who.name, duty, note].join("\n").toLowerCase().includes(wanted.toLowerCase())), chosen = start.people.flatMap(id => all.find(({ companion }) => companion === id)?.who.id ?? []), isNew = !!wanted && !all.some(({ who }) => who.name.toLowerCase() === wanted.toLowerCase());
+  const choose = (ids: string[]) => startWith({ people: ids.flatMap(id => all.find(({ who }) => who.id === id)?.companion ?? []) }), manage = (id?: string) => { onClose(); go({ to: "settings", section: "companions", id }); };
   /** Written on the spot, there is one more, and it is with them. */
-  const create = async () => { const { id } = await call("companion.add", { name: wanted, nature: "" }); await readCast(); startWith({ people: [...start.people, { companion: id, role: usual(id) }] }); seek(""); };
+  const create = async () => { const { id } = await call("companion.add", { name: wanted }); await readCompanions(); startWith({ people: [...start.people, id] }); seek(""); };
   const keyed = (event: KeyboardEvent) => { if (event.key !== "Enter" || event.nativeEvent.isComposing) return; if (shown[0]) { event.preventDefault(); if (chosen.length) onClose(); else choose([shown[0].who.id]); } else if (isNew) { event.preventDefault(); void create(); } };
-  const manage = () => { onClose(); go({ to: "settings", section: group === "companions" ? "companions" : "roles" }); };
-  return <Dialog open={open} width="lg" title={say.people.title} onOpenChange={onClose} footerStart={<TextButton tone="neutral" onClick={() => { startWith({ people: [] }); onClose(); }}>{say.people.team}</TextButton>}
-    footer={<Button variant="solid" onClick={onClose}>{say.people.done}</Button>}>
+  return <Dialog open={open} width="lg" title={say.title} onOpenChange={onClose} footerStart={<TextButton tone="neutral" onClick={() => { startWith({ people: [] }); onClose(); }}>{say.alone}</TextButton>}
+    footer={<Button variant="solid" onClick={onClose}>{say.done}</Button>}>
     <Stack gap={4}>
-      <SearchField block autoFocus label={say.people.search} value={query} onChange={seek} onKeyDown={keyed} />
-      <Row justify="between" wrap>
-        <Segments size="sm" label={say.people.title} value={group} onChange={show} options={[{ value: "all", label: `${say.people.all} ${mates.length + parts.length}` }, { value: "companions", label: `${say.people.companions} ${mates.length}` }, { value: "roles", label: `${say.people.roles} ${parts.length}` }]} />
-        <Row>{come.length > 0 && <RecipientParts people={come} parts={roles} onChange={(id, part) => {
-          const mate = companions.find(({ who }) => who.id === id), role = cast.roles.find(({ name }) => name === part);
-          if (mate && role) startWith({ people: start.people.map(one => one.companion === mate.companion ? { ...one, role: role.id } : one) });
-        }} />}<Button size="sm" variant="ghost" icon="sliders" onClick={manage}>{say.people.manage}</Button></Row>
-      </Row>
-      {shown.length ? <RecipientSeats grid label={say.people.title} people={shown} value={chosen} activePart={start.people[0]?.companion === undefined ? cast.roles.find(({ id }) => id === start.people[0]?.role)?.name : undefined} onChange={choose} /> : <Text tone="subtle">{say.people.none}</Text>}
-      {isNew && <Row><Button size="sm" icon="heart" action={create}>{say.people.create(wanted)}</Button></Row>}
-      <Row><TextButton icon="plus" onClick={() => { onClose(); go({ to: "settings", section: "companions", id: 0 }); }}>{say.people.addCompanion}</TextButton><TextButton icon="plus" onClick={() => { onClose(); go({ to: "settings", section: "roles", id: 0 }); }}>{say.people.addRole}</TextButton></Row>
+      <SearchField block autoFocus label={say.search} value={query} onChange={seek} onKeyDown={keyed} />
+      {shown.length ? <RecipientSeats grid label={say.title} people={shown} value={chosen} onChange={choose} /> : <Text tone="subtle">{say.none}</Text>}
+      {isNew && <Row><Button size="sm" icon="heart" action={create}>{say.create(wanted)}</Button></Row>}
+      <Row><TextButton icon="plus" onClick={() => manage("new")}>{say.addCompanion}</TextButton><TextButton icon="sliders" onClick={() => manage()}>{say.manage}</TextButton></Row>
     </Stack>
   </Dialog>;
 }

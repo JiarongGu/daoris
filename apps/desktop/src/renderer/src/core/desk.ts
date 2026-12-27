@@ -2,26 +2,27 @@
 import { createContext, use } from "react";
 import type { ConversationListItem, ReadingPlace } from "@daoris/ui/conversation";
 import { draftText, isBlank, type PromptDraft } from "@daoris/ui/prompt";
+import { structuredAgentSessionSendBody } from "@daoris/refs/orca-tools";
+import { imageType } from "@daoris/documents";
 import { wantOf } from "./calls.ts";
-import { keep, kept } from "./kept.ts";
+import { keep, kept, type Marks } from "./kept.ts";
 import type { People } from "./people.ts";
-import { choiceFor } from "./running.ts";
-import { call, now, readCast, type Choice, type Room, type Seat, type State, type Waiting } from "./store.ts";
+import { act, call, now, orca, readCompanions, readProjects, type Choice, type Room, type Seat, type State, type Waiting } from "./store.ts";
+import { withFiles } from "./talk.ts";
 import type { Say } from "./words.ts";
 
 export type Stop =
   | { to: "start" | "home" | "inbox" | "members" }
-  | { to: "room"; room: number; /** The line to stand at. */ entry?: string }
-  | { to: "settings"; section?: string; /** The one of its kind that is open there. */ id?: number; /** The account to stand at. */ account?: string };
+  | { to: "room"; room: string; /** The line to stand at. */ entry?: string }
+  | { to: "settings"; section?: string; /** The one of its kind that is open there, or `new`. */ id?: string; /** The account to stand at. */ account?: string };
 
-/** Whom a new conversation is with. A companion comes in a role, unless there is none yet; a role can come by itself. */
-export interface Chosen { companion?: number | undefined; role?: number | undefined }
 /** What new work begins with, beside its words. */
 export interface Start {
-  people: readonly Chosen[];
-  /** A project there is, or a folder or a name for a new one. */
-  place?: { project?: number; folder?: string; name?: string };
-  /** What the first of them is to run on, where that is not as its role says, and what all of them may do. */
+  /** The companions it is with, by id. With none it is an agent's of whichever maker was chosen. */
+  people: readonly string[];
+  /** A project there is, or a folder for a new one. */
+  place?: { project?: string; folder?: string };
+  /** What an agent alone is to run on, and what it may do. */
   choice?: Choice;
 }
 
@@ -39,7 +40,7 @@ export const DeskContext = createContext<Desk | null>(null);
 export const useDesk = () => use(DeskContext)!;
 
 export const baseName = (path: string) => path.replace(/[\\/]+$/, "").split(/[\\/]/).at(-1) || path;
-export const roomDraft = (room: number) => `room/${room}`;
+export const roomDraft = (room: string) => `room/${room}`;
 export const setDraft = (id: string, draft: PromptDraft) => {
   const { [id]: _, ...rest } = kept("drafts");
   keep("drafts", isBlank(draft) ? rest : { ...rest, [id]: draft });
@@ -47,22 +48,24 @@ export const setDraft = (id: string, draft: PromptDraft) => {
 /** Changes that much of what new work is to begin with. The rest stays, as its words do, until it has begun. */
 export const startWith = (change: Partial<Start>) => keep("start", { ...kept("start"), ...change });
 export const setPlace = (id: string, place: ReadingPlace) => keep("places", { ...kept("places"), [id]: place });
+/** What the person has marked a conversation with: pinned, put away, or read up to when. */
+export const mark = (ids: readonly string[], what: Marks) => keep("marks", { ...kept("marks"), ...Object.fromEntries(ids.map(id => [id, { ...kept("marks")[id], ...what }])) });
 
-/** What a room is called: as the person named it, or what it is about, or how it began. */
+/** What a conversation is called: as the person or Orca named it, or how it began. */
 export function titleOf(room: Room | undefined): string {
-  const [line] = (room?.name ?? room?.title ?? (room?.first?.text || baseName(room?.first?.files?.[0] ?? ""))).trim().split("\n");
+  const [line] = (room?.name || room?.first || "").trim().split("\n");
   return line!.length > 80 ? `${line!.slice(0, 80)}…` : line!;
 }
-
-export const waitsIn = (room: Room, waiting: readonly Waiting[]) => waiting.filter(({ from }) => room.seats.some(({ id }) => id === from));
-export const isUnread = ({ last, read }: Room, person: number | undefined) => !!last && last.from !== person && last.seq > (read ?? 0);
+export const waitsIn = (room: Room, waiting: readonly Waiting[]) => waiting.filter(one => one.room.id === room.id);
+/** What was there before this window kept any marks is not new. */
+export const isUnread = ({ id, last, seats }: Room, marks: Readonly<Record<string, Marks>>) => !!last?.text && !seats.some(({ since }) => since !== undefined) && last.at > (marks[id]?.read ?? kept("since"));
 
 /** When somebody whose accounts are used up goes on. */
-export function heldUntil({ until }: NonNullable<Seat["waits"]>, say: Say) {
-  if (until === null) return say.talk.waitsAny;
-  const far = until - Date.now() > 86_400_000;
+export function heldUntil(waits: NonNullable<Seat["waits"]>, say: Say) {
+  const until = goesOnAt(waits), far = until - Date.now() > 86_400_000;
   return say.talk.waits(new Intl.DateTimeFormat(document.documentElement.lang, { hour: "2-digit", minute: "2-digit", ...far && { month: "short", day: "numeric" } }).format(until));
 }
+export const goesOnAt = ({ switchResetAt = Infinity, continueAt, resetsAt }: NonNullable<Seat["waits"]>) => Math.min(switchResetAt, continueAt ?? resetsAt);
 
 /** How a room stands. Where everybody at work in it waits for an account, `held` says until when. */
 function standsAt({ seats, last }: Room, asked: boolean) {
@@ -71,40 +74,52 @@ function standsAt({ seats, last }: Room, asked: boolean) {
 }
 
 /** A room as a line of the list. */
-export function itemOf(room: Room, { waiting, cast }: Pick<State, "waiting" | "cast">, people: People, drafts: Readonly<Record<string, PromptDraft>>, say: Say): ConversationListItem {
-  const [asks] = waitsIn(room, waiting), draft = drafts[roomDraft(room.id)], { state, held } = standsAt(room, !!asks);
+export function itemOf(room: Room, { waiting }: Pick<State, "waiting">, marks: Readonly<Record<string, Marks>>, people: People, drafts: Readonly<Record<string, PromptDraft>>, say: Say): ConversationListItem {
+  const [asks] = waitsIn(room, waiting), draft = drafts[roomDraft(room.id)], { state, held } = standsAt(room, !!asks || room.seats.some(({ asks }) => asks)), { pinned, archived } = marks[room.id] ?? {};
   return {
-    id: String(room.id), title: titleOf(room), at: room.last?.at, project: room.project === undefined ? undefined : String(room.project), pinned: room.pinned, archived: room.archived,
-    state, now: asks ? wantOf(asks, room.folder, say) : held ? heldUntil(held, say) : undefined, preview: room.last?.text, unread: isUnread(room, cast?.person) ? 1 : 0, draft: !!draft, draftText: draft && draftText(draft), participants: room.seats.map(people.seat),
+    id: room.id, title: titleOf(room), at: room.last?.at, project: room.project, pinned, archived,
+    state, now: asks ? wantOf(asks, room.folder, say) : held ? heldUntil(held, say) : undefined, preview: room.last?.text, unread: isUnread(room, marks) ? 1 : 0, draft: !!draft, draftText: draft && draftText(draft), participants: room.seats.map(people.seat),
   };
 }
 
-/** The first role and whoever it asks first. Where there are none yet they are made: one who does it, and one with another maker who checks it. */
-async function teamOf(say: Say): Promise<Partial<Chosen>[]> {
-  const { cast, accounts } = now(), [lead, second] = cast!.roles;
-  if (lead) {
-    const { askFirst } = lead;
-    if (askFirst === undefined) return [{ role: lead.id }];
-    return [{ role: lead.id }, cast!.roles.some(({ id }) => id === askFirst) ? { role: askFirst } : { companion: askFirst, role: second?.id ?? lead.id }];
-  }
-  const signedIn = accounts.filter(({ accounts }) => accounts.some(({ needsSignIn }) => !needsSignIn)).map(({ agent }) => agent), does = signedIn[0] ?? "claude";
-  // In this order: the first role is the one who leads the next time too.
-  const { id: write } = await call("role.add", { name: say.team.lead, work: say.team.leadWork, maker: does });
-  const { id: check } = await call("role.add", { name: say.team.check, work: say.team.checkWork, maker: signedIn[1] ?? does });
-  await call("role.change", { id: write, askFirst: check });
-  return [{ role: write }, { role: check }];
-}
+export const rename = async ({ id, group }: Room, name: string) => { await (group ? orca("bots.groups.update", { groupId: id, revision: group.revision, name }) : orca("agentSession.rename", { sessionId: id, title: name })); };
 
-/** Opens a room and says the first words there. Where nobody was chosen the first of those present does it, and has the others to ask. */
-export async function begin(text: string, files: readonly string[], { people, place: { project, folder, name } = {}, choice }: Start, say: Say): Promise<number> {
-  const { cast } = now();
-  if (folder) project = cast!.projects.find(one => one.folder === folder)?.id ?? (await call("project.add", { name: baseName(folder), folder })).id;
-  else if (name) project = (await call("project.add", { name })).id;
-  const usual = cast!.projects.find(({ id }) => id === project)?.companions ?? [], whole = people.every(({ role }) => role !== undefined);
-  // A companion for whom there is no role yet comes in the first one.
-  const team = people.length ? whole ? [] : await teamOf(say) : usual.length ? usual : await teamOf(say), asked = people.map(one => ({ ...one, role: one.role ?? team[0]!.role }));
-  const { id: room, seats } = await call("room.open", { project, seats: [...asked, ...asked.length ? team.slice(1) : team].map((one, at) => ({ ...one, choice: choiceFor(at, choice) })) });
-  await call("room.say", { room, text, ...files.length && { files: [...files] }, ...asked.length && whole ? {} : { to: seats.slice(0, asked.length || 1).map(({ id }) => id) } });
-  await readCast();
-  return room;
+/** Pictures are shown to an agent, and any other file it is told of by where it is. */
+const parted = (files: readonly string[]) => ({ pictures: files.filter(path => imageType(path)), rest: files.filter(path => !imageType(path)) });
+/** Says something there. `to` are the companions it is for where there are several, and `queue` has it wait until the turn at hand is over. */
+export async function speak(room: Pick<Room, "id" | "group" | "seats">, text: string, files: readonly string[], { to = [], queue = false, next }: { to?: readonly string[]; queue?: boolean; /** Another maker's agent is to take over with these words. */ next?: Choice | undefined } = {}) {
+  const { pictures, rest } = parted(files), words = withFiles(text, rest);
+  if (!room.group) return act("send", room.id, { body: structuredAgentSessionSendBody(words, pictures.map(path => ({ path }))), ...queue && { delivery: "queue-if-active" }, ...next && { targetSelection: { agent: next.maker, options: optionsOf(next, false), ...next.permissions && { permissionMode: next.permissions } } } });
+  // Named by the person here, they are named in the words, as Orca has it.
+  const names = to.flatMap(id => room.seats.find(({ companion }) => companion === id)?.name ?? []), said = names.length && !names.some(name => words.includes(`@${name}`)) ? `${names.map(name => `@${name}`).join(" ")} ${words}` : words;
+  const { groups } = await orca<{ groups: NonNullable<Room["group"]>[] }>("bots.groups.list"), { revision } = groups.find(({ id }) => id === room.id)!;
+  return orca("bots.groups.send", { groupId: room.id, revision, messageId: crypto.randomUUID(), text: said, followUps: queue ? "queue" : "steer", ...pictures.length && { images: pictures } });
 }
+export const optionsOf = ({ model, effort, permissions }: Choice, withPermissions = true) => ({ ...model && { model }, ...effort && { effort }, ...withPermissions && permissions && { permissionMode: permissions } });
+
+/** Begins it, and says the first words there. With several companions it is a room of theirs, and with one a new conversation with them. */
+export async function begin(text: string, files: readonly string[], { people, place: { project, folder } = {}, choice = {} }: Start, say: Say): Promise<string> {
+  const opened = folder ? await call("project.open", { path: folder }) : undefined, { projects, home } = now(), at = opened ? undefined : projects.find(({ id }) => id === project), workspace = opened?.workspace ?? (at ?? home)!.workspaces.find(({ isMain }) => isMain)!.id;
+  if (opened) await readProjects();
+  if (!people.length) {
+    const id = crypto.randomUUID(), agent = choice.maker ?? usualMaker();
+    await act("create", id, { worktree: `id:${workspace}`, agent, options: optionsOf({ ...choice, permissions: choice.permissions ?? now().settings?.permissions }) });
+    await speak({ id, seats: [] }, text, files);
+    return id;
+  }
+  // A companion works from their own home, so they are told where this is to be done.
+  const path = folder ?? at?.folder, about = (id: string) => { const its = opened?.project ?? at?.id; if (its !== undefined) mark([id], { project: its }); }, words = path ? `${say.talk.inFolder(path)}\n\n${text}` : text;
+  if (people.length === 1) {
+    const { sessionId } = await orca<{ sessionId: string }>("bots.session.start", { botId: people[0] });
+    about(sessionId);
+    await speak({ id: sessionId, seats: [] }, words, files);
+    await readCompanions();
+    return sessionId;
+  }
+  const { group } = await orca<{ group: NonNullable<Room["group"]> }>("bots.groups.create", { name: text.trim().split("\n")[0]!.slice(0, 40) || say.talk.room, botIds: people });
+  about(group.id);
+  await speak({ id: group.id, group, seats: [] }, words, files);
+  return group.id;
+}
+/** The first maker somebody is signed in with. */
+export const usualMaker = () => now().accounts.find(({ accounts }) => accounts.some(({ needsSignIn }) => !needsSignIn))?.agent ?? "claude";

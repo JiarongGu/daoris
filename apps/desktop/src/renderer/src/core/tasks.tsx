@@ -1,12 +1,12 @@
 // What goes on beside the turns of those in a room: the commands they left running, and the helpers they sent off. Each stands with
 // the results, and goes on when the answer is there.
 import type { ChildWork, Item } from "@daoris/refs/orca";
-import { callOf, commandOf, nameOf } from "../../../../../host/src/commands.ts";
+import { callOf, commandOf, nameOf } from "./commands.ts";
 import { ConversationFlow, type ConversationWords } from "@daoris/ui/conversation";
 import type { OutputItem, OutputState, OutputTurn } from "@daoris/ui/outputs";
 import { briefly } from "./calls.ts";
 import { doing, entriesFrom } from "./talk.ts";
-import { call, now, type Seat, type State } from "./store.ts";
+import { act, now, type Seat, type State } from "./store.ts";
 import type { Say } from "./words.ts";
 
 interface Around { turns: readonly OutputTurn[]; folder: string; say: Say; words: ConversationWords }
@@ -30,7 +30,7 @@ function itemOf(child: ChildWork, room: string, rows: readonly Item[], { turns, 
     state: child.outcome === "failed" ? "failed" : child.outcome === "cancelled" ? "stopped" : states[child.state], startedAt: child.firstObservedAt, endedAt: child.settledAt, command,
     now: own.length ? doing(own, folder, say, words, true) : child.operation?.input ?? child.lastMessage, stoppable: child.stoppable ? undefined : false,
     place, revision: child.state, every: place === undefined ? undefined : 2000,
-    content: own.length ? { type: "custom", render: () => <div className="helper"><ConversationFlow entries={entriesFrom(own, child.settledAt === undefined, who, folder).map(({ entry }) => entry)} /></div> } : isCommand ? place ? undefined : { type: "markdown", text: say.overview.silent } : child.lastMessage ? { type: "markdown", text: child.lastMessage } : undefined,
+    content: own.length ? { type: "custom", render: () => <div className="helper"><ConversationFlow entries={entriesFrom(own, child.settledAt === undefined, who, folder)} /></div> } : isCommand ? place ? undefined : { type: "markdown", text: say.overview.silent } : child.lastMessage ? { type: "markdown", text: child.lastMessage } : undefined,
   };
   made.set(child, { of, item });
   return item;
@@ -53,6 +53,6 @@ export function tasksIn(room: string, seats: readonly Seat[], { besides, session
 export async function stopTask({ id }: OutputItem) {
   for (const [sessionId, beside] of Object.entries(now().besides)) {
     const taskId = beside?.children?.find(child => `beside/${child.id}` === id)?.providerId;
-    if (taskId) await call("agentSession.stopTask", { sessionId, taskId });
+    if (taskId) await act("cancel", sessionId, { turnId: "background-tasks", scope: "background-tasks", taskId });
   }
 }

@@ -4,7 +4,7 @@ import { ConversationList, type ConversationListHandle } from "@daoris/ui/conver
 import { Button, Shortcut, StatusDot, Text } from "@daoris/ui/foundation";
 import { Menu, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, Sidebar, SidebarItem, useWorkspace } from "@daoris/ui/navigation";
 import { nameOf, speaksFor, standOf, tightnessOf } from "../core/accounts.ts";
-import { itemOf, startWith, useDesk, type Stop } from "../core/desk.ts";
+import { itemOf, mark, rename, startWith, useDesk, type Stop } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
 import { makerName, usePeople } from "../core/people.ts";
 import { call, useStore } from "../core/store.ts";
@@ -31,11 +31,10 @@ function AccountMenu() {
 
 export function Side({ list }: { list: RefObject<ConversationListHandle | null> }) {
   const say = useSay(), people = usePeople(), { at, go, search, openFolder } = useDesk(), { leave } = useWorkspace()!;
-  const cast = useStore(state => state.cast), rooms = useStore(state => state.rooms), waiting = useStore(state => state.waiting), [drafts] = useKept("drafts"), [view, setView] = useKept("list"), [folded, fold] = useKept("folded");
-  const items = useMemo(() => rooms.filter(({ last }) => last).map(room => itemOf(room, { waiting, cast }, people, drafts, say)), [rooms, waiting, cast, people, drafts, say]);
+  const projects = useStore(state => state.projects), rooms = useStore(state => state.rooms), waiting = useStore(state => state.waiting), [marks] = useKept("marks"), [drafts] = useKept("drafts"), [view, setView] = useKept("list"), [folded, fold] = useKept("folded");
+  const items = useMemo(() => rooms.map(room => itemOf(room, { waiting }, marks, people, drafts, say)), [rooms, waiting, marks, people, drafts, say]);
   const to = (stop: Stop) => { go(stop); leave(); }, here = (name: Stop["to"]) => at.to === name;
-  const each = (ids: readonly string[], change: { read?: number; archived?: boolean; pinned?: boolean }) => Promise.all(ids.map(id => call("room.change", { id: Number(id), ...change })));
-  const place = ({ project }: { project?: string }) => { startWith({ people: [], place: project ? { project: Number(project) } : undefined }); to({ to: "start" }); };
+  const place = ({ project }: { project?: string }) => { startWith({ people: [], place: project ? { project } : undefined }); to({ to: "start" }); };
   return <div className="side">
     <Sidebar label={say.name} className="side-places">
       <ul>
@@ -46,11 +45,11 @@ export function Side({ list }: { list: RefObject<ConversationListHandle | null> 
         <SidebarItem icon="person" label={say.nav.members} current={here("members")} onSelect={() => go({ to: "members" })} />
       </ul>
     </Sidebar>
-    <ConversationList ref={list} className="side-talks" items={items} current={at.to === "room" ? String(at.room) : undefined} preview="active" showCreateButton={false}
-      projects={[...view.groupBy === "project" ? [{ id: "", title: say.find.talks, icon: "chat" as const }] : [], ...cast?.projects.map(({ id, name, folder }) => ({ id: String(id), title: name, description: folder })) ?? []]} onOpenProject={openFolder}
-      view={view} onViewChange={setView} closed={folded} onClosedChange={fold} ordered={false} onOpen={(id, { entry }) => to({ to: "room", room: Number(id), entry })} onCreate={place}
-      onRename={(id, name) => call("room.change", { id: Number(id), name })} onPin={(id, pinned) => each([id], { pinned })} onArchive={(ids, archived) => each(ids, { archived })}
-      onUnread={(ids, unread) => Promise.all(ids.map(id => each([id], { read: unread ? 0 : rooms.find(room => String(room.id) === id)?.last?.seq })))} />
+    <ConversationList ref={list} className="side-talks" items={items} current={at.to === "room" ? at.room : undefined} preview="active" showCreateButton={false}
+      projects={[...view.groupBy === "project" ? [{ id: "", title: say.find.talks, icon: "chat" as const }] : [], ...projects.map(({ id, name, folder }) => ({ id, title: name, description: folder }))]} onOpenProject={openFolder}
+      view={view} onViewChange={setView} closed={folded} onClosedChange={fold} ordered={false} onOpen={(id, { entry }) => to({ to: "room", room: id, entry })} onCreate={place}
+      onRename={(id, name) => rename(rooms.find(room => room.id === id)!, name)} onPin={(id, pinned) => mark([id], { pinned })} onArchive={(ids, archived) => mark(ids, { archived })}
+      onUnread={(ids, unread) => { for (const id of ids) mark([id], { read: unread ? 0 : rooms.find(room => room.id === id)?.last?.at }); }} />
     <div className="side-foot">
       <Sidebar label={say.nav.settings} className="side-places"><ul><SidebarItem icon="sliders" label={say.nav.settings} current={here("settings")} onSelect={() => go({ to: "settings" })} /></ul></Sidebar>
       <AccountMenu />

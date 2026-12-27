@@ -28,10 +28,11 @@ export function usePicture(path: string): string | undefined {
   const [, draw] = useState(0);
   useEffect(() => {
     let here = true;
-    if (!seen.has(path)) void lookOf(path)?.().then(src => { if (src) seen.set(path, src); if (here) draw(times => times + 1); }, () => {});
+    if (!seen.has(path) && !path.startsWith("data:")) void lookOf(path)?.().then(src => { if (src) seen.set(path, src); if (here) draw(times => times + 1); }, () => {});
     return () => { here = false; };
   }, [path]);
-  return seen.get(path);
+  // A small one can come as it is.
+  return path.startsWith("data:") ? path : seen.get(path);
 }
 const named = (path: string) => path.split(/[\\/]/).at(-1)!;
 

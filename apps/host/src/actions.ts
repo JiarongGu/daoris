@@ -1,11 +1,12 @@
 // All a window can ask of the host, by name, and all the host says by itself. A window takes its types from here, so both sides have one way to say a
 // thing. What Orca has a name for goes through to it as it is: see orca.call, orca.act and orca.follow.
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES as READABLE, getAgentSessionAttachmentStore, openLocalRegularFile, readFileHandleRange, readLocalFileBounded } from '@daoris/refs/orca'
+import { AGENT_SESSION_ATTACHMENT_MAX_BYTES as READABLE, getAgentSessionAttachmentStore, openLocalRegularFile, readFileHandleRange, readLocalFileBounded, type PermissionMode } from '@daoris/refs/orca'
 import { readFile } from 'node:fs/promises'
 import { relative } from 'node:path'
 import type { Accounts } from './accounts.ts'
 import { makers, models, onComputer } from './agents.ts'
 import type { Arranged } from './arranging.ts'
+import { changedIn } from './changed.ts'
 import type { Companions } from './companions.ts'
 import { conversations, type Orca } from './orca.ts'
 import { previewRewind, rewind } from './rewind.ts'
@@ -27,6 +28,7 @@ export type Notices = {
 export type Notify = <Name extends keyof Notices>(name: Name, params: Notices[Name]) => void
 
 type Parts = {
+  data: string
   orca: Orca
   accounts: Accounts
   companions: Companions
@@ -36,7 +38,7 @@ type Parts = {
   notify: Notify
 }
 
-export function actionsOf({ orca, accounts, companions, arranged, usage, settings, notify }: Parts) {
+export function actionsOf({ data, orca, accounts, companions, arranged, usage, settings, notify }: Parts) {
   const following = new Map<string, () => void>()
   const leave = (id: string) => {
     following.get(id)?.()
@@ -70,6 +72,25 @@ export function actionsOf({ orca, accounts, companions, arranged, usage, setting
       return { project, workspace: worktrees.find((one: { isMainWorktree: boolean }) => one.isMainWorktree).id }
     },
 
+    /** The folders there are to work in, and the one for what belongs to none. */
+    async 'project.list'() {
+      const { worktrees } = await orca.call('worktree.list', {}), all = orca.store.getRepos().map(({ id, path, displayName: name, kind }) => ({
+        id, name, folder: path, kind: kind ?? 'git', isHome: path.startsWith(data),
+        workspaces: (worktrees as { id: string; repoId: string; path: string; branch: string; displayName: string; isMainWorktree: boolean }[]).filter(({ repoId }) => repoId === id).map(({ id, path: folder, branch, displayName: name, isMainWorktree: isMain }) => ({ id, folder, branch, name, isMain }))
+      }))
+      return { projects: all.filter(({ isHome }) => !isHome), home: all.find(({ isHome }) => isHome) }
+    },
+    /** It is not listed any more. The folder and what is in it stay. */
+    'project.remove': async ({ project }: { project: string }): Promise<void> => void (await orca.call('repo.rm', { repo: `id:${project}` })),
+
+    /** What has come into a project's folder or changed there since then. In a repository only what is not committed. */
+    async 'project.changed'({ project, since }: { project: string; since: number }) {
+      const { path, kind } = orca.store.getRepo(project) ?? {}
+      if (path === undefined) return []
+      const known = kind === 'folder' ? undefined : (await orca.call('git.status', { worktree: `id:${project}::${path}` })).entries.flatMap((one: { path: string; status: string }) => (one.status === 'deleted' ? [] : one.path))
+      return changedIn(path, since, known && [...new Set<string>(known)])
+    },
+
     'makers.list': makers,
     'makers.models': (asked: Parameters<typeof models>[1]) => models(orca, asked),
     /** All of a file that an agent made, for a window to show. */
@@ -101,7 +122,11 @@ export function actionsOf({ orca, accounts, companions, arranged, usage, setting
     'talk.spent': async ({ sessionId }: { sessionId: string }) => ({ replies: await usage.spent(sessionId, conversations().deps.store.getRecord(sessionId)) }),
     'usage.read': usage.read,
 
+    'companion.list': companions.list,
+    'companion.add': companions.add,
+    'companion.change': companions.change,
     'companion.remembers': companions.remembers,
+    'companion.takeBack': companions.takeBack,
     'companion.listens': arranged.listen,
     /** Whoever is removed takes along what they remember. */
     async 'companion.remove'({ companion: botId }: { companion: string }) {
@@ -109,8 +134,17 @@ export function actionsOf({ orca, accounts, companions, arranged, usage, setting
       arranged.listen({ companion: botId, to: [] })
       await companions.forget(botId)
     },
-    'arrangement.read': () => ({ arrangement: arranged.now(), listens: settings.now.listens }),
-    'arrangement.choose': ({ name }: { name: ReturnType<Arranged['now']> }) => arranged.choose(name),
+    'settings.read'() {
+      const { nativeChatPermissionMode: permissions = 'full-access' } = orca.store.getSettings()
+      return { permissions, arrangement: arranged.now(), listens: settings.now.listens }
+    },
+    /** What everybody may do, of whatever maker, where nothing else is said of a conversation or a companion, and how it is said who does what. */
+    async 'settings.change'({ permissions, arrangement }: { permissions?: PermissionMode; arrangement?: ReturnType<Arranged['now']> }): Promise<void> {
+      if (arrangement) arranged.choose(arrangement)
+      if (!permissions) return
+      orca.store.updateSettings({ nativeChatPermissionMode: permissions, agentPermissionDefault: permissions }, { notifyListeners: true })
+      await orca.store.flushPendingOrThrowAsync()
+    },
 
     'accounts.list': accounts.list,
     'accounts.refresh': accounts.refresh,

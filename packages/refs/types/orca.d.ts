@@ -92,7 +92,7 @@ export type ItemBody =
   | Question
   | ({ kind: 'turn' } & TurnState)
   | { kind: 'diff'; path: string; patch: Payload }
-  | { kind: 'status'; text: string; failure?: { kind: string }; providerFrame?: { payload?: Payload }; /** The words are Orca's own of a change to another maker or model. */ harnessSwitch?: { toAgent?: string }
+  | { kind: 'status'; text: string; failure?: { kind: string }; providerFrame?: { payload?: Payload }; /** The words are Orca's own of a change to another maker or model. */ harnessSwitch?: { fromAgent?: string; toAgent?: string }
       /** What the words are about, where they are Orca's own of a bot. */
       presentation?: string; botRequest?: { toBotName: string; subject: string } }
   /** A bot was given a time to come back at, or it was changed or taken away. */
@@ -148,6 +148,7 @@ export type ConversationStatus = {
   turnOutcome?: string
   model?: string
   effort?: string
+  permissionMode?: string
   conversationName?: string
   /** `user` once the person gave it that name. */
   conversationNameSource?: 'user'
@@ -277,6 +278,8 @@ export type Bot = {
   launch?: { model?: string; options?: { effort?: string } }
   permissionMode?: string
   paused?: boolean
+  /** A picture as `data:`, a path, or the name of one of Orca's own. */
+  avatar?: string
   /** Its home, under where all of them have theirs, and the workspace that is. */
   folder: string
   folderWorkspaceId: string
@@ -287,6 +290,7 @@ export type Bot = {
 /** Whether a bot goes over its day at night, each night or each week, and from what hour on, such as `03:00`. */
 export type TidyUp = { on: boolean; every: 'night' | 'week'; at: string }
 export declare function botHomeFolder(bot: Pick<Bot, 'folder'>): string
+export declare function isStarterSoul(soul: string): boolean
 export declare function parseBotMemoryFacts(text: string): { line: number; text: string; date: string | null }[]
 /** Who changed what is remembered. */
 export type MemoryAuthor = { kind: 'chat' | 'kept' | 'owner' | 'bot' | 'undo' | 'tidy-up' }
@@ -403,6 +407,8 @@ export type Settings = {
   automaticAccountSwitching: boolean
   /** What every agent may do where nothing else is said of it. */
   agentPermissionDefault?: string
+  /** Where copies of repositories go. */
+  workspaceDir: string
   agentDefaultSurface?: 'chat' | 'terminal'
   nativeChatInlineVisuals?: boolean
   nativeChatPermissionMode?: PermissionMode
@@ -423,6 +429,7 @@ export interface SettingsStore {
   getSettings(): Settings
   /** A project: a repository, or a folder that is none. */
   getRepo(id: string): { id: string; path: string; kind?: 'git' | 'folder' } | undefined
+  getRepos(): { id: string; path: string; displayName: string; kind?: 'git' | 'folder' }[]
   updateSettings(change: Partial<Settings>, options?: { notifyListeners?: boolean }): unknown
   onSettingsChanged(listener: () => void): () => void
   /** A change is saved within a second otherwise. */
@@ -430,14 +437,6 @@ export interface SettingsStore {
   flushFinalOrThrowAsync(): Promise<void>
   freezeWritesAsync(): Promise<void>
 }
-export declare function createProfileStateStoreForStartup(options: {
-  dataFile: string
-  databaseFile: string
-  profileId: string
-  runtime: 'orcad'
-  storageAuthority: 'runtime'
-  leaveUsageSharingUnset: true
-}): Promise<{ store: SettingsStore }>
 
 export interface LimitsReader {
   /** Limits are read on a timer only while someone looks. Says how to stop looking. */

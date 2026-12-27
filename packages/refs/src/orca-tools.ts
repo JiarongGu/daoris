@@ -22,6 +22,10 @@ export { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../refs/orca/src/share
 /** The files a finished call changed, line by line. */
 export { editFilesFromToolPair } from '../../../refs/orca/src/shared/native-chat/tools/native-chat-edit-normalize'
 export { nativeChatEditFilePatchText } from '../../../refs/orca/src/shared/native-chat/tools/native-chat-edit-cards'
+/** A message in the form a conversation takes. */
+export { structuredAgentSessionSendBody } from '../../../refs/orca/src/shared/agent-session/requests/structured-agent-session-send-mutation'
+/** Whether a tool call may change something, read from its shell command where it has one. */
+export { toolCallHasSideEffects } from '../../../refs/orca/src/shared/agent-session/requests/tool-call-side-effects'
 /** The steps an agent keeps for itself, from a call that tells all of them. */
 export { nativeChatTaskListTool, normalizeNativeChatTaskList } from '../../../refs/orca/src/shared/native-chat/input/task-lists/native-chat-task-list'
 /** The file or the command a call is about, and what it was given out of the text some makers wrap it in. */

@@ -1,10 +1,10 @@
 // What a conversation made: the files its agents wrote, each to be read as it is now.
 import { imageType, isDocument, readPaper, textOf, unbase64 } from "@daoris/documents";
 import type { ConversationEntry } from "@daoris/ui/conversation";
-import { joinOutputs, outputsFromConversation, type OutputItem, type OutputKind, type OutputPiece } from "@daoris/ui/outputs";
+import { joinOutputs, outputsFromConversation, type OutputItem, type OutputKind, type OutputPiece, type OutputTurn } from "@daoris/ui/outputs";
 import { whole } from "./calls.ts";
 import { LARGEST } from "./files.ts";
-import { call } from "./store.ts";
+import { call, type Changed } from "./store.ts";
 
 const kinds: [RegExp, OutputKind][] = [[/\.(xlsx|ods|csv|tsv)$/i, "sheet"], [/\.(pptx|odp)$/i, "slides"], [/\.html?$/i, "page"], [/\.(md|txt|rtf)$/i, "document"]];
 const kindOf = (path: string): OutputKind => imageType(path) ? "image" : kinds.find(([ending]) => ending.test(path))?.[1] ?? (isDocument(path) ? "document" : "file");
@@ -26,9 +26,24 @@ function filesOf(item: OutputItem): OutputItem[] {
 /** A step of an answer ends with the answer, never by itself. */
 const adjust = (item: OutputItem): OutputItem => ({ ...item, stoppable: false });
 
-export function madeIn(room: string, entries: readonly ConversationEntry[]) {
-  const { items, turns } = outputsFromConversation(room, entries, { adjust });
-  return { turns, items: joinOutputs(items, items.flatMap(filesOf)) };
+/** A file is there a moment after whoever made it is done. */
+const settling = 2000;
+const came = new WeakMap<Changed, OutputItem>(), tidy = (path: string) => path.replaceAll("\\", "/").toLowerCase();
+/** What came into the folder or changed there while somebody was at work, also where a command did that: it goes with the answer that was given then,
+ *  unless a step of that says so already. */
+function cameIn(room: string, entries: readonly ConversationEntry[], turns: readonly OutputTurn[], told: readonly OutputItem[], changed: readonly Changed[]): OutputItem[] {
+  const spans = entries.flatMap(entry => entry.kind === "turn" && entry.turn.startedAt !== undefined && entry.turn.endedAt !== undefined ? [[Number(entry.turn.startedAt), Number(entry.turn.endedAt) + settling] as const] : []), known = new Set(told.map(({ turn, place = "" }) => `${turn}/${tidy(place)}`));
+  return changed.flatMap(one => {
+    const { path, at } = one, turn = turns.findLast(turn => turn.at !== undefined && Number(turn.at) <= at)?.id;
+    if (turn === undefined || known.has(`${turn}/${tidy(path)}`) || !spans.some(([from, to]) => at >= from && at <= to)) return [];
+    if (came.get(one)?.turn !== turn) came.set(one, { id: `${turn}/${path}`, session: room, turn, kind: kindOf(path), title: path.split("/").at(-1)!, state: "done", place: path, startedAt: at, endedAt: at, revision: at, series: path });
+    return came.get(one)!;
+  });
+}
+
+export function madeIn(room: string, entries: readonly ConversationEntry[], changed: readonly Changed[] = []) {
+  const { items, turns } = outputsFromConversation(room, entries, { adjust }), files = items.flatMap(filesOf);
+  return { turns, items: joinOutputs(items, files, cameIn(room, entries, turns, files, changed)) };
 }
 
 /** So much of what a command wrote is shown until the person asks for all of it. */

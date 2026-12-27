@@ -1,47 +1,66 @@
-// What the host has said, as the page shows it. The host's own words are kept as they came: nothing here is said a second way.
+// What the host has said, as the page shows it. Orca's own words are kept as they came. What is made of them here is one list of conversations, whether
+// with an agent alone, with a companion or with several in a room: see roomsOf.
 import { useSyncExternalStore } from "react";
 import type { Actions, Bridge, HostState, Notices, Params, Result } from "../../../bridge.ts";
-import type { Beside, Item } from "@daoris/refs/orca";
+import type { Beside, ConversationEvent, ConversationStatus, HistoryPage, Item, LimitWait, Queued, Room as Group, RoomMessage, SessionOptions, StatusEvent } from "@daoris/refs/orca";
 import type { Coming } from "./files.ts";
+import { kept } from "./kept.ts";
 import { joinHostModelListingWait, usesModelSpecificAcpEfforts } from "@daoris/refs/orca-tools";
 
 declare global { interface Window { daoris: Bridge } }
 export const bridge = window.daoris;
 
-export type Cast = Omit<Result<"cast.list">, "rooms">;
-export type Room = Result<"cast.list">["rooms"][number];
-export type Seat = Room["seats"][number];
-export type Line = NonNullable<Room["last"]>;
-export type Talk = Result<"room.read">;
-export type Exchange = Talk["asked"][number];
-export type Waiting = Notices["person.waiting"]["waiting"][number];
+export type Companion = Result<"companion.list">[number];
+export type Project = Result<"project.list">["projects"][number];
+export type Settings = Result<"settings.read">;
 export type Maker = Result<"makers.list">[number];
 export type MakerAccounts = Result<"accounts.list">[number];
 export type Account = MakerAccounts["accounts"][number];
 /** What the person chose for somebody in one conversation. */
-export type Choice = NonNullable<Seat["choice"]>;
-export type Run = Result<"agentSession.options">;
-export type Spent = Result<"agentSession.spent">["replies"][number];
-type Models = Result<"agentSession.modelCatalog">;
+export type Choice = { maker?: string | undefined; model?: string | undefined; effort?: string | undefined; permissions?: string | undefined };
+export type Run = SessionOptions;
+export type Changed = Result<"project.changed">[number];
+export type Spent = Result<"talk.spent">["replies"][number];
+type Models = Result<"makers.models">;
 export type Model = Models["models"][number];
 /** That a maker's models are being read, or why nothing came of it when they last were. */
 export type Reading = "reading" | "unread" | NonNullable<Models["unavailable"]>;
 
+/** Somebody in a conversation. `session` is where their work is. */
+export interface Seat {
+  id: string; session: string; companion?: string | undefined; name: string; maker: string; /** Where they work. */ folder: string; model?: string | undefined; effort?: string | undefined; permissions?: string | undefined;
+  /** Since when they have been at work. */
+  since?: number | undefined;
+  /** Their account is used up, and they go on by themselves. */
+  waits?: LimitWait | undefined;
+  asks?: true | undefined;
+}
+/** A conversation as a list shows it without opening it. `group` is there where several are in it. */
+export interface Room { id: string; group?: Group | undefined; name?: string | undefined; first?: string | undefined; folder: string; project?: string | undefined; seats: readonly Seat[]; last?: { at: number; text: string; failed?: boolean } | undefined }
+/** Something that waits for the person: an approval or a question, in the conversation of `seat`. */
+export interface Waiting { id: string; at: number; room: Room; seat: Seat; item: Item }
+
 export interface State {
   host: HostState;
   /** Undefined until the host has told it. */
-  cast?: Cast;
-  /** With those that were removed. What they said is still theirs. */
-  everybody?: Cast;
-  rooms: readonly Room[];
+  settings?: Settings;
+  companions: readonly Companion[];
+  projects: readonly Project[];
+  home?: Project | undefined;
   makers: readonly Maker[];
   accounts: readonly MakerAccounts[];
+  statuses: Readonly<Record<string, ConversationStatus>>;
+  groups: readonly Group[];
+  rooms: readonly Room[];
   waiting: readonly Waiting[];
-  /** The rooms that were opened, and the rows of the conversations in them. */
-  talks: Readonly<Record<number, Talk>>;
+  /** What was said in the rooms of several that were opened, and the rows of the conversations that are followed. */
+  lines: Readonly<Record<string, readonly RoomMessage[]>>;
   sessions: Readonly<Record<string, readonly Item[]>>;
-  /** What each of those has going beside its turn, and what it runs on. */
+  /** What was done in a turn that somebody took in a room, once that is over. */
+  turns: Readonly<Record<string, readonly Item[]>>;
+  /** What each of those has going beside its turn, what waits to be said there, and what it runs on. */
   besides: Readonly<Record<string, Beside | null>>;
+  queues: Readonly<Record<string, readonly Queued[] | null>>;
   runs: Readonly<Record<string, Run>>;
   /** What each reply in them took, as the makers' programs wrote it down. */
   spent: Readonly<Record<string, readonly Spent[]>>;
@@ -53,21 +72,22 @@ export interface State {
   looks?: Readonly<Record<string, boolean>>;
   /** The files on their way into a draft. */
   coming: Readonly<Record<string, readonly Coming[]>>;
-  /** How far each one at work has got, by seat. */
-  writing: Readonly<Record<number, string>>;
 }
 
-let state: State = { host: { phase: "starting" }, rooms: [], makers: [], accounts: [], waiting: [], talks: {}, sessions: {}, besides: {}, runs: {}, spent: {}, models: {}, coming: {}, writing: {} };
+let state: State = { host: { phase: "starting" }, companions: [], projects: [], makers: [], accounts: [], statuses: {}, groups: [], rooms: [], waiting: [], lines: {}, sessions: {}, turns: {}, besides: {}, queues: {}, runs: {}, spent: {}, models: {}, coming: {} };
 const readers = new Set<() => void>();
 /** An agent that writes is told of many times a second. The page is drawn once for all that came meanwhile, so that something else gets its turn too. */
 const soon = 16;
 let due = false;
 function set(change: Partial<State>) {
   state = { ...state, ...change };
+  if (change.statuses || change.groups || change.companions || change.projects) state.rooms = roomsOf(state);
+  if (change.sessions || state.rooms !== roomsWere) { state.waiting = waitingOf(state); roomsWere = state.rooms; }
   if (due) return;
   due = true;
   setTimeout(() => { due = false; for (const read of readers) read(); }, soon);
 }
+let roomsWere: readonly Room[] = state.rooms;
 export const put = (change: Pick<Partial<State>, "coming">) => set(change);
 const follow = (read: () => void) => { readers.add(read); return () => { readers.delete(read); }; };
 
@@ -76,17 +96,69 @@ export const now = () => state;
 export const useStore = <T>(read: (state: State) => T): T => useSyncExternalStore(follow, () => read(state));
 
 export const call = <Name extends keyof Actions>(name: Name, ...params: Params<Name>): Promise<Result<Name>> => bridge.host.call(name, ...params);
+/** Something Orca has a name for. */
+export const orca = <T = unknown>(method: string, params?: unknown): Promise<T> => call("orca.call", { method, params });
+/** Something that changes a conversation. */
+export const act = <T = unknown>(method: string, sessionId: string, fields?: Record<string, unknown>): Promise<T> => call("orca.act", { method: `agentSession.${method}`, sessionId, fields });
 
-/** Reads the people, roles, projects and rooms again, after one of them was changed. */
-export async function readCast() {
-  const { rooms, ...everybody } = await call("cast.list"), here = <One extends { removed?: true | undefined }>(all: readonly One[]) => all.filter(({ removed }) => !removed);
-  set({ everybody, cast: { ...everybody, companions: here(everybody.companions), roles: here(everybody.roles), projects: here(everybody.projects) }, rooms });
+const seatsMade = new WeakMap<ConversationStatus, { of: Companion | undefined; seat: Seat }>();
+function seatOf(status: ConversationStatus, companion: Companion | undefined, makers: readonly Maker[]): Seat {
+  const known = seatsMade.get(status);
+  if (known && known.of === companion) return known.seat;
+  const { sessionId, agent, model, effort, usageLimitContinue: waits } = status, isHeld = waits?.state === "scheduled";
+  const seat: Seat = { id: sessionId, session: sessionId, companion: companion?.id, name: companion?.name ?? makers.find(maker => maker.agent === agent)?.name ?? agent, maker: agent, folder: companion?.folder ?? "", model, effort, permissions: status.permissionMode, since: status.status !== "idle" && status.status || isHeld ? status.statusStartedAt ?? status.updatedAt : undefined, waits: isHeld ? waits : undefined, ...status.status === "attention" && { asks: true as const } };
+  seatsMade.set(status, { of: companion, seat });
+  return seat;
+}
+const roomsMade = new Map<string, { of: readonly unknown[]; room: Room }>();
+/** One that is made of the same things is the same one, so that what is drawn of it is not drawn again. */
+function same(id: string, of: readonly unknown[], make: () => Room): Room {
+  const before = roomsMade.get(id);
+  if (before && before.of.length === of.length && before.of.every((one, at) => one === of[at])) return before.room;
+  const room = make();
+  roomsMade.set(id, { of, room });
+  return room;
+}
+/** Those with several are Orca's rooms. Every other conversation has one in it: an agent of some maker's, or a companion wherever they are. */
+function roomsOf({ statuses, groups, companions, projects, home, makers }: State): readonly Room[] {
+  const at = new Map(companions.map(one => [one.workspace, one])), known = new Map(companions.map(one => [one.id, one])), places = new Map([...projects, ...home ? [home] : []].flatMap(project => // What was begun before Orca had the projects is kept by its folder alone.
+    project.workspaces.flatMap(place => [place.id, place.folder].map(key => [key, { project, place }] as const)))), about = (id: string) => { const its = kept("marks")[id]?.project; return its === undefined ? undefined : projects.find(project => project.id === its); };
+  const several = groups.map(group => {
+    const members = group.members.map(({ botId, sessionId }) => ({ companion: known.get(botId), status: statuses[sessionId], botId, sessionId }));
+    const its = about(group.id);
+    return same(group.id, [group, makers, its, ...members.flatMap(({ companion, status }) => [companion, status])], () => {
+      const seats = members.map(({ companion, status, botId, sessionId }): Seat => status ? { ...seatOf(status, companion, makers), id: botId } : { id: botId, session: sessionId, companion: botId, name: companion?.name ?? botId, maker: companion?.maker ?? "", folder: companion?.folder ?? "", model: companion?.model, effort: companion?.effort, permissions: companion?.permissions });
+      const latest = members.flatMap(({ status }) => status?.lastAssistantMessage ? status : []).sort((one, other) => other.updatedAt - one.updatedAt)[0];
+      return { id: group.id, group, name: group.name, folder: its?.folder ?? "", project: its?.id, seats, last: { at: Math.max(group.createdAt, ...members.map(({ status }) => status?.updatedAt ?? 0)), text: latest?.lastAssistantMessage ?? "", failed: latest?.turnOutcome === "failure" } };
+    });
+  });
+  const inRooms = new Set(groups.flatMap(({ members, formerSessionIds = [] }) => [...members.map(({ sessionId }) => sessionId), ...formerSessionIds]));
+  const alone = Object.values(statuses).flatMap((status): Room[] => {
+    const { sessionId, workspaceId } = status, companion = at.get(workspaceId), where = places.get(workspaceId), its = companion && about(sessionId);
+    // A companion's nights are conversations too, and nobody's to read.
+    if (status.status === null || inRooms.has(sessionId) || (companion ? !companion.chats.includes(sessionId) : workspaceId.startsWith("folder:"))) return [];
+    return [same(sessionId, [status, companion, where?.project, its, makers], () => ({
+      id: sessionId, name: companion && sessionId === companion.chat ? companion.name : status.conversationName, first: status.latestPrompt, folder: its?.folder ?? companion?.folder ?? where?.place.folder ?? workspaceId.replace(/^[^:]{2,}::/, ""),
+      project: its?.id ?? (where && where.project !== home ? where.project.id : undefined), seats: [seatOf(status, companion, makers)], last: { at: status.updatedAt, text: status.lastAssistantMessage ?? "", failed: status.turnOutcome === "failure" },
+    }))];
+  });
+  return [...several, ...alone];
+}
+/** What each one that waits for the person is waiting to be told. Its conversation is followed for as long as it does. */
+function waitingOf({ rooms, sessions, waiting }: State): readonly Waiting[] {
+  const all = rooms.flatMap(room => room.seats.flatMap(seat => seat.asks ? (sessions[seat.session] ?? []).flatMap((item): Waiting[] => (item.body.kind === "approval" || item.body.kind === "question") && item.body.resolution.state === "pending" ? [{ id: item.itemId, at: item.observedAt, room, seat, item }] : []) : [])).sort((one, other) => one.at - other.at);
+  const next = all.map(one => waiting.find(was => was.item === one.item && was.room === one.room) ?? one);
+  return next.length === waiting.length && next.every((one, at) => one === waiting[at]) ? waiting : next;
 }
 
-/** What everybody may do from now on, where neither a role nor a conversation says otherwise. */
-export async function letAll(permissions: Cast["permissions"]) {
-  await call("person.allow", { permissions });
-  await readCast();
+export const readCompanions = async () => set({ companions: await call("companion.list") });
+export const readProjects = async () => set(await call("project.list"));
+const readGroups = async () => set({ groups: (await orca<{ groups: Group[] }>("bots.groups.list")).groups });
+export const readSettings = async () => set({ settings: await call("settings.read") });
+/** What everybody may do from now on, where neither a companion nor a conversation says otherwise, and who does what. */
+export async function changeSettings(what: Params<"settings.change">[0]) {
+  await call("settings.change", what);
+  await readSettings();
 }
 
 /** The makers whose models somebody asked for, each with how to hear no more of what was asked last. */
@@ -111,9 +183,9 @@ function ask(agent: string, anew = false) {
 }
 /** The first answer is what is known, and those after it wait for more. Each time has a name of its own: under the same one Orca would go on with
  *  what was asked before, for another account maybe. Gives back how to hear no more. */
-function wait({ agent, ...first }: Params<"agentSession.modelCatalog">[0], hear: (answer: Models | null) => void) {
+function wait({ agent, ...first }: Params<"makers.models">[0], hear: (answer: Models | null) => void) {
   let how = first;
-  return joinHostModelListingWait(`${agent} ${++times}`, () => { const params = { agent, ...how }; how = { ...first.model !== undefined && { model: first.model }, waitForListing: true }; return call("agentSession.modelCatalog", params); }, hear);
+  return joinHostModelListingWait(`${agent} ${++times}`, () => { const params = { agent, ...how }; how = { ...first.model !== undefined && { model: first.model }, waitForListing: true }; return call("makers.models", params) as Promise<Models & { listingInProgress?: true }>; }, hear);
 }
 /** What was known goes on being there where an answer has none. */
 const take = (agent: string, answer: Models | null) => answer?.models.length ? { models: { ...state.models, [agent]: answer.models } } : {};
@@ -137,101 +209,123 @@ function hearAccounts(accounts: readonly MakerAccounts[], all = false) {
   for (const agent of all ? [...asked.keys()] : others) ask(agent);
 }
 
-/** How each conversation stood when it was last asked what it runs on. */
-const stood = new Map<string, string>();
-function readRun({ session: sessionId, since, choice, maker }: Seat) {
-  const stands = JSON.stringify([since, choice, maker]);
-  if (!sessionId || stood.get(sessionId) === stands) return;
-  stood.set(sessionId, stands);
-  void call("agentSession.options", { sessionId }).then(run => set({ runs: { ...state.runs, [sessionId]: run } }), () => stood.delete(sessionId));
-}
-
-/** Up to which line of its room each conversation was counted. */
-const counted = new Map<string, number>();
-function readSpent({ session: sessionId, since }: Seat, last: number) {
-  if (!sessionId || since !== undefined || counted.get(sessionId) === last) return;
-  counted.set(sessionId, last);
+/** How each conversation stood when it was last asked what it runs on, and when its replies were last counted. */
+const stood = new Map<string, string>(), counted = new Map<string, number>();
+function readMore({ sessionId, status, model, effort, permissionMode, updatedAt }: ConversationStatus) {
+  const stands = JSON.stringify([status, model, effort, permissionMode]);
+  if (stood.get(sessionId) !== stands) {
+    stood.set(sessionId, stands);
+    void orca<Run>("agentSession.options", { sessionId }).then(run => set({ runs: { ...state.runs, [sessionId]: run } }), () => stood.delete(sessionId));
+  }
+  if (status !== "idle" || counted.get(sessionId) === updatedAt) return;
+  counted.set(sessionId, updatedAt);
   // What was known already stays the same object, so what is drawn of it is not drawn again.
-  void call("agentSession.spent", { sessionId }).then(({ replies }) => { const before = state.spent[sessionId]; set({ spent: { ...state.spent, [sessionId]: replies.map((one, at) => { const was = before?.[at]; return was?.at === one.at && was.output === one.output ? was : one; }) } }); }, () => counted.delete(sessionId));
+  void call("talk.spent", { sessionId }).then(({ replies }) => { const before = state.spent[sessionId]; set({ spent: { ...state.spent, [sessionId]: replies.map((one, at) => { const was = before?.[at]; return was?.at === one.at && was.output === one.output ? was : one; }) } }); }, () => counted.delete(sessionId));
 }
 
-/** The room on screen. Its conversations are followed as long as it is. */
-let shown: number | undefined;
+/** The conversation on screen. It is followed as long as it is, and so is every one that waits for the person. */
+let shown: string | undefined;
 const followed = new Set<string>();
+function followAll() {
+  const room = state.rooms.find(({ id }) => id === shown), wanted = new Set([...shown !== undefined && !room?.group ? [shown] : [], ...room?.seats.filter(({ session }) => state.statuses[session]).map(({ session }) => session) ?? [], ...state.rooms.flatMap(({ seats }) => seats.flatMap(({ asks, session }) => asks ? session : []))]);
+  for (const sessionId of followed) if (!wanted.has(sessionId)) { followed.delete(sessionId); void call("orca.leave", { id: `talk/${sessionId}` }); }
+  for (const sessionId of wanted) if (!followed.has(sessionId)) { followed.add(sessionId); call("orca.follow", { id: `talk/${sessionId}`, method: "agentSession.subscribe", params: { sessionId } }).catch(() => followed.delete(sessionId)); }
+  for (const { session } of room?.seats ?? []) if (state.statuses[session]) readMore(state.statuses[session]);
+}
 
-async function readTalk(room: number) {
-  const { seats, said, asked } = await call("room.read", { room }), before = state.talks[room];
+async function readLines(groupId: string) {
+  const { messages } = await orca<{ messages: RoomMessage[] }>("bots.groups.read", { groupId, includeReplies: true }), before = new Map(state.lines[groupId]?.map(one => [one.id, one]));
   // What was said stays the same object, so what is drawn of it is not drawn again.
-  const lines = new Map(before?.said.map(line => [line.seq, line])), questions = new Map(before?.asked.map(one => [one.seq, one]));
-  const talk: Talk = { seats, said: said.map(line => lines.get(line.seq) ?? line), asked: asked.map(one => { const was = questions.get(one.seq); return was && was.until === one.until ? was : one; }) };
-  set({ talks: { ...state.talks, [room]: talk } });
-  if (shown !== room) return;
-  seats.forEach(readRun);
-  seats.forEach(seat => readSpent(seat, said.at(-1)?.seq ?? 0));
-  const wanted = new Set(seats.flatMap(({ session }) => session ?? []));
-  for (const sessionId of followed) if (!wanted.has(sessionId)) { followed.delete(sessionId); void call("agentSession.unsubscribe", { sessionId }); }
-  for (const sessionId of wanted) if (!followed.has(sessionId)) {
-    followed.add(sessionId);
-    call("agentSession.subscribe", { sessionId }).catch(() => followed.delete(sessionId));
+  set({ lines: { ...state.lines, [groupId]: messages.map(one => { const was = before.get(one.id); return was && JSON.stringify(was) === JSON.stringify(one) ? was : one; }) } });
+  for (const { operationId, reply, error } of messages.flatMap(({ turns }) => turns)) {
+    if ((reply === undefined && !error) || state.turns[operationId]) continue;
+    set({ turns: { ...state.turns, [operationId]: [] } });
+    void orca<{ items: Item[] }>("bots.groups.turnRows", { groupId, operationId }).then(({ items }) => set({ turns: { ...state.turns, [operationId]: items.toSorted(order) } }), () => {});
   }
 }
 
-export function showRoom(room: number | undefined) {
-  shown = room;
-  if (room !== undefined) void readTalk(room);
+export function showRoom(id: string | undefined) {
+  shown = id;
+  followAll();
+  if (state.groups.some(group => group.id === id)) void readLines(id!);
 }
 
 const order = (one: Item, other: Item) => one.sequence - other.sequence || (one.sequenceIndex ?? 0) - (other.sequenceIndex ?? 0);
-function rowsAfter({ sessionId, event }: Notices["agentSession.event"]): readonly Item[] | undefined {
-  if ("page" in event) return event.page.items.toSorted(order);
-  if (!("batch" in event)) return undefined;
-  const { items, removedItemIds } = event.batch, rows = new Map(state.sessions[sessionId]?.map(row => [row.itemId, row]));
-  for (const id of removedItemIds) rows.delete(id);
-  for (const item of items) rows.set(item.itemId, item);
-  return [...rows.values()].sort(order);
+function hearTalk(sessionId: string, event: ConversationEvent) {
+  if (event.type === "end" || event.type === "failed") return void followed.delete(sessionId);
+  const page = "page" in event ? event.page : event.batch;
+  let rows = state.sessions[sessionId];
+  if ("page" in event) {
+    rows = page.items.toSorted(order);
+    if ((page as HistoryPage).hasOlder) void readOlder(sessionId, (page as HistoryPage).epoch).catch(() => {});
+  } else if (page.items.length || page.removedItemIds.length) {
+    const all = new Map(rows?.map(row => [row.itemId, row]));
+    for (const id of page.removedItemIds) all.delete(id);
+    for (const item of page.items) all.set(item.itemId, item);
+    rows = [...all.values()].sort(order);
+  }
+  const { queuedMessages, backgroundTasks } = event;
+  set({ ...rows !== state.sessions[sessionId] && { sessions: { ...state.sessions, [sessionId]: rows! } }, ...backgroundTasks !== undefined && { besides: { ...state.besides, [sessionId]: backgroundTasks } }, ...queuedMessages !== undefined && { queues: { ...state.queues, [sessionId]: queuedMessages } } });
+}
+/** What came before the first that was told of, until all of it is there. */
+async function readOlder(sessionId: string, epoch: string) {
+  for (let more = true; more && followed.has(sessionId); ) {
+    const first = state.sessions[sessionId]?.[0];
+    if (!first) return;
+    const { page } = await orca<{ page: HistoryPage }>("agentSession.history", { sessionId, direction: "before", cursor: { epoch, sequence: first.sequence } }), known = new Set(state.sessions[sessionId]?.map(({ itemId }) => itemId)), older = page.items.filter(({ itemId }) => !known.has(itemId));
+    more = page.hasOlder && older.length > 0;
+    if (older.length) set({ sessions: { ...state.sessions, [sessionId]: [...older, ...state.sessions[sessionId]!].sort(order) } });
+  }
 }
 
-const hears: { [Name in keyof Notices]?: (params: Notices[Name]) => void } = {
-  "agentSession.event"(params) {
-    const { sessionId, event } = params, rows = rowsAfter(params), beside = "backgroundTasks" in event ? event.backgroundTasks : undefined;
-    set({ ...rows && { sessions: { ...state.sessions, [sessionId]: rows } }, ...beside !== undefined && { besides: { ...state.besides, [sessionId]: beside } } });
-  },
-  "accounts.event": ({ makers }) => hearAccounts(makers),
-  "makers.changed": ({ makers }) => set({ makers }),
-  "person.waiting": ({ waiting }) => set({ waiting }),
-  "room.writing": ({ seat, text }) => set({ writing: { ...state.writing, [seat]: text } }),
-  "room.changed"(room) {
-    const { [room.id]: talk } = state.talks, there = state.rooms.some(({ id }) => id === room.id);
-    const writing = { ...state.writing };
-    for (const { id, since } of room.seats) if (since === undefined) delete writing[id];
-    set({ writing, rooms: there ? state.rooms.map(one => one.id === room.id ? room : one) : [...state.rooms, room] });
-    if (talk && shown === room.id) void readTalk(room.id);
-  },
-};
+function hearStatus(event: StatusEvent) {
+  if (event.type === "end" || event.type === "failed") return;
+  // A snapshot is what there is to add, and not all there is: one comes with nothing but the names that were found meanwhile.
+  const { sessionIds = [] } = event.type === "removed" ? event : {}, news = event.type === "snapshot" ? event.sessions : event.type === "status" ? [event.session] : [], names = event.type === "snapshot" ? event.conversationNames ?? [] : [];
+  const statuses = { ...state.statuses };
+  for (const id of sessionIds) delete statuses[id];
+  for (const one of news) statuses[one.sessionId] = one;
+  for (const { sessionId, conversationName } of names) { const one = statuses[sessionId]; if (one) statuses[sessionId] = { ...one, conversationName: conversationName ?? undefined }; }
+  set({ statuses });
+  // One that a companion has begun meanwhile, by themselves or with somebody.
+  if (news.some(({ sessionId, workspaceId }) => { const one = state.companions.find(({ workspace }) => workspace === workspaceId); return one && !one.chats.includes(sessionId); })) void readCompanions();
+  followAll();
+  for (const hear of others) for (const status of event.type === "status" ? news : []) hear(status);
+}
+/** What Orca tells its own window of what has changed. */
+function hearOrca(event: { type: string; kinds?: string[]; groupIds?: string[] }) {
+  if (event.type === "reposChanged" || event.type === "worktreesChanged") void readProjects();
+  if (event.type !== "botsChanged") return;
+  if (!event.kinds || event.kinds.includes("bot")) void readCompanions();
+  if (event.kinds && !event.kinds.includes("groups")) return;
+  void readGroups();
+  if (shown && (!event.groupIds || event.groupIds.includes(shown)) && state.groups.some(({ id }) => id === shown)) void readLines(shown);
+}
 
-type Heard = <Name extends keyof Notices>(name: Name, params: Notices[Name]) => void;
+type Heard = (status: ConversationStatus) => void;
 const others = new Set<Heard>();
-/** Told of everything the host says, for what is done about it once and not shown. */
-export const onNotice = (hear: Heard) => { others.add(hear); return () => { others.delete(hear); }; };
+/** Told of every conversation that stands otherwise than before, for what is done about it once and not shown. */
+export const onStatus = (hear: Heard) => { others.add(hear); return () => { others.delete(hear); }; };
 
 async function begin() {
-  followed.clear();
-  stood.clear();
-  counted.clear();
-  const [, makers, accounts, { waiting }] = await Promise.all([readCast(), call("makers.list"), call("accounts.subscribe"), call("person.waiting")]);
-  set({ makers, waiting });
-  hearAccounts(accounts, true);
+  for (const known of [followed, stood, counted]) known.clear();
+  set({ statuses: {} });
+  await Promise.all([readSettings(), readCompanions(), readProjects(), readGroups(), call("makers.list").then(makers => set({ makers })), call("accounts.subscribe").then(accounts => hearAccounts(accounts, true))]);
+  await Promise.all([call("orca.follow", { id: "status", method: "agentSession.subscribeStatus" }), call("orca.follow", { id: "orca", method: "runtime.clientEvents.subscribe", params: {} })]);
   showRoom(shown);
 }
-
 function stands(host: HostState) {
   set({ host });
   if (host.phase === "ready") void begin();
 }
 
 bridge.host.onNotice((name, params) => {
-  (hears[name] as ((given: typeof params) => void) | undefined)?.(params);
-  for (const hear of others) hear(name, params);
+  if (name === "accounts.event") return hearAccounts((params as Notices["accounts.event"]).makers);
+  if (name !== "orca.told") return;
+  const { id, event } = params as Notices["orca.told"];
+  if (id === "status") hearStatus(event);
+  else if (id === "orca") hearOrca(event);
+  else if (id.startsWith("talk/")) hearTalk(id.slice(5), event);
 });
 bridge.host.onState(stands);
 void bridge.host.state().then(stands);

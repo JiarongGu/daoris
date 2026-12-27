@@ -4,8 +4,8 @@ import type { Filling, Item } from "@daoris/refs/orca";
 import type { ContextUsage } from "@daoris/ui/context";
 import type { EffortOption, ModelMaker, ModelOption } from "@daoris/ui/prompt";
 import { KNOWN_EFFORT_LEVELS, modelName, orderEffortLevels } from "@daoris/refs/orca-tools";
-import { makerName, type Role } from "./people.ts";
-import { readModels, useStore, type Choice, type Maker, type Model, type Run, type Seat, type State } from "./store.ts";
+import { makerName } from "./people.ts";
+import { readModels, useStore, type Choice, type Maker, type Model, type Run, type State } from "./store.ts";
 import type { Say } from "./words.ts";
 
 /** What is known of it. What is missing nobody has said yet. */
@@ -15,28 +15,17 @@ export interface Runs {
   standing?: string | undefined;
 }
 
-/** As the person chose it for this conversation, or as its role says, or as its maker does by itself. What it may do is as they said it for
- *  this conversation, or for the role, or for everybody, whoever's agent it is. `run` is what the agent `at` work there runs on, which says
- *  nothing of another maker's. */
-export function runsOf(role: Pick<Role, "maker" | "model" | "permissions"> | undefined, choice: Choice | undefined, everybody?: string, run?: Run, at?: string): Runs {
-  const maker = choice?.maker ?? role?.maker ?? "claude", as = role?.maker === maker ? role : undefined, now = at === undefined || at === maker ? run : undefined;
-  return { maker, model: choice?.model ?? as?.model ?? now?.model, effort: choice?.effort ?? now?.effort, permissions: (choice?.permissions ?? role?.permissions ?? everybody) as string | undefined, standing: run?.effort };
+/** As the person chose it for the next words, or as it is there now, or as its maker does by itself. What it may do is as they said it there, or for
+ *  everybody. `run` is what the agent at work `at` it runs on, which says nothing of another maker's. */
+export function runsOf(at: Partial<Choice> | undefined, choice?: Choice, everybody?: string, run?: Run): Runs {
+  const maker = choice?.maker ?? at?.maker ?? "claude", is = at?.maker === maker ? at : undefined, now = is && run?.current;
+  return { maker, model: choice?.model ?? is?.model ?? now?.fallbackModel ?? now?.model, effort: choice?.effort ?? is?.effort ?? now?.effort, permissions: choice?.permissions ?? at?.permissions ?? everybody, standing: run?.current.effort ?? at?.effort };
 }
-
-/** What is chosen for several goes for the first of them. The others may do the same, and run on what is theirs. */
-export const choiceFor = (at: number, choice: Choice | undefined): Choice | undefined => !at ? choice : choice?.permissions === undefined ? undefined : { permissions: choice.permissions };
 
 /** What there is to let a maker's agent do. One that never asks does everything. */
 export const modesOf = (maker: Maker | undefined): readonly string[] => maker?.permissions.length ? maker.permissions : ["full-access"];
 /** What it does then: one that has no such mode asks. */
 export const mayOf = (maker: Maker | undefined, permissions: string | undefined) => { const modes = maker ? modesOf(maker) : [permissions ?? "ask"]; return modes.find(id => id === permissions) ?? modes[0]!; };
-
-/** Whose agent is to take over from the one that works there now, and what that one still has going. It takes over once nothing is. Where it
- *  cannot, whoever is there `stays`. */
-export function nextAt({ maker, role: id, choice, session = "", stays }: Seat, roles: readonly Role[] | undefined, besides: State["besides"]) {
-  const next = choice?.maker ?? roles?.find(role => role.id === id)?.maker;
-  return maker && next && next !== maker && !stays ? { maker: next, going: besides[session]?.children?.filter(({ settledAt }) => settledAt === undefined) ?? [] } : undefined;
-}
 
 /** Models are told apart across makers. */
 export const modelKey = (maker: string, model: string) => `${maker}/${model}`;
@@ -48,8 +37,8 @@ export function choicesOf(agent: string, models: readonly Model[] = [], chosen: 
 }
 /** How it went when a maker's models were last read, and how to have that done again. What was read before is there meanwhile. */
 export function readingOf(agent: string, { models, readings }: Pick<State, "models" | "readings">, say: Say) {
-  const how = readings?.[agent] ?? (models[agent] ? undefined : "reading"), has = !!models[agent]?.length, reading = how === "reading";
-  return { reading, note: reading ? has ? undefined : say.run.reading : how && (has ? say.run.before(say.run.unread[how]) : say.run.unread[how]), onRetry: () => readModels(agent, true, true) };
+  const how = readings?.[agent] ?? (models[agent] ? undefined : "reading"), has = !!models[agent]?.length, reading = how === "reading", why = how && (say.run.unread[how] ?? say.run.unread.unread);
+  return { reading, note: reading ? has ? undefined : say.run.reading : why && (has ? say.run.before(why) : why), onRetry: () => readModels(agent, true, true) };
 }
 
 /** From the least to the most, whichever way round a maker lists them. */
@@ -67,10 +56,10 @@ export function levelOf(run: Runs | undefined, choice: Choice | undefined, model
   return model.defaultEffort ?? (maker === working && standing !== undefined && model.efforts.includes(standing) ? standing : undefined);
 }
 
-/** Every model there is to choose from, of the makers that are signed in, the one already at work and those the person has a role with. What is
+/** Every model there is to choose from, of the makers that are signed in, the one already at work and those the person has a companion with. What is
  *  chosen is among them, and so is what the turn at hand runs on `still`. */
 export function useModels(run: Runs | undefined, say: Say, still?: Runs) {
-  const makers = useStore(state => state.makers), accounts = useStore(state => state.accounts), models = useStore(state => state.models), readings = useStore(state => state.readings), looks = useStore(state => state.looks), roles = useStore(state => state.cast?.roles), key = [run?.maker, still?.maker, ...roles?.map(({ maker }) => maker) ?? []].join();
+  const makers = useStore(state => state.makers), accounts = useStore(state => state.accounts), models = useStore(state => state.models), readings = useStore(state => state.readings), looks = useStore(state => state.looks), companions = useStore(state => state.companions), key = [run?.maker, still?.maker, ...companions.map(({ maker }) => maker)].join();
   const { maker: own, model: chosen } = run ?? {}, { maker: before, model: used } = still ?? {};
   const offered = useMemo(() => [...new Set([...key.split(",").filter(Boolean), ...accounts.filter(({ accounts }) => accounts.some(({ needsSignIn }) => !needsSignIn)).map(({ agent }) => agent)])], [key, accounts]);
   return useMemo(() => {
@@ -91,7 +80,7 @@ export function useModels(run: Runs | undefined, say: Say, still?: Runs) {
 /** As the newest turn that was told of it says, or as it was when the conversation was opened. */
 export function fillingOf(rows: readonly Item[] | undefined, run: Run | undefined, say: Say): ContextUsage | undefined {
   const told = rows?.flatMap(({ body, agentId }) => body.kind === "turn" && !agentId && body.contextUsage ? body.contextUsage : []) ?? [];
-  const used = told.findLast(({ used }) => used)?.used ?? run?.filling?.used, window = told.findLast(({ window }) => window)?.window ?? run?.filling?.window;
+  const used = told.findLast(({ used }) => used)?.used ?? run?.contextUsage?.current.used, window = told.findLast(({ window }) => window)?.window ?? run?.contextUsage?.current.window;
   return usageOf(used, window?.tokens, say);
 }
 

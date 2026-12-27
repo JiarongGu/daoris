@@ -1,26 +1,26 @@
 // The person's own window, and who works here on what. Their accounts have a page of their own in here.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Field, Segmented, Select, Switch, TextArea, TextField } from "@daoris/ui/forms";
-import { Badge, Button, Empty, InlineMessage, Row, Stack, Text, useTheme } from "@daoris/ui/foundation";
+import { Button, Empty, InlineMessage, Row, Stack, Text, useTheme } from "@daoris/ui/foundation";
 import { ParticipantMark } from "@daoris/ui/conversation";
 import { ConfirmDialog } from "@daoris/ui/navigation";
 import { SettingsDraft, SettingsEntry, SettingsPart, SettingsRow, SettingsRows, SettingsShell } from "@daoris/ui/preferences";
 import { lapsedIn } from "../core/accounts.ts";
 import { useDesk } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
-import { agentOf, plain, usePeople, whole, type Companion, type Project, type Role } from "../core/people.ts";
+import { agentOf, usePeople } from "../core/people.ts";
 import { choicesOf, mayOf, modesOf, readingOf } from "../core/running.ts";
-import { bridge, call, letAll, readCast, readModels, useStore } from "../core/store.ts";
+import { bridge, call, changeSettings, readCompanions, readModels, readProjects, readSettings, useStore, type Companion } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
 import { Learned } from "../parts/Learned.tsx";
 import { FacePicker } from "../parts/Somebody.tsx";
 import { Accounts } from "./Accounts.tsx";
 import { Usage } from "./Usage.tsx";
 
-const modes = ["ask", "accept-edits", "auto", "full-access"] as const;
+const modes = ["ask", "accept-edits", "auto", "full-access"] as const, arrangements = ["usual", "free", "turns"] as const;
 
 function General() {
-  const all = useSay(), say = all.settings, may = useStore(state => state.cast!.permissions), { mode, density, textSize, set } = useTheme(), [language, speak] = useKept("language"), [reminds, remind] = useKept("reminds");
+  const all = useSay(), say = all.settings, { permissions, arrangement } = useStore(state => state.settings!), { mode, density, textSize, set } = useTheme(), [language, speak] = useKept("language"), [reminds, remind] = useKept("reminds");
   return <Stack gap={8}>
     <SettingsPart title={say.look}><SettingsRows label={say.look}>
       <SettingsRow title={say.language} control={<Segmented size="sm" aria-label={say.language} value={language} onChange={speak} options={[{ value: "system", label: say.system }, { value: "en", label: "English" }, { value: "zh-CN", label: "简体中文" }]} />} />
@@ -28,99 +28,88 @@ function General() {
       <SettingsRow title={say.density} control={<Segmented size="sm" aria-label={say.density} value={density} onChange={density => set({ density })} options={[{ value: "comfortable", label: say.comfortable }, { value: "compact", label: say.compact }]} />} />
       <SettingsRow title={say.textSize} control={<Segmented size="sm" aria-label={say.textSize} value={textSize} onChange={textSize => set({ textSize })} options={[{ value: "sm", label: say.small }, { value: "md", label: say.medium }, { value: "lg", label: say.large }]} />} />
     </SettingsRows></SettingsPart>
-    <SettingsPart title={say.work}><SettingsRows label={say.work}><SettingsRow title={say.may} description={say.mayNote} control={<Select aria-label={say.may} size="sm" listWidth={260} value={may} options={modes.map(id => ({ value: id, label: all.cast.permissions[id]![0], description: all.cast.permissions[id]![1] }))}
-      onChange={permissions => { if (permissions) void letAll(permissions); }} />} /></SettingsRows></SettingsPart>
+    <SettingsPart title={say.work}><SettingsRows label={say.work}>
+      <SettingsRow title={say.may} description={say.mayNote} control={<Select aria-label={say.may} size="sm" listWidth={260} value={permissions} options={modes.map(id => ({ value: id, label: all.cast.permissions[id]![0], description: all.cast.permissions[id]![1] }))} onChange={permissions => { if (permissions) void changeSettings({ permissions }); }} />} />
+      <SettingsRow title={say.arrange} description={say.arrangeNote} control={<Select aria-label={say.arrange} size="sm" listWidth={260} value={arrangement} options={arrangements.map(id => ({ value: id, label: say.arrangements[id]![0], description: say.arrangements[id]![1] }))} onChange={arrangement => { if (arrangement) void changeSettings({ arrangement }); }} />} />
+    </SettingsRows></SettingsPart>
     <SettingsPart title={say.alerts}><SettingsRows label={say.alerts}><SettingsRow title={say.remind} control={<Switch aria-label={say.remind} checked={reminds} onChange={remind} />} /></SettingsRows></SettingsPart>
   </Stack>;
 }
 
-type Draft<What> = { was: What | undefined; draft: What; set: (change: Partial<What>) => void; dirty: boolean };
-function useDraft<What extends object>(was: What | undefined, blank: What): Draft<What> {
-  const [draft, change] = useState<What>(was ?? blank), set = (next: Partial<What>) => change(before => ({ ...before, ...next }));
-  return { was, draft, set, dirty: JSON.stringify(draft) !== JSON.stringify(was ?? blank) };
-}
+type Draft = Pick<Companion, "name" | "nature" | "maker" | "model" | "effort" | "permissions" | "face">;
+const partOf = ({ name, nature, maker, model, effort, permissions, face }: Draft): Draft => ({ name, nature, maker, model, effort, permissions, face });
 
-/** One of a kind while it is written, saved whole. */
-function Editor<What extends object>({ of: { was, draft, dirty }, blocked, save, done, remove, children, below }: { of: Draft<What>; /** What is missing before it can be saved. */ blocked: string | false; save: (draft: What) => Promise<unknown>; done: () => void; /** Where it is there already. */ remove?: { name: string; note: string; run: () => Promise<unknown> } | false | undefined; children: ReactNode; below?: ReactNode }) {
-  const say = useSay(), [busy, work] = useState(false), [error, fail] = useState<string>(), [removing, ask] = useState(false);
-  const run = async () => {
+/** One of them while it is written, saved whole. Beside that stands what is theirs already. */
+function CompanionForm({ was, done }: { was?: Companion | undefined; done: () => void }) {
+  const all = useSay(), say = all.cast, everybody = useStore(state => state.settings!.permissions), makers = useStore(state => state.makers), models = useStore(state => state.models), readings = useStore(state => state.readings), [before] = useState<Draft>(() => was ? partOf(was) : { name: "", nature: "", maker: "claude", model: undefined, effort: undefined, permissions: undefined, face: undefined });
+  const [draft, change] = useState(before), set = (next: Partial<Draft>) => change(draft => ({ ...draft, ...next })), [busy, work] = useState(false), [error, fail] = useState<string>(), [removing, ask] = useState(false);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(before), maker = makers.find(({ agent }) => agent === draft.maker), isNever = !!maker && !maker.permissions.length, read = readingOf(draft.maker, { models, readings }, all);
+  useEffect(() => readModels(draft.maker, true), [draft.maker]);
+  const save = async () => {
     work(true);
     fail(undefined);
-    try { await save(draft); await readCast(); done(); } catch (why) { fail((why as Error).message); } finally { work(false); }
+    const { name, nature, maker, model = null, effort = null, permissions = null, face } = draft, said = { nature, maker, model, effort, permissions, ...face !== before.face && face !== undefined && { face } };
+    try { if (was) await call("companion.change", { id: was.id, ...said, ...name !== before.name && { name: name.trim() } }); else await call("companion.add", { ...said, name: name.trim() }); await readCompanions(); done(); } catch (why) { fail((why as Error).message); } finally { work(false); }
   };
   return <Stack gap={5}>
-    <SettingsDraft dirty={dirty} busy={busy} blocked={blocked || (!dirty && was ? "" : undefined)} onSave={() => void run()} onDiscard={done}><Stack gap={4}>{children}{error && <InlineMessage tone="danger">{error}</InlineMessage>}</Stack></SettingsDraft>
-    {(below || remove) && <Stack className="below" gap={5}>{below}{remove && <Row justify="end"><Button size="sm" variant="ghost" tone="danger" icon="trash" onClick={() => ask(true)}>{say.remove.action}</Button></Row>}</Stack>}
-    {remove && <ConfirmDialog open={removing} onOpenChange={ask} tone="danger" title={say.remove.ask(remove.name)} description={remove.note} confirmLabel={say.remove.action} onConfirm={async () => { await remove.run(); await readCast(); done(); }} />}
+    <SettingsDraft dirty={dirty} busy={busy} blocked={!draft.name.trim() ? say.name : !dirty && was ? "" : undefined} onSave={() => void save()} onDiscard={done}><Stack gap={4}>
+      <Field label={say.name}><TextField value={draft.name} onChange={name => set({ name })} /></Field>
+      <Field label={say.face} group><FacePicker who={{ id: `companion/${was?.id ?? ""}`, name: draft.name || " " }} face={draft.face} onChange={face => set({ face })} /></Field>
+      <Field label={say.nature} description={say.natureHelp}><TextArea minRows={4} maxRows={20} value={draft.nature} onChange={nature => set({ nature })} /></Field>
+      <Field label={say.maker}><Select value={draft.maker} onChange={maker => { if (maker) set({ maker, model: undefined, effort: undefined }); }} options={makers.map(({ agent, name }) => ({ value: agent, label: name }))} /></Field>
+      <Field label={say.model} {...{ [read.reading ? "help" : "warning"]: read.note }} actions={<Button size="xs" variant="ghost" icon="refresh" busy={read.reading} onClick={read.onRetry}>{all.run.again}</Button>}><Select clearable placeholder={say.modelDefault} value={draft.model ?? null} onChange={model => set({ model: model ?? undefined })} options={choicesOf(draft.maker, models[draft.maker], draft.model, all).map(({ id, label, description }) => ({ value: id, label, description }))} /></Field>
+      <Field label={say.permission} help={isNever ? say.never : undefined}><Select clearable={!isNever} disabled={isNever} placeholder={say.asEverybody(say.permissions[everybody]?.[0] ?? everybody)} value={isNever || draft.permissions !== undefined ? mayOf(maker, draft.permissions) : null} onChange={permissions => set({ permissions: permissions ?? undefined })} options={modesOf(maker).map(id => ({ value: id, label: say.permissions[id]?.[0] ?? id, description: say.permissions[id]?.[1] }))} /></Field>
+      {error && <InlineMessage tone="danger">{error}</InlineMessage>}
+    </Stack></SettingsDraft>
+    {was && <Stack className="below" gap={5}>
+      <Listens whose={was.id} />
+      <Learned whose={was} />
+      <Row justify="end"><Button size="sm" variant="ghost" tone="danger" icon="trash" onClick={() => ask(true)}>{all.remove.action}</Button></Row>
+      <ConfirmDialog open={removing} onOpenChange={ask} tone="danger" title={all.remove.ask(was.name)} description={all.remove.note} confirmLabel={all.remove.action} onConfirm={async () => { await call("companion.remove", { companion: was.id }); await readCompanions(); done(); }} />
+    </Stack>}
   </Stack>;
 }
 
-type Kind<What> = { was?: What & { id: number }; done: () => void };
-
-function CompanionForm({ was, done }: Kind<Companion>) {
-  const all = useSay(), say = all.cast, of = useDraft<Omit<Companion, "id">>(plain(was), { name: "", nature: "" }), { draft, set } = of;
-  return <Editor of={of} blocked={!draft.name.trim() && say.name} done={done} save={draft => was ? call("companion.change", whole(was, draft)) : call("companion.add", draft)} remove={was && { name: was.name, note: all.remove.note, run: () => call("companion.remove", { id: was.id }) }} below={was && <Learned owner={{ companion: was.id }} name={was.name} />}>
-    <Field label={say.name}><TextField value={draft.name} onChange={name => set({ name })} /></Field>
-    <Field label={say.face} group><FacePicker who={{ id: `companion/${was?.id ?? ""}`, name: draft.name || " " }} face={draft.face} onChange={face => set({ face })} /></Field>
-    <Field label={say.nature} description={say.natureHelp}><TextArea value={draft.nature} onChange={nature => set({ nature })} /></Field>
-  </Editor>;
+/** Whether they hear what is said where they are not: everywhere, or in some rooms. */
+function Listens({ whose: companion }: { whose: string }) {
+  const say = useSay().cast, to = useStore(state => state.settings!.listens[companion]) ?? [], groups = useStore(state => state.groups).filter(({ members }) => !members.some(({ botId }) => botId === companion)), listen = async (to: "all" | string[]) => { await call("companion.listens", { companion, to }); await readSettings(); };
+  return <Field label={say.listens} description={say.listensHelp} group><Stack gap={2}>
+    <Switch side label={say.listensAll} checked={to === "all"} onChange={on => listen(on ? "all" : [])} />
+    {to !== "all" && groups.map(({ id, name }) => <Switch key={id} side label={name} checked={to.includes(id)} onChange={on => listen(on ? [...to, id] : to.filter(one => one !== id))} />)}
+  </Stack></Field>;
 }
 
-function RoleForm({ was, done }: Kind<Role>) {
-  const all = useSay(), say = all.cast, cast = useStore(state => state.cast)!, makers = useStore(state => state.makers), of = useDraft<Omit<Role, "id">>(plain(was), { name: "", work: "", maker: "claude" }), { draft, set } = of;
-  const maker = makers.find(({ agent }) => agent === draft.maker), models = useStore(state => state.models), readings = useStore(state => state.readings), read = readingOf(draft.maker, { models, readings }, all);
-  useEffect(() => readModels(draft.maker, true), [draft.maker]);
-  const isNever = !!maker && !maker.permissions.length, everybody = cast.permissions, others = [...cast.roles.filter(({ id }) => id !== was?.id), ...cast.companions];
-  return <Editor of={of} blocked={!draft.name.trim() && say.name} done={done} save={draft => was ? call("role.change", whole(was, draft)) : call("role.add", draft)} remove={was && { name: was.name, note: all.remove.note, run: () => call("role.remove", { id: was.id }) }}>
-    <Field label={say.name}><TextField value={draft.name} onChange={name => set({ name })} /></Field>
-    <Field label={say.work} description={say.workHelp}><TextArea minRows={5} maxRows={20} value={draft.work} onChange={work => set({ work })} /></Field>
-    <Field label={say.maker}><Select value={draft.maker} onChange={maker => { if (maker) set({ maker, model: undefined }); }} options={makers.map(({ agent, name }) => ({ value: agent, label: name }))} /></Field>
-    <Field label={say.model} {...{ [read.reading ? "help" : "warning"]: read.note }} actions={<Button size="xs" variant="ghost" icon="refresh" busy={read.reading} onClick={read.onRetry}>{all.run.again}</Button>}><Select clearable placeholder={say.modelDefault} value={draft.model ?? null} onChange={model => set({ model: model ?? undefined })} options={choicesOf(draft.maker, models[draft.maker], draft.model, all).map(({ id, label, description }) => ({ value: id, label, description }))} /></Field>
-    <Field label={say.permission} help={isNever ? say.never : undefined}><Select clearable={!isNever} disabled={isNever} placeholder={say.asEverybody(say.permissions[everybody]?.[0] ?? everybody)} value={isNever || draft.permissions !== undefined ? mayOf(maker, draft.permissions as string | undefined) : null} onChange={permissions => set({ permissions: permissions ?? undefined })} options={modesOf(maker).map(id => ({ value: id, label: say.permissions[id]?.[0] ?? id, description: say.permissions[id]?.[1] }))} /></Field>
-    <Field label={say.askFirst} description={say.askFirstHelp}><Select clearable placeholder={say.nobody} value={draft.askFirst === undefined ? null : String(draft.askFirst)} onChange={id => set({ askFirst: id ? Number(id) : undefined })} options={others.map(({ id, name }) => ({ value: String(id), label: name }))} /></Field>
-  </Editor>;
-}
-
-function ProjectForm({ was, done }: Kind<Project>) {
-  const all = useSay(), say = all.cast, cast = useStore(state => state.cast)!, of = useDraft<Omit<Project, "id">>(plain(was), { name: "" }), { draft, set } = of, usual = draft.companions ?? [];
-  const pick = async () => { const folder = await bridge.chooseFolder(); if (folder) set({ folder }); };
-  return <Editor of={of} blocked={!draft.name.trim() && say.name} done={done} save={draft => was ? call("project.change", whole(was, draft)) : call("project.add", draft)} remove={was && { name: was.name, note: all.remove.project, run: () => call("project.remove", { id: was.id }) }} below={was && (draft.memory ?? "daoris") === "daoris" && <Learned owner={{ project: was.id }} name={was.name} />}>
-    <Field label={say.name}><TextField value={draft.name} onChange={name => set({ name })} /></Field>
-    <Field label={say.folder}><TextField value={draft.folder ?? ""} placeholder={say.noFolder} onChange={folder => set({ folder: folder || undefined })} end={<Button size="xs" variant="ghost" icon="folderOpen" onClick={() => void pick()}>{say.pick}</Button>} /></Field>
-    <Field label={say.rules} description={say.rulesHelp}><TextArea value={draft.rules ?? ""} onChange={rules => set({ rules })} /></Field>
-    <Field label={say.usual} group>{cast.companions.length ? <Stack gap={2}>{cast.companions.map(({ id, name }) => { const as = usual.find(one => one.companion === id)?.role; return <Row key={id} justify="between"><Text>{name}</Text>
-      <Select size="sm" clearable placeholder={say.usualNone} listWidth={220} value={as === undefined ? null : String(as)} onChange={role => set({ companions: [...usual.filter(one => one.companion !== id), ...role ? [{ companion: id, role: Number(role) }] : []] })} options={cast.roles.map(role => ({ value: String(role.id), label: role.name }))} /></Row>; })}</Stack> : <Text tone="subtle">{say.usualNone}</Text>}</Field>
-    <Field label={say.memory} help={draft.memory === "documents" ? say.documentsHelp : undefined}><Segmented value={draft.memory ?? "daoris"} onChange={memory => set({ memory })} options={(["daoris", "documents", "none"] as const).map(value => ({ value, label: say.memories[value] }))} /></Field>
-  </Editor>;
-}
-
-type One = { id: number; name: string };
-/** All of one kind, each opened where it stands. `id` 0 is the one being made. */
-function Kept<What extends One>({ all, open, make, summary, mark, form }: { all: readonly What[]; open: number | undefined; make: string; summary: (one: What) => ReactNode; mark: (one: What) => ReactNode; form: (one: What | undefined, done: () => void) => ReactNode }) {
-  const { at, go } = useDesk(), show = (id?: number) => { if (at.to === "settings") go({ ...at, id }); };
+function Companions({ open }: { open: string | undefined }) {
+  const say = useSay().people, people = usePeople(), companions = useStore(state => state.companions), { at, go } = useDesk(), show = (id?: string) => { if (at.to === "settings") go({ ...at, id }); };
   return <Stack gap={4}>
-    <Row justify="end"><Button size="sm" variant={all.length ? "outline" : "solid"} icon="plus" onClick={() => show(0)}>{make}</Button></Row>
-    {open === 0 && <SettingsRows label={make}><SettingsEntry title={make} open onOpenChange={() => show()}>{form(undefined, () => show())}</SettingsEntry></SettingsRows>}
-    {all.length > 0 && <SettingsRows label={make}>{all.map(one => <SettingsEntry key={one.id} title={one.name} mark={mark(one)} summary={summary(one)} open={open === one.id} onOpenChange={on => show(on ? one.id : undefined)}>{form(one, () => show())}</SettingsEntry>)}</SettingsRows>}
-    {!all.length && open !== 0 && <Empty title={make} art="folder" />}
+    <Row justify="end"><Button size="sm" variant={companions.length ? "outline" : "solid"} icon="plus" onClick={() => show("new")}>{say.addCompanion}</Button></Row>
+    {open === "new" && <SettingsRows label={say.addCompanion}><SettingsEntry title={say.addCompanion} open onOpenChange={() => show()}><CompanionForm done={() => show()} /></SettingsEntry></SettingsRows>}
+    {companions.length > 0 && <SettingsRows label={say.addCompanion}>{companions.map(one => <SettingsEntry key={one.id} title={one.name} mark={<ParticipantMark who={people.companion(one)} size="md" />} summary={[one.nature.split("\n")[0], agentOf(people.companion(one))].filter(Boolean).join(" · ")} open={open === one.id} onOpenChange={on => show(on ? one.id : undefined)}><CompanionForm was={one} done={() => show()} /></SettingsEntry>)}</SettingsRows>}
+    {!companions.length && open !== "new" && <Empty title={say.addCompanion} art="folder" />}
   </Stack>;
 }
 
-export function Settings({ section = "general", id, account }: { section?: string; id?: number; account?: string }) {
-  const say = useSay(), words = say.settings, { go, back } = useDesk(), people = usePeople(), cast = useStore(state => state.cast)!, accounts = useStore(state => state.accounts);
-  const lapsed = lapsedIn(accounts).length;
+function Projects() {
+  const all = useSay(), { openFolder } = useDesk(), projects = useStore(state => state.projects), [removing, ask] = useState<string>(), going = projects.find(({ id }) => id === removing), row = (one: (typeof projects)[number]): ReactNode => <SettingsRow key={one.id} title={one.name} description={<Text size="sm" tone="subtle">{one.folder} · {one.kind === "git" ? all.overview.git : all.overview.plain}</Text>}
+    control={<Row><Button size="sm" variant="ghost" icon="folderOpen" onClick={() => void bridge.open(one.folder)}>{all.talk.folder}</Button><Button size="sm" variant="ghost" tone="danger" icon="trash" onClick={() => ask(one.id)}>{all.remove.action}</Button></Row>} />;
+  return <Stack gap={4}>
+    <Row justify="end"><Button size="sm" variant={projects.length ? "outline" : "solid"} icon="folderPlus" onClick={openFolder}>{all.menu.folder}</Button></Row>
+    {projects.length ? <SettingsRows label={all.settings.projects}>{projects.map(row)}</SettingsRows> : <Empty title={all.menu.folder} art="folder" />}
+    <ConfirmDialog open={!!going} onOpenChange={() => ask(undefined)} tone="danger" title={all.remove.ask(going?.name ?? "")} description={all.remove.project} confirmLabel={all.remove.action} onConfirm={async () => { await call("project.remove", { project: removing! }); await readProjects(); }} />
+  </Stack>;
+}
+
+export function Settings({ section = "general", id, account }: { section?: string; id?: string; account?: string }) {
+  const say = useSay(), words = say.settings, { go, back } = useDesk(), accounts = useStore(state => state.accounts), lapsed = lapsedIn(accounts).length;
   const pages = [
     { id: "general", title: words.general, description: words.generalNote, icon: "sliders" as const }, { id: "accounts", title: words.accounts, description: words.accountsNote, icon: "key" as const, waiting: lapsed, waitingLabel: say.accounts.needsSignIn }, { id: "usage", title: words.usage, description: words.usageNote, icon: "chart" as const },
-    { id: "companions", title: words.companions, description: words.companionsNote, icon: "heart" as const, group: "cast" }, { id: "roles", title: words.roles, description: words.rolesNote, icon: "people" as const, group: "cast" }, { id: "projects", title: words.projects, description: words.projectsNote, icon: "folder" as const, group: "cast" },
+    { id: "companions", title: words.companions, description: words.companionsNote, icon: "heart" as const, group: "cast" }, { id: "projects", title: words.projects, description: words.projectsNote, icon: "folder" as const, group: "cast" },
   ];
   // The keys begin at the page that is open, and each is read from its top, unless the person came for something on it.
   const shell = useRef<HTMLDivElement>(null);
   useEffect(() => { if (!account) shell.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus({ preventScroll: true }); }, []);
   useEffect(() => { if (!account) shell.current?.scrollIntoView(); }, [section]);
   return <SettingsShell ref={shell} title={words.title} back={{ label: words.back, onBack: () => back ? back() : go({ to: "home" }), keys: "Escape" }} pages={pages} page={section} onPageChange={section => go({ to: "settings", section })}>
-    {section === "general" ? <General /> : section === "accounts" ? <Accounts account={account} /> : section === "usage" ? <Usage />
-      : section === "companions" ? <Kept<Companion> all={cast.companions} open={id} make={say.people.addCompanion} summary={one => one.nature} mark={one => <ParticipantMark who={people.companion(one)} size="md" />} form={(was, done) => <CompanionForm was={was} done={done} />} />
-      : section === "roles" ? <Kept<Role> all={cast.roles} open={id} make={say.people.addRole} summary={one => agentOf(people.role(one))} mark={one => <ParticipantMark who={people.role(one)} size="md" />} form={(was, done) => <RoleForm was={was} done={done} />} />
-      : <Kept<Project> all={cast.projects} open={id} make={say.find.projects} summary={one => one.folder} mark={() => null} form={(was, done) => <ProjectForm was={was} done={done} />} />}
+    {section === "general" ? <General /> : section === "accounts" ? <Accounts account={account} /> : section === "usage" ? <Usage /> : section === "companions" ? <Companions open={id} /> : <Projects />}
   </SettingsShell>;
 }

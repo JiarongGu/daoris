@@ -20,7 +20,5 @@ function arranged(asked: Asked): Asked {
 }
 
 export const startWorker: typeof theirs.startWorker = (asked, context, followUp) => theirs.startWorker(followUp ? asked : arranged(asked), context, followUp)
-export const ORCHESTRATION_WORKER_START_METHODS = theirs.ORCHESTRATION_WORKER_START_METHODS.map((method) => ({
-  ...method,
-  handler: (asked: Asked, context: Parameters<typeof method.handler>[1]) => method.handler(arranged(asked), context)
-})) as typeof theirs.ORCHESTRATION_WORKER_START_METHODS
+/** The handler stays Orca's own, which looks first whether the caller may do this. It is told of another agent as if that had been asked for. */
+export const ORCHESTRATION_WORKER_START_METHODS = theirs.ORCHESTRATION_WORKER_START_METHODS.map((method) => ({ ...method, params: method.params.transform(arranged) })) as unknown as typeof theirs.ORCHESTRATION_WORKER_START_METHODS

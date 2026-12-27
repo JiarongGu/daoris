@@ -1,41 +1,29 @@
-// What happened in a room, as one conversation. The person's words and what came of a turn are the room's own. How a turn went is
-// in the conversation each one works in: that is put in where the room says who was asked. Longer ago than a conversation goes
-// back, the room's words stand alone.
-import type { Item, ItemBody } from "@daoris/refs/orca";
-import { ownTool } from "../../../../../host/src/own-tools.ts";
-import { isOutside } from "../../../../../host/src/own-turns.ts";
-import { actWords, type ConversationEntry, type ConversationWords, type HandoffData, type HandoffItem, type Participant } from "@daoris/ui/conversation";
-import { isAskUserQuestionTool, isStructuredAgentSessionStopNote, normalizeToolInput, readAgentPermissionNextMessageFrame } from "@daoris/refs/orca-tools";
-import { answerOf, callOf, gistOf, heldBy, isCall, leaveIn, type CallItem } from "./calls.ts";
+// What was said and done, as one conversation. With one agent it is the rows of its conversation. In a room of several it is what was said there, and
+// how each turn went is put in from the conversation that member works in, below the words it answers.
+import type { Item, ItemBody, RoomMessage, RoomTurn } from "@daoris/refs/orca";
+import { actWords, type ConversationEntry, type ConversationWords, type Participant } from "@daoris/ui/conversation";
+import { isAskUserQuestionTool, isStructuredAgentSessionStopNote, readAgentPermissionNextMessageFrame } from "@daoris/refs/orca-tools";
+import { previewText } from "@daoris/documents";
+import { callOf, gistOf, heldBy, isCall, leaveIn, type CallItem } from "./calls.ts";
 import { attached } from "./files.ts";
 import type { People } from "./people.ts";
 import { keepsSteps } from "./steps.ts";
 import { spentIn, tookOf } from "./spent.ts";
-import type { Exchange, Line, Seat, Spent, State, Talk } from "./store.ts";
+import type { Room, Seat, Spent, State } from "./store.ts";
 import type { Say } from "./words.ts";
 
 type Row<Kind extends ItemBody["kind"]> = Item & { body: Extract<ItemBody, { kind: Kind }> };
 const is = <Kind extends ItemBody["kind"]>(item: Item, kind: Kind): item is Row<Kind> => item.body.kind === kind;
-interface Placed { at: number; entry: ConversationEntry }
-/** Some of what one did, all of it in one turn. */
-interface Stretch { at: number; entries: Placed[] }
-interface Turn { id: string; at: number; running: boolean; rows: Item[] }
+interface Turn { id: string; row?: Row<"turn">; rows: Item[] }
 
-export const lineId = (seq: number) => `said-${seq}`;
-/** Which of the room's own two tools a call is of, or a question is about: the one it names, or the one that was given just that. */
-function ownOf(item: Item, rows: readonly Item[] = []): string | undefined {
-  if (is(item, "tool-call")) return ownTool(item.body.name, normalizeToolInput(item.body.input));
-  if (!is(item, "approval")) return undefined;
-  const { toolName, title, detail } = item.body, given = JSON.stringify(normalizeToolInput(detail ?? undefined));
-  return ownTool(toolName ?? title, normalizeToolInput(detail ?? undefined)) ?? (given && rows.map(row => is(row, "tool-call") && JSON.stringify(normalizeToolInput(row.body.input)) === given ? ownOf(row) : undefined).find(Boolean));
-}
 /** Looking for a tool of its own and writing its steps down is nothing anybody asked for, and a question stands for itself. */
 const aside = ({ body }: CallItem) => body.kind === "tool-call" && (body.name === "ToolSearch" || keepsSteps(body.name) || isAskUserQuestionTool(body.name));
 const textOf = ({ body }: Row<"message">) => body.blocks.map(({ text }) => text ?? "").join("");
 const speaks = (item: Item): item is Row<"message"> => is(item, "message") && (item.body.role === "assistant" || item.body.role === "reasoning");
+const isTold = (item: Item): item is Row<"message"> => is(item, "message") && item.body.role === "user" && !item.agentId;
 
 type Made = WeakMap<object, { of: readonly unknown[]; entry: ConversationEntry }>;
-const entries: Made = new WeakMap(), ends: Made = new WeakMap();
+const entries: Made = new WeakMap(), ends: Made = new WeakMap(), heads: Made = new WeakMap();
 /** An entry is made again only when what it is made of is another. Two that are made of the same thing are kept apart by `made`. */
 function once(key: object, of: readonly unknown[], make: () => ConversationEntry, made = entries): ConversationEntry {
   const before = made.get(key);
@@ -45,28 +33,18 @@ function once(key: object, of: readonly unknown[], make: () => ConversationEntry
   return entry;
 }
 
-function turnsIn(rows: readonly Item[]): { turns: Turn[]; loose: Item[] } {
-  const turns = new Map<string, Turn>(), loose: Item[] = [];
-  let last: Item | undefined, outside: string | undefined;
-  for (const item of rows) {
-    // What a helper did is its own, and is read where the helper is.
-    if (item.agentId) continue;
-    if (is(item, "turn")) { last = item; outside = undefined; }
-    // What one did outside every turn is read up to its next words, so that it stands with what the room was told of it.
-    const isOut = isOutside(item, last), id = is(item, "turn") ? item.itemId : isOut ? outside ??= `outside/${item.itemId}` : item.turnScope?.turnItemId;
-    if (isOut && speaks(item) && item.body.role === "assistant") outside = undefined;
-    if (!id) { loose.push(item); continue; }
-    const turn = turns.get(id) ?? { id, at: item.observedAt, running: false, rows: [] };
-    turns.set(id, turn);
-    if (is(item, "turn")) Object.assign(turn, { at: item.body.startedAt ?? turn.at, running: item.body.state === "running" });
-    else turn.rows.push(item);
-  }
-  return { turns: [...turns.values()], loose };
+/** What goes with the words as a line of its own is a file that the agent cannot be shown. See desk.ts. */
+const FILE = /\n*\[A file that came with this: (.+?)\]/g;
+export const withFiles = (text: string, files: readonly string[]) => [text, ...files.map(path => `[A file that came with this: ${path}]`)].filter(Boolean).join("\n");
+const filesIn = (text: string) => [...text.matchAll(FILE)].map(([, path]) => path!);
+
+function personSays(key: object, id: string, at: number, text: string, pictures: readonly string[], me: Participant, to?: Participant): ConversationEntry {
+  return once(key, [me, to], () => { const files = [...pictures, ...filesIn(text)]; return { kind: "message", id, at, message: { id, from: me, text: text.replace(FILE, ""), at, ...to && { to }, ...files.length && { attachments: files.map(attached) } } }; });
 }
 
 /** What one did and said, row by row. `other` is asked first, for the rows that stand for something else, and says whether it took one. */
-export function entriesFrom(rows: readonly Item[], running: boolean, from: Participant, folder: string, other: (item: Item, put: (item: Item, entry: ConversationEntry) => void, close: () => void) => boolean = () => false): Placed[] {
-  const found: Placed[] = [], put = (item: Item, entry: ConversationEntry) => { found.push({ at: item.observedAt, entry }); };
+export function entriesFrom(rows: readonly Item[], running: boolean, from: Participant, folder: string, other: (item: Item, put: (item: Item, entry: ConversationEntry) => void, close: () => void) => boolean = () => false): ConversationEntry[] {
+  const found: ConversationEntry[] = [], put = (_: Item, entry: ConversationEntry) => { found.push(entry); };
   // What leave is still asked for has not begun, whatever its maker says.
   const under = rows.filter(isCall).filter(({ body }) => body.kind === "tool-call" && body.state === "running");
   const held = new Set(rows.map(item => is(item, "approval") && item.body.resolution.state === "pending" ? heldBy(item.body, under) : undefined));
@@ -87,7 +65,7 @@ export function entriesFrom(rows: readonly Item[], running: boolean, from: Parti
       put(item, once(item, [from, live], () => item.body.role === "reasoning"
         ? { kind: "reasoning", id: item.itemId, at: item.observedAt, reasoning: { id: item.itemId, from, text, state: live ? "running" : "done", startedAt: item.observedAt, endedAt: item.body.completedAt } }
         : { kind: "message", id: item.itemId, at: item.observedAt, message: { id: item.itemId, from, text, at: item.observedAt, state: live ? "streaming" : undefined } }));
-    } else if (is(item, "status") && !item.body.providerFrame && !item.body.harnessSwitch && !item.body.failure && !isStructuredAgentSessionStopNote(item.itemId)) {
+    } else if (is(item, "status") && !item.body.providerFrame && !item.body.harnessSwitch && !item.body.failure && !item.body.presentation && !isStructuredAgentSessionStopNote(item.itemId)) {
       close();
       put(item, once(item, [from], () => ({ kind: "step", id: item.itemId, at: item.observedAt, title: item.body.text, from })));
     }
@@ -96,176 +74,147 @@ export function entriesFrom(rows: readonly Item[], running: boolean, from: Parti
   return found;
 }
 
-function handoffOf(one: Exchange, from: Participant, to: Participant, folder: string, say: Say): HandoffData {
-  const { seq, at, text, leave, passed, until } = one, title = gistOf(one, folder, say), answer = answerOf(one, say);
-  return { id: `asked-${seq}`, from, to, title, asks: true, note: leave?.command !== undefined ? `\`\`\`\n${leave.command}\n\`\`\`` : leave || title === text.trim() ? undefined : text, at, endedAt: until, actions: [],
-    state: until === undefined ? "working" : passed ? "returned" : answer ? "returned" : "declined", outcome: passed ? [answer, say.talk.leftToYou].filter(Boolean).join("\n\n") : answer };
-}
-
-/** That another maker's agent took over, and what it was given of what came before. */
-function movedOf({ seq, handed }: Line, from: Participant, to: Participant, { moved: say }: Say): HandoffData {
-  const { said, steps, shortened, left, lost, unknown, out, tokens, holds, file } = handed!;
-  const items: (HandoffItem | false)[] = [
-    { id: "said", kind: "context", label: say.said(said) }, steps > 0 && { id: "steps", kind: "context", label: say.steps(steps) },
-    out > 0 && { id: "out", kind: "open", label: say.out(out) }, unknown.length > 0 && { id: "unknown", kind: "open", label: say.unknown(unknown.length), description: unknown.join("\n") },
-    shortened.length + left > 0 && { id: "short", kind: "context", label: say.shortened(shortened.length, left), description: shortened.join("\n") }, lost.length > 0 && { id: "lost", kind: "open", label: say.lost(lost.length), description: lost.join("\n") }, { id: file, kind: "file", label: say.file },
-  ];
-  return { id: `moved-${seq}`, from, to, relay: true, title: say.along(tokens, holds), items: items.filter(one => one !== false), state: "accepted", actions: [] };
-}
-
-/** Where the last of these lines stands that is not later than that, or -1. A long conversation is gone through at every word that is written. */
-function lastUpTo(lines: readonly Line[], at: number): number {
-  let from = 0, to = lines.length;
-  while (from < to) { const middle = from + to >> 1; if (lines[middle]!.at <= at) from = middle + 1; else to = middle; }
-  return from - 1;
-}
-
 /** What the maker's side says beside an answer, in the person's language as far as it is known. */
 function noteOf(text: string, say: Say): string {
   for (const [says, told] of say.talk.notes) { const names = says.exec(text); if (names) return told(...names.slice(1)); }
   return text;
 }
 
-interface Asking extends Pick<State, "sessions" | "writing"> { spent?: State["spent"]; talk: Talk; /** Where the work is. */ folder: string; person: number; people: People; say: Say }
+interface Around { folder: string; people: People; say: Say }
 
-export function entriesOf({ talk: { seats, said, asked }, folder, sessions, writing, spent = {}, person, people, say }: Asking): ConversationEntry[] {
-  const who = new Map(seats.map(seat => [seat.id, people.seat(seat)]));
-  const words = (line: Line, from: Participant): ConversationEntry => once(line, [from, who.size], () => ({
-    kind: "message", id: lineId(line.seq), at: line.at, message: {
-      id: lineId(line.seq), from, text: line.text, at: line.at, ...line.to?.length === 1 && who.size > 1 && { to: who.get(line.to[0]!) }, ...line.files?.length && { attachments: line.files.map(attached) },
-    },
-  }));
-
-  const went = new Map(seats.map(seat => [seat.id, turnsIn(sessions[seat.session ?? ""] ?? [])]));
-  const during = ({ at, until = Infinity }: Exchange) => (turn: Turn) => at <= turn.at && turn.at <= until;
-
-  function stretches(seat: Seat): Stretch[] {
-    const { turns, loose } = went.get(seat.id)!, own = said.filter(line => line.from === seat.id);
-    const answers = asked.filter(({ to }) => to === seat.id), answering = answers.some(({ until }) => until === undefined);
-    const mine = turns.filter(turn => !answers.some(one => during(one)(turn))), found: Stretch[] = [];
-    // What was done by another maker's agent stands there as that one's.
-    const first = own.find(({ handed }) => handed)?.handed, latest = own.findLast(({ handed }) => handed);
-    let last = 0, before = "", from = people.seat(first ? { ...seat, maker: first.from, model: null } : seat), by = first?.from, ran: Spent | undefined;
-    for (const [nth, line] of own.entries()) {
-      // Given more than its model holds, it was given less right after. The person is told of that alone.
-      if (line.handed && own[nth + 1]?.handed?.to === line.handed.to) continue;
-      if (line.handed) {
-        const was = from, to = from = people.seat(line === latest ? seat : { ...seat, maker: line.handed.to, model: line.handed.model ?? null });
-        // Whoever was to take over in between never had a word, so nobody did. Else this says already from whose model to whose.
-        if (line.handed.to !== by) ran = undefined, found.push({ at: mine.findLast(({ at }) => at > last && at <= line.at)?.at ?? line.at, entries: [{ at: line.at, entry: once(line, [was, to, say], () => ({ kind: "handoff", id: `moved-${line.seq}`, at: line.at, handoff: movedOf(line, was, to, say) }), ends) }] });
-        by = line.handed.to;
-        continue;
-      }
-      // What was answered in the middle of a turn stands among what was done in it, for as far back as the conversation goes.
-      if (line.goesOn) {
-        const stands = mine.some(({ at, rows }) => at > last && at <= line.at && rows.flatMap(item => speaks(item) && item.body.role === "assistant" ? textOf(item).trim() : []).join("\n\n").includes(line.text.trim()));
-        if (!stands) found.push({ at: line.at, entries: [{ at: line.at, entry: words(line, from) }] });
-        continue;
-      }
-      const its = mine.filter(({ at }) => at > last && at <= line.at);
-      // What it told a colleague meanwhile is no part of what this took.
-      const took = its[0] ? spentIn(spent[seat.session ?? ""], last, line.at).filter(({ at }) => !answers.some(one => one.at <= at && at <= (one.until ?? Infinity))) : [], used = took.length ? tookOf(took, say) : undefined;
-      if (ran && took[0] && (ran.model !== took[0].model || ran.effort && took[0].effort && ran.effort !== took[0].effort)) {
-        const old = ran, now = took[0], { at } = its[0]!;
-        found.push({ at, entries: [{ at, entry: once(now, [from, old, at, say], () => ({ kind: "step", id: `switched-${line.seq}`, at, title: say.talk.switched(tookOf([old], say).runs, tookOf([now], say).runs), from })) }] });
-      }
-      ran = took.at(-1) ?? ran;
-      // The room was told the rest of what it was still saying. That stands there whole already.
-      const isRest = !its.length && !!line.text && before.endsWith(line.text.trim());
-      if (isRest && !line.stopped) { last = line.at; continue; }
-      // Why it failed is told at the end of the turn. Some makers also say it as if it were an answer.
-      const drawn = its.map(turn => ({ at: turn.at, entries: entriesIn(turn, seat, from).filter(({ entry }) => !(line.failed && entry.kind === "message" && entry.message.text.trim() === line.text.trim())) })), told = isRest || drawn.some(({ entries }) => entries.some(({ entry }) => entry.kind === "message"));
-      found.push(...drawn);
-      if (!isRest) before = drawn.flatMap(({ entries }) => entries).reduce((text, { entry }) => entry.kind === "message" ? entry.message.text.trim() : text, "");
-      const end: Stretch = { at: drawn.at(-1)?.at ?? line.at, entries: [] };
-      if (line.text && !line.failed && !told) end.entries.push({ at: line.at, entry: words(line, from) });
-      // A turn in which it only took note of something is no part of this one.
-      const since = drawn.find(({ entries }) => entries.length)?.at ?? its.at(-1)?.at;
-      end.entries.push({ at: line.at, entry: once(line, [from, since, say, ...took], () => ({ kind: "turn", id: `turn-${line.seq}`, at: line.at,
-        turn: { id: `turn-${line.seq}`, from, state: line.failed ? "failed" : line.stopped ? "stopped" : "done", startedAt: since, endedAt: line.at, ran: used?.runs ?? from.model, facts: used?.facts, error: line.failed ? say.talk.why[line.text] ?? line.text : line.unheard?.length ? say.talk.unheard(line.unheard.length) : undefined } }), ends) });
-      found.push(end);
-      last = line.at;
-    }
-    const going = mine.filter(({ at }) => at > last).map(turn => ({ at: turn.at, entries: entriesIn(turn, seat, from) }));
-    found.push(...going);
-    // The conversation it works in is not followed yet, or has not said as much.
-    const text = writing[seat.id];
-    if (seat.since !== undefined && text && !answering && !before.includes(text.trim()) && !going.some(({ entries }) => entries.some(({ entry }) => entry.kind === "message")))
-      found.push({ at: seat.since, entries: [{ at: seat.since, entry: { kind: "message", id: `writing-${seat.id}`, message: { id: `writing-${seat.id}`, from, text, state: "streaming" } } }] });
-    // What the maker's side says beside any turn, such as that another account goes on. That there is no such mode to begin in is told with
-    // what it does then.
-    for (const item of loose) if (is(item, "status") && !item.body.providerFrame && !item.body.harnessSwitch && !isStructuredAgentSessionStopNote(item.itemId) && item.body.failure?.kind !== "autoPermissionUnavailable")
-      found.push({ at: item.observedAt, entries: [{ at: item.observedAt, entry: once(item, [from, say], () => ({ kind: "step", id: item.itemId, at: item.observedAt, title: item.itemId.includes("auto-permission-fallback") ? say.talk.noAuto(from.maker ?? from.name) : noteOf(item.body.text, say), from })) }] });
-    return found;
+/** The rows that are more than words and steps: what was asked of the person and how they answered, and what somebody was sent off to do. */
+const othersOf = (from: Participant, { folder, people, say }: Around) => (item: Item, put: (item: Item, entry: ConversationEntry) => void, close: () => void): boolean => {
+  const told = (entry: () => ConversationEntry) => { close(); put(item, once(item, [from, say], entry)); return true; };
+  const later = is(item, "status") ? readAgentPermissionNextMessageFrame(item.body.providerFrame) : null;
+  if (later) return told(() => ({ kind: "step", id: item.itemId, at: item.observedAt, title: say.talk.fromNext(say.cast.permissions[later.mode]?.[0] ?? later.mode), from }));
+  if (is(item, "agent-start")) return told(() => ({ kind: "handoff", id: item.itemId, at: item.observedAt, handoff: { id: item.itemId, from, to: { id: item.itemId, name: item.body.worker.name ?? say.talk.helper }, title: previewText(item.body.task ?? "", 90) || say.talk.helper, note: item.body.task, state: "accepted", actions: [] } }));
+  if (is(item, "approval")) {
+    const { options, resolution: { state, selectedOptionId, feedback, resolvedAt } } = item.body, choice = options.find(({ id }) => id === selectedOptionId);
+    // What still waits stands over the box. Nobody answered one that was withdrawn: where the agent was only cut off, it asks again.
+    if (state === "pending" || !choice) return true;
+    return told(() => ({ kind: "permission", id: item.itemId, at: item.observedAt, permission: { id: item.itemId, from, title: gistOf(item.body.title, leaveIn(item.body), folder, say),
+      state: choice.intent?.startsWith("allow") ? "allowed" : "refused", answer: { label: say.leave.answers[choice.label] ?? choice.label, by: people.me.name, at: resolvedAt ?? undefined, note: feedback } } }));
   }
-
-  function entriesIn({ rows, running }: Turn, seat: Seat, from: Participant): Placed[] {
-    const shown = new Set<number>(), askedHere = asked.filter(one => one.from === seat.id);
-    return entriesFrom(rows, running, from, folder, (item, put, close) => {
-      /** What it asked a colleague stands where it asked, once, however often it asked on. Below it is what they did about it.
-       *  Their words are the answer, which the line itself has. */
-      const exchange = (one: Exchange | undefined) => {
-        if (!one || shown.has(one.seq)) return !!one;
-        shown.add(one.seq);
-        close();
-        const to = who.get(one.to) ?? from, mate = seats.find(({ id }) => id === one.to);
-        put(item, once(one, [from, to, say], () => ({ kind: "handoff", id: `asked-${one.seq}`, at: one.at, handoff: handoffOf(one, from, to, folder, say) })));
-        if (mate) for (const turn of went.get(mate.id)!.turns.filter(during(one)))
-          for (const { entry } of entriesIn(turn, mate, to)) if (entry.kind !== "message" && entry.kind !== "reasoning") put(item, entry);
-        return true;
-      };
-      const later = is(item, "status") ? readAgentPermissionNextMessageFrame(item.body.providerFrame) : null;
-      if (later) {
-        close();
-        put(item, once(item, [from, say], () => ({ kind: "step", id: item.itemId, at: item.observedAt, title: say.talk.fromNext(say.cast.permissions[later.mode]?.[0] ?? later.mode), from })));
-        return true;
-      }
-      if (isCall(item)) {
-        const own = ownOf(item);
-        if (own === "ask_colleague" && exchange(askedHere.find(({ text }) => JSON.stringify(item.body).includes(JSON.stringify(text).slice(1, -1))))) return true;
-        if (own !== "remember" || item.body.kind !== "tool-call") return false;
-        const { text } = normalizeToolInput(item.body.input) as { text?: string };
-        close();
-        if (text && item.body.state === "completed") put(item, once(item, [from, say], () => ({ kind: "step", id: item.itemId, at: item.observedAt, title: say.talk.remembered(text), from })));
-        return true;
-      }
-      if (is(item, "approval")) {
-        if (ownOf(item, rows)) return true;
-        const { title, options, resolution: { state, selectedOptionId, feedback, resolvedAt } } = item.body;
-        // A colleague decided it, or is about to. What still waits for the person stands over the box.
-        const theirs = askedHere.find(({ mark }) => mark === item.itemId);
-        if (theirs) exchange(theirs);
-        const choice = options.find(({ id }) => id === selectedOptionId);
-        // Nobody answered one that was withdrawn. Where the agent was only cut off, it asks again.
-        if (state === "pending" || !choice || theirs && !theirs.passed) return true;
-        close();
-        put(item, once(item, [from, say], () => ({ kind: "permission", id: item.itemId, at: item.observedAt, permission: { id: item.itemId, from, title: gistOf(theirs ?? { text: title, leave: leaveIn(item.body) }, folder, say),
-          state: choice.intent?.startsWith("allow") ? "allowed" : "refused", answer: { label: say.leave.answers[choice.label] ?? choice.label, by: people.me.name, at: resolvedAt ?? undefined, note: feedback } } })));
-        return true;
-      }
-      if (!is(item, "question")) return false;
-      const { question, questions, options, resolution: { answers, state } } = item.body;
-      if (state !== "pending") for (const one of questions ?? [{ id: "q1", question, options }]) {
-        const given = answers?.find(({ questionId }) => questionId === one.id), id = `${item.itemId}/${one.id}`;
-        if (!given) continue;
-        close();
-        put(item, once(given, [from], () => ({ kind: "question", id, at: item.observedAt, question: { id, from, title: one.question, options: one.options.map(({ id, label }) => ({ id, label })), state: "answered", answer: { options: [...given.optionIds], text: given.other } } })));
-      }
-      return true;
-    });
+  if (!is(item, "question")) return false;
+  const { question, questions, options, resolution: { answers, state } } = item.body;
+  if (state !== "pending") for (const one of questions ?? [{ id: "q1", question, options }]) {
+    const given = answers?.find(({ questionId }) => questionId === one.id), id = `${item.itemId}/${one.id}`;
+    if (!given) continue;
+    close();
+    put(item, once(given, [from], () => ({ kind: "question", id, at: item.observedAt, question: { id, from, title: one.question, options: one.options.map(({ id, label }) => ({ id, label })), state: "answered", answer: { options: [...given.optionIds], text: given.other } } })));
   }
+  return true;
+};
 
-  const mine = said.filter(({ from }) => from === person);
-  // Something stands behind the person's words it came after, for these can come in the middle of a turn.
-  const parts: { at: number; one: Placed }[][] = [[], ...mine.map(() => [])];
-  for (const { at, entries } of seats.flatMap(stretches)) for (const one of entries) parts[lastUpTo(mine, one.at) + 1]!.push({ at, one });
-  return parts.flatMap((behind, n) => [...n ? [words(mine[n - 1]!, people.me)] : [], ...behind.sort((a, b) => a.at - b.at).map(({ one }) => one.entry)]);
+/** How a turn ended, with what it took. */
+function endOf(turn: Turn, from: Participant, replies: readonly Spent[], { say }: Around): ConversationEntry {
+  const { row, rows } = turn, { state, outcome, startedAt = row!.observedAt, completedAt = rows.at(-1)?.observedAt ?? row!.observedAt } = row!.body, took = spentIn(replies, startedAt, completedAt), why = rows.findLast((item): item is Row<"status"> => is(item, "status") && !!item.body.failure);
+  return once(row!, [from, say, why, rows.length, ...took], () => {
+    const used = took.length ? tookOf(took, say) : undefined, isFailed = outcome === "failure";
+    return { kind: "turn", id: `turn-${row!.itemId}`, at: completedAt, turn: { id: `turn-${row!.itemId}`, from, state: isFailed ? "failed" : state === "completed" ? "done" : "stopped", startedAt, endedAt: completedAt, ran: used?.runs ?? from.model, facts: used?.facts, error: isFailed ? noteOf(why?.body.text ?? "", say) || say.talk.failed : undefined } };
+  }, ends);
+}
+
+const shownIn = (rows: readonly Item[]) => rows.filter(item => !item.agentId && !isTold(item));
+
+/** With one agent, whichever maker's it was meanwhile. */
+function aloneIn(rows: readonly Item[], seat: Seat, spent: readonly Spent[], around: Around): ConversationEntry[] {
+  const { people, say } = around, found: ConversationEntry[] = [], turns = new Map<string, Turn>(), switches = rows.filter((item): item is Row<"status"> => is(item, "status") && !!item.body.harnessSwitch);
+  // Whoever did it is told by the last change before it. What came before the first was another's.
+  const makerAt = ({ sequence }: Item) => switches.findLast(one => one.sequence <= sequence)?.body.harnessSwitch?.toAgent ?? (switches.length ? switches[0]!.body.harnessSwitch!.fromAgent : undefined) ?? seat.maker;
+  const whoAt = (item: Item) => { const maker = makerAt(item); return people.seat(maker === seat.maker ? seat : { ...seat, maker, model: undefined }); };
+  for (const item of rows) if (!item.agentId) {
+    const id = is(item, "turn") ? item.itemId : item.turnScope?.turnItemId;
+    if (!id) continue;
+    const turn = turns.get(id) ?? { id, rows: [] };
+    turns.set(id, turn);
+    if (is(item, "turn")) turn.row = item;
+    else turn.rows.push(item);
+  }
+  /** What was done since the last words of the person's, of one turn. More words in the middle of it stand where they were said. */
+  let stretch: Item[] = [], of: Turn | undefined;
+  const close = (isLast = false) => {
+    if (stretch.length) found.push(...entriesFrom(stretch, isLast && (of?.row?.body.state ?? "running") === "running" && seat.since !== undefined, whoAt(stretch[0]!), around.folder, othersOf(whoAt(stretch[0]!), around)));
+    stretch = [];
+  };
+  const end = () => {
+    close();
+    if (of?.row && of.row.body.state !== "running" && !of.row.body.steered) found.push(endOf(of, whoAt(of.rows.at(-1) ?? of.row), spent, around));
+    of = undefined;
+  };
+  for (const item of rows) {
+    if (item.agentId || is(item, "turn")) continue;
+    const id = item.turnScope?.turnItemId, turn = id ? turns.get(id) : undefined;
+    if (of && turn !== of) end();
+    of = turn;
+    if (isTold(item)) {
+      close();
+      const { from, automationRun, origin } = item.body, text = textOf(item), sender = from?.senders?.map(({ name }) => name).filter(Boolean).join(", ") || automationRun?.automation.name;
+      // Words that are not the person's own: another agent's, those of a time that was kept, or Orca's.
+      if (from || automationRun || origin) found.push(once(item, [seat, say], () => ({ kind: "step", id: item.itemId, at: item.observedAt, title: sender ? say.talk.cameFrom(sender) : say.talk.came, from: people.seat(seat) })));
+      else found.push(personSays(item, item.itemId, item.observedAt, text, item.body.blocks.flatMap(({ path }) => path ?? []), people.me));
+    } else if (is(item, "status") && item.body.harnessSwitch) {
+      close();
+      found.push(once(item, [seat, say], () => ({ kind: "step", id: item.itemId, at: item.observedAt, title: say.talk.switched(people.seat({ ...seat, maker: item.body.harnessSwitch!.fromAgent ?? "", model: undefined }).maker ?? "", people.seat({ ...seat, maker: item.body.harnessSwitch!.toAgent ?? seat.maker, model: undefined }).maker ?? ""), from: whoAt(item) })));
+    } else if (!turn && is(item, "status") && !item.body.providerFrame && !isStructuredAgentSessionStopNote(item.itemId)) {
+      close();
+      found.push(once(item, [seat, say], () => ({ kind: "step", id: item.itemId, at: item.observedAt, title: item.itemId.includes("auto-permission-fallback") ? say.talk.noAuto(whoAt(item).maker ?? seat.name) : noteOf(item.body.text, say), from: whoAt(item) })));
+    } else stretch.push(item);
+  }
+  // The turn at hand goes on below its last row.
+  if (of?.row && of.row.body.state !== "running") end(); else close(true);
+  return found;
+}
+
+/** The rows of the turn that a member of a room began between the two, as its conversation has them. */
+function begunIn(rows: readonly Item[] = [], from: number, until = Infinity): Item[] {
+  const id = rows.findLast((item): item is Row<"turn"> => is(item, "turn") && (item.body.startedAt ?? item.observedAt) >= from && (item.body.startedAt ?? item.observedAt) <= until)?.itemId;
+  return id ? shownIn(rows.filter(item => item.turnScope?.turnItemId === id)) : [];
+}
+
+function amongIn(lines: readonly RoomMessage[], { seats }: Room, { sessions, turns }: Pick<State, "sessions" | "turns">, around: Around): ConversationEntry[] {
+  const { people, say } = around, seatOf = (id: string, name: string, maker: string): Seat => seats.find(seat => seat.companion === id) ?? { id, session: "", companion: id, name, maker, folder: "" }, found: ConversationEntry[] = [];
+  /** More words said into a turn go on with it, and it began with the first of them. */
+  const saidAt = (turn: RoomTurn, line: RoomMessage): number => { const before = lines.find(({ turns }) => turns.some(({ continuedBy }) => continuedBy === turn.operationId)); return before && before !== line ? saidAt(before.turns.find(({ continuedBy }) => continuedBy === turn.operationId)!, before) : line.createdAt; };
+  /** Of one who was named in another's answer Orca writes here only that they were asked. What it was stands after their name there. */
+  const askedOf = (line: RoomMessage): string => {
+    const { author, text, turns: [turn] } = line;
+    if (author.kind === "owner" || !turn || text !== `${author.name} asked ${turn.botName}`) return "";
+    const name = `@${turn.botName}`, said = lines.slice(0, lines.indexOf(line)).flatMap(({ turns }) => turns).findLast(({ botId, reply }) => botId === author.id && reply?.includes(name))?.reply;
+    return said ? previewText(said.slice(said.indexOf(name) + name.length).trim().split("\n")[0]!, 90) : "";
+  };
+  for (const line of lines) {
+    const { author, turns: taken } = line, whom = taken.map(turn => people.seat(seatOf(turn.botId, turn.botName, turn.agent)));
+    if (author.kind === "owner") found.push(personSays(line, `said-${line.id}`, line.createdAt, line.text, line.images?.map(({ path }) => path) ?? [], people.me, seats.length > 1 && whom.length === 1 ? whom[0] : undefined));
+    // One asked another. What they say is the other's answer, and stands below.
+    else if (whom[0] && author.id !== taken[0]!.botId) found.push(once(line, [say, whom[0], ...taken], () => { const isOver = taken.every(isDone); return { kind: "handoff", id: `said-${line.id}`, at: line.createdAt, handoff: { id: `said-${line.id}`, from: people.seat(seatOf(author.id, author.name, "")), to: whom[0]!, title: askedOf(line) || previewText(line.text, 90), asks: true, note: line.text.length > 90 ? line.text : undefined, at: line.createdAt, endedAt: taken[0]!.endedAt, state: isOver ? "returned" : "working", actions: [] } }; }));
+    for (const turn of taken) found.push(...takenIn(turn, seatOf(turn.botId, turn.botName, turn.agent), saidAt(turn, line)));
+  }
+  return found;
+
+  function takenIn(turn: RoomTurn, seat: Seat, from: number): ConversationEntry[] {
+    if (turn.continuedBy || turn.openerKeepsTurn) return [];
+    // What is kept of it is there a moment after it is over. Until then it stands as it was.
+    const who = people.seat(seat), isOver = isDone(turn), kept = shownIn(turns[turn.operationId] ?? []), rows = kept.length ? kept : begunIn(sessions[seat.session], from, turn.endedAt), folder = around.folder || seat.folder, done = entriesFrom(rows, !isOver && seat.since !== undefined, who, folder, othersOf(who, { ...around, folder }));
+    if (!isOver) return done;
+    const text = turn.answer || turn.reply;
+    // Before its rows are read, or where they are too long ago to be kept, what it said in the end stands alone.
+    if (text && !done.some(entry => entry.kind === "message")) done.push(once(turn, [who], () => ({ kind: "message", id: `reply-${turn.operationId}`, at: turn.endedAt, message: { id: `reply-${turn.operationId}`, from: who, text, at: turn.endedAt } }), heads));
+    const { error, outcome, endedAt, durationMs } = turn, isFailed = !!error || outcome === "failure";
+    return [...done, once(turn, [who, say], () => ({ kind: "turn", id: `turn-${turn.operationId}`, at: endedAt, turn: { id: `turn-${turn.operationId}`, from: who, state: isFailed ? "failed" : outcome === "cancellation" || outcome === "interruption" ? "stopped" : "done", startedAt: endedAt !== undefined && durationMs !== undefined ? endedAt - durationMs : undefined, endedAt, ran: who.model, error: isFailed ? error ?? say.talk.failed : undefined } }))];
+  }
+}
+const isDone = ({ reply, error }: RoomTurn) => reply !== undefined || !!error;
+
+export function entriesOf({ room, lines, sessions, turns, spent, people, say }: Pick<State, "sessions" | "turns"> & { room: Room; lines?: readonly RoomMessage[] | undefined; spent?: State["spent"]; people: People; say: Say }): ConversationEntry[] {
+  const around = { folder: room.folder, people, say }, [seat] = room.seats;
+  return room.group ? amongIn(lines ?? [], room, { sessions, turns }, around) : seat ? aloneIn(sessions[seat.session] ?? [], seat, spent?.[seat.session] ?? [], around) : [];
 }
 
 /** What one who is at work does right now, in a few words. `helper` is given for the rows of a helper alone. */
 export function doing(rows: readonly Item[] | undefined, folder: string, say: Say, words: ConversationWords, helper = false): string {
   const item = rows?.findLast(item => !!item.agentId === helper && (isCall(item) || speaks(item)));
-  if (item && isCall(item) && item.body.kind === "tool-call" && item.body.state === "running" && !aside(item) && !ownOf(item)) {
+  if (item && isCall(item) && item.body.kind === "tool-call" && item.body.state === "running" && !aside(item)) {
     const call = callOf(item, folder);
     return [actWords(call, words), call.target?.split("\n")[0]].filter(Boolean).join(" ");
   }

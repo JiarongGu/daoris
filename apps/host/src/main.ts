@@ -2,7 +2,6 @@
 // with the names Orca gives the same actions.
 import { DATA, OUT, STATE } from './environment.ts'
 import { JsonRpcLineTransport } from '@daoris/refs/deepseek-harness'
-import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Worker } from 'node:worker_threads'
 import type { Notify } from './actions.ts'
@@ -19,7 +18,8 @@ async function main(): Promise<void> {
   // Loaded only now, after ./environment.ts has said where things are kept.
   const { endPrograms, FolderInUse, holdFolder } = await import('./folder.ts')
   const { openOrca } = await import('./orca.ts')
-  const { accountsBefore, openAccounts, placeAccounts } = await import('./accounts.ts')
+  const { openAccounts, placeAccounts } = await import('./accounts.ts')
+  const { accountsBefore, bringAlong } = await import('./before.ts')
   const { agentNamed, onComputer, prepareAgents } = await import('./agents.ts')
   const { openArranging } = await import('./arranging.ts')
   const { openCompanions } = await import('./companions.ts')
@@ -76,8 +76,7 @@ async function main(): Promise<void> {
   Object.keys(commands).forEach(agentNamed)
   computer.forEach(onComputer)
   const places = placeAccounts({ data: DATA, computer }), usage = openUsage(STATE)
-  // The first start with all of Orca takes along the accounts there were before it.
-  const before = existsSync(join(STATE, 'orca-profile-index.json')) ? {} : await accountsBefore(STATE)
+  const { providerAccountOrder, ...before } = accountsBefore(STATE)
   let orca: Orca, arranged: Arranged
   const bots = () => orca.runtime.parts.bots.bots.list()
   const companions = openCompanions({ file: join(DATA, 'memory.db'), orca: () => orca })
@@ -94,6 +93,8 @@ async function main(): Promise<void> {
       const { sourceControlAi, telemetry } = store.getSettings()
       store.updateSettings({
         ...before,
+        // Copies of a repository would go into the person's home folder.
+        workspaceDir: join(DATA, 'copies'),
         agentDefaultEnv: places.folders(), agentCmdOverrides: commands, agentWorkspaceTrustEnabled: true, automaticAccountSwitching: true,
         // A helper is a conversation as any other, and nobody has to look for it in a terminal. What Orca's hooks would tell of agents in terminals they
         // would write into the person's own folders.
@@ -103,6 +104,8 @@ async function main(): Promise<void> {
         // Orca asks for a title in English and does not say in which language it is to be.
         sourceControlAi: { ...sourceControlAi, actions: { ...sourceControlAi?.actions, conversationName: { commandInputTemplate: '{basePrompt}\n\nWrite the title in the language of the first request.' } } }
       })
+      // Orca takes an order only of accounts that it knows.
+      if (providerAccountOrder) store.updateSettings({ providerAccountOrder })
     }
   })
   open.push(orca.close)
@@ -111,7 +114,8 @@ async function main(): Promise<void> {
   arranged = openArranging({ orca, settings, makers: accounts.signedIn })
   open.push(arranged.close)
 
-  const actions: Record<string, (params: any) => unknown> = actionsOf({ orca, accounts, companions, arranged, usage, settings, notify })
+  const own = actionsOf({ data: DATA, orca, accounts, companions, arranged, usage, settings, notify }), actions: Record<string, (params: any) => unknown> = own
+  await bringAlong({ data: DATA, companions, actions: own })
   window.onRequest(async (method, params) => {
     const action = actions[method]
     if (!action) throw new Error(`no such method: ${method}`)

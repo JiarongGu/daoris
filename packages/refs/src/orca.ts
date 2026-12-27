@@ -29,6 +29,8 @@ export { desktopRuntimeDispatchOptions } from '../../../refs/orca/src/main/ipc/r
 export { getOrcadCliLauncherPath, prepareOrcadCliLauncher } from '../../../refs/orca/src/main/orcad/serve-startup/orcad-cli-launcher'
 /** Where a bot has its home, the page of what it remembers there as lines, and what is new or gone between two of them. */
 export { botHomeFolder } from '../../../refs/orca/src/main/bots/workspaces/bot-home'
+/** Whether nobody has written anything of who a bot is yet. */
+export { isStarterSoul } from '../../../refs/orca/src/shared/bot-soul'
 export { parseBotMemoryFacts } from '../../../refs/orca/src/shared/bot-memory-lines'
 /** What the session host is given beside what the runtime gives it. Ours stands in for Orca's: see ../instead/list.ts. */
 export { setHostNeeds } from '../instead/chat-host'
@@ -53,7 +55,6 @@ export { readFileHandleRange } from '../../../refs/orca/src/main/filesystem/loca
 /** The permission modes each agent has, and which agents never ask. */
 export { agentChatPermissionModes } from '../../../refs/orca/src/shared/agent-launch/permissions/agent-chat-permission-support'
 /** Its settings, which hold the accounts, their order and who is used up until when. */
-export { createProfileStateStoreForStartup } from '../../../refs/orca/src/main/persistence/profile-state/startup/profile-state-startup-authority'
 /** The account chosen for a maker's conversations. */
 export { hostSelectionId } from '../../../refs/orca/src/main/providers/accounts/host-account-mutation-queue'
 /** The limits read for one account, out of all that were read. */

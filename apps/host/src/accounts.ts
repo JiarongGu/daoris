@@ -4,7 +4,6 @@ import {
   accountsAfterInOrder,
   codexEnvironmentOverridesLogin,
   configureWindowsShellPathHydration,
-  createProfileStateStoreForStartup,
   getObservedAccountUsage,
   hostSelectionId,
   isCompleteProviderAccountOrder,
@@ -19,7 +18,7 @@ import {
   type Limits,
   type Settings
 } from '@daoris/refs/orca'
-import { existsSync, mkdirSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Orca } from './orca.ts'
 import { takeShellPath } from './shell-path.ts'
@@ -99,17 +98,6 @@ export function placeAccounts({ data, computer }: { data: string; computer: read
       return { ...kept, ...environmentOf(agent) }
     }
   }
-}
-
-/** The accounts as Daoris kept them before it had all of Orca, for the first start with it. Their folders are where they were. */
-export async function accountsBefore(state: string): Promise<Partial<Settings>> {
-  if (!existsSync(join(state, 'settings.db'))) return {}
-  const { store } = await createProfileStateStoreForStartup({
-    dataFile: join(state, 'settings.json'), databaseFile: join(state, 'settings.db'), profileId: 'daoris', runtime: 'orcad', storageAuthority: 'runtime', leaveUsageSharingUnset: true
-  })
-  const settings: Record<string, unknown> = { ...store.getSettings() }
-  await store.freezeWritesAsync()
-  return Object.fromEntries(Object.entries(settings).filter(([name]) => /ManagedAccount|^(providerAccountOrder|pausedAccounts|accountCooldowns|accountFallbackCooldowns)$/.test(name)))
 }
 
 export async function openAccounts({ orca: { runtime, store }, programs }: { orca: Orca; programs: Promise<void> }) {

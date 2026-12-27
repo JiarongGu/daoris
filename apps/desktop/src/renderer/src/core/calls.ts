@@ -3,11 +3,12 @@ import { previewText } from "@daoris/documents";
 import { editFilesFromToolPair, isCommandToolName, nativeChatEditFilePatchText, nativeChatToolCategory, normalizeToolInput, toolFilePath, toolInputCommand, type EditFile } from "@daoris/refs/orca-tools";
 import type { Approval, Item, ItemBody } from "@daoris/refs/orca";
 import type { DiffText, ToolCallData, ToolKind } from "@daoris/ui/conversation";
-import { isCommand } from "../../../../../host/src/commands.ts";
-import type { Detail } from "../../../../../host/src/turns.ts";
-import type { Exchange, Waiting } from "./store.ts";
+import { isCommand } from "./commands.ts";
+import type { Waiting } from "./store.ts";
 import type { Say } from "./words.ts";
 
+/** What somebody asks leave for. */
+export interface Leave { tool?: string | undefined; command?: string | undefined; file?: string | undefined }
 type Made = Extract<ItemBody, { kind: "tool-call" | "diff" }>;
 export type CallItem = Item & { body: Made };
 export const isCall = (item: Item): item is CallItem => item.body.kind === "tool-call" || item.body.kind === "diff";
@@ -38,13 +39,13 @@ export function briefly(command: string, folder: string): string {
 const plainly = (tool: string) => tool.replace(/^mcp__(.+?)__/, "$1 ");
 
 /** What leave was asked for, in the person's language. Where it is not certain what that is, in the maker's own words. */
-export function leaveOf({ tool = "", command, file }: NonNullable<Exchange["leave"]>, folder: string) {
+export function leaveOf({ tool = "", command, file }: Leave, folder: string) {
   if (command !== undefined) return { kind: "command" as const, what: command };
   if (file === undefined) return tool ? { kind: "tool" as const, what: plainly(tool) } : undefined;
   return { kind: nativeChatToolCategory(tool) === "read" ? "read" as const : "edit" as const, what: within(file, folder) };
 }
 /** The same from the agent's own question, which has what it is about as text, cut where that is long. */
-export function leaveIn({ toolName: tool, detail, description }: Approval): NonNullable<Exchange["leave"]> {
+export function leaveIn({ toolName: tool, detail, description }: Approval): Leave {
   const given = normalizeToolInput(detail ?? undefined), file = toolFilePath(given) ?? (nativeChatToolCategory(tool ?? "") === "fileChange" ? description : undefined);
   return { tool, file, command: file || typeof given === "object" && !isCommand(tool ?? "", given) ? undefined : commandOf(given) ?? undefined };
 }
@@ -55,19 +56,13 @@ export function heldBy({ detail, title }: Approval, under: readonly CallItem[]):
   const isIt = ({ body }: CallItem) => { const input = body.kind === "tool-call" ? normalizeToolInput(body.input) : undefined; return JSON.stringify(input) === whole || Object.values(input ?? {}).includes(shown); };
   return under.find(isIt) ?? (under.length === 1 ? under[0] : undefined);
 }
-/** What one asked another, or the person, on one line. */
-export function gistOf({ text, leave }: Pick<Exchange, "text" | "leave">, folder: string, say: Say) {
+/** What the person is asked, on one line. */
+export function gistOf(text: string, leave: Leave | undefined, folder: string, say: Say) {
   const about = leave && leaveOf(leave, folder), line = (about ? say.leave.line[about.kind](about.kind === "command" ? briefly(about.what, folder) : about.what) : previewText(text)).trim().replace(/\s*\n\s*/g, " ");
   return line.length > 90 ? `${line.slice(0, 90)}…` : line;
 }
 
-export const wantOf = ({ text, detail }: Waiting, folder: string, say: Say) => gistOf({ text, leave: (detail as Detail | undefined)?.kind === "leave" ? detail as NonNullable<Exchange["leave"]> : undefined }, folder, say);
-
-/** What came back. Where leave was asked for, the first line can be nothing but the answer that was chosen. */
-export function answerOf({ answer, leave }: Pick<Exchange, "answer" | "leave">, say: Say) {
-  const [first = "", ...rest] = answer?.split("\n") ?? [];
-  return leave && say.leave.answers[first.trim()] ? [say.leave.answers[first.trim()], ...rest].join("\n") : answer;
-}
+export const wantOf = ({ item: { body } }: Waiting, folder: string, say: Say) => body.kind === "approval" ? gistOf(body.title, leaveIn(body), folder, say) : body.kind === "question" ? gistOf(body.questions?.[0]?.question ?? body.question, undefined, folder, say) : "";
 
 /** A change as a patch, so that one of a few places in a long file says where each of them is. */
 function diffOf({ path: at, changeKind, lines }: EditFile, folder: string): DiffText {

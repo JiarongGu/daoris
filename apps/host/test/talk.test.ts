@@ -1,7 +1,7 @@
 // A conversation with one agent: in a folder of pictures, in a repository, and where there is nothing at all.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { alive, lines, openHost, place, textOf, until } from './host.ts'
@@ -15,15 +15,20 @@ describe('a conversation begins at once, wherever it is to be', { concurrency: t
     const at = place('talk-folder')
     mkdirSync(at('pictures'))
     writeFileSync(at('pictures', 'one.jpg'), 'one')
-    const host = await openHost(t, at, played(at)), { workspace } = await host.call('project.open', { path: at('pictures') })
+    const host = await openHost(t, at, played(at)), { workspace, project } = await host.call('project.open', { path: at('pictures') }), since = Date.now()
     const sessionId = await host.begin('claude', workspace)
     await host.say(sessionId, 'WRITE[one-smaller.jpg: small]')
     await said(host, sessionId, 'Wrote one-smaller.jpg.')
     assert.deepEqual(readdirSync(at('pictures')).sort(), ['one-smaller.jpg', 'one.jpg'])
+    // Whatever way a file came there it is told of, also a copy, which has the time of what it was made from.
+    utimesSync(at('pictures', 'one.jpg'), new Date(0), new Date(0))
+    await host.say(sessionId, `RUN[copy one.jpg two.jpg]`)
+    await said(host, sessionId, 'It ran:')
+    assert.deepEqual((await host.call('project.changed', { project, since })).map(({ path }: { path: string }) => path), ['two.jpg', 'one-smaller.jpg'])
     await host.say(sessionId, 'and now?')
     await said(host, sessionId, 'claude heard: and now?')
-    const heard = lines(at('acts.jsonl')).map((one) => one.heard.includes('nothing brings back a file'))
-    assert.deepEqual(heard, [true, false], 'it is told once')
+    const heard = lines(at('acts.jsonl')).flatMap((one) => one.heard?.includes('nothing brings back a file') ?? [])
+    assert.deepEqual(heard, [true, false, false], 'it is told once')
     // The same folder is the same project.
     assert.equal((await host.call('project.open', { path: at('pictures') })).workspace, workspace)
     await until('it to have a name', () => host.names.get(sessionId))
@@ -37,11 +42,12 @@ describe('a conversation begins at once, wherever it is to be', { concurrency: t
     mkdirSync(at('code'))
     writeFileSync(at('code', 'a.txt'), 'a\n')
     for (const args of [['init', '-q', '-b', 'main'], ['add', '.'], ['commit', '-q', '-m', 'begin']]) git(at('code'), ...args)
-    const host = await openHost(t, at, played(at)), { workspace } = await host.call('project.open', { path: at('code') })
+    const host = await openHost(t, at, played(at)), { workspace, project } = await host.call('project.open', { path: at('code') }), since = Date.now()
     const sessionId = await host.begin('codex', workspace)
     await host.say(sessionId, 'WRITE[a.txt: b]')
     await said(host, sessionId, 'Wrote a.txt.')
     assert.ok(!lines(at('acts.jsonl')).some((one) => one.heard.includes('nothing brings back a file')))
+    assert.deepEqual((await host.call('project.changed', { project, since })).map(({ path }: { path: string }) => path), ['a.txt'])
     const { itemId } = host.find('message', (item) => item.body.role === 'user')!
     const point = await host.call('talk.rewindCheckpoint', { sessionId, itemId })
     assert.deepEqual([point.canRestoreFiles, point.files], [true, [{ path: 'a.txt', change: 'overwritten' }]])

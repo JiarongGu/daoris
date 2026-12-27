@@ -58,6 +58,8 @@ export function openMemories(file: string) {
         const there = new Set(page.map(({ text }) => text)), { items } = await lyntai.recall({ taskKey: taskOf(companion), query: words, detail: 'full', ...BROUGHT, limit: BROUGHT.limit + there.size, charBudget: BROUGHT.charBudget + PAGE })
         return items.map(read).filter(({ text }) => !there.has(text)).slice(0, BROUGHT.limit)
       }),
+    /** Holds no longer. Nothing happens where it did not any more. */
+    end: (companion: string, id: number, by: string): Promise<boolean> => inTurn(companion, () => lyntai.end(id, { taskKey: taskOf(companion), reason: by })),
     /** Everything there ever was, the newest last. */
     history: (companion: string): Promise<Remembered[]> => inTurn(companion, () => all(companion, 'history')),
     /** What a model is asked at night. What is on the page and not known here yet is taken down first. */
