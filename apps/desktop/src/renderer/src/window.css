@@ -73,5 +73,11 @@ html, body, #root { height: 100%; overflow: hidden; }
 /* A page that was made is read on its own white ground, as in a browser. */
 .page-read { width: 100%; height: 100cqh; border: 0; background: white; }
 
+/* A page that an agent drew stands in its answer, on the ground of the conversation. */
+.visual { margin-block: var(--du-space-3); overflow: hidden; border: 1px solid var(--du-line); border-radius: var(--du-radius); }
+.visual > header { display: flex; align-items: center; gap: var(--du-space-1); min-height: 32px; padding-inline: var(--du-space-3) var(--du-space-1); border-block-end: 1px solid var(--du-line); }
+.visual > header > :first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.visual > iframe { display: block; box-sizing: content-box; width: calc(100% - 2 * var(--du-space-3)); padding: var(--du-space-3); border: 0; }
+
 /* A helper's own conversation takes the room beside. */
 .helper { height: 100%; min-height: 320px; }

@@ -73,6 +73,15 @@ test("nothing that Orca wrote into a conversation is left out in silence, and wh
   assert.deepEqual(told(entries), ["You: Every morning at nine.", "New time: Morning", "Book the hall: Under way; Takes on Bake", "Tool maps", "custom", "Something new of Orca's", "Writer: 1. Look\n2. Do", "Writer done", "Shorter: 9 to 2", "Time for Morning", "Writer: Done.", "Writer done"]);
 });
 
+test("a page that an agent drew stands where its answer has it, and the line that stands for it is not told as words, nor while it is being written", async () => {
+  const { piecesOf } = await load("visuals"), line = "::orca-visual{file=\"sums.html\" title=\"Sums\"}", code = `\`\`\`\n${line}\n\`\`\`\nThat is all.`;
+  const said = (text: string, isLive: boolean) => { const one = read([turn("a", 110, isLive ? "running" : "completed"), row("a", 120, words(text))], isLive ? { since: 110 } : {}).find(({ kind }) => kind === "message") as Extract<ConversationEntry, { kind: "message" }> | undefined; return [one?.message.text.trim(), one && piecesOf(one.id)] as const; };
+  const [text, pieces] = said(`Look:\n\n${line}\n\n${code}`, false);
+  assert.deepEqual([text!.split(line).length, pieces], [2, ["Look:\n", { file: "sums.html", title: "Sums" }, `\n${code}`]], "in a block of code it is code");
+  assert.deepEqual(said("Look:\n\n::orca-vis", true), ["Look:", undefined]);
+  assert.deepEqual(said(line, false), ["", [{ file: "sums.html", title: "Sums" }]], "an answer can be a page and nothing else");
+});
+
 test("only a turn that was cut off as Daoris was closed can be gone on with, and none that the person stopped", () => {
   const cut = (more: object) => [turn("a", 110), row("a", 111, asked("One?")), row("a", 120, words("One.")), turn("b", 300, "interrupted", more), row("b", 301, asked("Two?")), row("b", 310, words("Tw"))].map(item => ({ ...item, turnScope: item.turnScope && { ...item.turnScope, kind: "turn" } })) as Item[];
   const closed = { ...row("b", 320, { kind: "status", text: "Orca was closed.", orcaStop: { cause: "quit" } } as unknown as ItemBody), turnScope: { kind: "turn", turnItemId: "b" } } as unknown as Item, on = (rows: Item[]) => read(rows).flatMap(entry => entry.kind === "turn" ? [entry.turn.resumable] : []);

@@ -104,6 +104,9 @@ function stageSearch(outdir: string): void {
   cpSync(join(orca.dir, 'resources', 'licenses', 'ripgrep'), join(outdir, 'licenses', 'ripgrep'), { recursive: true })
 }
 
+/** What an agent is told of drawing a page into its answer, where Orca looks for that. */
+const DRAWING = 'native-chat-visuals'
+
 export type Built = { files: number; bytes: number; packages: string[] }
 
 /** Bundles `entries` into `outdir`, each under its name, with every worker Orca's recipe names, where its code looks for them, and both licences. */
@@ -141,6 +144,7 @@ export async function buildWithRefs({ entries, outdir }: { entries: Record<strin
   for (const { name, dir } of REPOS) copyFileSync(join(dir, 'LICENSE'), join(outdir, 'licenses', `${name}.txt`))
   await stageNativeAddons(outdir)
   stageSearch(outdir)
+  cpSync(join(orca.dir, 'resources', DRAWING), join(outdir, 'resources', DRAWING), { recursive: true })
 
   const inputs = Object.keys(metafile.inputs)
   return {

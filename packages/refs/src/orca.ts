@@ -119,6 +119,7 @@ export { buildCheckpointEnv, runCheckpointGit } from '../../../refs/orca/src/mai
 export { treeNow } from './tree-now'
 export { inTalk, setProjectOf } from './whose-tools'
 export { quietBotAnswer } from '../../../refs/orca/src/shared/bot-quiet-result'
+export { withoutNativeChatVisualDirectiveLines } from '../../../refs/orca/src/shared/native-chat/visuals/native-chat-visual-directive'
 /** What a maker's program is started with besides, taken apart as a command line would, and the proxy as a program is given it. */
 export { structuredAgentConfiguredArgs } from '../../../refs/orca/src/main/native-chat/agent-launch/structured-agent-configured-args'
 export { buildLaunchProxyEnv } from '../../../refs/orca/src/shared/network/network-proxy'

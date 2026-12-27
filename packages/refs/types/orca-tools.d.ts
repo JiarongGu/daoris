@@ -33,10 +33,42 @@ export declare function normalizeNativeChatTaskList(name: string, input: unknown
 export declare function structuredAgentSessionSendBody(text: string, pictures: readonly { path: string }[], skills?: readonly { name: string; path: string }[]): { kind: 'message'; role: 'user'; blocks: readonly { type: string; text?: string; path?: string }[] }
 /** One answer for each decision, and null for one that was left. */
 export declare function botItemAnswersText(shape: { body: string; decisions: readonly { question: string; replies: readonly { label: string; recommended: boolean }[]; multi?: true }[] }, answers: readonly (string | null)[]): string
-/** While it is `streaming`, what may yet become that mark is held back. */
 /** What has no `=` in it is left out. */
 export declare function parseAgentDefaultEnvDraft(line: string): { env: Record<string, string>; invalidReason: 'too-large' | 'unclosed-quote' | null }
 export declare function stringifyAgentDefaultEnvDraft(env: Readonly<Record<string, string>>): string
+
+export declare const NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE: number
+/** Null for any other line. */
+export declare function parseNativeChatVisualDirectiveLine(line: string): { file: string; title: string | null } | null
+/** What stands in a block of code stays. */
+export declare function withoutNativeChatVisualDirectiveLines(text: string): string
+/** Without a last line that may yet become one. */
+export declare function withoutPendingNativeChatVisualDirectiveTail(text: string): string
+export declare const NATIVE_CHAT_VISUAL_FRAME_NAME_PREFIX: string
+export declare const NATIVE_CHAT_VISUAL_PONG_TIMEOUT_MS: number
+export type VisualTheme = { colorScheme: 'light' | 'dark'; tokens: Readonly<Record<string, string>> }
+/** `hasLocalImages` is that pictures of this computer were put into it, and `staticLinks` the addresses that it was written with. */
+export type VisualPage = { html: string; revision: string; path: string; hasLocalImages: boolean; staticLinks: ReadonlySet<string> }
+export declare function newNativeChatVisualChannel(): string
+/** Without `allowExternalOrigins` it reaches nobody, and only what keeps it runs. */
+export declare function buildNativeChatVisualDocument(page: { html: string; channel: string; theme: VisualTheme; allowExternalOrigins?: boolean }): string
+export declare function nativeChatVisualThemeMessage(theme: VisualTheme, channel: string): object
+/** A page is asked whether it is there still, and answers with the same id. */
+export declare function nativeChatVisualPingMessage(id: number, channel: string): object
+export declare function readNativeChatVisualPong(data: unknown, channel: string): number | null
+export declare function readNativeChatVisualFrameMessage(data: unknown, channel: string): { kind: 'size'; height: number } | { kind: 'open-link'; url: string } | { kind: 'reader-scroll' } | null
+/** Whether to follow what a page says of its height, for one can grow by being given more room. */
+export declare function createNativeChatVisualHeightGovernor(): { decide(height: number, now: number): { kind: 'apply'; height: number } | { kind: 'defer'; retryInMs: number } | { kind: 'ignore' } }
+type VisualLabels = Record<'not_found' | 'not_an_image' | 'too_large' | 'unavailable', string>
+/** Pages as they were last shown, with the pictures they name put into them. `call` reads a part of one. */
+export declare function createNativeChatVisualShownPages<Page extends { html: string; revision: string }>(maxChars: number, labels: () => VisualLabels): {
+  forget(key: string): void
+  peek(key: string): (Page & VisualPage) | null
+  join<T>(key: string, signal: AbortSignal | undefined, read: () => Promise<T>): Promise<T>
+  inline(key: string, chat: string, page: Page, call: (params: object) => Promise<never>): Promise<(Page & VisualPage) | 'abandoned'>
+}
+
+/** While it is `streaming`, what may yet become that mark is held back. */
 export declare function quietBotAnswer(words: string, row: { botAnswer: boolean; streaming: boolean; inAutomationTurn: boolean; inActingTurn: boolean }): { words: string }
 export declare function toolCallHasSideEffects(name: string, input: unknown): boolean
 

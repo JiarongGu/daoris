@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerSaveBlocker, screen, shell, Tray, type IpcMainEvent, type Rectangle } from "electron";
 import { canOpen, type Edit, type Program, type Standing } from "../bridge.ts";
+import { registerHostFrameNavigationGuard } from "@daoris/refs/orca-window";
 import { Host } from "./host.ts";
 
 // Everything is kept in one folder: what Electron keeps for the page, and what the host has in a folder of its own inside.
@@ -56,6 +57,10 @@ function openWindow() {
     return { action: "deny" };
   });
   own.webContents.on("will-navigate", (event, url) => { if (url !== own.webContents.getURL()) event.preventDefault(); });
+  // A page that an agent drew has a frame of its own in ours, and is let have nothing that a page can ask leave for.
+  registerHostFrameNavigationGuard(own.webContents);
+  own.webContents.session.setPermissionRequestHandler((_, __, answer, { isMainFrame }) => answer(isMainFrame));
+  own.webContents.session.setPermissionCheckHandler((_, __, ___, { isMainFrame }) => isMainFrame);
   // electron-vite names its dev server here. A built window reads its own files.
   if (process.env.ELECTRON_RENDERER_URL) void own.loadURL(process.env.ELECTRON_RENDERER_URL);
   else void own.loadFile(join(__dirname, "../renderer/index.html"));

@@ -199,18 +199,18 @@ export function actionsOf({ orca, places, accounts, companions, projects, arrang
       await companions.forget(botId)
     },
     'settings.read'() {
-      const { nativeChatPermissionMode: permissions = 'full-access', httpProxyUrl: proxy = '' } = orca.store.getSettings()
+      const { nativeChatPermissionMode: permissions = 'full-access', httpProxyUrl: proxy = '', nativeChatInlineVisuals: visuals = true } = orca.store.getSettings()
       const { listens, about, before: { left } } = settings.now
-      return { permissions, arrangement: arranged.now(), listens, about, left, proxy }
+      return { permissions, arrangement: arranged.now(), listens, about, left, proxy, visuals }
     },
     /** What everybody may do, of whatever maker, where nothing else is said of a conversation or a companion, how it is said who does what, and through which
-     *  proxy the makers are reached. An empty one is the system's. */
-    async 'settings.change'({ permissions, arrangement, proxy }: { permissions?: PermissionMode; arrangement?: ReturnType<Arranged['now']>; proxy?: string }): Promise<void> {
+     *  proxy the makers are reached. An empty one is the system's. `visuals` is whether an agent that is started from now on may draw pages into its answers. */
+    async 'settings.change'({ permissions, arrangement, proxy, visuals }: { permissions?: PermissionMode; arrangement?: ReturnType<Arranged['now']>; proxy?: string; visuals?: boolean }): Promise<void> {
       if (arrangement) arranged.choose(arrangement)
       const through = proxy === undefined ? undefined : normalizeProxyUrl(proxy)
       if (through && !through.ok) throw new Error(through.message)
-      if (!permissions && !through) return
-      orca.store.updateSettings({ ...(permissions && { nativeChatPermissionMode: permissions, agentPermissionDefault: permissions }), ...(through && { httpProxyUrl: through.value }) }, { notifyListeners: true })
+      if (!permissions && !through && visuals === undefined) return
+      orca.store.updateSettings({ ...(visuals !== undefined && { nativeChatInlineVisuals: visuals }), ...(permissions && { nativeChatPermissionMode: permissions, agentPermissionDefault: permissions }), ...(through && { httpProxyUrl: through.value }) }, { notifyListeners: true })
       await orca.store.flushPendingOrThrowAsync()
     },
 

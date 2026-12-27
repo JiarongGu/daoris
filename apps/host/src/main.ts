@@ -106,8 +106,8 @@ async function main(): Promise<void> {
         // A helper is a conversation as any other, and nobody has to look for it in a terminal. What Orca's hooks would tell of agents in terminals they
         // would write into the person's own folders.
         agentDefaultSurface: 'chat', agentStatusHooksEnabled: false,
-        // Pages drawn by an agent into the conversation are nothing this window can show, and Orca is told nothing of what is done here.
-        nativeChatInlineVisuals: false, telemetry: { ...telemetry, optedIn: false },
+        // Orca is told nothing of what is done here.
+        telemetry: { ...telemetry, optedIn: false },
         // A page of theirs could only be published with an account of Orca's, which nobody has here. An agent told that it may would try in vain.
         artifactSharingEnabled: false,
         // What was said is kept when the copy of a repository goes that it was said in.

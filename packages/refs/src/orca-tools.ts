@@ -51,6 +51,11 @@ export { parseSchedule } from '../../../refs/orca/src/shared/automations/schedul
 export { nextAutomationOccurrenceAfter } from '../../../refs/orca/src/shared/automations/scheduling/automation-schedule-occurrences'
 /** A proxy as everything Orca starts is given it, or what is wrong with it. */
 export { normalizeProxyUrl } from '../../../refs/orca/src/shared/network/network-proxy'
+/** A page that an agent drew into its answer: the line that stands for it, what the words are without such lines, and the document that keeps it apart. */
+export { NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE, parseNativeChatVisualDirectiveLine, withoutNativeChatVisualDirectiveLines, withoutPendingNativeChatVisualDirectiveTail } from '../../../refs/orca/src/shared/native-chat/visuals/native-chat-visual-directive'
+export { buildNativeChatVisualDocument, NATIVE_CHAT_VISUAL_FRAME_NAME_PREFIX, NATIVE_CHAT_VISUAL_PONG_TIMEOUT_MS, nativeChatVisualPingMessage, nativeChatVisualThemeMessage, newNativeChatVisualChannel, readNativeChatVisualFrameMessage, readNativeChatVisualPong } from '../../../refs/orca/src/shared/native-chat/visuals/native-chat-visual-shell'
+export { createNativeChatVisualHeightGovernor } from '../../../refs/orca/src/shared/native-chat/visuals/native-chat-visual-height-governor'
+export { createNativeChatVisualShownPages } from '../../../refs/orca/src/shared/native-chat/visuals/native-chat-visual-shown-pages'
 /** The variables of a program as one line that a person writes, and back. */
 export { parseAgentDefaultEnvDraft, stringifyAgentDefaultEnvDraft } from '../../../refs/orca/src/renderer/src/components/agent/launch-settings/agent-default-env-draft'
 /** A model by the name people know it by, out of what its maker's program calls it. */

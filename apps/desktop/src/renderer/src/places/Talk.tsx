@@ -1,5 +1,5 @@
 // A conversation: what was said and done, what waits for the person, and the box to speak in.
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ActivityBar, Conversation, ConversationEmpty, ConversationFind, ConversationFlow, ConversationHeader, ConversationOutline, useConversationFind, useConversationSettings, useReadingPlace, type ConversationEntry, type ConversationFlowHandle, type Quote, type ReadingPlace } from "@daoris/ui/conversation";
 import { Button, Callout, IconButton, useToast } from "@daoris/ui/foundation";
 import { ConfirmDialog, useWorkspace } from "@daoris/ui/navigation";
@@ -23,6 +23,7 @@ import { Held, Near } from "../parts/Held.tsx";
 import { Teach, type Lesson } from "../parts/Learned.tsx";
 import { Next, setNext } from "../parts/Next.tsx";
 import { Told } from "../parts/Told.tsx";
+import { answerWith } from "../parts/Visual.tsx";
 import { WaitingCard } from "../parts/Waiting.tsx";
 
 /** The one line that says what goes on now, over the box. */
@@ -111,6 +112,8 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
   };
   const quoteIn = (quote: Quote) => { const all = kept("quotes"); keep("quotes", { ...all, [draftId]: [...all[draftId] ?? [], { ...quote, id: crypto.randomUUID() }] }); editor.current?.focus("end"); };
   const again = async (item: string) => { const said = entries.find(one => one.id === item); if (said?.kind === "message") await speak(room, said.message.text, said.message.attachments?.map(({ id }) => id) ?? []); };
+  /** An answer can have pages in it, which are in the conversation of whoever gave it. */
+  const content = useCallback(({ id, from, state }: { id: string; from: { id: string }; state?: string }) => from.id === people.me.id ? undefined : answerWith(id, (room.seats.find(seat => people.seat(seat).id === from.id) ?? room.seats[0])?.session ?? "", state === "streaming"), [room.seats, people]);
   const show = (call: string | undefined, target: string) => { const item = call && outputOfCall(items, call); if (item) open(item.id, target); };
 
   return <div className="talk" onKeyDown={finding.onKeyDown}>
@@ -149,7 +152,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
           footer={project && <PromptChip icon="folder" folds onClick={() => go({ to: "settings", section: "projects" })}>{project.name}</PromptChip>}
           onSend={send} />}
       </>}>
-      <ConversationFlow key={id} ref={flow} entries={entries} loading={!isRead} folds={folds} together={room.seats.length > 1} unreadFrom={unreadFrom}
+      <ConversationFlow key={id} ref={flow} entries={entries} loading={!isRead} folds={folds} together={room.seats.length > 1} unreadFrom={unreadFrom} content={content}
         onOpenTarget={(target, call) => show(call, target)} onOpenChange={(path, call) => show(call, path)} onOpenAttachment={({ id }) => void bridge.open(id)} {...!isOver && { onQuote: quoteIn }} {...session && { onResend: again, onContinue: turn => goOn(session, turn.replace(/^turn-/, ""), say) }} menu={({ id: item, from, text, state, attachments }) => [
           !!room.group && recipients.some(({ who }) => who.id === from.id) && { id: "reply", label: say.box.reply, icon: "chat", onSelect: () => { editor.current?.insert(calling(recipients.find(({ who }) => who.id === from.id)!)); editor.current?.focus("end"); } },
           // An answer that is whole can be gone on from elsewhere.

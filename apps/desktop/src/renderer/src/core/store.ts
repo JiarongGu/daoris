@@ -5,7 +5,7 @@ import type { Actions, Bridge, HostState, Notices, Params, Result } from "../../
 import type { Automation, AutomationRun, Beside, BotItem, BotWorker, ConversationEvent, ConversationStatus, HistoryPage, Item, LimitWait, Queued, Room as Group, RoomMessage, SessionOptions, SharedTool, SlashCommand, StatusEvent, Submission, Suggestion } from "@daoris/refs/orca";
 import { saidThere } from "./calls.ts";
 import type { Coming } from "./files.ts";
-import { joinHostModelListingWait, usesModelSpecificAcpEfforts } from "@daoris/refs/orca-tools";
+import { joinHostModelListingWait, usesModelSpecificAcpEfforts, withoutNativeChatVisualDirectiveLines } from "@daoris/refs/orca-tools";
 
 declare global { interface Window { daoris: Bridge } }
 export const bridge = window.daoris;
@@ -446,7 +446,8 @@ function hearStatus(event: StatusEvent) {
   const { sessionIds = [] } = event.type === "removed" ? event : {}, news = event.type === "snapshot" ? event.sessions : event.type === "status" ? [event.session] : [], names = event.type === "snapshot" ? event.conversationNames ?? [] : [];
   const statuses = { ...state.statuses };
   for (const id of sessionIds) delete statuses[id];
-  for (const one of news) statuses[one.sessionId] = one;
+  // The last that was said is told in lists, where no page can be drawn.
+  for (const one of news) statuses[one.sessionId] = one.lastAssistantMessage ? { ...one, lastAssistantMessage: withoutNativeChatVisualDirectiveLines(one.lastAssistantMessage) } : one;
   for (const { sessionId, conversationName } of names) { const one = statuses[sessionId]; if (one) statuses[sessionId] = { ...one, conversationName: conversationName ?? undefined }; }
   set({ statuses });
   // One that a companion has begun meanwhile, by themselves or with somebody.

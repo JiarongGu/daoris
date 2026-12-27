@@ -12,6 +12,7 @@ import { callOf, gistOf, heldBy, isCall, leaveIn, saidThere, type CallItem } fro
 import { attached } from "./files.ts";
 import type { People } from "./people.ts";
 import { keepsSteps } from "./steps.ts";
+import { piecesOf, wordsOf } from "./visuals.ts";
 import { spentIn, tookOf } from "./spent.ts";
 import type { helperStands, Room, Seat, Spent, State } from "./store.ts";
 import type { Say } from "./words.ts";
@@ -65,8 +66,8 @@ export function entriesFrom(rows: readonly Item[], running: boolean, from: Parti
     if (other(item, put, close)) continue;
     if (isCall(item)) { if (!aside(item)) calls.push(item); }
     else if (speaks(item)) {
-      const live = running && at === rows.length - 1, text = saidBy(from, item, live);
-      if (!text.trim()) continue;
+      const live = running && at === rows.length - 1, text = wordsOf(item.itemId, saidBy(from, item, live), live);
+      if (!text.trim() && !piecesOf(item.itemId)) continue;
       close();
       put(item, once(item, [from, live], () => item.body.role === "reasoning"
         ? { kind: "reasoning", id: item.itemId, at: item.observedAt, reasoning: { id: item.itemId, from, text, state: live ? "running" : "done", startedAt: item.observedAt, endedAt: item.body.completedAt } }

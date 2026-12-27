@@ -36,7 +36,7 @@ function Proxy() {
 }
 
 function General() {
-  const all = useSay(), say = all.settings, { permissions, arrangement } = useStore(state => state.settings!), { mode, density, textSize, set } = useTheme(), [language, speak] = useKept("language"), [tells, tell] = useKept("tells"), [awake, stayAwake] = useKept("awake"), [stays, stay] = useKept("stays"), [sendKey, sendBy] = useKept("sendKey");
+  const all = useSay(), say = all.settings, { permissions, arrangement, visuals } = useStore(state => state.settings!), { mode, density, textSize, set } = useTheme(), [language, speak] = useKept("language"), [tells, tell] = useKept("tells"), [awake, stayAwake] = useKept("awake"), [stays, stay] = useKept("stays"), [sendKey, sendBy] = useKept("sendKey");
   return <Stack gap={8}>
     <SettingsPart title={say.look}><SettingsRows label={say.look}>
       <SettingsRow title={say.language} control={<Segmented size="sm" aria-label={say.language} value={language} onChange={speak} options={[{ value: "system", label: say.system }, { value: "en", label: "English" }, { value: "zh-CN", label: "简体中文" }]} />} />
@@ -46,6 +46,7 @@ function General() {
     </SettingsRows></SettingsPart>
     <SettingsPart title={say.work}><SettingsRows label={say.work}>
       <SettingsRow title={say.may} description={say.mayNote} control={<Select aria-label={say.may} size="sm" listWidth={260} value={permissions} options={modes.map(id => ({ value: id, label: all.cast.permissions[id]![0], description: all.cast.permissions[id]![1] }))} onChange={permissions => { if (permissions) void changeSettings({ permissions }); }} />} />
+      <SettingsRow title={say.visuals} description={say.visualsNote} control={<Switch aria-label={say.visuals} checked={visuals} onChange={visuals => changeSettings({ visuals })} />} />
       <SettingsRow title={say.arrange} description={say.arrangeNote} control={<Select aria-label={say.arrange} size="sm" listWidth={260} value={arrangement} options={arrangements.map(id => ({ value: id, label: say.arrangements[id]![0], description: say.arrangements[id]![1] }))} onChange={arrangement => { if (arrangement) void changeSettings({ arrangement }); }} />} />
     </SettingsRows></SettingsPart>
     <SettingsPart title={say.writing}><SettingsRows label={say.writing}>
@@ -67,7 +68,7 @@ function General() {
 export function settingsIn(say: Say): readonly { section: string; page: string; title: string; more: readonly string[] }[] {
   const { settings: words, cast, box } = say, general = ([title, ...more]: string[]) => ({ section: "general", page: words.general, title: title!, more }), page = (section: string, title: string, ...more: string[]) => ({ section, page: title, title, more });
   return [
-    ...[[words.language, "English", "简体中文"], [words.theme, words.light, words.dark], [words.density, words.comfortable, words.compact], [words.textSize, words.small, words.medium, words.large], [words.may, words.mayNote, ...modes.flatMap(id => cast.permissions[id]!)], [words.arrange, ...arrangements.flatMap(id => words.arrangements[id]!)], [box.sendKey, ...Object.values(box.sendKeys)], [words.proxy, words.proxyNote], [words.awake], [words.stays, words.staysNote], [words.alerts, words.tellsNeeds, words.tellsDone]].map(general),
+    ...[[words.language, "English", "简体中文"], [words.theme, words.light, words.dark], [words.density, words.comfortable, words.compact], [words.textSize, words.small, words.medium, words.large], [words.may, words.mayNote, ...modes.flatMap(id => cast.permissions[id]!)], [words.visuals, words.visualsNote], [words.arrange, ...arrangements.flatMap(id => words.arrangements[id]!)], [box.sendKey, ...Object.values(box.sendKeys)], [words.proxy, words.proxyNote], [words.awake], [words.stays, words.staysNote], [words.alerts, words.tellsNeeds, words.tellsDone]].map(general),
     page("accounts", words.accounts, words.accountsNote), page("programs", say.programs.title, say.programs.note), page("usage", words.usage, words.usageNote), page("companions", words.companions, words.companionsNote), page("projects", words.projects, words.projectsNote, cast.rules, cast.memory), page("tools", say.tools.title, say.tools.note),
   ];
 }

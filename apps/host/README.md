@@ -45,7 +45,7 @@ Orca 有的，照它自己的窗口问它的名字和参数，原样转过去，
 | `time.stop` | `automation`、`run` | 停下定时的这一次，同一段对话里别的都不动：排着队的撤回来，正在做的停那一轮。答 `stopped`，还没开始答 `waiting`，已经不在做了答 `over` |
 | `makers.command` | `agent`，`what`：`install`、`signIn` 或 `update` | 装那一家的程序、登录、更新，要在命令行里跑的一行（`line`）和它要的环境变量（`env`），设了代理就带着代理。没有的答空。Claude 和 Codex 的登录不在这里 |
 | `makers.change` | `agent`，可省的 `program`、`args`、`env`、`usesComputer` | 用哪个程序启动那一家，`null` 是命令行里找得到的那一个；启动时另加什么参数、给什么环境变量，引号没关上的不收；许不许用这台电脑上本来的登录，从它下次启动起。Claude 和 Codex 不行，见[下面](#账号和登录) |
-| `settings.read`、`change` | 无；可省的 `permissions`、`arrangement`、`proxy` | 大家默认能做什么，没点名时谁来做，和经过哪个代理连各家，空的照系统的。答的还有谁旁听哪里，每段对话做的是哪个项目，和升级时没带过来的（`left`） |
+| `settings.read`、`change` | 无；可省的 `permissions`、`arrangement`、`proxy`、`visuals` | 大家默认能做什么，没点名时谁来做，经过哪个代理连各家（空的照系统的），和以后开的对话能不能在回答里画图。答的还有谁旁听哪里，每段对话做的是哪个项目，和升级时没带过来的（`left`） |
 
 ### 账号
 

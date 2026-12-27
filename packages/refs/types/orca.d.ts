@@ -501,6 +501,8 @@ export declare function createStructuredAgentSessionOperationId(randomUuid: () =
 export declare const AGENT_SESSION_ATTACHMENT_MAX_BYTES: number
 /** The file in which every conversation stands, from the folder of the one who uses Orca. */
 export declare function journalDomainDatabasePath(folder: string): string
+/** Without the lines that stand for a page an agent drew. */
+export declare function withoutNativeChatVisualDirectiveLines(text: string): string
 /** Throws where a quote is not closed. */
 export declare function structuredAgentConfiguredArgs(agent: string, settings: Pick<Settings, 'agentDefaultArgs'>): string[]
 export declare function buildLaunchProxyEnv(settings: Settings, explicit: undefined): Record<string, string>

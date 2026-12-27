@@ -15,6 +15,10 @@
       "types": "./types/orca-tools.d.ts",
       "default": "./src/orca-tools.ts"
     },
+    "./orca-window": {
+      "types": "./types/orca-window.d.ts",
+      "default": "./src/orca-window.ts"
+    },
     "./deepseek-harness": {
       "types": "./types/deepseek-harness.d.ts",
       "default": "./src/deepseek-harness.ts"
