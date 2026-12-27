@@ -1,7 +1,9 @@
+import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerSaveBlocker, screen, shell, Tray, type IpcMainEvent, type Rectangle } from "electron";
-import { canOpen, type Edit, type Standing } from "../bridge.ts";
+import { canOpen, type Edit, type Program, type Standing } from "../bridge.ts";
 import { Host } from "./host.ts";
 
 // Everything is kept in one folder: what Electron keeps for the page, and what the host has in a folder of its own inside.
@@ -110,6 +112,18 @@ ipcMain.handle("path.open", async (_, path: string) => {
   if (why) throw new Error(why);
 });
 ipcMain.on("path.reveal", (_, path: string) => shell.showItemInFolder(resolve(path)));
+// The system knows whether there is somebody to answer an address of VS Code's.
+ipcMain.handle("programs", (): Program[] => [...process.platform === "win32" || process.platform === "darwin" ? ["terminal" as const] : [], ...app.getApplicationNameForProtocol("vscode://") ? ["code" as const] : []]);
+ipcMain.handle("folder.open", async (_, program: Program, path: string) => {
+  const folder = resolve(path);
+  if (!statSync(folder).isDirectory()) throw new Error(folder);
+  if (program === "code") return shell.openExternal(pathToFileURL(folder).href.replace(/^file:\/\/\//, "vscode://file/"));
+  // The system opens a command line in the one the person has chosen for it, and it goes on after this window.
+  const [command, ...given] = process.platform === "darwin" ? ["open", "-a", "Terminal", folder] : [process.env.ComSpec ?? "cmd.exe", "/d", "/c", "start", "", "/D", folder, "cmd.exe"];
+  const begun = spawn(command!, given, { cwd: folder, detached: true, stdio: "ignore", windowsHide: true });
+  await new Promise<void>((done, fail) => { begun.once("spawn", done); begun.once("error", fail); });
+  begun.unref();
+});
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {

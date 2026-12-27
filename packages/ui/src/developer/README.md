@@ -91,7 +91,7 @@ const changes = parsePatch(gitDiffOutput);                      // 只有补丁
 | `files` `title` `description` | 要看的文件；`files` 为空时说没有改动。不止一份才有清单；窄于 720 时清单盖在内容上，按了才打开，挑好就收起 |
 | `loading` `error` `onRetry` | 整次改动的载入状态；单份文件的用 `fileProps(file)` 给 |
 | `mode` `layout` `wrap` | `unified`、`split`，或 `auto`：宽到 880 才左右对照；窄于 560 时不论选了哪种都是一列。`stream` 连着看，`focus` 一次一份。都有 `default…` 与 `on…Change` |
-| `plain` | 外面已经是一块面板时用：只有一份就不画文件自己的页眉，名字和操作都在顶栏 |
+| `plain` | 外面已经是一块面板时用：不画外框，只有一份就不画文件自己的页眉，名字和操作都在顶栏 |
 | `patch` | 补丁原文。`plain` 时顶栏的复制照原样给它，不给就从 `files` 写出来 |
 | `actions` | 对所选几行做的事，见下面「选行」 |
 | `partial` | 补丁没载全：`{ busy, onMore }`，快看到末尾时自己接着要 |

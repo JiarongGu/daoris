@@ -1,5 +1,8 @@
 // What a conversation made: the files its agents wrote, each to be read as it is now.
-import { imageType, isDocument, readPaper, textOf, unbase64 } from "@daoris/documents";
+import { createElement } from "react";
+import { fromCommas, imageType, isDocument, readPaper, textOf, unbase64 } from "@daoris/documents";
+import { PreviewFrame } from "@daoris/ui/artifacts";
+import { AudioPlayer, VideoPlayer } from "@daoris/ui/media";
 import type { ConversationEntry } from "@daoris/ui/conversation";
 import { joinOutputs, outputsFromConversation, type OutputItem, type OutputKind, type OutputPiece, type OutputTurn } from "@daoris/ui/outputs";
 import { whole } from "./calls.ts";
@@ -8,6 +11,13 @@ import { call, type Changed } from "./store.ts";
 
 const kinds: [RegExp, OutputKind][] = [[/\.(xlsx|ods|csv|tsv)$/i, "sheet"], [/\.(pptx|odp)$/i, "slides"], [/\.html?$/i, "page"], [/\.(md|txt|rtf)$/i, "document"]];
 const kindOf = (path: string): OutputKind => imageType(path) ? "image" : kinds.find(([ending]) => ending.test(path))?.[1] ?? (isDocument(path) ? "document" : "file");
+
+/** What the page can play, by the ending of the file. */
+const played: Record<string, string> = { mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", opus: "audio/ogg", m4a: "audio/mp4", aac: "audio/aac", flac: "audio/flac", mp4: "video/mp4", m4v: "video/mp4", webm: "video/webm", ogv: "video/ogg", mov: "video/mp4" };
+/** A page that an agent wrote may do what it likes in a frame of its own. Nothing of it reaches the web, or anything outside that frame. */
+const closed = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:">`;
+/** A file in the folder that is looked at, whoever made it. */
+export const fileAt = (room: string, name: string, place: string): OutputItem => ({ id: `look/${name}`, session: room, turn: "", kind: kindOf(place), title: name.split("/").at(-1)!, state: "done", place });
 
 const known = new WeakMap<OutputItem, OutputItem[]>();
 /** The library puts all that a reply changed into one thing. Each file of it can also be opened by its name. */
@@ -76,8 +86,15 @@ export async function readResult({ place, kind }: OutputItem, folder: string, pa
   const { base64 } = await call("file.read", { path: whole(place, folder) }), picture = imageType(place), bytes = unbase64(base64);
   if (picture) return { content: { type: "image", src: `data:${picture};base64,${base64}`, alt: place } };
   if (isDocument(place)) { const { paper } = readPaper(place, bytes); return paper && { content: { type: "markdown", text: textOf(paper) } }; }
+  const media = played[place.split(".").at(-1)!.toLowerCase()], title = place.split(/[\\/]/).at(-1)!;
+  if (media) return { content: { type: "custom", render: () => createElement(media.startsWith("audio") ? AudioPlayer : VideoPlayer, { src: `data:${media};base64,${base64}`, title }) } };
+  if (/\.(csv|tsv)$/i.test(place)) {
+    const [head = [], ...rows] = fromCommas(place, bytes);
+    return { content: { type: "table", columns: head.map((title, at) => ({ key: `${at}`, title })), rows: rows.map(row => Object.fromEntries(row.map((cell, at) => [`${at}`, cell]))) } };
+  }
   if (bytes.subarray(0, 8000).includes(0)) return undefined;
   const text = new TextDecoder().decode(bytes);
   if (kind === "command") return { content: { type: "terminal", text } };
+  if (kind === "page") return { content: { type: "custom", render: () => createElement(PreviewFrame, { html: `${closed}${text}`, title, className: "page-read" }) } };
   return { content: /\.(md|markdown)$/i.test(place) ? { type: "markdown", text } : { type: "code", text, path: place } };
 }

@@ -43,7 +43,7 @@ function Bar({ trail, step, help }: { trail: { stops: Stop[]; at: number }; step
   useCommands(useMemo((): Command[] => [{ id: "menu", title: say.menu.all, hidden: true, shortcut: "F10", run: () => list(true) }], [say]));
   const names = (stop: Stop) => stop.to === "room" ? titleOf(rooms.find(({ id }) => id === stop.room)) : say.nav[stop.to];
   const menus: { id: string; label: string; entries: MenuEntryList }[] = [
-    { id: "file", label: say.menu.file, entries: [{ id: "new", label: say.nav.start, shortcut: "Mod+N", onSelect: () => go({ to: "start" }) }, { id: "folder", label: say.menu.folder, shortcut: "Mod+O", onSelect: desk.openFolder }, { type: "separator" }, { id: "settings", label: say.nav.settings, shortcut: "Mod+,", onSelect: () => go({ to: "settings" }) }] },
+    { id: "file", label: say.menu.file, entries: [{ id: "new", label: say.nav.start, shortcut: "Mod+N", onSelect: () => go({ to: "start" }) }, { id: "folder", label: say.menu.folder, shortcut: "Mod+O", onSelect: desk.openFolder }, { id: "fresh", label: say.fresh.menu, onSelect: () => go({ to: "settings", section: "projects", id: "new" }) }, { type: "separator" }, { id: "settings", label: say.nav.settings, shortcut: "Mod+,", onSelect: () => go({ to: "settings" }) }] },
     { id: "edit", label: say.menu.edit, entries: [...(["undo", "redo", "cut", "copy", "paste", "selectAll"] as const).map((id, at) => ({ id, label: say.menu[id], shortcut: ["Mod+Z", "Mod+Shift+Z", "Mod+X", "Mod+C", "Mod+V", "Mod+A"][at], onSelect: edits(id) })), { type: "separator" }, { id: "search", label: say.nav.search, shortcut: "Mod+K", onSelect: desk.search }] },
     { id: "view", label: say.menu.view, entries: [{ id: "back", label: say.menu.back, shortcut: "Alt+Left", disabled: !desk.back, onSelect: desk.back }, { id: "forward", label: say.menu.forward, shortcut: "Alt+Right", disabled: !desk.forward, onSelect: desk.forward }, { type: "separator" },
       { id: "list", label: say.menu.list, shortcut: "Mod+B", checked: sidebar.open, onSelect: sidebar.toggle }, { id: "beside", label: say.menu.beside, shortcut: "Mod+Shift+B", checked: inspector.open, disabled: at.to !== "room", onSelect: inspector.toggle }, { type: "separator" },
@@ -123,7 +123,7 @@ function Keys({ help, layout }: { help: (what: "keys") => void; /** Gives the la
     { id: "start", title: say.nav.start, group: say.find.places, icon: "edit", shortcut: "Mod+N", run: () => go({ to: "start" }) }, { id: "home", title: say.nav.home, group: say.find.places, icon: "home", run: () => go({ to: "home" }) },
     { id: "inbox", title: say.nav.inbox, group: say.find.places, icon: "bell", run: () => go({ to: "inbox" }) }, { id: "times", title: say.nav.times, group: say.find.places, icon: "clock", run: () => go({ to: "times" }) }, { id: "members", title: say.nav.members, group: say.find.places, icon: "person", run: () => go({ to: "members" }) },
     { id: "settings", title: say.nav.settings, group: say.find.places, icon: "sliders", shortcut: "Mod+,", run: () => go({ to: "settings" }) }, { id: "accounts", title: say.nav.accounts, group: say.find.places, icon: "key", run: () => go({ to: "settings", section: "accounts" }) }, { id: "usage", title: say.settings.usage, group: say.find.places, icon: "chart", run: () => go({ to: "settings", section: "usage" }) },
-    { id: "folder", title: say.menu.folder, icon: "folderOpen", shortcut: "Mod+O", run: openFolder }, { id: "search", title: say.nav.search, hidden: true, shortcut: "Mod+K", run: search },
+    { id: "folder", title: say.menu.folder, icon: "folderOpen", shortcut: "Mod+O", run: openFolder }, { id: "fresh", title: say.fresh.menu, icon: "folderPlus", run: () => go({ to: "settings", section: "projects", id: "new" }) }, { id: "search", title: say.nav.search, hidden: true, shortcut: "Mod+K", run: search },
     { id: "back", title: say.menu.back, hidden: true, shortcut: "Alt+Left", run: () => back?.() }, { id: "forward", title: say.menu.forward, hidden: true, shortcut: "Alt+Right", run: () => forward?.() },
     { id: "list", title: say.menu.list, icon: "panelLeft", shortcut: "Mod+B", run: sidebar.toggle }, { id: "beside", title: say.menu.beside, icon: "panelRight", shortcut: "Mod+Shift+B", run: inspector.toggle }, { id: "keys", title: say.menu.keys, icon: "info", shortcut: "F1", run: () => help("keys") },
   ], [say, go, back, forward, search, openFolder, sidebar, inspector, help]));
@@ -178,7 +178,8 @@ export function App() {
     setReads(session, open);
     if (open && side?.over) side.setOpen(true);
   }, [setReads]);
-  const desk = useMemo((): Desk => ({ at, go, start, openFolder, search: () => seek(true), back: trail.at ? () => step(trail.at - 1) : undefined, forward: trail.at < trail.stops.length - 1 ? () => step(trail.at + 1) : undefined }), [at, go, start, openFolder, step, trail]);
+  const [looked, look] = useState<OutputItem>();
+  const desk = useMemo((): Desk => ({ at, go, start, openFolder, look, search: () => seek(true), back: trail.at ? () => step(trail.at - 1) : undefined, forward: trail.at < trail.stops.length - 1 ? () => step(trail.at + 1) : undefined }), [at, go, start, openFolder, step, trail]);
   const room = at.to === "room" ? rooms.find(({ id }) => id === at.room) : undefined, { entries, outputs } = useTalk(room), folder = room?.folder ?? "";
   const waiting = useStore(state => state.waiting), isTold = useStore(state => state.rooms.length > 0 && state.rooms.every(({ seats }) => seats.every(({ asks, session }) => !asks || !!state.sessions[session])));
   // What was begun as an answer goes with what it was to answer, once it is known what waits.
@@ -213,7 +214,7 @@ export function App() {
   }, [at, desk, go]);
 
   return <DeskContext value={desk}><ConversationProvider faces={faces}>
-    <OutputsProvider session={room?.id ?? ""} items={outputs.items} turns={outputs.turns} announces={false} onViewChange={onView} onStop={stopTask} onLoad={(item, { part }) => readResult(item, folder, part)} onReveal={item => flow.current?.toEntry(item.entry ?? item.turn, { mark: true, focus: true }) ?? false}
+    <OutputsProvider session={room?.id ?? ""} items={outputs.items} reference={looked} turns={outputs.turns} announces={false} onViewChange={onView} onStop={stopTask} onLoad={(item, { part }) => readResult(item, folder, part)} onReveal={item => flow.current?.toEntry(item.entry ?? item.turn, { mark: true, focus: true }) ?? false}
       onOpenPlace={({ place = "" }: OutputItem) => bridge.reveal(whole(place, folder))} onOpenFile={path => void bridge.open(whole(path, folder))} onOpenLink={url => window.open(url)} menu={({ place }: OutputItem) => place && canOpen(place) ? [{ id: "open", label: say.talk.open, icon: "external", onSelect: () => void bridge.open(whole(place, folder)) }] : []}>
       <Workspace className="window" sidebarRoom={{ default: 260 }} inspectorRoom={{ default: 340, max: 900 }} inspectorFrom={1040} sidebarOpen={sidebar} onSidebarOpenChange={setSidebar} inspectorOpen={beside || !!reads[room?.id ?? ""]} onInspectorOpenChange={open => { setBeside(open); if (!open) setReads(room?.id ?? "", false); }}
         defaultLayout={kept("layout") ?? undefined} onLayoutChange={layout => keep("layout", layout)} titleBar={<Bar trail={trail} step={step} help={help} />} sidebar={at.to === "settings" ? undefined : <Side list={list} />} inspector={room && <Beside room={room} />}>

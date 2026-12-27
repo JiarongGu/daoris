@@ -1,6 +1,7 @@
 // Where the person is in the window, where they have been, and what can be done from every place.
 import { createContext, use } from "react";
 import type { ConversationListItem, ReadingPlace } from "@daoris/ui/conversation";
+import type { OutputItem } from "@daoris/ui/outputs";
 import { draftText, isBlank, tokensIn, type PromptDraft, type PromptSource, type Recipient } from "@daoris/ui/prompt";
 import { structuredAgentSessionSendBody } from "@daoris/refs/orca-tools";
 import { imageType } from "@daoris/documents";
@@ -39,6 +40,8 @@ export interface Desk {
   /** Lets the person choose a folder, and begins there. */
   openFolder: () => void;
   search: () => void;
+  /** Has a file at hand that nobody made here, to be opened beside the conversation by its id. */
+  look: (file: OutputItem) => void;
 }
 export const DeskContext = createContext<Desk | null>(null);
 export const useDesk = () => use(DeskContext)!;

@@ -1,4 +1,4 @@
-import { pack, unbase64 } from "./bytes.ts";
+import { decode, pack, unbase64 } from "./bytes.ts";
 import { contentOf, leavesOf, lined, literal, mapInlines, mentionText, paragraph, plainText, worded, type Block, type CalloutBlock, type DocumentContent, type Footnote, type Inline, type SpanType, type ToggleBlock } from "./model.ts";
 import { column, values, type Sheet } from "./paper.ts";
 import { english, type Wording } from "./wording.ts";
@@ -152,6 +152,26 @@ export function toExcel(sheets: readonly Sheet[]): Promise<Uint8Array> {
 
 /// A table as commas, marked as UTF-8 so that a spreadsheet opens Chinese as Chinese.
 export const toCommas = (rows: readonly string[][]) => "\ufeff" + rows.map(row => row.map(cell => /[",\r\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell).join(",")).join("\r\n") + "\r\n";
+
+/// The cells of such a table, whichever sign stands between them. One that is not UTF-8 was most likely written by a Chinese spreadsheet.
+export function fromCommas(name: string, data: Uint8Array): string[][] {
+  let text: string;
+  try { text = data[0] === 0xff || data[0] === 0xfe ? decode(data) : new TextDecoder("utf-8", { fatal: true }).decode(data); } catch { text = new TextDecoder("gb18030").decode(data); }
+  text = text.replace(/^\uFEFF/, "");
+  const [first = ""] = text.split(/\r?\n/, 1), sign = /\.tsv$/i.test(name) ? "\t" : [",", ";", "\t"].toSorted((one, other) => first.split(other).length - first.split(one).length)[0]!, rows: string[][] = [];
+  let row: string[] = [], cell = "", quoted = false;
+  const end = () => { row.push(cell); cell = ""; };
+  for (let at = 0; at < text.length; at++) {
+    const char = text[at]!;
+    if (quoted) { if (char !== '"') cell += char; else if (text[at + 1] === '"') { cell += '"'; at++; } else quoted = false; }
+    else if (char === '"' && !cell) quoted = true;
+    else if (char === sign) end();
+    else if (char === "\n") { end(); rows.push(row); row = []; }
+    else if (char !== "\r" || text[at + 1] !== "\n") cell += char;
+  }
+  if (cell || row.length) { end(); rows.push(row); }
+  return rows;
+}
 
 /// A page that stands alone: it opens in any browser and prints as it reads. A note is told as one, so a reader's own program can show it where its mark stands.
 export function toPage(value: DocumentContent | readonly Block[], title: string, word: Wording = english): string {

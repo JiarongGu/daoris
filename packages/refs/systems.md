@@ -28,7 +28,7 @@ Orca 的后台整个打包进来，用它自己的 `backend/core-runtime.ts` 起
 | 额度 | `rate-limits/service/rate-limit-service.ts` | 用账号去各家查还剩多少、什么时候恢复，正在用的约 15 分钟一次。它还会查别的十几家，道衍只开这两家。DeepSeek harness 没有 | 在用 |
 | 用完了换账号、等恢复 | `runtime/agent-session/installation/automatic-switch-host-adapters.ts`、`runtime/agent-session/installation/usage-limit-account-usage.ts` | 照人排的先后换，同一段对话接着做；都用完就等到恢复，后台重开也还在等。下一个是谁直接问它的 `providers/accounts/next-account-resolution.ts`，停用、拿掉和卡上写的都用这一个答案。DeepSeek harness 没有 | 在用 |
 | 用量统计 | `usage/host-usage-analytics.ts` | 从各家程序的对话文件里数令牌，照公开标价估费用，另起一个线程数。它读的是主目录，道衍打包时让它改读自己的，[见这里](README.md#换掉它们的某个文件)。DeepSeek harness 没有 | 在用 |
-| 文件夹和 git | `runtime/repositories/`、`git/` | 一个文件夹就是一个项目，加的时候说明是仓库还是普通文件夹，两种都能开对话。仓库里改了什么问它的 `git.status`。普通文件夹里改了什么它不说，道衍自己看文件的时间（`apps/host/src/changed.ts`）。DeepSeek harness 的要先备好六个 Cordis 服务 | 在用 |
+| 文件夹和 git | `runtime/repositories/`、`git/` | 一个文件夹就是一个项目，加的时候说明是仓库还是普通文件夹，两种都能开对话。仓库里改了什么问它的 `git.status`，和要合回去的分支比用 `git.branchCompare`，副本用 `worktree.list`、`worktree.rm`，合入请求问 `hostedReview.forBranch`（要 `gh`）。它的“副本开好先跑一条命令”只在终端里跑，我们没有终端，用不上。普通文件夹里改了什么它不说，道衍自己看文件的时间（`apps/host/src/changed.ts`）。DeepSeek harness 的要先备好六个 Cordis 服务 | 在用 |
 | 终端 | `providers/local-pty/local-pty-provider.ts` | 能在我们的进程里直接跑，不必起守护进程，代价是后台重启后终端不在了。DeepSeek harness 的也用 `node-pty`，但要 Cordis | 能打包 |
 | 人的 shell 里才有的 PATH | `startup/shell-environment/hydrate-shell-path.ts` | 启动时运行一次人的 shell，只并进 PATH。它还能把整份环境带进来，道衍不用那一半，配置里的变量会把账号的目录指到别处。DeepSeek harness 在 Windows 上不读，在别处取整份环境 | 在用 |
 | 设置 | `persistence/profile-state/startup/profile-state-startup-authority.ts` | 随后台一起来，在 `state/profiles`。道衍自己的设置另放 | 在用 |

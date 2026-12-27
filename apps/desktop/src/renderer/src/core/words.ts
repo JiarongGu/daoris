@@ -20,7 +20,7 @@ const zh = {
   },
   people: { title: "请谁来", search: "搜索名字、性子、厂家或模型", alone: "谁也不请，直接说", done: "完成", manage: "管理", none: "没有找到。", addCompanion: "添加伙伴", create: (name: string) => `新来一位，叫“${name}”` },
   talk: {
-    search: "在对话里查找", results: "产出", overview: "概览", files: "产物与文件", beside: "概览", closeBeside: "关上", placeholder: "输入消息", everyone: "在座的各位", everyoneToo: ["所有人", "大家", "全部"], everyoneSays: { usual: "没点名时都答", free: "没点名时闲着的答", turns: "没点名时轮着答，一次一位" } as Record<string, string>, named: "点了名的", namedNote: "没点名时谁也不答", unchanged: (why: string) => `没改成由谁来答：${why}`, here: "在座的", writing: "正在写", thinking: "正在想", waits: (until: string) => `额度用完了，${until} 接着做`, failed: "没有做成。", helper: "帮手", sentBy: (who: string) => `${who}派出来的帮手`, timed: "到点自己做的", room: "会议室", cameFrom: (who: string) => `${who} 交来的消息`, came: "道衍叫它接着做", inFolder: (path: string) => `这件事在这个文件夹里做：${path}`,
+    search: "在对话里查找", results: "产出", overview: "概览", files: "产物与文件", beside: "概览", changes: "改动", contents: "文件夹", closeBeside: "关上", placeholder: "输入消息", everyone: "在座的各位", everyoneToo: ["所有人", "大家", "全部"], everyoneSays: { usual: "没点名时都答", free: "没点名时闲着的答", turns: "没点名时轮着答，一次一位" } as Record<string, string>, named: "点了名的", namedNote: "没点名时谁也不答", unchanged: (why: string) => `没改成由谁来答：${why}`, here: "在座的", writing: "正在写", thinking: "正在想", waits: (until: string) => `额度用完了，${until} 接着做`, failed: "没有做成。", helper: "帮手", sentBy: (who: string) => `${who}派出来的帮手`, timed: "到点自己做的", room: "会议室", cameFrom: (who: string) => `${who} 交来的消息`, came: "道衍叫它接着做", inFolder: (path: string) => `这件事在这个文件夹里做：${path}`,
     switched: (from: string, to: string) => `从 ${from} 换成 ${to}`,
     /** What Orca writes into a conversation about the accounts. What is not here is shown as it came. */
     notes: [
@@ -55,6 +55,20 @@ const zh = {
     finish: "算做完了", drop: "不做了", again: "接着做", later: "稍后再说", tomorrow: "明天再问我", week: "下周再问我", give: "交给", talk: "去那段对话", sleeps: (until: string) => `${until} 再问`,
     made: "记下了这件事", now: (to: string) => `改成“${to}”`, changed: "改了写法", linked: "连上了别的", passed: "换了人做", you: "你",
   },
+  /** What was changed in a folder of a repository, and the copies of one that helpers work in. */
+  changes: {
+    programs: { terminal: "在这里开命令行", code: "用 VS Code 打开" }, ways: "打开文件夹和别的", reading: "正在看改了什么…", unread: "没有读到改动", none: "没有改动", uncommitted: (n: number) => `${n} 个文件没提交`, ahead: (n: number, into: string) => `比 ${into} 多 ${n} 次提交`, taken: (into: string) => `${into} 里都有了`,
+    review: (n: number, how: string) => `合入请求 #${n} · ${how}`, reviews: { closed: "关掉了", merged: "合进去了", draft: "草稿" } as Record<string, string>, checks: { pending: "正在检查", success: "检查都过了", failure: "检查没过", neutral: "等人看" } as Record<string, string>,
+    words_: { send: "记下", draftComment: "还没说" }, remarked: "我看了改动，下面几处要改：", at: (file: string, lines: string, isOld: boolean) => `\`${file}\` 第 ${lines} 行${isOld ? "（改之前的）" : ""}：`, untold: (n: number) => `写了 ${n} 处，还没告诉它`, tell: (who: string) => `告诉 ${who}`, told: (who: string) => `已经告诉 ${who}`, nobody: "没有人在这里做，批注先留着",
+    what: "这次改了什么", words: "让它看了写一句，用一点额度", commit: (n: number) => `提交 ${n} 个文件`, send: (n: number) => `推送 ${n} 次提交`, most: (n: number) => `改动太多，只列出前 ${n} 个文件`,
+  },
+  copies: {
+    title: "副本", note: "请帮手在仓库里做事时，每件活有自己的一份，互不影响。做完由伙伴自己合回来。都提交了，又合完了或放了七天的，会自己收走，说过的话都留着。", none: "现在没有副本。", in: (project: string) => `${project} 的副本`, gap: "", look: "看改动", busy: (who: string) => `${who} 正在里面做`, was: (who: string) => `${who} 在里面做过`,
+    remove: "删掉这份副本", ask: (name: string) => `删掉副本“${name}”？`, stops: (who: string) => `${who}还在里面做，会停下。`, loses: (n: number) => `有 ${n} 个文件没提交，删了就没有了。`, keeps: (n: number) => `还没合的 ${n} 次提交留在这条分支上。`, stays: "说过的话都留着。", cleaned: (names: string) => `自己收走了：${names}`,
+    base: "副本从哪条分支开", baseNote: "做完也合回这一条。", usual: (name: string) => name ? `照平常：${name}` : "照平常", gone: "它做事的那份副本已经收走了，这段只能看",
+  },
+  folder: { title: "文件夹里的", none: "这个文件夹是空的。", reveal: "在文件夹里指给我看" },
+  fresh: { menu: "拿一个仓库，或新建项目…", title: "新的项目", ways: { web: "从网址拿一个", new: "空文件夹", git: "空仓库" }, url: "仓库的网址", urlNote: "照网页上“Clone”给的那一行贴过来。", where: "放在哪", choose: "选一个文件夹", there: (path: string) => `会放在 ${path}`, begin: "建好就开始", fetching: "正在拿…", leave: "算了" },
   /** At the box to speak in. */
   box: {
     does: "它能做的", files: (project: string) => `${project} 里的文件`, noFile: "没有找到这个文件", commands: { compact: "把前面说过的压短，腾出地方", clear: "从头开始，前面的不再带着" } as Record<string, string>,
@@ -79,7 +93,7 @@ const zh = {
     /** What the makers' programs call what they give a step. What is not here is shown as it came. */
     given: { tool: "工具", description: "说明", timeout: "时限（毫秒）", run_in_background: "放到后台", replace_all: "全部替换", dangerouslyDisableSandbox: "不进沙箱" } as Record<string, string>,
   },
-  overview: { title: "概览", steps: "步骤", tasks: "后台", silent: "它没有说输出写在哪里，这里看不到内容。", place: "文件夹", people: "谁在做", ownFolder: "会话文件", made: "产出", sent: "派出去的", helping: { "needs-you": "等你点头", running: "在做", waiting: "在等", done: "做完了", failed: "没做成" } as Record<string, string>, stop: "停下", invite: "请人来", leaves: "请出去", nobodys: "原来固定由它接话。现在点了名才有人答，可以在“发给”里改。", git: "仓库", plain: "不是仓库，没有版本可以回去", remembers: "记得什么" },
+  overview: { title: "概览", steps: "步骤", tasks: "后台", silent: "它没有说输出写在哪里，这里看不到内容。", place: "文件夹", people: "谁在做", ownFolder: "会话文件", made: "产出", sent: "派出去的", helping: { "needs-you": "等你点头", running: "在做", waiting: "在等", done: "做完了", failed: "没做成" } as Record<string, string>, stop: "停下", invite: "请人来", leaves: "请出去", nobodys: "原来固定由它接话。现在点了名才有人答，可以在“发给”里改。", git: "仓库", copy: (branch: string) => `副本 ${branch}`, ways: "打开文件夹和别的", plain: "不是仓库，没有版本可以回去", remembers: "记得什么" },
   learn: {
     menu: "记住这句", title: "记住", shared: "这个项目的，在里面干活的都看得到", about: (words: string) => `由这句话来的：“${words}”`, own: "它自己的，换项目、换厂家都带着", keep: "记住", kept: "记住了，从下一轮起算数", by: { "the person": "你", "they themselves": "它自己", "a night": "夜里整理", "taken back": "撤回来的", "the page": "它自己" } as Record<string, string>,
   },
@@ -101,7 +115,7 @@ const zh = {
     work: "做事", may: "默认能做什么", mayNote: "哪一家都照这个。伙伴或一段对话里另选了的，照那里的。正在做的那一轮照原来的做完。",
     arrange: "没点名时谁来做", arrangeNote: "点了名的总是那一位做。会议室里该由谁答，在那一间的“发给”里选，这里定的是他们怎么排。", arrangements: { usual: ["照平常", "该答的都答"], free: ["谁闲谁做", "只有闲着的答，都在忙就都交给"], turns: ["轮着来", "一次一位，挨个接话"] } as Record<string, [string, string]>,
     accounts: "账号", accountsNote: "用你自己的订阅，登录只存在这台电脑上。一个用完了，照这里的先后换下一个，同一段对话接着做。", usage: "费用与限额", usageNote: "在道衍里做事用掉的，和各个账号几点恢复。订阅的额度是另一种计量，和令牌互不换算。",
-    companions: "伙伴", companionsNote: "伙伴在哪个项目里、换了哪一家的模型都是同一位，记得自己的经历。", projects: "项目", projectsNote: "一个文件夹就是一个项目，不一定是代码仓库。",
+    companions: "伙伴", companionsNote: "伙伴在哪个项目里、换了哪一家的模型都是同一位，记得自己的经历。", projects: "项目", projectsNote: "一个文件夹就是一个项目，不一定是代码仓库。", noProjects: "还没有项目",
   },
   accounts: {
     needsSignIn: "要重新登录", usedUp: "额度用完", taken: (share: number) => `用了 ${share}%`, back: (at: string) => `${at} 恢复`, windows: { session: "5 小时", weekly: "一周", monthly: "一个月", fableWeekly: "一周 · Fable" }, refresh: "重读额度", left: "额度", readAt: "读于",
@@ -145,7 +159,7 @@ const en: typeof zh = {
   },
   people: { title: "Whom to ask in", search: "Search names, natures, makers or models", alone: "Nobody, just say it", done: "Done", manage: "Manage", none: "Nobody found.", addCompanion: "Add a companion", create: name => `Somebody new, called “${name}”` },
   talk: {
-    search: "Find in this conversation", results: "Results", overview: "Overview", files: "Results & files", beside: "Overview", closeBeside: "Close", placeholder: "Write a message", everyone: "Everybody here", everyoneToo: ["all"], everyoneSays: { usual: "All of them answer what names nobody", free: "Whoever is free answers what names nobody", turns: "They take turns with what names nobody" }, named: "Whoever is named", namedNote: "Nobody answers what names nobody", unchanged: why => `Who answers here could not be changed: ${why}`, here: "Who is here", writing: "Writing", thinking: "Thinking", waits: until => `Used up. Goes on at ${until}`, failed: "It came to nothing.", helper: "A helper", sentBy: who => `A helper of ${who}'s`, timed: "Done at its set time", room: "A room", cameFrom: who => `Word from ${who}`, came: "Daoris has it go on", inFolder: path => `This is to be done in this folder: ${path}`,
+    search: "Find in this conversation", results: "Results", overview: "Overview", files: "Results", beside: "Overview", changes: "Changes", contents: "Folder", closeBeside: "Close", placeholder: "Write a message", everyone: "Everybody here", everyoneToo: ["all"], everyoneSays: { usual: "All of them answer what names nobody", free: "Whoever is free answers what names nobody", turns: "They take turns with what names nobody" }, named: "Whoever is named", namedNote: "Nobody answers what names nobody", unchanged: why => `Who answers here could not be changed: ${why}`, here: "Who is here", writing: "Writing", thinking: "Thinking", waits: until => `Used up. Goes on at ${until}`, failed: "It came to nothing.", helper: "A helper", sentBy: who => `A helper of ${who}'s`, timed: "Done at its set time", room: "A room", cameFrom: who => `Word from ${who}`, came: "Daoris has it go on", inFolder: path => `This is to be done in this folder: ${path}`,
     switched: (from, to) => `Went from ${from} to ${to}`, notes: [], facts: { input: "Tokens read", cached: "Tokens read from cache", output: "Tokens written" }, empty: "Begin here", archive: "Archive", unarchive: "Take out of the archive", anew: "Begin anew with them", branched: title => `${title} (branched)`, quiet: "No alerts", loud: "Alerts again", unread: "Mark as unread", folder: "Open the folder", open: "Open in its own program",
     stays: "Stay as it is", comes: maker => `${maker} takes over with your next words, and is given what was said and done`,
     commands: { compact: "You had what was said before put in short", clear: "You had it begin anew, without what was said before" },
@@ -168,6 +182,19 @@ const en: typeof zh = {
     finish: "Count it as done", drop: "Call it off", again: "Go on with it", later: "Later", tomorrow: "Ask me again tomorrow", week: "Ask me again next week", give: "Give it to", talk: "To the conversation", sleeps: until => `asks again at ${until}`,
     made: "wrote it down", now: to => `put it as “${to}”`, changed: "put it otherwise", linked: "linked it to something", passed: "gave it to somebody else", you: "You",
   },
+  changes: {
+    programs: { terminal: "Open a command line here", code: "Open in VS Code" }, ways: "Open the folder and more", reading: "Looking what was changed…", unread: "The changes could not be read", none: "Nothing was changed", uncommitted: n => n === 1 ? "1 file not committed" : `${n} files not committed`, ahead: (n, into) => n === 1 ? `1 commit that ${into} has not` : `${n} commits that ${into} has not`, taken: into => `${into} has all of it`,
+    review: (n, how) => `Pull request #${n} · ${how}`, reviews: { closed: "Closed", merged: "Merged", draft: "Draft" }, checks: { pending: "Being checked", success: "All checks passed", failure: "Checks failed", neutral: "To be looked at" },
+    words_: { send: "Note it", draftComment: "Not told yet" }, remarked: "I read the changes. These places are to be put right:", at: (file, lines, isOld) => `\`${file}\`, line ${lines}${isOld ? " (as it was before)" : ""}:`, untold: n => n === 1 ? "1 remark not told yet" : `${n} remarks not told yet`, tell: who => `Tell ${who}`, told: who => `${who} was told`, nobody: "Nobody works here. Your remarks are kept",
+    what: "What was changed", words: "Have it put into words, for a little of your limit", commit: n => n === 1 ? "Commit 1 file" : `Commit ${n} files`, send: n => n === 1 ? "Push 1 commit" : `Push ${n} commits`, most: n => `Too much was changed. These are the first ${n} files`,
+  },
+  copies: {
+    title: "Copies", note: "Each helper sent to work in a repository has a copy of its own, so that none is in another's way. Whoever sent them takes it back in. A copy that is all taken in, or was left alone for seven days with nothing uncommitted, goes by itself. All that was said stays.", none: "There are no copies now.", in: project => `A copy of ${project}`, gap: " ", look: "See the changes", busy: who => `${who} is at work in it`, was: who => `${who} worked in it`,
+    remove: "Delete this copy", ask: name => `Delete the copy “${name}”?`, stops: who => `${who} is still at work in it, and stops.`, loses: n => n === 1 ? "1 file is not committed and will be gone." : `${n} files are not committed and will be gone.`, keeps: n => n === 1 ? "1 commit that was not taken in stays on the branch." : `${n} commits that were not taken in stay on the branch.`, stays: "All that was said stays.", cleaned: names => `Gone by themselves: ${names}`,
+    base: "The branch copies begin from", baseNote: "They are taken back into the same one.", usual: name => name ? `The usual one: ${name}` : "The usual one", gone: "The copy it worked in is gone, and this can only be read",
+  },
+  folder: { title: "In the folder", none: "This folder is empty.", reveal: "Show it in its folder" },
+  fresh: { menu: "Get a repository, or begin a project…", title: "Another project", ways: { web: "From an address", new: "An empty folder", git: "An empty repository" }, url: "Address of the repository", urlNote: "The line that its page gives under “Clone”.", where: "Where to put it", choose: "Choose a folder", there: path => `It will be ${path}`, begin: "Make it and begin", fetching: "Getting it…", leave: "Never mind" },
   box: {
     does: "What it can do", files: project => `Files in ${project}`, noFile: "No such file", commands: { compact: "Puts in short what was said, to make room", clear: "Begins anew, without what was said before" },
     clear: "Begin anew here", askClear: "Begin anew here?", noteClear: "What was said can still be read, but it remembers none of that. What it wrote into its memory and the files it made stay.", sendKey: "What sends", sendKeys: { enter: "Enter", "mod+enter": "Ctrl + Enter" }, sendKeyNote: "The other begins a new line.", reply: "Reply to them", refused: what => `Not let through when it judged for itself: ${what}`, over: "This turn cannot be gone on with. Say what it is to go on with.", once: "Let it this once", allowed: "Let it this once",
@@ -183,7 +210,7 @@ const en: typeof zh = {
     efforts: {}, parts: {}, blind: "This maker's agent is shown no pictures. It is told where the file is", tooLarge: most => `Over ${most} MB, too large to add`,
   },
   waiting: { title: "Waiting for you", none: "Nothing is waiting for you.", unsure: "Which step this is about is not certain. It may be one of these:", all: "What it was given", cut: bytes => `Too long: only this beginning was handed over, of ${bytes} bytes.`, given: {} },
-  overview: { title: "Overview", steps: "Steps", tasks: "In the background", silent: "It has not said where its output goes, so there is nothing to see here.", place: "Folder", people: "Who is on it", ownFolder: "Conversation files", made: "Results", sent: "Sent off", helping: { "needs-you": "Waiting for you", running: "At it", waiting: "Waiting", done: "Done", failed: "Not done" }, stop: "Stop", invite: "Ask somebody in", leaves: "Have them leave", nobodys: "They were the one to answer here. Now only whoever is named does. It can be changed under “To”.", git: "Repository", plain: "No repository: nothing to go back to", remembers: "What they remember" },
+  overview: { title: "Overview", steps: "Steps", tasks: "In the background", silent: "It has not said where its output goes, so there is nothing to see here.", place: "Folder", people: "Who is on it", ownFolder: "Conversation files", made: "Results", sent: "Sent off", helping: { "needs-you": "Waiting for you", running: "At it", waiting: "Waiting", done: "Done", failed: "Not done" }, stop: "Stop", invite: "Ask somebody in", leaves: "Have them leave", nobodys: "They were the one to answer here. Now only whoever is named does. It can be changed under “To”.", git: "Repository", copy: branch => `A copy, ${branch}`, ways: "Open the folder and more", plain: "No repository: nothing to go back to", remembers: "What they remember" },
   learn: {
     menu: "Remember this", title: "Have it remembered", shared: "This project's, for whoever works in it", about: words => `From these words: “${words}”`, own: "Their own, in every project and with every maker", keep: "Remember it", kept: "Remembered. It holds from the next turn", by: { "the person": "You", "they themselves": "They themselves", "a night": "A night", "taken back": "Taken back", "the page": "They themselves" },
   },
@@ -205,7 +232,7 @@ const en: typeof zh = {
     work: "Work", may: "What everybody may do", mayNote: "The same with every maker. Where a companion or a conversation says otherwise, that holds. A turn under way ends as it began.",
     arrange: "Who does it when nobody is named", arrangeNote: "Whoever is named always does it. Who is to answer in a room is chosen there, under “To”. This is how it goes among them.", arrangements: { usual: ["As usual", "All who are to answer do"], free: ["Whoever is free", "Only those who are free, or all where nobody is"], turns: ["In turns", "One at a time, one after the other"] },
     accounts: "Accounts", accountsNote: "Your own subscriptions. The sign-in stays on this computer. When one is used up the next in this order goes on with the same conversation.", usage: "Usage and limits", usageNote: "What the work in Daoris took, and when each account has room again. A subscription's limit is another measure than tokens: neither is worked out from the other.",
-    companions: "Companions", companionsNote: "A companion stays the same one in every project and with every maker's model, and keeps its own experience.", projects: "Projects", projectsNote: "A folder is a project, and need not be a repository.",
+    companions: "Companions", companionsNote: "A companion stays the same one in every project and with every maker's model, and keeps its own experience.", projects: "Projects", projectsNote: "A folder is a project, and need not be a repository.", noProjects: "There are no projects yet",
   },
   accounts: {
     needsSignIn: "Sign in again", usedUp: "Used up", taken: share => `${share}% used`, back: at => `back at ${at}`, windows: { session: "5 hours", weekly: "A week", monthly: "A month", fableWeekly: "A week · Fable" }, refresh: "Read the limits again", left: "Limits", readAt: "Read",

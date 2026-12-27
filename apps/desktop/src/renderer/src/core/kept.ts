@@ -7,6 +7,8 @@ import type { Start } from "./desk.ts";
 import type { KeptFile } from "./files.ts";
 import type { Choice } from "./store.ts";
 
+/** Something said of lines of a file, with those lines as they were then. */
+export interface Remark { id: string; file: string; anchor: { side: "old" | "new"; line: number; startLine?: number }; lines: string; body: string; at: number }
 /** What the person has marked a conversation with. `read` is up to when they have seen it. */
 export interface Marks { pinned?: boolean | undefined; archived?: boolean | undefined; read?: number | undefined; /** Nothing that comes there is told of while the window is not in front. */ quiet?: boolean | undefined }
 
@@ -29,6 +31,8 @@ export interface Kept {
   start: Start;
   /** What was quoted into them out of the conversation. */
   quotes: Readonly<Record<string, readonly PromptQuote[]>>;
+  /** What the person said of lines of a change and has not told anybody yet, by the folder it is in. */
+  remarks: Readonly<Record<string, readonly Remark[]>>;
   /** What sends the words. The other way of pressing Enter begins a line. */
   sendKey: "enter" | "mod+enter";
   /** Answers that were begun, by the id of what they answer. */
@@ -47,7 +51,7 @@ export interface Kept {
 }
 
 const first: Kept = {
-  language: "system", marks: {}, since: Date.now(), next: {}, tells: { needs: true, done: true }, awake: true, stays: false, drafts: {}, before: { done: [] }, start: { people: [] }, quotes: {}, sendKey: "enter", replies: {}, files: {}, places: {}, list: { groupBy: "time", sort: "recent", show: "all", projects: [] }, folded: {}, sidebar: true, beside: false, rail: {}, layout: null,
+  language: "system", marks: {}, since: Date.now(), next: {}, tells: { needs: true, done: true }, awake: true, stays: false, drafts: {}, before: { done: [] }, start: { people: [] }, quotes: {}, remarks: {}, sendKey: "enter", replies: {}, files: {}, places: {}, list: { groupBy: "time", sort: "recent", show: "all", projects: [] }, folded: {}, sidebar: true, beside: false, rail: {}, layout: null,
 };
 const held = new Map<keyof Kept, unknown>(), readers = new Set<() => void>();
 

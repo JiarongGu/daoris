@@ -79,6 +79,34 @@ describe('a conversation begins at once, wherever it is to be', { concurrency: t
     await host.close()
   })
 
+  test('in a copy of a repository, made as the person has it, and what was said there stays once the copy is gone', async (t) => {
+    const at = place('talk-copy')
+    mkdirSync(at('code'))
+    writeFileSync(at('code', 'a.txt'), 'a\n')
+    for (const args of [['init', '-q', '-b', 'main'], ['config', 'user.name', 'Somebody'], ['config', 'user.email', 'somebody@example.invalid'], ['add', '.'], ['commit', '-q', '-m', 'begin'], ['branch', 'next']]) git(at('code'), ...args)
+    const host = await openHost(t, at, played(at)), { workspace, project } = await host.call('project.open', { path: at('code') }), listed = async () => (await host.call('project.list')).projects[0]!
+    await host.call('project.change', { project, base: 'refs/heads/next' })
+    const first = await host.begin('claude', workspace)
+    await host.say(first, 'RUN[orca worktree create --repo name:code --name try-it]')
+    await said(host, first, 'It ran:')
+    const copy = (await listed()).workspaces.find((one: { isMain: boolean }) => !one.isMain)!, worktree = `id:${copy.id}`
+    assert.equal(copy.base, 'refs/heads/next')
+    const inside = await host.begin('claude', copy.id)
+    await host.say(inside, 'WRITE[b.txt: b]')
+    await said(host, inside, 'Wrote b.txt.')
+    await host.orca('git.bulkStage', { worktree, filePaths: ['b.txt'] })
+    assert.equal((await host.orca('git.commit', { worktree, message: 'add b' })).success, true)
+    const { summary, entries } = await host.orca('git.branchCompare', { worktree, baseRef: copy.base })
+    assert.deepEqual([summary.status, summary.commitsAhead, entries.map(({ path }: any) => path)], ['ready', 1, ['b.txt']])
+    await host.orca('worktree.rm', { worktree, force: true, waitForBackgroundRemoval: true })
+    assert.deepEqual([existsSync(copy.folder), (await listed()).workspaces.length], [false, 1])
+    assert.ok(host.statuses.get(inside), 'the conversation is there still')
+    assert.match(git(at('code'), 'branch', '--list'), /try-it/, 'and so is what was not taken in')
+    await host.call('project.change', { project, base: null })
+    assert.equal((await listed()).base, undefined)
+    await host.close()
+  })
+
   test('where there is nothing, and it goes on there after a start', async (t) => {
     const at = place('talk-nothing')
     const host = await openHost(t, at, played(at)), { worktrees } = await host.orca('worktree.list', {})

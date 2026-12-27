@@ -46,5 +46,23 @@ html, body, #root { height: 100%; overflow: hidden; }
 .beside-team { padding-inline: var(--du-space-2); }
 .beside-plan { padding-inline: var(--du-space-4); }
 
+/* The files of the folder keep their distance from the edge as every list does. */
+.beside-tree { padding: var(--du-space-2); }
+.beside-none { padding: var(--du-space-4); }
+
+/* What was changed takes all the room there is, and what can be done with it stays below. */
+.changes { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.changes > :first-child { flex: 1; min-height: 0; }
+.changes > footer { display: flex; flex-direction: column; flex: none; gap: var(--du-space-2); padding: var(--du-space-3); border-block-start: 1px solid var(--du-line); }
+.changes > footer:empty { display: none; }
+.changes form { display: flex; align-items: center; gap: var(--du-space-2); }
+.changes form > :first-child { flex: 1; min-width: 0; }
+/* The copies stand under the name of their list, as all else in the entry does. */
+.copies { margin-inline: calc(var(--du-space-5) * -1); }
+.copy-read { height: min(72vh, 720px); }
+
+/* A page that was made is read on its own white ground, as in a browser. */
+.page-read { width: 100%; height: 100cqh; border: 0; background: white; }
+
 /* A helper's own conversation takes the room beside. */
 .helper { height: 100%; min-height: 320px; }

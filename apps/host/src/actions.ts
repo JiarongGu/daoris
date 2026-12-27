@@ -82,19 +82,26 @@ export function actionsOf({ orca, accounts, companions, projects, arranged, usag
 
     /** The folders there are to work in, and the one for what belongs to none. */
     async 'project.list'() {
-      const { worktrees } = await orca.call('worktree.list', {}), all = orca.store.getRepos().map(({ id, path, displayName: name, kind }) => ({
+      const { worktrees } = await orca.call('worktree.list', {}), all = orca.store.getRepos().map(({ id, path, displayName: name, kind, worktreeBaseRef }) => ({
         id, name, folder: path, kind: kind ?? 'git', isHome: projects.isHome(path), memory: 'daoris' as const, ...projects.saysOf(path),
-        workspaces: (worktrees as { id: string; repoId: string; path: string; branch: string; displayName: string; isMainWorktree: boolean }[]).filter(({ repoId }) => repoId === id).map(({ id, path: folder, branch, displayName: name, isMainWorktree: isMain }) => ({ id, folder, branch, name, isMain }))
+        /** The branch that copies begin from and go back to, where the person chose one. */
+        base: worktreeBaseRef,
+        workspaces: (worktrees as { id: string; repoId: string; path: string; branch: string; displayName: string; isMainWorktree: boolean; baseRef?: string; createdAt?: number }[]).filter(({ repoId }) => repoId === id).map(({ id, path: folder, branch, displayName: name, isMainWorktree: isMain, baseRef: base, createdAt: at }) => ({ id, folder, branch, name, isMain, base, at }))
       }))
-      return { projects: all.filter(({ isHome }) => !isHome), home: all.find(({ isHome }) => isHome) }
+      return { projects: all.filter(({ isHome }) => !isHome), home: all.find(({ isHome }) => isHome), /** Where the copies are. */ copies: orca.store.getSettings().workspaceDir }
     },
     /** It is not listed any more. The folder and what is in it stay. */
     'project.remove': async ({ project }: { project: string }): Promise<void> => void (await orca.call('repo.rm', { repo: `id:${project}` })),
 
-    /** What the person calls it, what they want of all work there, and where what is learned there is kept. */
-    async 'project.change'({ project, name, ...says }: { project: string; name?: string } & ProjectSays): Promise<void> {
+    /** What the person calls it, what they want of all work there, where what is learned there is kept, and which branch copies begin from. */
+    async 'project.change'({ project, name, base, ...says }: { project: string; name?: string; /** Null for the usual one. */ base?: string | null } & ProjectSays): Promise<void> {
       projects.say(projects.folderOf(project), says)
-      if (name) await orca.call('repo.update', { repo: `id:${project}`, updates: { displayName: name } })
+      const repo = orca.store.getRepo(project)!
+      // Asked by its name for it, Orca only ever sets a branch, and never goes back to the usual one.
+      if (base !== undefined) orca.store.updateRepo(repo, { worktreeBaseRef: base ?? undefined })
+
+      // This one also tells whoever has the projects open.
+      await orca.call('repo.update', { repo: `id:${project}`, updates: { displayName: name || repo.displayName } })
     },
     'project.remembers': projects.remembers,
     'project.keep': projects.keep,

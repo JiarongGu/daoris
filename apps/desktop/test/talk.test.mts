@@ -86,6 +86,21 @@ test("a time that the person chooses is kept as Orca can keep it and read back a
   assert.deepEqual(ruleOf({ rrule: "0 9 1 6 *" }, words), { kind: "other", said: "0 9 1 6 *" });
 });
 
+test("what is otherwise in a copy is told of each file once, from where it began to how it is now, and nothing of one that came and went", async () => {
+  const { changesIn, standsOf } = await load("copies"), before = host.call, blob = (originalContent: string, modifiedContent: string) => ({ kind: "text", originalContent, modifiedContent });
+  const branched = { summary: { status: "ready", baseRef: "main", baseOid: "1", headOid: "2", mergeBase: "1", commitsAhead: 1 }, entries: [{ path: "a.txt", status: "modified" }, { path: "gone.txt", status: "added" }] };
+  const answers: Record<string, (params: any) => unknown> = {
+    "git.status": () => ({ entries: [{ path: "a.txt", status: "modified", area: "staged" }, { path: "a.txt", status: "modified", area: "unstaged" }, { path: "gone.txt", status: "deleted", area: "unstaged" }, { path: "new.txt", status: "untracked", area: "untracked" }], upstreamStatus: { hasUpstream: false, ahead: 0, behind: 0 } }),
+    "repo.baseRefDefault": () => ({ defaultBaseRef: "main", remoteCount: 1 }), "git.branchCompare": () => branched,
+    "git.branchDiff": ({ filePath }) => filePath === "a.txt" ? blob("one\n", "two\n") : blob("", "x\n"), "git.diff": ({ filePath }) => filePath === "a.txt" ? blob("two\n", "three\n") : filePath === "new.txt" ? blob("", "n\n") : blob("x\n", ""),
+  };
+  host.call = async (_, { method, params }) => answers[method]!(params);
+  const stands = await standsOf({ id: "p" }, { id: "p::copy" }), files = await changesIn({ id: "p::copy" }, stands);
+  host.call = before;
+  assert.deepEqual([stands.unsent, stands.isSent], [1, false], "nobody else has it yet");
+  assert.deepEqual(files.map(({ path, status, before, after }: any) => [path, status, before, after]), [["a.txt", "modified", ["one"], ["three"]], ["new.txt", "added", [], ["n"]]]);
+});
+
 test("while more is written, what stands above it stays the very same", () => {
   // Made again, all of a long conversation is drawn again for every few letters.
   const rows = [turn("a", 110), row("a", 111, asked("One?")), row("a", 150, words("One.")), turn("b", 310, "running"), row("b", 311, asked("Two?"))], now = (text: string) => read([...rows, row("b", 320, words(text))], { since: 310 });

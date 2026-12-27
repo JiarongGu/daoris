@@ -31,6 +31,8 @@ const bridge: Bridge = {
   pathOf: file => webUtils.getPathForFile(file),
   open: path => ipcRenderer.invoke("path.open", path),
   reveal: path => ipcRenderer.send("path.reveal", path),
+  programs: () => ipcRenderer.invoke("programs"),
+  openWith: (program, folder) => ipcRenderer.invoke("folder.open", program, folder),
 };
 
 contextBridge.exposeInMainWorld("daoris", bridge);

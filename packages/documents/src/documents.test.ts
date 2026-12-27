@@ -9,7 +9,7 @@ import { toMarkdown } from "./marked.ts";
 import { plainText, type DocumentContent } from "./model.ts";
 import { flowOf, textOf, values } from "./paper.ts";
 import type { Wording } from "./wording.ts";
-import { toExcel, toPage, toWord } from "./write.ts";
+import { fromCommas, toCommas, toExcel, toPage, toWord } from "./write.ts";
 
 const bytes = (text: string) => Uint8Array.from(text, char => char.charCodeAt(0));
 const rels = (links: string) => `<Relationships>${links}</Relationships>`, link = (id: string, kind: string, to: string) => `<Relationship Id="${id}" Type="x/${kind}" Target="${to}"/>`;
@@ -37,6 +37,13 @@ test("a table saved as Excel keeps its numbers, and a number that is a name stay
   const [sheet] = paper!.sheets!;
   assert.deepEqual([sheet!.name, values(sheet!)], ["一月 收支", [["编号", "金额"], ["007", "12.5"], ["a<b", "-3"]]]);
   assert.deepEqual(sheet!.rows.slice(1).map(row => row.map(({ value }) => value)), [[undefined, 12.5], [undefined, -3]]);
+});
+
+test("a table saved as commas reads back the same, and so does one of a Chinese spreadsheet or with another sign", () => {
+  const rows = [["名字", "说了什么"], ["小满", '他说："好,\r\n周五见"'], ["", "0"]];
+  assert.deepEqual(fromCommas("a.csv", new TextEncoder().encode(toCommas(rows))), rows);
+  assert.deepEqual(fromCommas("a.csv", Uint8Array.of(0xc3, 0xfb, 0x3b, 0x31, 0x0a, 0xc3, 0xfb, 0x3b, 0x32)), [["名", "1"], ["名", "2"]]);
+  assert.deepEqual(fromCommas("a.tsv", new TextEncoder().encode("a, b\tc\n")), [["a, b", "c"]]);
 });
 
 test("a formula nobody has worked out is read as itself, and one that came to nothing stays empty", async () => {

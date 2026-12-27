@@ -427,6 +427,15 @@ export type AutomationRun = {
   createdAt: number
 }
 
+/** What is not committed in a folder under git, and where its branch stands with the one it was last sent to. */
+export type GitStands = { entries: { path: string; status: string; area: 'staged' | 'unstaged' | 'untracked'; oldPath?: string }[]; branch?: string; readError?: string; upstreamStatus?: { hasUpstream: boolean; ahead: number; behind: number } }
+/** What a branch has that the one at `baseRef` has not. */
+export type Branched = { summary: { status: string; baseRef: string; baseOid?: string; headOid: string; mergeBase: string; commitsAhead: number; commitsBehind?: number }; entries: { path: string; status: string; oldPath?: string }[] }
+/** A branch as it was put before others to be taken in, and what was checked of it. */
+export type Review = { provider: string; number: number; title: string; url: string; state: 'open' | 'closed' | 'merged' | 'draft'; status: 'pending' | 'success' | 'failure' | 'neutral'; checksSummary?: { total: number; passed: number; failed: number; pending: number } }
+/** What was taken away by itself of the copies that nobody needs any more. */
+export type Cleanup = { runs: { startedAt: number; rows: { outcome: string; displayName?: string; repoId?: string }[] }[] }
+
 /** One turn that somebody took in a room. Without `reply` it is still at it, and with null it ended without a word. */
 export type RoomTurn = { operationId: string; botId: string; botName: string; agent: string; sessionId: string; error?: string; reply?: string | null; outcome?: string; durationMs?: number; endedAt?: number; answer?: string; continuedBy?: string; openerKeepsTurn?: true; mailbox?: true; workerDispatchIds?: string[] }
 /** One line in a room: the person's, or a member's that woke others. */
@@ -556,11 +565,14 @@ export type Settings = {
   codexManagedAccounts: readonly KeptAccount[]
   providerAccountOrder?: Partial<Record<AccountMaker, readonly string[]>>
 }
+/** `worktreeBaseRef` is the branch that copies begin from and go back to, where it is not the usual one. */
+type Repo = { id: string; path: string; displayName: string; kind?: 'git' | 'folder'; worktreeBaseRef?: string | undefined }
 export interface SettingsStore {
   getSettings(): Settings
   /** A project: a repository, or a folder that is none. */
-  getRepo(id: string): { id: string; path: string; kind?: 'git' | 'folder' } | undefined
-  getRepos(): { id: string; path: string; displayName: string; kind?: 'git' | 'folder' }[]
+  getRepo(id: string): Repo | undefined
+  getRepos(): Repo[]
+  updateRepo(repo: Repo, change: Pick<Repo, 'worktreeBaseRef'>): unknown
   updateSettings(change: Partial<Settings>, options?: { notifyListeners?: boolean }): unknown
   onSettingsChanged(listener: () => void): () => void
   /** A change is saved within a second otherwise. */

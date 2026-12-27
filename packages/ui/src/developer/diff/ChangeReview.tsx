@@ -71,7 +71,7 @@ export interface ChangeReviewProps extends ReviewHandlersOfFiles {
   onDecide?: (file: FileChange, hunk: Hunk, decision: HunkDecision | null) => void;
   /** 给了就有「提交审阅」。 */
   onSubmit?: (review: ReviewSubmission) => unknown;
-  /** 只有一份时不再画文件自己的页眉，名字和操作都放在顶栏。外面已经是一块面板时用。 */
+  /** 外面已经是一块面板时用：不画外框。只有一份时也不再画文件自己的页眉，名字和操作都放在顶栏。 */
   plain?: boolean;
   /** 补丁的原文。给了就照原样复制，不给就从 `files` 写出来。 */
   patch?: string;
@@ -366,7 +366,7 @@ export function ChangeReview(props: ChangeReviewProps) {
 
   return (
     <DraftContext value={store}>
-      <section ref={setRoot} className={cx("du-developer-frame", "du-developer-review", className)} data-plain={plain || undefined} style={style} aria-label={words.review} onKeyDown={press}>
+      <section ref={setRoot} className={cx("du-developer-frame", "du-developer-review", className)} data-plain={plain || undefined} data-variant={plain ? "bare" : undefined} style={style} aria-label={words.review} onKeyDown={press}>
         <header className="du-developer-toolbar du-developer-review-bar">
           {many && <IconButton size="sm" data-lister="" icon="panelLeft" label={words.changedFiles} pressed={listing} onClick={() => setListing(!listing)} />}
           <div className="du-developer-review-title">

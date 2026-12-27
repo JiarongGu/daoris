@@ -5,7 +5,7 @@ import { previewText } from "@daoris/documents";
 import { ContextRail, RailRow, RailRows, RailSection } from "@daoris/ui/context";
 import { ConversationStateMark, PlanList, TeamPanel } from "@daoris/ui/conversation";
 import { Duration, IconButton, Segments, useToast } from "@daoris/ui/foundation";
-import { useWorkspace } from "@daoris/ui/navigation";
+import { MenuButton, useWorkspace } from "@daoris/ui/navigation";
 import { OutputDesk, useOutputs } from "@daoris/ui/outputs";
 import { seat, speak, useDesk } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
@@ -13,13 +13,16 @@ import { usePeople } from "../core/people.ts";
 import { stepsIn } from "../core/steps.ts";
 import { act, bridge, helperStands, orca, roomIn, useStore, type Room, type Seat } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
+import { branchName, placeOf, treeOf } from "../core/copies.ts";
+import { Changes, useWays } from "./Changes.tsx";
+import { Folder } from "./Folder.tsx";
 import { Invite } from "./Invite.tsx";
 
 /** Has one of them stop, or in a room all of them. */
 export const stop = (room: Room, seat?: Seat) => room.group ? orca("bots.groups.stop", { ...roomIn(room), ...seat?.companion && { botId: seat.companion } }) : act("cancel", room.id);
 
 function Overview({ room }: { room: Room }) {
-  const say = useSay().overview, people = usePeople(), { go } = useDesk(), toast = useToast(), [inviting, invite] = useState(false), [closed, fold] = useKept("rail"), { items, made, open } = useOutputs(), sessions = useStore(state => state.sessions), statuses = useStore(state => state.statuses), project = useStore(state => state.projects.find(({ id }) => id === room.project)), who = new Map(room.seats.map(seat => [seat.id, people.seat(seat)]));
+  const say = useSay().overview, people = usePeople(), { go } = useDesk(), toast = useToast(), [inviting, invite] = useState(false), [closed, fold] = useKept("rail"), { items, made, open } = useOutputs(), sessions = useStore(state => state.sessions), statuses = useStore(state => state.statuses), project = useStore(state => state.projects.find(({ id }) => id === room.project)), tree = useStore(state => treeOf(room, state, project)), ways = useWays(room.folder), who = new Map(room.seats.map(seat => [seat.id, people.seat(seat)]));
   const plans = useMemo(() => room.seats.flatMap(({ id, session, since }) => { const plan = stepsIn(sessions[session]).map(step => since === undefined && step.state === "running" ? { ...step, state: "idle" as const } : step); return plan.length ? { id, plan } : []; }), [room.seats, sessions]);
   /** Who is there, by companion, once this is done. */
   const have = async (ids: readonly string[]) => { if ((await seat(room.group!.id, ids)).isNobodys) toast.show({ title: say.nobodys }); }, there = room.seats.flatMap(({ companion }) => companion ?? []);
@@ -46,18 +49,22 @@ function Overview({ room }: { room: Room }) {
         menu={({ id }) => seatOf(id)?.companion !== undefined ? [{ id: "remembers", label: say.remembers, icon: "bulb", onSelect: () => go({ to: "settings", section: "companions", id: seatOf(id)!.companion }) }, !!room.group && there.length > 1 && { id: "leaves", label: say.leaves, icon: "logout", onSelect: () => leaves(seatOf(id)!.companion!) }] : []} />
       {room.group && <Invite open={inviting} there={there} onClose={() => invite(false)} onInvite={have} />}
     </RailSection>
-    {!!room.folder && <RailSection id="place" title={say.place}><RailRows>
-      <RailRow icon="folder" label={project?.name ?? say.ownFolder} detail={project && (project.kind === "git" ? say.git : say.plain)} hint={room.folder} onOpen={() => void bridge.open(room.folder)} />
+    {!!room.folder && !room.isGone && <RailSection id="place" title={say.place} actions={<MenuButton label={say.ways} entries={ways} />}><RailRows>
+      <RailRow icon="folder" label={project?.name ?? say.ownFolder} detail={project && (tree && !tree.isMain ? say.copy(branchName(tree.branch)) : project.kind === "git" ? say.git : say.plain)} hint={room.folder} onOpen={() => void bridge.open(room.folder)} />
     </RailRows></RailSection>}
   </ContextRail>;
 }
 
+/** What stands there, beside the files that are open to be read. */
+type Side = "overview" | "changes" | "folder";
 export function Beside({ room }: { room: Room }) {
   const say = useSay().talk, { inspector } = useWorkspace()!, [, stay] = useKept("beside"), { view: { placement }, place } = useOutputs(), files = placement === "side", close = () => inspector.setOpen(false);
+  const [wanted, show] = useState<Side>("overview"), project = useStore(state => placeOf(room, state)), tree = useStore(state => treeOf(room, state, project)), side = wanted === "changes" && project?.kind !== "git" || !tree ? "overview" : wanted;
   // Once the side is closed nothing is open in it: the same thing can be opened again, and the side opens on the overview.
   useEffect(() => { if (files && !inspector.open) place("closed"); }, [files, inspector.open, place]);
   return <div className="beside">
-    <header><Segments size="sm" label={say.beside} value={files ? "files" : "overview"} onChange={tab => { if (tab === "files") return place("side"); if (!inspector.over) stay(true); place("closed"); }} options={[{ value: "overview", label: say.overview }, { value: "files", label: say.files }]} /><IconButton size="sm" icon="close" label={say.closeBeside} onClick={close} /></header>
-    <div className="beside-room">{files ? <OutputDesk onLeave={close} /> : <Overview room={room} />}</div>
+    <header><Segments size="sm" label={say.beside} value={files ? "files" : side} onChange={tab => { if (tab === "files") return place("side"); show(tab); if (!inspector.over) stay(true); place("closed"); }}
+      options={[{ value: "overview", label: say.overview }, { value: "files", label: say.files }, ...project?.kind === "git" ? [{ value: "changes" as const, label: say.changes }] : [], ...tree ? [{ value: "folder" as const, label: say.contents }] : []]} /><IconButton size="sm" icon="close" label={say.closeBeside} onClick={close} /></header>
+    <div className="beside-room">{files ? <OutputDesk onLeave={close} /> : side === "overview" ? <Overview room={room} /> : side === "changes" ? <Changes key={tree!.id} project={project!} tree={tree!} room={room} /> : <Folder key={tree!.id} room={room} tree={tree!} />}</div>
   </div>;
 }

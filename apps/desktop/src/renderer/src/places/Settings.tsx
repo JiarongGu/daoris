@@ -10,10 +10,13 @@ import { useDesk } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
 import { agentOf, usePeople } from "../core/people.ts";
 import { choicesOf, mayOf, modesOf, readingOf } from "../core/running.ts";
-import { bridge, call, changeSettings, letRest, readCompanions, readInstalled, readModels, readProjects, readSettings, setCompanion, useStore, type Companion, type Project } from "../core/store.ts";
+import { bridge, call, changeSettings, letRest, orca, readCompanions, readInstalled, readModels, readProjects, readSettings, setCompanion, useStore, type Companion, type Project } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
 import { useUnsent } from "../core/before.ts";
 import { Before } from "../parts/Before.tsx";
+import { branchName } from "../core/copies.ts";
+import { Copies } from "../parts/Copies.tsx";
+import { Fresh } from "../parts/Fresh.tsx";
 import { Learned } from "../parts/Learned.tsx";
 import { FacePicker } from "../parts/Somebody.tsx";
 import { Accounts } from "./Accounts.tsx";
@@ -108,22 +111,31 @@ function Companions({ open }: { open: string | undefined }) {
   </Stack>;
 }
 
+/** The branches a copy can begin from, and the one it does where nobody says. */
+function useBases({ id, kind }: Project) {
+  const [found, set] = useState<{ usual?: string | undefined; refs: readonly string[] }>({ refs: [] });
+  useEffect(() => { if (kind === "git") void Promise.all([orca<{ defaultBaseRef: string | null }>("repo.baseRefDefault", { repo: `id:${id}` }), orca<{ refs: string[] }>("repo.searchRefs", { repo: `id:${id}`, query: "", limit: 100 })]).then(([{ defaultBaseRef }, { refs }]) => set({ usual: defaultBaseRef ?? undefined, refs }), () => {}); }, [id, kind]);
+  return found;
+}
+
 /** A project while it is written, saved whole. Where what is learned there is kept is the person's to say, and what is kept here stands below. */
 function ProjectForm({ was, done }: { was: Project; done: () => void }) {
-  const all = useSay(), say = all.cast, [before] = useState(() => ({ name: was.name, rules: was.rules ?? "", memory: was.memory })), [draft, change] = useState(before), set = (next: Partial<typeof before>) => change(draft => ({ ...draft, ...next })), [busy, work] = useState(false), [error, fail] = useState<string>(), [removing, ask] = useState(false);
+  const all = useSay(), say = all.cast, [before] = useState(() => ({ name: was.name, rules: was.rules ?? "", memory: was.memory, base: was.base ?? null })), [draft, change] = useState(before), set = (next: Partial<typeof before>) => change(draft => ({ ...draft, ...next })), [busy, work] = useState(false), [error, fail] = useState<string>(), [removing, ask] = useState(false), isGit = was.kind === "git", bases = useBases(was);
   const save = async () => {
     work(true);
     fail(undefined);
-    try { await call("project.change", { project: was.id, rules: draft.rules, memory: draft.memory, ...draft.name !== before.name && { name: draft.name.trim() } }); await readProjects(); done(); } catch (why) { fail((why as Error).message); } finally { work(false); }
+    try { await call("project.change", { project: was.id, rules: draft.rules, memory: draft.memory, ...draft.base !== before.base && { base: draft.base }, ...draft.name !== before.name && { name: draft.name.trim() } }); await readProjects(); done(); } catch (why) { fail((why as Error).message); } finally { work(false); }
   };
   return <Stack gap={5}>
     <SettingsDraft dirty={JSON.stringify(draft) !== JSON.stringify(before)} busy={busy} blocked={!draft.name.trim() ? say.name : undefined} onSave={() => void save()} onDiscard={done}><Stack gap={4}>
       <Field label={say.name}><TextField value={draft.name} onChange={name => set({ name })} /></Field>
       <Field label={say.rules} description={say.rulesHelp}><TextArea minRows={2} maxRows={20} value={draft.rules} onChange={rules => set({ rules })} /></Field>
       <Field label={say.memory} help={say.memoryHelp[draft.memory]}><Segmented aria-label={say.memory} value={draft.memory} onChange={memory => set({ memory })} options={(["daoris", "documents", "none"] as const).map(value => ({ value, label: say.memories[value] }))} /></Field>
+      {isGit && <Field label={all.copies.base} description={all.copies.baseNote}><Select clearable placeholder={all.copies.usual(branchName(bases.usual))} value={draft.base} onChange={base => set({ base: base ?? null })} options={[...new Set([...draft.base ? [draft.base] : [], ...bases.refs])].map(value => ({ value, label: branchName(value) }))} /></Field>}
       {error && <InlineMessage tone="danger">{error}</InlineMessage>}
     </Stack></SettingsDraft>
     <Stack className="below" gap={5}>
+      {isGit && <Copies project={was} />}
       {was.memory === "daoris" && <Learned whose={{ is: "project", id: was.id, name: was.name }} />}
       <Row justify="end"><Button size="sm" variant="ghost" icon="folderOpen" onClick={() => void bridge.open(was.folder)}>{all.talk.folder}</Button><Button size="sm" variant="ghost" tone="danger" icon="trash" onClick={() => ask(true)}>{all.remove.action}</Button></Row>
       <ConfirmDialog open={removing} onOpenChange={ask} tone="danger" title={all.remove.ask(was.name)} description={all.remove.project} confirmLabel={all.remove.action} onConfirm={async () => { await call("project.remove", { project: was.id }); await readProjects(); done(); }} />
@@ -134,8 +146,9 @@ function ProjectForm({ was, done }: { was: Project; done: () => void }) {
 function Projects({ open }: { open: string | undefined }) {
   const all = useSay(), { at, go, openFolder } = useDesk(), projects = useStore(state => state.projects), show = (id?: string) => { if (at.to === "settings") go({ ...at, id }); };
   return <Stack gap={4}>
-    <Row justify="end"><Button size="sm" variant={projects.length ? "outline" : "solid"} icon="folderPlus" onClick={openFolder}>{all.menu.folder}</Button></Row>
-    {projects.length ? <SettingsRows label={all.settings.projects}>{projects.map(one => <SettingsEntry key={one.id} title={one.name} summary={`${one.folder} · ${one.kind === "git" ? all.overview.git : all.overview.plain}`} open={open === one.id} onOpenChange={on => show(on ? one.id : undefined)}><ProjectForm was={one} done={() => show()} /></SettingsEntry>)}</SettingsRows> : <Empty title={all.menu.folder} art="folder" />}
+    <Row justify="end" gap={2}><Button size="sm" variant="ghost" icon="globe" onClick={() => show("new")}>{all.fresh.menu}</Button><Button size="sm" variant={projects.length ? "outline" : "solid"} icon="folderPlus" onClick={openFolder}>{all.menu.folder}</Button></Row>
+    {open === "new" && <SettingsRows label={all.fresh.title}><SettingsEntry title={all.fresh.title} open onOpenChange={() => show()}><Fresh done={() => show()} /></SettingsEntry></SettingsRows>}
+    {projects.length ? <SettingsRows label={all.settings.projects}>{projects.map(one => <SettingsEntry key={one.id} title={one.name} summary={`${one.folder} · ${one.kind === "git" ? all.overview.git : all.overview.plain}`} open={open === one.id} onOpenChange={on => show(on ? one.id : undefined)}><ProjectForm was={one} done={() => show()} /></SettingsEntry>)}</SettingsRows> : open !== "new" && <Empty title={all.settings.noProjects} description={all.settings.projectsNote} art="folder" />}
   </Stack>;
 }
 

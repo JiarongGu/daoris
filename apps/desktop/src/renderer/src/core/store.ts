@@ -38,7 +38,7 @@ export interface Seat {
 /** A conversation as a list shows it without opening it. `group` is there where several are in it. */
 /** One that a companion sent off. `session` is where they work, once they are at it. */
 export interface Helper { id: string; companion: string; title: string; maker: string; session?: string | undefined; startedAt: number; endedAt?: number | undefined; isFailed: boolean }
-export interface Room { /** Whose helper is at work in it. */ helps?: string | undefined; id: string; group?: Group | undefined; /** One of those its several have begun anew. `id` is its own then. */ thread?: string | undefined; /** From before Orca kept them. It can be read, and nobody goes on with it. */ isBefore?: true | undefined; name?: string | undefined; first?: string | undefined; folder: string; project?: string | undefined; seats: readonly Seat[]; last?: { at: number; text: string; failed?: boolean } | undefined }
+export interface Room { /** Whose helper is at work in it. */ helps?: string | undefined; id: string; group?: Group | undefined; /** One of those its several have begun anew. `id` is its own then. */ thread?: string | undefined; /** From before Orca kept them. It can be read, and nobody goes on with it. */ isBefore?: true | undefined; /** The copy of a repository it was at work in is not there any more. It can be read, and nobody goes on with it. */ isGone?: true | undefined; name?: string | undefined; first?: string | undefined; folder: string; project?: string | undefined; seats: readonly Seat[]; last?: { at: number; text: string; failed?: boolean } | undefined }
 /** Something that waits for the person: an approval or a question, in the conversation of `seat`. With `of` it is on something a companion has under way,
  *  who need not be at work meanwhile. */
 export interface Waiting { id: string; at: number; room: Room; seat: Seat; item: Item; of?: BotItem | undefined }
@@ -50,6 +50,8 @@ export interface State {
   companions: readonly Companion[];
   projects: readonly Project[];
   home?: Project | undefined;
+  /** The folder that the copies of repositories are in. */
+  copies?: string;
   makers: readonly Maker[];
   accounts: readonly MakerAccounts[];
   statuses: Readonly<Record<string, ConversationStatus>>;
@@ -125,6 +127,8 @@ function seatOf(status: ConversationStatus, companion: Companion | undefined, ma
   seatsMade.set(status, { of: companion, seat });
   return seat;
 }
+/** One folder, however it is written. */
+const tidy = (path: string) => path.replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase();
 const roomsMade = new Map<string, { of: readonly unknown[]; room: Room }>();
 /** One that is made of the same things is the same one, so that what is drawn of it is not drawn again. */
 function same(id: string, of: readonly unknown[], make: () => Room): Room {
@@ -135,7 +139,7 @@ function same(id: string, of: readonly unknown[], make: () => Room): Room {
   return room;
 }
 /** Those with several are Orca's rooms. Every other conversation has one in it: an agent of some maker's, or a companion wherever they are. */
-function roomsOf({ statuses, groups, companions, helpers, projects, home, makers, settings }: State): readonly Room[] {
+function roomsOf({ statuses, groups, companions, helpers, projects, home, copies = "?", makers, settings }: State): readonly Room[] {
   const helping = new Map(helpers.flatMap(one => one.session ? [[one.session, one.companion] as const] : []));
   const at = new Map(companions.map(one => [one.workspace, one])), known = new Map(companions.map(one => [one.id, one])), places = new Map([...projects, ...home ? [home] : []].flatMap(project => // What was begun before Orca had the projects is kept by its folder alone.
     project.workspaces.flatMap(place => [place.id, place.folder].map(key => [key, { project, place }] as const)))), about = (id: string) => { const its = settings?.about?.[id]?.project; return its === undefined ? undefined : projects.find(project => project.id === its); }, named = new Map(settings?.left?.rooms.flatMap(({ name, sessions }) => sessions.map(id => [id, name] as const)));
@@ -154,11 +158,11 @@ function roomsOf({ statuses, groups, companions, helpers, projects, home, makers
     const { sessionId, workspaceId } = status, helps = helping.get(sessionId), host = at.get(workspaceId), companion = helps === undefined ? host : undefined, where = places.get(workspaceId), its = companion && about(sessionId);
     // A companion's nights are conversations too, and nobody's to read.
     if (status.status === null || inRooms.has(sessionId) || helps === undefined && (companion ? !companion.chats.includes(sessionId) : workspaceId.startsWith("folder:"))) return [];
-    const isBefore = !workspaceId.includes("::") && !workspaceId.startsWith("folder:") || undefined;
-    return [same(sessionId, [status, companion, helps, host, where?.project, its, makers, named.get(sessionId)], () => ({
-      id: sessionId, helps, isBefore, name: companion && sessionId === companion.chat ? companion.name : isBefore && status.conversationNameSource !== "user" ? named.get(sessionId) || undefined : // So Orca calls what is done at its time.
+    const isBefore = !workspaceId.includes("::") && !workspaceId.startsWith("folder:") || undefined, [of, path = ""] = workspaceId.split("::"), isGone = !where && tidy(path).startsWith(`${tidy(copies)}/`) || undefined, mine = isGone && projects.find(({ id }) => id === of);
+    return [same(sessionId, [status, companion, helps, host, where?.project, its, makers, named.get(sessionId), isGone, mine], () => ({
+      id: sessionId, helps, isBefore, isGone, name: companion && sessionId === companion.chat ? companion.name : isBefore && status.conversationNameSource !== "user" ? named.get(sessionId) || undefined : // So Orca calls what is done at its time.
         status.conversationName?.replace(/ run (\d+)$/, " #$1"), first: isBefore ? saidThere(status.latestPrompt) : status.latestPrompt, folder: its?.folder ?? host?.folder ?? where?.place.folder ?? workspaceId.replace(/^[^:]{2,}::/, ""),
-      project: its?.id ?? (where && where.project !== home ? where.project.id : undefined), seats: [seatOf(status, companion, makers)], last: { at: status.updatedAt, text: status.lastAssistantMessage ?? "", failed: status.turnOutcome === "failure" },
+      project: its?.id ?? mine?.id ?? (where && where.project !== home ? where.project.id : undefined), seats: [seatOf(status, companion, makers)], last: { at: status.updatedAt, text: status.lastAssistantMessage ?? "", failed: status.turnOutcome === "failure" },
     }))];
   });
   return [...several, ...alone];
