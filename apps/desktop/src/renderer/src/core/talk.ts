@@ -2,7 +2,7 @@
 // how each turn went is put in from the conversation that member works in, below the words it answers.
 import type { Item, ItemBody, RoomMessage, RoomTurn } from "@daoris/refs/orca";
 import { actWords, type ConversationEntry, type ConversationWords, type Participant } from "@daoris/ui/conversation";
-import { isAskUserQuestionTool, isStructuredAgentSessionStopNote, readAgentPermissionNextMessageFrame } from "@daoris/refs/orca-tools";
+import { isAskUserQuestionTool, isStructuredAgentSessionStopNote, quietBotAnswer, readAgentPermissionNextMessageFrame } from "@daoris/refs/orca-tools";
 import { previewText } from "@daoris/documents";
 import { callOf, gistOf, heldBy, isCall, leaveIn, saidThere, type CallItem } from "./calls.ts";
 import { attached } from "./files.ts";
@@ -19,6 +19,8 @@ interface Turn { id: string; row?: Row<"turn">; rows: Item[] }
 /** Looking for a tool of its own and writing its steps down is nothing anybody asked for, and a question stands for itself. */
 const aside = ({ body }: CallItem) => body.kind === "tool-call" && (body.name === "ToolSearch" || keepsSteps(body.name) || isAskUserQuestionTool(body.name));
 const textOf = ({ body }: Row<"message">) => body.blocks.map(({ text }) => text ?? "").join("");
+/** A companion with nothing to say ends with a mark that Orca gave them for it. It is no word to anybody. */
+const saidBy = ({ id }: Participant, item: Row<"message">, streaming: boolean) => id.startsWith("companion/") ? quietBotAnswer(textOf(item), { botAnswer: true, streaming, inAutomationTurn: false, inActingTurn: false }).words : textOf(item);
 const speaks = (item: Item): item is Row<"message"> => is(item, "message") && (item.body.role === "assistant" || item.body.role === "reasoning");
 const isTold = (item: Item): item is Row<"message"> => is(item, "message") && item.body.role === "user" && !item.agentId;
 
@@ -58,10 +60,9 @@ export function entriesFrom(rows: readonly Item[], running: boolean, from: Parti
     if (other(item, put, close)) continue;
     if (isCall(item)) { if (!aside(item)) calls.push(item); }
     else if (speaks(item)) {
-      const text = textOf(item);
+      const live = running && at === rows.length - 1, text = saidBy(from, item, live);
       if (!text.trim()) continue;
       close();
-      const live = running && at === rows.length - 1;
       put(item, once(item, [from, live], () => item.body.role === "reasoning"
         ? { kind: "reasoning", id: item.itemId, at: item.observedAt, reasoning: { id: item.itemId, from, text, state: live ? "running" : "done", startedAt: item.observedAt, endedAt: item.body.completedAt } }
         : { kind: "message", id: item.itemId, at: item.observedAt, message: { id: item.itemId, from, text, at: item.observedAt, state: live ? "streaming" : undefined } }));

@@ -66,6 +66,10 @@ export function prepareAgents({ orca, projects, tools, hasGit, programs, started
         ...theirs.turnContext,
         plan: ahead('plan'),
         launchUpdate: ahead('launchUpdate'),
+        compacted(sessionId, held) {
+          projects.untold(sessionId)
+          theirs.turnContext.compacted?.(sessionId, held)
+        },
         async mentions(sessionId, message) {
           const bot = companionIn(orca(), sessionId)
           return [await theirs.turnContext.mentions?.(sessionId, message), ...(bot ? await brings(bot, wordsOf(message)) : [])].filter(Boolean).join('\n\n') || null

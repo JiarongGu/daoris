@@ -215,6 +215,8 @@ export type HostNeeds = {
   turnContext: Record<'plan' | 'launchUpdate', (sessionId: string, message: SendBody, held?: string | null, ...about: readonly never[]) => Promise<Ahead | null>> & {
     /** What goes with one message of the person's, whatever the turn. */
     mentions?(sessionId: string, message: SendBody): Promise<string | null>
+    /** Its maker made a summary of the conversation, and what was told before that may be in it no more. */
+    compacted?(sessionId: string, held?: string | null): void
   }
 }
 export type ToolServers = { readonly tools: unique symbol }

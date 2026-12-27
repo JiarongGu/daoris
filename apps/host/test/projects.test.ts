@@ -26,6 +26,10 @@ test('what one agent has kept in a project the next one is told there, a compani
   const second = await host.begin('codex', workspace)
   assert.match((await tell(second, 'one')).heard, told)
   assert.doesNotMatch((await tell(second, 'two')).heard, /The project:/, 'it is told once')
+  // Gone back to before it was told, it does not know any more.
+  const { itemId } = host.find('message', (item) => item.sessionId === second && item.body.role === 'user' && textOf(item) === 'one')!
+  await host.call('talk.rewind', { sessionId: second, itemId })
+  assert.match((await tell(second, 'one more')).heard, told)
 
   const { id: ann } = await host.call('companion.add', { name: 'Ann', maker: 'claude', nature: 'Calm.' })
   const open = async (about: object) => {

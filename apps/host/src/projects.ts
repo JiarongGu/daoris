@@ -20,6 +20,7 @@ export type About = { project: string; alone?: true | undefined }
 export const folderKey = (folder: string): string => (process.platform === 'win32' ? resolve(folder).toLowerCase() : resolve(folder))
 
 const IN_DOCUMENTS = "What has been learned here is in this folder's own AGENTS.md and docs. Read them before you begin. Write down there what others who work here will need, and correct there what no longer holds."
+const NOWHERE = 'The person wants nothing kept of what is said and learned in the work here. Make no note of it for later, neither in this folder nor on a page of your own.'
 const BY_TOOL = 'What will help whoever works in this project next, keep with the tool `project_remember` of `daoris`: a convention you were told, a decision and why, what you learned here that cannot be read in the files. What is about the person, or your own way of working, is not the project\'s. `project_lookup` finds more than you are told by yourself.'
 
 type Parts = { data: string; orca(): Orca; settings: ReturnType<typeof openSettings>; memories: Memories }
@@ -68,12 +69,14 @@ export function openProjects({ data, orca, settings, memories }: Parts) {
       if (!about) return
       const { memory = 'daoris', rules } = saysOf(about.folder), was = told.get(sessionId) ?? { standing: '', known: new Set<number>() }, isKept = memory === 'daoris' && !about.alone
       const { text: known, gone, ...now } = isKept ? await memories.tells(ownerOf(about.folder), words, was.known) : { text: '', gone: [], known: was.known }
-      const standing = [rules && `This holds for all work here, in the person's words:\n${rules}`, !about.alone && memory === 'documents' && IN_DOCUMENTS, isKept && BY_TOOL].filter(Boolean).join('\n\n')
+      const standing = [rules && `This holds for all work here, in the person's words:\n${rules}`, !about.alone && memory === 'documents' && IN_DOCUMENTS, memory === 'none' && NOWHERE, isKept && BY_TOOL].filter(Boolean).join('\n\n')
       const text = [standing !== was.standing && standing, known, gone.length > 0 && `This does not hold here any more: ${gone.map((id) => `[${id}]`).join(', ')}`].filter(Boolean).join('\n\n')
       if (!text) return
       const name = orca().store.getRepos().find(({ id }) => id === about.project)?.displayName ?? about.folder
       return { text: `## The project: ${name}\n\n${text}`, given: () => void told.set(sessionId, { standing, known: now.known }) }
     },
+    /** What the agent of that conversation was told may be gone from what it knows: it went back to before that, or its maker made a summary of it all. */
+    untold: (sessionId: string): void => void told.delete(sessionId),
     /** With which the agent of that conversation goes through what is known in its project, and adds to it. None where nothing is kept here for one. */
     async toolsIn(sessionId: string): Promise<Tool[]> {
       const folder = await keepsIn(sessionId)

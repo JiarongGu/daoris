@@ -26,6 +26,8 @@ export { nativeChatEditFilePatchText } from '../../../refs/orca/src/shared/nativ
 export { structuredAgentSessionSendBody } from '../../../refs/orca/src/shared/agent-session/requests/structured-agent-session-send-mutation'
 /** What the person answered to what a bot wants decided, in the words Orca reads the answers from. */
 export { botItemAnswersText } from '../../../refs/orca/src/shared/bots/items/bot-item-answer-lines'
+/** The words of a bot's answer, without the mark it ends with where it has nothing to say. */
+export { quietBotAnswer } from '../../../refs/orca/src/shared/bot-quiet-result'
 /** Whether a tool call may change something, read from its shell command where it has one. */
 export { toolCallHasSideEffects } from '../../../refs/orca/src/shared/agent-session/requests/tool-call-side-effects'
 /** The steps an agent keeps for itself, from a call that tells all of them. */

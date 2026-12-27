@@ -31,6 +31,8 @@ export declare function normalizeNativeChatTaskList(name: string, input: unknown
 export declare function structuredAgentSessionSendBody(text: string, pictures: readonly { path: string }[]): { kind: 'message'; role: 'user'; blocks: readonly { type: string; text?: string; path?: string }[] }
 /** One answer for each decision, and null for one that was left. */
 export declare function botItemAnswersText(shape: { body: string; decisions: readonly { question: string; replies: readonly { label: string; recommended: boolean }[]; multi?: true }[] }, answers: readonly (string | null)[]): string
+/** While it is `streaming`, what may yet become that mark is held back. */
+export declare function quietBotAnswer(words: string, row: { botAnswer: boolean; streaming: boolean; inAutomationTurn: boolean; inActingTurn: boolean }): { words: string }
 export declare function toolCallHasSideEffects(name: string, input: unknown): boolean
 
 export declare function normalizeToolInput(input: unknown): unknown

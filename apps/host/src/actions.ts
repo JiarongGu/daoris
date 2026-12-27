@@ -137,7 +137,11 @@ export function actionsOf({ orca, accounts, companions, projects, arranged, usag
     'file.keep': async ({ name, from, base64 = '' }: { name: string; from?: string; base64?: string }) => ({ path: await getAgentSessionAttachmentStore()!.storeFile(name, from ? await readFile(from) : Buffer.from(base64, 'base64')) }),
 
     'talk.rewindCheckpoint': previewRewind,
-    'talk.rewind': (what: Parameters<typeof rewind>[1]) => rewind(orca, what),
+    async 'talk.rewind'(what: Parameters<typeof rewind>[1]) {
+      const gave = await rewind(orca, what)
+      projects.untold(what.sessionId)
+      return gave
+    },
     /** Whose agent and which model gave each reply in a conversation, how hard it thought and how many tokens that took. */
     'talk.spent': async ({ sessionId }: { sessionId: string }) => ({ replies: await usage.spent(sessionId, conversations().deps.store.getRecord(sessionId)) }),
     'usage.read': usage.read,

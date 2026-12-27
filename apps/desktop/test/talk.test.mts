@@ -16,7 +16,7 @@ const { entriesOf } = await load("talk"), { madeIn } = await load("results"), { 
 
 
 const seat = { id: "w", session: "w", name: "Writer", maker: "one", folder: "D:/work" }, checker = { id: "c", session: "c", companion: "c", name: "Checker", maker: "two", folder: "D:/work" };
-const people = { me: { id: "me", name: "You", kind: "person" }, seat: ({ name, maker }: { name: string; maker?: string }) => (known[`${name}/${maker}`] ??= { id: name, name, maker }) }, known: Record<string, object> = {};
+const people = { me: { id: "me", name: "You", kind: "person" }, seat: ({ name, maker, companion }: { name: string; maker?: string; companion?: string }) => (known[`${name}/${maker}`] ??= { id: companion ? `companion/${companion}` : name, name, maker }) }, known: Record<string, object> = {};
 const say = { cast: { permissions: { ask: ["Asks every time"] } }, talk: { notes: [], failed: "It came to nothing.", helper: "A helper", cameFrom: (who: string) => `From ${who}`, came: "By itself", inFolder: (path: string) => `In ${path}`, room: "A room", switched: (from: string, to: string) => `${from} -> ${to}`, facts: { input: "in", cached: "cached", output: "out" }, fromNext: (mode: string) => `From your next words: ${mode}`, noAuto: (maker: string) => `${maker} asks every time` }, run: { efforts: { high: "High" } }, leave: { line: { command: (what: string) => `Run ${what}`, edit: (what: string) => `Change ${what}`, read: (what: string) => `Read ${what}` }, answers: { Allow: "Yes" } } };
 
 let sequence = 0;
@@ -35,7 +35,7 @@ const told = (entries: ConversationEntry[]) => entries.map(entry =>
     : entry.kind === "work" ? `${entry.work.from!.name} ${entry.work.calls.map(({ kind, target }) => `${kind} ${target}`).join(", ")}`
     : entry.kind === "handoff" ? `${entry.handoff.from.name} asks ${entry.handoff.to.name}: ${entry.handoff.title} (${entry.handoff.state})` : entry.kind === "permission" ? `${entry.permission.title}: ${entry.permission.answer?.label}`
     : entry.kind === "question" ? `answered ${entry.question.answer?.options}` : entry.kind === "turn" ? `${entry.turn.from!.name} ${entry.turn.state}${entry.turn.error ? `: ${entry.turn.error}` : ""}` : entry.kind === "step" ? entry.title : entry.kind);
-const read = (rows: Item[], { spent = [], ...more }: { spent?: object[]; since?: number; maker?: string } = {}): ConversationEntry[] => entriesOf({ room: { id: "w", folder: "D:/work", seats: [{ ...seat, ...more }] }, sessions: { w: rows }, turns: {}, spent: { w: spent }, people, say });
+const read = (rows: Item[], { spent = [], ...more }: { spent?: object[]; since?: number; maker?: string; companion?: string; name?: string } = {}): ConversationEntry[] => entriesOf({ room: { id: "w", folder: "D:/work", seats: [{ ...seat, ...more }] }, sessions: { w: rows }, turns: {}, spent: { w: spent }, people, say });
 
 test("a question is told once it is answered, and leave as it was given, each where it was asked", () => {
   const entries = read([turn("a", 110, "interrupted"), row("a", 111, asked("Write a notice.")), row("a", 120, words("Let me see.")), row("a", 130, question("cancelled")), turn("b", 300), row("b", 310, question("resolved", "sat")), row("b", 390, leave), row("b", 400, write("completed")), row("b", 800, words("It is done."))]);
@@ -53,6 +53,13 @@ test("what an answer took stands below it, with the model it ran on then", () =>
   const reply = (at: number, model: string, effort: string | undefined, input: number) => ({ at, agent: "claude", model, effort, input, cached: 5, output: 2 });
   const entries = read([turn("a", 110, "completed", { completedAt: 160 }), row("a", 150, words("One.")), turn("b", 310, "completed", { completedAt: 410 }), row("b", 400, words("Two."))], { spent: [reply(150, "claude-opus-5-6", undefined, 10), reply(320, "claude-sonnet-5-6", "high", 1000), reply(400, "claude-sonnet-5-6", "high", 234)] });
   assert.deepEqual(entries.flatMap(entry => entry.kind === "turn" ? [[entry.turn.ran, entry.turn.facts?.map(({ value }) => value)]] : []), [["Opus 5.6", ["10", "5", "2"]], ["Sonnet 5.6 · High", ["1,234", "10", "4"]]]);
+});
+
+test("a companion who has nothing to say says nothing, also while that is still on its way", () => {
+  const rows = (text: string) => [turn("a", 110, "running"), row("a", 120, words("I have it.\n\nNO_REPLY")), row("a", 130, words(text))], who = { name: "Ann", companion: "ann", since: 110 };
+  assert.deepEqual(told(read(rows("NO_REPLY"), who)), ["Ann: I have it."]);
+  assert.deepEqual(told(read(rows("NO_R"), who)), ["Ann: I have it."]);
+  assert.deepEqual(told(read(rows("NO_REPLY"), { since: 110 })), ["Writer: I have it.\n\nNO_REPLY", "Writer: NO_REPLY…"], "to anybody else it is a word as any other");
 });
 
 test("while more is written, what stands above it stays the very same", () => {
