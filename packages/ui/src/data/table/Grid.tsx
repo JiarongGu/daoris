@@ -198,10 +198,12 @@ export function TableGrid<Row>({ model, handle }: { model: TableModel<Row>; hand
       return;
     }
     const mod = event.ctrlKey || event.metaKey;
-    const row = at && at.row >= -1 ? at.row : 0, column = at ? at.column : firstColumn;
+    const row = at ? Math.max(-1, at.row) : 0, column = at ? at.column : firstColumn;
     const item = items[row], place = layout.columns[column], definition = place?.column;
     const page = Math.max(1, Math.floor(((size?.height ?? 400) - headHeight) / height) - 1);
     const done = () => event.preventDefault();
+    // 指过的那一行没了，什么都没亮：回车、空格这些不落到别的行上，上下键重新指。
+    if (at && at.row < -1 && ["Enter", " ", "F2", "F10", "ContextMenu", "ArrowLeft", "ArrowRight"].includes(event.key)) return done();
     const move = (to: number) => {
       done();
       const next = Math.max(-1, Math.min(items.length - 1, to));

@@ -16,8 +16,8 @@
 .du-navigation-palette-group + .du-navigation-palette-group { margin-block-start: var(--du-space-1); }
 .du-navigation-palette-label { padding: var(--du-space-2) var(--du-space-2h) var(--du-space-1); color: var(--du-subtle); font-size: var(--du-nav-small); font-weight: var(--du-weight-medium); }
 .du-navigation-palette-item { display: flex; align-items: center; gap: var(--du-space-2h); min-height: calc(var(--du-nav-row) + 6px); padding: var(--du-space-1) var(--du-space-2h); border-radius: var(--du-radius-md); user-select: none; }
-.du-navigation-palette-item[data-active] { background: var(--du-nav-here); }
-.du-navigation-palette-item[data-active]:active { background: var(--du-active); }
+.du-navigation-palette-item[data-pointed] { background: var(--du-nav-here); }
+.du-navigation-palette-item[data-pointed]:active { background: var(--du-active); }
 .du-navigation-palette-item[data-danger] :is(.du-navigation-palette-name, .du-navigation-palette-icon) { color: var(--du-danger); }
 .du-navigation-palette-item[aria-disabled="true"] { opacity: .52; }
 .du-navigation-palette-icon { display: grid; place-items: center; flex: none; width: var(--du-icon-lg); height: var(--du-icon-lg); color: var(--du-subtle); }
@@ -59,4 +59,4 @@ button.du-navigation-keys-value:hover { background: var(--du-hover); }
 .du-navigation-keys-clash { display: flex; flex-wrap: wrap; align-items: center; gap: var(--du-space-2); flex: 1 0 100%; margin-block: var(--du-space-half) var(--du-space-1); padding: var(--du-space-1h) var(--du-space-2); border-radius: var(--du-radius-md); background: var(--du-nav-danger-soft); color: var(--du-danger); font-size: var(--du-nav-small); }
 .du-navigation-keys-told { flex: 1; min-width: 120px; }
 @media (prefers-reduced-motion: reduce) { .du-navigation-palette-bar[data-busy]::before { width: 100%; animation: none; } }
-@media (forced-colors: active) { .du-navigation-palette { border: 1px solid CanvasText; } .du-navigation-palette-item[data-active] { outline: 2px solid Highlight; outline-offset: -2px; } }
+@media (forced-colors: active) { .du-navigation-palette { border: 1px solid CanvasText; } .du-navigation-palette-item[data-pointed] { outline: 2px solid Highlight; outline-offset: -2px; } }

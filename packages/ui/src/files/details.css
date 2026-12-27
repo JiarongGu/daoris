@@ -222,7 +222,7 @@ button.du-files-info-name:focus-visible {
   cursor: default;
 }
 
-.du-files-info-choices li:is(:hover, [aria-selected="true"]) {
+.du-files-info-choices li[data-pointed] {
   background: var(--du-hover);
 }
 

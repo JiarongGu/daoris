@@ -54,12 +54,12 @@ const Written = ({ value, onChange, ...rest }: Pick<EffortPickerProps, "value" |
 };
 
 /** 一排档位加一句说明，放在面板里。 */
-export function EffortControl(props: EffortPickerProps & Pick<EffortChipProps, "busy"> & RootProps) {
-  const words = usePromptWords(), { efforts, value, onChange, model } = props, levels = effortsOf(model, efforts), busy = !levels && props.busy, note = busy ? { text: words.effort.reading } : noteOf(words, props);
+export function EffortControl(props: EffortPickerProps & Pick<EffortChipProps, "busy" | "resettable"> & RootProps) {
+  const words = usePromptWords(), { efforts, value, onChange, model, resettable = true } = props, levels = effortsOf(model, efforts), busy = !levels && props.busy, note = busy ? { text: words.effort.reading } : noteOf(words, props);
   return (
     <div style={props.style} ref={props.ref} className={cx("du-prompt-effort", props.className)}>
       {busy ? null : !levels ? <Written size="sm" aria-label={words.effort.title} value={value} onChange={onChange} />
-        : levels.length > 0 && <Segments wrap label={words.effort.title} value={value ?? ""} options={[{ value: "", label: blank(words, model) }, ...itemsOf(words, levels).map(({ id, label, description }) => ({ value: id, label, hint: description }))]} onChange={id => onChange(id || undefined)} />}
+        : levels.length > 0 && <Segments wrap label={words.effort.title} value={value ?? ""} options={[...resettable || value === undefined ? [{ value: "", label: blank(words, model) }] : [], ...itemsOf(words, levels).map(({ id, label, description }) => ({ value: id, label, hint: description }))]} onChange={id => onChange(id || undefined)} />}
       {note && <p className="du-prompt-panel-note" role={busy ? "status" : undefined} data-tone={note.wrong ? "warning" : undefined}>{note.text}</p>}
     </div>
   );

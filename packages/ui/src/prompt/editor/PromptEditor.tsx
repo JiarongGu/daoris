@@ -5,24 +5,23 @@
 */
 import { continueList } from "./marks.ts";
 import {
-  useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, useState,
+  useEffect, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState,
   type CSSProperties, type ClipboardEvent, type DragEvent, type KeyboardEvent, type Ref, type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import { useLatest } from "../../foundation/hooks.ts";
+import { useLatest, usePointed } from "../../foundation/hooks.ts";
 import type { IconName } from "../../foundation/Icon.tsx";
 import { cx, isApple, isComposing } from "../../foundation/utils.ts";
 import { atEdge, inToken, isPlain, paint, positionOf, rangeOf, read, readSelection, showCaret, tokenHosts, writeSelection, type Range2, type TokenHost } from "../core/dom.ts";
 import { MARK, draftLength, draftOf, draftText, emptyDraft, flatText, isBlank, isToken, movePosition, parseDraft, rebaseDraft, replaceDraft, sameDraft, sliceDraft, stepLength, tokensIn } from "../core/draft.ts";
 import { Layer } from "../core/Layer.tsx";
-import { useOptionCursor } from "../core/Options.tsx";
 import { findTrigger } from "../core/trigger.ts";
 import { UndoStack } from "../core/undo.ts";
 import type { DraftMeta, DraftPoint, DraftReason, PromptDraft, PromptRecord, PromptSource, PromptToken } from "../types.ts";
 import { usePromptWords } from "../words.tsx";
 import { SuggestPanel } from "./SuggestPanel.tsx";
 import { TokenChip } from "./TokenChip.tsx";
-import { useSuggest } from "./useSuggest.ts";
+import { useSuggest, type SuggestState } from "./useSuggest.ts";
 import "../styles/editor.css";
 
 /** 复制时除了文字还带上标记，粘回来还是标记。 */
@@ -88,7 +87,6 @@ export function PromptEditor({
   panelAnchor, panelSide = "top", className, ref,
 }: PromptEditorProps) {
   const words = usePromptWords();
-  const panel = useId();
   const root = useRef<HTMLDivElement>(null);
   const [own, setOwn] = useState(() => draftOf(defaultValue));
   const value = given ?? own;
@@ -224,10 +222,8 @@ export function PromptEditor({
   const suggest = useSuggest(sources, match && closed !== spot ? match : undefined);
 
   const leave = () => suggest.leave();
-  const choose = (index: number) => {
-    const picked = suggest.flat[index];
-    if (!picked || !match || picked.item.unavailable) return;
-    const { source, item } = picked;
+  const choose = ({ source, item }: SuggestState["flat"][number]) => {
+    if (!match || item.unavailable) return;
     if (item.more) {
       splice(match.from + 1, match.to, "", "insert");
       suggest.enter(item);
@@ -248,7 +244,7 @@ export function PromptEditor({
     splice(match.from, match.to, spaced ? [token] : [token, " "], "insert");
   };
   const firstFree = Math.max(0, suggest.flat.findIndex(row => !row.item.unavailable));
-  const cursor = useOptionCursor(useMemo(() => suggest.flat.map(({ source, item }) => `${source.id}/${item.id}`), [suggest.flat]), firstFree, choose, `${spot}|${match?.query}|${suggest.path.length}`);
+  const cursor = usePointed(suggest.flat, { keyOf: ({ source, item }) => `${source.id}/${item.id}`, start: firstFree, reset: `${spot}|${match?.query}|${suggest.path.length}`, onPick: choose });
   // 写了这么长还没有相符的，多半不是在找谁，面板让开；人已经指过一个的不让，不然回车会把半个名字发出去。
   const hopeless = !!match && !suggest.busy && suggest.flat.length === 0 && match.query.length > 12 && !cursor.gone;
   const open = !!match && closed !== spot && !hopeless;
@@ -281,11 +277,9 @@ export function PromptEditor({
     const main = isApple() ? event.metaKey : event.ctrlKey;
     plainPaste.current = main && event.shiftKey && event.key.toLowerCase() === "v";
     if (open) {
-      const item = suggest.flat[cursor.active]?.item;
       const bare = !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey;
-      if (bare && cursor.onKeyDown(event)) return;
-      if (bare && event.key === "Tab" && item) { event.preventDefault(); choose(cursor.active); return; }
-      if (bare && event.key === "ArrowRight" && item?.more) { event.preventDefault(); choose(cursor.active); return; }
+      if (bare && cursor.keys(event)) return;
+      if (bare && (event.key === "Tab" && cursor.lit || event.key === "ArrowRight" && cursor.lit?.item.more)) { event.preventDefault(); choose(cursor.take()!); return; }
       if (bare && (event.key === "ArrowLeft" || event.key === "Backspace") && match?.query === "" && suggest.path.length) { event.preventDefault(); leave(); return; }
       // 结果还没到就按了回车：多半是想选，不该把半个词发出去。
       if (bare && event.key === "Enter" && suggest.busy) { event.preventDefault(); return; }
@@ -467,7 +461,7 @@ export function PromptEditor({
     <>
       <div ref={root} role="textbox" aria-multiline="true" aria-label={label ?? words.editor.label} aria-placeholder={placeholder} aria-readonly={readOnly || undefined} aria-disabled={disabled || undefined}
         aria-invalid={invalid || undefined} aria-describedby={describedBy} aria-autocomplete={sources.length ? "list" : undefined}
-        aria-controls={open ? panel : undefined} aria-activedescendant={open && cursor.active >= 0 ? `${panel}-${cursor.active}` : undefined}
+        {...open ? cursor.field : {}}
         contentEditable={!disabled} suppressContentEditableWarning tabIndex={disabled ? -1 : 0} enterKeyHint={enterHint} spellCheck={code ? false : undefined} autoCapitalize={code ? "off" : undefined}
         data-empty={empty || undefined} data-placeholder={empty ? offered ?? placeholder ?? words.editor.placeholder : undefined}
         data-ghost={!empty ? offered ?? args : undefined} data-takes={offered ? "" : undefined} data-code={code || undefined}
@@ -483,7 +477,7 @@ export function PromptEditor({
       {hosts.map(({ key, host, token }) => createPortal(
         onTokenPress ? <span className="du-prompt-token-press" onClick={event => onTokenPress(token, event.currentTarget)}><TokenChip token={token} /></span> : <TokenChip token={token} />, host, key))}
       <Layer open={open} onClose={() => setClosed(spot)} anchor={panelAnchor ?? root} keep={root} side={panelSide} width="anchor" maxHeight={360} focus="none" sheet={false} role="group">
-        <SuggestPanel id={panel} state={suggest} cursor={cursor} onSelect={choose} onLeave={leave} />
+        <SuggestPanel state={suggest} cursor={cursor} onLeave={leave} />
       </Layer>
     </>
   );

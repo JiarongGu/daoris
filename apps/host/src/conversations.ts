@@ -327,10 +327,10 @@ export async function openConversations({ data, state, commands, computer }: Ope
     /** To be called once it is `ready`, with what holds then. Where `to` names another maker than the one at work, Orca has that one take
      *  over with these words, once the one before is at nothing and owes nothing. It may do there what it may do here and no more. */
     async send({ sessionId, text, pictures = [], to }: { sessionId: string; text: string; pictures?: readonly string[]; to?: RunsOn }) {
-      const { maker: agent = '', model, permissions } = to ?? {}, mode = modeWith(agent, permissions), effort = to && (await levelOf(agent, to))
+      const { maker: agent = '', model, permissions } = to ?? {}, mode = modeWith(agent, permissions), isAnother = !!to && agent !== makerOf(sessionId), effort = isAnother ? await levelOf(agent, to) : undefined
       const fields = {
         body: structuredAgentSessionSendBody(text, pictures.map((path) => ({ path }))),
-        ...(to && agent !== makerOf(sessionId) ? { targetSelection: { agent, options: { ...(model ? { model } : {}), ...(effort ? { effort } : {}) }, ...(mode ? { permissionMode: mode } : {}) } } : {})
+        ...(isAnother ? { targetSelection: { agent, options: { ...(model ? { model } : {}), ...(effort ? { effort } : {}) }, ...(mode ? { permissionMode: mode } : {}) } } : {})
       }
       return value(await host.send(CALLER, { envelope: envelope(sessionId, 'agentSession.send', fields), ...fields, ...(to ? { personsMessage: true as const } : { userSend: true as const }) }))
     },

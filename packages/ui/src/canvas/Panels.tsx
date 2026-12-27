@@ -420,7 +420,7 @@ export function CanvasFinder({ wordsOf, limit = 8, className, style, ref }: Canv
     return `${name}\n${wordsOf?.(node.id) ?? ""}`.toLocaleLowerCase().includes(wanted) ? [{ id: node.id, name, kind: labelIn(kinds[node.type]?.label ?? text.node, text) }] : [];
   }) : [];
   const shown = found.slice(0, limit);
-  const { at, point, over } = usePointed(shown, (item) => item.id, 0, query), active = shown[at];
+  const { row, field: held, keys } = usePointed(shown, { id: list, keyOf: (item) => item.id, start: 0, reset: query, onPick: (item) => go(item.id) });
 
   const close = () => {
     setOpen(false);
@@ -436,14 +436,7 @@ export function CanvasFinder({ wordsOf, limit = 8, className, style, ref }: Canv
     if (event.key === "Escape") {
       close();
       actions.focus();
-    } else if (event.key === "Enter") {
-      const item = point();
-      if (item) go(item.id);
-    } else if (shown.length > 0 && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
-      point(stride(event.key, at, shown.length)!);
-    } else {
-      return;
-    }
+    } else if (!keys(event) && event.key !== "Enter") return;
     event.preventDefault();
     event.stopPropagation();
   };
@@ -460,14 +453,13 @@ export function CanvasFinder({ wordsOf, limit = 8, className, style, ref }: Canv
       <label className="du-canvas-finder-field">
         <Icon name="search" size="md" />
         <input ref={field} value={query} type="text" role="combobox" aria-label={text.finder} placeholder={text.finderPlaceholder} autoComplete="off" spellCheck={false}
-          aria-expanded={shown.length > 0} aria-controls={list} aria-autocomplete="list" aria-activedescendant={active ? `${list}-${active.id}` : undefined}
+          aria-expanded={shown.length > 0} aria-autocomplete="list" {...held}
           onChange={(event) => setQuery(event.target.value)} onKeyDown={onKeyDown} />
         <IconButton size="sm" icon="close" label={text.close} onClick={() => { close(); actions.focus(); }} />
       </label>
       <ul id={list} role="listbox" aria-label={text.finder} hidden={shown.length === 0}>
         {shown.map((item, index) => (
-          <li key={item.id} id={`${list}-${item.id}`} role="option" aria-selected={item === active}
-            {...over(index)} onPointerDown={(event) => event.preventDefault()} onClick={() => go(item.id)}>
+          <li key={item.id} role="option" {...row(index)}>
             <span>{item.name}</span>{item.kind && <small>{item.kind}</small>}
           </li>
         ))}

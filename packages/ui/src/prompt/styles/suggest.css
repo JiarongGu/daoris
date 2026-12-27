@@ -58,8 +58,8 @@
 .du-prompt-history-trail { display: inline-grid; align-items: center; justify-items: end; }
 .du-prompt-history-trail > * { grid-area: 1 / 1; }
 .du-prompt-history-trail > span { display: inline-flex; opacity: 0; }
-.du-prompt-option[data-active="true"] .du-prompt-history-trail > span { opacity: 1; }
-.du-prompt-option[data-active="true"] .du-prompt-history-trail:has(> span) > time { visibility: hidden; }
+.du-prompt-option[data-pointed] .du-prompt-history-trail > span { opacity: 1; }
+.du-prompt-option[data-pointed] .du-prompt-history-trail:has(> span) > time { visibility: hidden; }
 @media (hover: none) { .du-prompt-history-trail > span { opacity: 1; } .du-prompt-history-trail:has(> span) > time { display: none; } }
 
 /* ---- 提示词 ---- */

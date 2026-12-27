@@ -82,6 +82,16 @@ test("a component brings the sheets it draws with, and only its own group's", ()
   assert.deepEqual(wrong, []);
 });
 
+test("which row is pointed at is said by usePointed alone", () => {
+  // The mark that lights a row comes in one piece with what the mouse, a click and the keys do to it. A list that marks a row by itself leaves some of
+  // that out, and Enter then takes a row that nobody meant.
+  const code = globSync("src/**/*.{ts,tsx}").map(name => name.replaceAll("\\", "/")).filter(name => !/\/demo\/|\.stories\./.test(name)).map(name => ({ name, text: readFileSync(name, "utf8") }));
+  assert.deepEqual(code.filter(({ text }) => /data-pointed["']?\s*[=:]/.test(text)).map(({ name }) => name), ["src/foundation/hooks.ts"]);
+  // Nothing is chosen in these: one looks through them, and the row that takes the place of another is current.
+  const looked = ["data/detail/DataTree", "data/table/Cards", "data/table/Grid", "data/timeline/SpanTimeline", "developer/code/CodeView", "developer/code/ProblemList", "developer/diff/DiffView", "navigation/collections/List", "navigation/collections/Tree"];
+  assert.deepEqual(code.filter(({ text }) => text.includes("aria-activedescendant") && !text.includes("usePointed")).map(({ name }) => name).sort(), looked.map(name => `src/${name}.tsx`));
+});
+
 test("a sheet holds rules and nothing between them", () => {
   assert.deepEqual(sheets.filter(file => {
     let rest = read(file), before;

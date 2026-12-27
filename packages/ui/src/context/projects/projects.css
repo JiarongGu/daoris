@@ -48,7 +48,7 @@
 .du-context-picker-list { display: grid; gap: 1px; max-height: 320px; margin-top: var(--du-space-1h); overflow: auto; overscroll-behavior: contain; }
 .du-context-picker-row { display: flex; align-items: center; gap: var(--du-space-2h); width: 100%; min-width: 0; padding: var(--du-space-1h) var(--du-space-2); border-radius: var(--du-radius-sm); font-size: var(--du-text-sm); cursor: pointer; }
 .du-context-picker-row small { font-size: var(--du-text-xs); }
-.du-context-picker-row:is([data-active], button:hover, button:focus-visible) { background-color: var(--du-hover); }
+.du-context-picker-row:is([data-pointed], button:hover, button:focus-visible) { background-color: var(--du-hover); }
 .du-context-picker-row > svg { color: var(--du-accent); }
 .du-context-picker-icon { display: grid; place-items: center; width: var(--du-icon-xl); height: var(--du-icon-xl); color: var(--du-subtle); }
 

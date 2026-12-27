@@ -279,11 +279,10 @@ function PathInput({ text, onSubmit, suggest, onClose }: {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [list, setList] = useState<readonly PathSuggestion[]>([]);
-  // 没有指着建议时，回车去的是自己写的路径；指过的那一条没了，这一下先不去，放开以后再按才是自己写的。
-  const { at, point, gone } = usePointed(list, (one) => one.path, -1, value);
+  // 没有指着建议时，回车去的是自己写的路径。指着的会写进框里，所以鼠标经过不算。
+  const { id, lit, at, row, field, keys, point } = usePointed(list, { keyOf: (one) => one.path, start: -1, reset: value, still: true, onPick: (one) => { if (!busy) void submit(one.path); } });
   const input = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
-  const id = useId();
 
   useLayoutEffect(() => {
     input.current?.focus();
@@ -344,17 +343,13 @@ function PathInput({ text, onSubmit, suggest, onClose }: {
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (composing(event)) return;
     event.stopPropagation();
-    if ((event.key === "ArrowDown" || event.key === "ArrowUp") && list.length > 0) {
+    if (keys(event)) return;
+    if (event.key === "Tab" && list.length > 0 && !event.shiftKey) {
       event.preventDefault();
-      const size = list.length + 1;
-      point(((at + 1 + (event.key === "ArrowDown" ? 1 : -1) + size) % size) - 1);
-    } else if (event.key === "Tab" && list.length > 0 && !event.shiftKey) {
-      event.preventDefault();
-      setValue(list[Math.max(0, at)]?.path ?? value);
+      setValue(list[Math.max(0, at)]!.path);
     } else if (event.key === "Enter") {
       event.preventDefault();
-      if (gone) point(-1);
-      else if (!busy) void submit(point()?.path ?? value);
+      if (!busy) void submit(value);
     } else if (event.key === "Escape") {
       event.preventDefault();
       if (list.length > 0) {
@@ -371,13 +366,12 @@ function PathInput({ text, onSubmit, suggest, onClose }: {
         role="combobox"
         aria-label={w.path}
         aria-expanded={list.length > 0}
-        aria-controls={`${id}-list`}
-        aria-activedescendant={at >= 0 ? `${id}-${at}` : undefined}
+        {...field}
         aria-autocomplete="list"
         aria-invalid={problem !== null}
         aria-describedby={problem ? `${id}-problem` : undefined}
         aria-busy={busy}
-        value={at >= 0 ? (list[at]?.path ?? value) : value}
+        value={lit?.path ?? value}
         spellCheck={false}
         autoComplete="off"
         className="du-files-path-input"
@@ -397,19 +391,9 @@ function PathInput({ text, onSubmit, suggest, onClose }: {
         </p>
       )}
       {list.length > 0 && !problem && (
-        <ul id={`${id}-list`} role="listbox" aria-label={w.maybePlaces} className="du-files-path-list">
+        <ul id={id} role="listbox" aria-label={w.maybePlaces} className="du-files-path-list">
           {list.map((one, index) => (
-            <li
-              key={one.path}
-              id={`${id}-${index}`}
-              role="option"
-              aria-selected={index === at}
-              className="du-files-path-option"
-              /* 按下时不能让输入框失去焦点，否则还没点中就关了。 */
-              onPointerDown={(event) => event.preventDefault()}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => void submit(one.path)}
-            >
+            <li key={one.path} role="option" className="du-files-path-option" {...row(index)}>
               <Icon name="folder" />
               <span>{one.label ?? one.path}</span>
               {one.hint && <small>{one.hint}</small>}

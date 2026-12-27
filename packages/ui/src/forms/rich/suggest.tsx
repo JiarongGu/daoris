@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { Kbd } from "../../foundation/Shortcut.tsx";
 import type { Box } from "../../foundation/place.ts";
@@ -6,7 +6,7 @@ import { Popup } from "../core/Popup.tsx";
 import { Icon, type FormIconName } from "../core/icons.tsx";
 import { useWords } from "../core/words.tsx";
 import type { Words } from "../core/words.tsx";
-import { OptionList, useWalk } from "../select/List.tsx";
+import { OptionList, useWalk, type Walk } from "../select/List.tsx";
 import { buildRows, useSource } from "../select/options.ts";
 import type { Loader, Option } from "../select/options.ts";
 import { atom, isCaret, plainOf } from "./model.ts";
@@ -122,13 +122,12 @@ export interface Suggest {
   /** 用掉了这次按键就返回 true */
   onKey: (event: KeyboardEvent) => boolean;
   /** 给可编辑区的读屏属性 */
-  aria: { "aria-controls"?: string; "aria-activedescendant"?: string };
+  aria: Partial<Walk<string>["field"]>;
   layer: ReactNode;
 }
 
 export function useSuggest(store: RichStore, state: RichState, triggers: readonly Trigger[], measure: (from: Point) => Box | null): Suggest {
   const words = useWords();
-  const id = useId();
   const [closed, setClosed] = useState<string | null>(null);
   const found = store.readOnly ? null : findTrigger(state, triggers);
   const key = found?.key ?? null;
@@ -141,7 +140,7 @@ export function useSuggest(store: RichStore, state: RichState, triggers: readonl
   const trigger = found?.trigger;
   const source = useSource({ options: trigger?.options, load: trigger?.load, query, open: live });
   const rows = useMemo(() => (live ? buildRows(source.options, query, trigger?.load ? false : true) : []), [live, source.options, query, trigger]);
-  const walk = useWalk(rows, { id, reset: `${key}:${query}` });
+  const walk = useWalk(rows, { reset: `${key}:${query}`, onPick: (row) => { if (row.kind === "option") pick(row.option); } });
   // 没有合适的就让开，不挡着继续写；人已经指过一条的不让，回车不能漏成换行
   const open = live && (rows.length > 0 || walk.gone || (source.state === "loading" && query.length < 12) || source.state === "failed");
   const pick = (option: Option<string>) => {
@@ -150,18 +149,15 @@ export function useSuggest(store: RichStore, state: RichState, triggers: readonl
   };
   return {
     open,
-    aria: open ? { "aria-controls": id, "aria-activedescendant": walk.active >= 0 ? walk.rowId(walk.active) : undefined } : {},
+    aria: open ? walk.field : {},
     onKey: (event) => {
-      if (!open) return false;
-      if (event.key === "Enter" || event.key === "Tab") {
-        if (event.shiftKey || event.ctrlKey || event.metaKey || (walk.active < 0 && !walk.gone)) return false;
-        event.preventDefault();
-        const row = walk.take();
-        if (row?.kind === "option") pick(row.option);
-        return true;
-      }
-      if (event.key === "Home" || event.key === "End") return false;
-      return walk.onKey(event);
+      if (!open || (event.shiftKey && (event.key === "Enter" || event.key === "Tab"))) return false;
+      if (event.key !== "Tab") return walk.keys(event);
+      if (event.ctrlKey || event.metaKey || (walk.at < 0 && !walk.gone)) return false;
+      event.preventDefault();
+      const row = walk.take();
+      if (row?.kind === "option") pick(row.option);
+      return true;
     },
     layer: found ? (
       <Popup open={open} onClose={() => setClosed(key)} anchor={() => measure(found.from)} width={300} maxHeight={320} className="du-forms-picker">
@@ -171,9 +167,6 @@ export function useSuggest(store: RichStore, state: RichState, triggers: readonl
           query={query}
           label={found.trigger.label || (found.trigger.char === "/" ? words.commands : found.trigger.char === "@" ? words.mention : words.suggestions)}
           picked={() => false}
-          onSelect={(row) => {
-            if (row.kind === "option") pick(row.option);
-          }}
         />
       </Popup>
     ) : null,

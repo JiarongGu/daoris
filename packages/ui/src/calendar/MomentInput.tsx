@@ -1,6 +1,7 @@
 /* 用平常说话的方式写时间，边写边告诉你读成了什么。 */
 import { useCalendarWords } from "./words.ts";
-import { useId, useRef, useState } from "react";
+import { usePointed } from "../foundation/hooks.ts";
+import { useRef, useState } from "react";
 import type { Clock } from "./core/dates.ts";
 import { describeMoment, readMoment, suggestMoments, type Moment } from "./core/moments.ts";
 import { toWall } from "./core/zones.ts";
@@ -26,16 +27,14 @@ export function MomentInput(props: MomentInputProps) {
   const settings = useCalendarSettings();
   const { dateOnly, clock = settings.clock, placeholder = dateOnly ? w.momentHint : w.momentTimeHint, disabled, readOnly, label = w.time } = props;
   const ids = useShellIds();
-  const id = useId();
   const box = useRef<HTMLDivElement>(null);
   const [value, setValue] = useControlled<Moment | null>(props.value, props.defaultValue ?? null, props.onChange);
   const [text, setText] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
   const now = toWall(settings.now(), settings.timeZone);
   const shown = text ?? (value ? describeMoment(w, value, now, clock) : "");
   const options = open ? suggestMoments(w, text ?? "", { now, clock, withTime: !dateOnly }) : [];
-  const current = Math.min(active, options.length - 1);
+  const { id, row, field, keys } = usePointed(options, { keyOf: (option) => option.key, start: 0, reset: `${open}/${text}`, onPick: (option) => accept(option.moment) });
   const reading = text?.trim() ? readMoment(text, { now }) : null;
   const problem = text?.trim() && !open && (!reading || (dateOnly && !reading.date)) ? w.momentUnread : null;
 
@@ -55,32 +54,27 @@ export function MomentInput(props: MomentInputProps) {
       onClear={() => accept(null)} formValue={value ? [value.date, value.time].filter(Boolean).join("T") : null}
       popover={(
         <Popover open={open && !!options.length} anchor={box} onClose={() => setOpen(false)} label={label} takeFocus={false} matchWidth role="presentation">
-          <div role="listbox" id={`${id}-list`} aria-label={label} className="du-calendar-options">
+          <div role="listbox" id={id} aria-label={label} className="du-calendar-options">
             {options.map((option, index) => (
-              <div key={option.key} id={`${id}-${index}`} role="option" aria-selected={index === current} className="du-calendar-option"
-                onPointerMove={() => setActive(index)} onPointerDown={(event) => event.preventDefault()} onClick={() => accept(option.moment)}>
+              <div key={option.key} role="option" className="du-calendar-option" {...row(index)}>
                 <span>{option.label}</span><span className="du-calendar-option-detail">{option.description}</span>
               </div>
             ))}
           </div>
         </Popover>
       )}>
-      <input className="du-calendar-input" role="combobox" aria-expanded={open && !!options.length} aria-controls={`${id}-list`} aria-autocomplete="list" autoComplete="off"
-        aria-activedescendant={open && options.length ? `${id}-${current}` : undefined} aria-label={label} aria-invalid={!!(props.error ?? problem) || undefined}
+      <input className="du-calendar-input" role="combobox" aria-expanded={open && !!options.length} {...field} aria-autocomplete="list" autoComplete="off"
+        aria-label={label} aria-invalid={!!(props.error ?? problem) || undefined}
         aria-describedby={ids.note} value={shown} placeholder={placeholder} disabled={disabled} readOnly={readOnly} required={props.required}
-        onFocus={(event) => { if (!readOnly) { event.currentTarget.select(); setOpen(true); setActive(0); } }}
+        onFocus={(event) => { if (!readOnly) { event.currentTarget.select(); setOpen(true); } }}
         onClick={() => { if (!readOnly) setOpen(true); }}
         onBlur={commit}
-        onChange={(event) => { setText(event.target.value); setOpen(true); setActive(0); }}
+        onChange={(event) => { setText(event.target.value); setOpen(true); }}
         onKeyDown={(event) => {
-          if (isComposing(event) || readOnly) return;
+          if (isComposing(event) || readOnly || keys(event)) return;
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
-            if (!open) { setOpen(true); return; }
-            if (options.length) setActive((current + (event.key === "ArrowDown" ? 1 : options.length - 1)) % options.length);
-          } else if (event.key === "Enter" && open && options[current]) {
-            event.preventDefault();
-            accept(options[current].moment);
+            setOpen(true);
           } else if (event.key === "Escape" && (open || text !== null)) {
             // 第一次关上候选，第二次放弃正在写的内容。
             event.preventDefault();

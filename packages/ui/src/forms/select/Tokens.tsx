@@ -41,7 +41,6 @@ export function TokenField(props: TokenFieldProps) {
     splitOn = /[\n\t,，、;；]+/, className, start, ref, ...rest
   } = props;
   const words = useWords();
-  const listId = useId();
   const noteId = useId();
   const [now, set] = useControlled<readonly string[], [ChangeMeta]>(
     value, defaultValue ?? [], onValueChange as ((next: readonly string[], meta: ChangeMeta) => void) | undefined,
@@ -51,7 +50,6 @@ export function TokenField(props: TokenFieldProps) {
   const [aimed, setAimed] = useState(-1);
   const [editing, setEditing] = useState<{ at: number; text: string } | null>(null);
   const [open, setOpen] = useState(false);
-  const [chosen, setChosen] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLInputElement>(null);
   const merged = useMergedRef(box, ref);
@@ -71,7 +69,16 @@ export function TokenField(props: TokenFieldProps) {
     () => buildRows(source.options.filter((option) => !now.includes(option.value)), text, load ? false : true),
     [source.options, now, text, load],
   );
-  const walk = useWalk(rows, { id: listId, reset: `${open}:${text}` });
+  const walk = useWalk(rows, {
+    reset: `${open}:${text}`, free: true,
+    onPick: (row) => {
+      if (row.kind !== "option") return;
+      add([row.option.value], "pick");
+      setText("");
+      // 收下的那一条不再列着，不算它没了
+      walk.point(-1);
+    },
+  });
   const visible = open && suggests && !still && !editing && rows.length > 0;
 
   const add = (parts: readonly string[], reason: ChangeMeta["reason"]) => {
@@ -169,8 +176,7 @@ export function TokenField(props: TokenFieldProps) {
             role={suggests ? "combobox" : undefined}
             aria-autocomplete={suggests ? "list" : undefined}
             aria-expanded={suggests ? visible : undefined}
-            aria-controls={visible ? listId : undefined}
-            aria-activedescendant={visible && chosen && walk.active >= 0 ? walk.rowId(walk.active) : undefined}
+            {...(visible ? walk.field : {})}
             aria-required={control.required || undefined}
             autoComplete="off"
             spellCheck={false}
@@ -185,7 +191,6 @@ export function TokenField(props: TokenFieldProps) {
               const next = event.target.value;
               setNote("");
               setAimed(-1);
-              setChosen(false);
               setOpen(true);
               // 组词途中不断开：顿号可能是输入法正在换的字
               if (!(event.nativeEvent as InputEvent).isComposing && splitOn.test(next)) {
@@ -211,27 +216,15 @@ export function TokenField(props: TokenFieldProps) {
             }}
             onKeyDown={(event) => {
               if (still || composing(event)) return;
-              if (event.key === "Enter") {
-                if (aimed >= 0) {
-                  event.preventDefault();
-                  setEditing({ at: aimed, text: now[aimed]! });
-                  setAimed(-1);
-                } else if (chosen && walk.gone) {
-                  // 指过的那一条没了：这一下到此为止，放开以后再按，才是照自己写的
-                  event.preventDefault();
-                  walk.letGo();
-                  setChosen(false);
-                } else if (visible && chosen) {
-                  event.preventDefault();
-                  const row = walk.take();
-                  if (row?.kind !== "option") return;
-                  add([row.option.value], "pick");
-                  setText("");
-                  setChosen(false);
-                } else if (text.trim()) {
-                  event.preventDefault();
-                  take(text);
-                }
+              if (event.key === "Enter" && aimed >= 0) {
+                event.preventDefault();
+                setEditing({ at: aimed, text: now[aimed]! });
+                setAimed(-1);
+              } else if ((visible || walk.gone) && walk.keys(event)) return;
+              else if (event.key === "Enter") {
+                if (!text.trim()) return;
+                event.preventDefault();
+                take(text);
               } else if (event.key === "Backspace" && text === "" && now.length) {
                 event.preventDefault();
                 if (aimed >= 0) drop(aimed, Math.min(aimed, now.length - 2));
@@ -252,28 +245,14 @@ export function TokenField(props: TokenFieldProps) {
               } else if (mod(event) && event.key.toLowerCase() === "c" && aimed >= 0) {
                 event.preventDefault();
                 void writeClipboard(now[aimed]!);
-              } else if (visible && event.key === "ArrowDown" && !chosen) {
-                event.preventDefault();
-                walk.take();
-                setChosen(true);
-              } else if (visible && event.key !== "Home" && event.key !== "End" && walk.onKey(event)) setChosen(true);
+              }
             }}
           />
         </div>
       </Frame>
       <span id={noteId} role="status" className={cx("du-forms-token-note", firstWrong >= 0 && "is-wrong")}>{said}</span>
-      <Popup open={visible} onClose={() => setOpen(false)} anchor={frame} width="equal" className={cx("du-forms-picker", !chosen && "is-loose")}>
-        <OptionList
-          walk={walk}
-          source={source}
-          query={text}
-          picked={() => false}
-          onSelect={(row) => {
-            if (row.kind !== "option") return;
-            add([row.option.value], "pick");
-            setText("");
-          }}
-        />
+      <Popup open={visible} onClose={() => setOpen(false)} anchor={frame} width="equal" className="du-forms-picker is-loose">
+        <OptionList walk={walk} source={source} query={text} picked={() => false} />
       </Popup>
     </div>
   );

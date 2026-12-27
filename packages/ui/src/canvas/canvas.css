@@ -703,7 +703,7 @@
 .du-canvas-finder > ul { max-height: 264px; margin: 0; padding: var(--du-space-1); overflow: auto; border-top: 1px solid var(--du-line); list-style: none; }
 
 .du-canvas-finder li { display: flex; align-items: baseline; gap: var(--du-space-2); padding: var(--du-space-1) var(--du-space-2); border-radius: var(--du-radius-md); cursor: pointer; font-size: var(--du-text-sm); }
-.du-canvas-finder li[aria-selected="true"] { background-color: var(--du-muted); }
+.du-canvas-finder li[data-pointed] { background-color: var(--du-muted); }
 .du-canvas-finder li > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .du-canvas-finder li > small { flex: none; color: var(--du-subtle); font-size: var(--du-text-xs); }
 .du-canvas-finder > p { margin: 0; padding: var(--du-space-1h) var(--du-space-3) var(--du-space-2); color: var(--du-subtle); font-size: var(--du-text-xs); }

@@ -58,7 +58,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.du-prompt-option[data-active="true"] { background-color: var(--du-hover); }
+.du-prompt-option[data-pointed] { background-color: var(--du-hover); }
 .du-prompt-option:active { background-color: var(--du-active); }
 .du-prompt-option[aria-disabled="true"] { cursor: default; }
 .du-prompt-option[aria-disabled="true"] :is(.du-prompt-option-label, .du-prompt-option-icon) { color: var(--du-disabled); }
@@ -120,7 +120,7 @@
 }
 
 @media (forced-colors: active) {
-  .du-prompt-option[data-active="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .du-prompt-option[data-pointed] { outline: 2px solid Highlight; outline-offset: -2px; }
 }
 
 @media (pointer: coarse) {

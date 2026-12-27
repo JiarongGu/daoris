@@ -1,13 +1,12 @@
 /** 变更文件清单：目录树或平铺，能筛，标出已看过与评论数。 */
 import { ChangeCount } from "../../foundation/ChangeCount.tsx";
 import { SearchField } from "../../forms/inputs/Text.tsx";
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { usePointed } from "../../foundation/hooks.ts";
 import { Icon } from "../../foundation/Icon.tsx";
 import { Button } from "../../foundation/Button.tsx";
 import { cx, type RootProps } from "../../foundation/utils.ts";
 import type { FileChange } from "../core/diff.ts";
-import { clamp } from "../core/text.ts";
 import { changeTree, type ChangeNode } from "../core/tree.ts";
 import { useWords } from "../words.ts";
 import { StatusMark } from "./StatusMark.tsx";
@@ -37,7 +36,6 @@ export function ChangeTree({
   files, current, onSelect, viewed = NONE, onViewedChange, comments, layout: givenLayout, onLayoutChange, filterable = true, label, className, style, ref,
 }: ChangeTreeProps) {
   const words = useWords();
-  const id = useId();
   const root = useRef<HTMLDivElement>(null);
   const [closed, setClosed] = useState<ReadonlySet<string>>(NONE);
   const [text, setText] = useState("");
@@ -54,16 +52,15 @@ export function ChangeTree({
     return { kind: "file", key: file.id, name: file.path.slice(cut), folder: file.path.slice(0, cut), depth: 0, file };
   }), [kept, layout, closed, text]);
 
-  const { at: here, point } = usePointed(nodes, (node) => node.key, Math.max(0, nodes.findIndex((node) => node.key === current)), [current, layout, onlyLeft, text].join("\n"));
+  const { lit: node, at: here, row, field, keys, point, take } = usePointed(nodes, {
+    keyOf: (one) => one.key, start: Math.max(0, nodes.findIndex((one) => one.key === current)), reset: [current, layout, onlyLeft, text].join("\n"), loop: false, still: true,
+    onMove: (_, to) => root.current?.children[to]?.scrollIntoView({ block: "nearest" }),
+    onPick: (one) => { if (one.kind === "folder") toggle(one.key); else onSelect(one.file); },
+  });
   useEffect(() => {
     root.current?.querySelector(`[data-key="${CSS.escape(current ?? "")}"]`)?.scrollIntoView({ block: "nearest" });
   }, [current]);
 
-  const go = (index: number) => {
-    const to = clamp(index, 0, nodes.length - 1);
-    point(to);
-    root.current?.children[to]?.scrollIntoView({ block: "nearest" });
-  };
   const toggle = (key: string) => setClosed((before) => {
     const next = new Set(before);
     if (!next.delete(key)) next.add(key);
@@ -71,24 +68,21 @@ export function ChangeTree({
   });
   const allViewed = (node: ChangeNode) => node.kind === "file" ? viewed.has(node.file.id) : node.files.every((file) => viewed.has(file.id));
   const press = (event: KeyboardEvent) => {
-    const node = nodes[here];
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    const turn = (key: string) => { point(); toggle(key); };
-    if (event.key === "ArrowDown") go(here + 1);
-    else if (event.key === "ArrowUp") go(here - 1);
-    else if (event.key === "Home") go(0);
-    else if (event.key === "End") go(nodes.length - 1);
-    else if (!node) return;
-    else if (event.key === "ArrowRight") { if (node.kind === "folder") { if (closed.has(node.key)) turn(node.key); else go(here + 1); } }
-    else if (event.key === "ArrowLeft") {
-      if (node.kind === "folder" && !closed.has(node.key)) turn(node.key);
-      else {
-        const outer = nodes.findLastIndex((item, index) => index < here && item.kind === "folder" && item.depth < node.depth);
-        if (outer >= 0) go(outer);
-      }
-    } else if (event.key === "Enter" || event.key === " ") { if (node.kind === "folder") turn(node.key); else { point(); onSelect(node.file); } }
-    else if (event.key === "v" && onViewedChange && point()) onViewedChange(node.kind === "file" ? [node.file] : node.files, !allViewed(node));
-    else return;
+    const turn = () => toggle(take()!.key);
+    if (!keys(event)) {
+      if (!node) return;
+      if (event.key === "ArrowRight") { if (node.kind === "folder") { if (closed.has(node.key)) turn(); else if (here + 1 < nodes.length) point(here + 1); } }
+      else if (event.key === "ArrowLeft") {
+        if (node.kind === "folder" && !closed.has(node.key)) turn();
+        else {
+          const outer = nodes.findLastIndex((item, index) => index < here && item.kind === "folder" && item.depth < node.depth);
+          if (outer >= 0) point(outer);
+        }
+      } else if (event.key === " ") { if (node.kind === "folder") turn(); else { take(); onSelect(node.file); } }
+      else if (event.key === "v" && onViewedChange) { take(); onViewedChange(node.kind === "file" ? [node.file] : node.files, !allViewed(node)); }
+      else return;
+    }
     event.preventDefault();
     event.stopPropagation();
   };
@@ -113,18 +107,19 @@ export function ChangeTree({
       ) : (
         <div
           ref={root} className="du-developer-change-rows" role="tree" tabIndex={0} aria-label={label ?? words.changedFiles}
-          aria-activedescendant={here < 0 ? undefined : `${id}-${here}`} onKeyDown={press}
+          aria-activedescendant={field["aria-activedescendant"]} onKeyDown={press}
         >
           {nodes.map((node, index) => {
             const done = allViewed(node);
             const count = node.kind === "file" ? comments?.[node.file.id] ?? 0 : 0;
             return (
               <div
-                key={node.key} id={`${id}-${index}`} data-key={node.key} role="treeitem" aria-level={node.depth + 1} className="du-developer-change"
+                key={node.key} {...row(index)} data-key={node.key} role="treeitem" aria-level={node.depth + 1} className="du-developer-change"
                 aria-selected={node.key === current} aria-expanded={node.kind === "folder" ? !closed.has(node.key) || !!text : undefined}
-                data-kind={node.kind} data-at={index === here || undefined} data-done={done || undefined}
+                data-kind={node.kind} data-done={done || undefined}
                 style={{ paddingInlineStart: 8 + node.depth * 16 }} title={node.kind === "file" ? node.file.path : node.key}
-                onClick={() => { point(index); if (node.kind === "folder") toggle(node.key); else onSelect(node.file); }}
+                // 键盘就在这张单子上，点一下要让它拿到焦点。
+                onMouseDown={undefined}
               >
                 {node.kind === "folder" ? (
                   <><Icon name={closed.has(node.key) && !text ? "chevronRight" : "chevronDown"} size="sm" /><Icon name="folder" size="sm" /><span className="du-developer-change-name">{node.name}</span></>

@@ -1,9 +1,9 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "../../foundation/Icon.tsx";
 import { usePointed } from "../../foundation/hooks.ts";
 import { reasonOf } from "../../foundation/utils.ts";
 import { drawIcon } from "../core/icon";
-import { composing } from "../core/keys";
+import { composing, stride } from "../core/keys";
 import { useLabels, useSize } from "../core/labels";
 import { IconButton } from "../../foundation/Button.tsx";
 import { Shortcut } from "../../foundation/Shortcut.tsx";
@@ -70,7 +70,7 @@ export function CommandPalette({ open: held, defaultOpen = false, onOpenChange, 
 function Panel({ open, close, registry, placeholder, sources, fallback, footer, size, className }: {
   open: boolean; close: () => void; registry: ReturnType<typeof useCommandRegistry>; placeholder?: string; sources: readonly PaletteSource[]; fallback?: CommandPaletteProps["fallback"]; footer?: ReactNode; size: Size; className?: string;
 }) {
-  const labels = useLabels(), id = useId(), panel = useRef<HTMLDivElement>(null), field = useRef<HTMLInputElement>(null), list = useRef<HTMLDivElement>(null);
+  const labels = useLabels(), panel = useRef<HTMLDivElement>(null), field = useRef<HTMLInputElement>(null), list = useRef<HTMLDivElement>(null);
   const [text, setText] = useState(""), [pages, setPages] = useState<Command[]>([]), [got, setGot] = useState<Readonly<Record<string, Got>>>({}), [again, setAgain] = useState(0);
   const { commands, recent, running } = useCommandSnapshot(), page = pages.at(-1), path = pages.map(page => page.id).join("\n");
   const { wrap } = useLayer({ open, panel, modal: true, outside: false, focus: () => field.current, onDismiss: () => { if (text) setText(""); else close(); } });
@@ -132,14 +132,16 @@ function Panel({ open, close, registry, placeholder, sources, fallback, footer, 
   const extra = !groups.some(group => group.hits.length) && query && !busy ? fallback?.(query) ?? null : null;
   const lines = useMemo(() => [...groups.flatMap(group => group.hits.map(hit => ({ key: `${group.id}/${hit.command.id}`, command: hit.command }))), ...extra ? [{ key: "fallback", command: extra }] : []], [groups, extra?.id, extra?.title]);
   // What somebody went to stays pointed at while results come and go, and nothing takes its place.
-  const { at, point, over } = usePointed(lines, line => line.key, Math.max(0, lines.findIndex(line => !line.command.disabled)), path + "\n\n" + text), current = lines[at];
+  const { id, lit, at, row: drawn, field: held, keys, point, take } = usePointed(lines, {
+    keyOf: line => line.key, start: Math.max(0, lines.findIndex(line => !line.command.disabled)), reset: path + "\n\n" + text, onPick: ({ command }, event) => choose(command, event.ctrlKey || event.metaKey),
+  });
 
   useLayoutEffect(() => {
-    const on = list.current?.querySelector<HTMLElement>("[data-active]");
+    const on = list.current?.querySelector<HTMLElement>("[data-pointed]");
     if (!on || !list.current) return;
-    if (current === lines[0]) { list.current.scrollTop = 0; return; }
+    if (at === 0) { list.current.scrollTop = 0; return; }
     on.scrollIntoView({ block: "nearest" });
-  }, [current?.key]);
+  }, [lit?.key]);
 
   const back = () => { setPages(pages.slice(0, -1)); setText(""); };
   const choose = (command: Command, aside = false) => {
@@ -152,32 +154,23 @@ function Panel({ open, close, registry, placeholder, sources, fallback, footer, 
     if (!page && registry.get(command.id)) registry.run(command.id, run); else { if (pages[0]) registry.note(pages[0].id); registry.perform(now, run); }
   };
   const press = (event: KeyboardEvent) => {
-    if (composing(event) || event.target !== field.current) return;
-    const move = (by: number, loop = true) => {
-      event.preventDefault();
-      if (!lines.length) return;
-      point(!loop ? Math.min(Math.max(at + by, 0), lines.length - 1) : at < 0 ? by > 0 ? 0 : lines.length - 1 : (at + by + lines.length) % lines.length);
-    };
-    if (event.key === "ArrowDown" || event.ctrlKey && !event.shiftKey && event.key === "n") move(1);
-    else if (event.key === "ArrowUp" || event.ctrlKey && !event.shiftKey && event.key === "p") move(-1);
-    else if (event.key === "PageDown") move(8, false);
-    else if (event.key === "PageUp") move(-8, false);
-    else if (event.key === "Enter") { event.preventDefault(); const line = point(); if (line && !event.repeat) choose(line.command, event.ctrlKey || event.metaKey); }
+    if (composing(event) || event.target !== field.current || keys(event)) return;
+    const walk = event.ctrlKey && !event.shiftKey ? event.key === "n" ? "ArrowDown" : event.key === "p" ? "ArrowUp" : undefined : undefined;
+    if (walk) { event.preventDefault(); point(stride(walk, at, lines.length) ?? -1); }
+    else if (event.key === "Enter") { event.preventDefault(); if ((event.ctrlKey || event.metaKey) && !event.repeat) { const line = take(); if (line) choose(line.command, true); } }
     else if (event.key === "Backspace" && !text && page) { event.preventDefault(); back(); }
-    else if (event.key === "Tab" && !event.shiftKey && current?.command.children) { event.preventDefault(); choose(current.command); }
+    else if (event.key === "Tab" && !event.shiftKey && lit?.command.children) { event.preventDefault(); choose(take()!.command); }
   };
 
   let place = 0;
   const row = (key: string, hit: Hit) => {
-    const { command } = hit, to = place++, on = current?.key === key, going = running.has(command.id), keys = registry.keysOf(command.id)[0] ?? (typeof command.shortcut === "string" ? command.shortcut : command.shortcut?.[0]);
-    return <div key={key} id={`${id}-${key}`} role="option" aria-selected={on} aria-disabled={!!command.disabled || going || undefined} className="du-navigation-palette-item" data-active={on ? "" : undefined} data-danger={command.danger ? "" : undefined}
-      {...over(to)}
-      onMouseDown={event => event.preventDefault()} onClick={event => { point(to); choose(command, event.ctrlKey || event.metaKey); }}>
+    const { command } = hit, going = running.has(command.id), keys = registry.keysOf(command.id)[0] ?? (typeof command.shortcut === "string" ? command.shortcut : command.shortcut?.[0]);
+    return <div key={key} role="option" aria-disabled={!!command.disabled || going || undefined} className="du-navigation-palette-item" data-danger={command.danger ? "" : undefined} {...drawn(place++)}>
       <span className="du-navigation-palette-icon">{going ? <Spinner /> : drawIcon(command.icon)}</span>
       <span className="du-navigation-palette-words"><span className="du-navigation-palette-name"><Highlight ranges={hit.ranges}>{command.title}</Highlight></span>
         {(typeof command.disabled === "string" || command.description) && <span className="du-navigation-palette-detail">{typeof command.disabled === "string" ? command.disabled : command.description}</span>}</span>
       {command.checked && <Icon name="check" className="du-navigation-palette-check" />}
-      {on && command.aside && <span className="du-navigation-palette-aside"><Shortcut keys="Mod+Enter" />{command.aside}</span>}
+      {lit?.key === key && command.aside && <span className="du-navigation-palette-aside"><Shortcut keys="Mod+Enter" />{command.aside}</span>}
       {command.children ? <Icon name="chevronRight" className="du-navigation-palette-more" /> : keys ? <Shortcut keys={keys} /> : command.meta != null && <span className="du-navigation-palette-meta">{command.meta}</span>}
     </div>;
   };
@@ -186,12 +179,12 @@ function Panel({ open, close, registry, placeholder, sources, fallback, footer, 
     <div className="du-navigation-palette-head">
       {page ? <IconButton size="sm" icon="arrowLeft" label={labels.back} onClick={() => { back(); field.current?.focus(); }} /> : <Icon name="search" className="du-navigation-palette-search" />}
       {pages.map(page => <span key={page.id} className="du-navigation-palette-page">{page.title}</span>)}
-      <input ref={field} className="du-navigation-palette-field" value={text} role="combobox" aria-expanded="true" aria-controls={`${id}-list`} aria-autocomplete="list" aria-activedescendant={current ? `${id}-${current.key}` : undefined}
+      <input ref={field} className="du-navigation-palette-field" value={text} role="combobox" aria-expanded="true" aria-autocomplete="list" {...held}
         aria-label={page?.placeholder ?? placeholder ?? labels.palettePlaceholder} placeholder={page?.placeholder ?? placeholder ?? labels.palettePlaceholder} spellCheck={false} autoComplete="off" onChange={event => setText(event.target.value)} onKeyDown={press} />
       {text && <IconButton size="sm" icon="close" label={labels.clear} tabIndex={-1} onClick={() => { setText(""); field.current?.focus(); }} />}
       <span className="du-navigation-palette-bar" data-busy={busy && live.length > 0 ? "" : undefined} aria-hidden="true" />
     </div>
-    <div ref={list} id={`${id}-list`} role="listbox" aria-label={labels.palette} aria-busy={busy || undefined} className="du-navigation-palette-list du-navigation-scroll">
+    <div ref={list} id={id} role="listbox" aria-label={labels.palette} aria-busy={busy || undefined} className="du-navigation-palette-list du-navigation-scroll">
       {groups.map(group => <div key={group.id} role="group" aria-label={group.label || undefined} className="du-navigation-palette-group">
         {group.label && <div className="du-navigation-palette-label" aria-hidden="true">{group.label}</div>}
         {group.error && <div className="du-navigation-palette-problem" role="alert"><Icon name="warning" /><span>{group.error}</span><button type="button" className="du-navigation-palette-retry" onClick={() => { setAgain(again + 1); field.current?.focus(); }}>{labels.retry}</button></div>}

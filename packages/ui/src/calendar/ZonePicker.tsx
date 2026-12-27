@@ -3,11 +3,12 @@ import { FieldNote } from "../forms/field/Field.tsx";
 import { cx } from "../foundation/utils.ts";
 import type { RootProps } from "../foundation/utils.ts";
 import { useCalendarWords } from "./words.ts";
-import { useDeferredValue, useId, useMemo, useRef, useState } from "react";
+import { usePointed } from "../foundation/hooks.ts";
+import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { Icon } from "../foundation/Icon.tsx";
 import { dateOf, formatTime, relativeDay, timeOf, type Clock, type DateTimeText } from "./core/dates.ts";
 import { canonicalZone, listZones, offsetAt, offsetLabel, searchZones, toInstant, toWall, zoneCity, zoneTitle, type ZoneEntry } from "./core/zones.ts";
-import { isComposing, useControlled } from "./parts/hooks.ts";
+import { useControlled } from "./parts/hooks.ts";
 import { Popover } from "./parts/Popover.tsx";
 import { useCalendarSettings, useNow } from "./parts/Settings.tsx";
 import { useShellIds, type FieldProps } from "./parts/Shell.tsx";
@@ -60,11 +61,9 @@ type ZoneListProps = { value: string; favorites: readonly string[]; instant: num
 
 function ZoneList({ value, favorites, instant, clock, onSelect }: ZoneListProps) {
   const w = useCalendarWords();
-  const id = useId();
   const settings = useCalendarSettings();
   const list = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
-  const [active, setActive] = useState(0);
   const search = useDeferredValue(query);
   const { items, front } = useMemo(() => {
     const all = listZones(w, instant);
@@ -74,18 +73,15 @@ function ZoneList({ value, favorites, instant, clock, onSelect }: ZoneListProps)
     return { items: [...first, ...rest.filter((entry) => entry.known), ...rest.filter((entry) => !entry.known)], front: first.length };
   }, [search, instant, favorites, value]);
   const today = dateOf(toWall(instant, settings.timeZone));
-  const move = (next: number) => {
-    const at = Math.max(0, Math.min(items.length - 1, next));
-    setActive(at);
-    list.current?.children[at]?.scrollIntoView({ block: "nearest" });
-  };
+  const { id, row: drawn, field, keys } = usePointed(items, {
+    keyOf: (entry) => entry.zone, start: 0, reset: search, loop: false, onPick: (entry) => onSelect(entry.zone),
+    onMove: (_, at) => list.current?.children[at]?.scrollIntoView({ block: "nearest" }),
+  });
   const row = (entry: ZoneEntry, index: number) => {
     const wall = new Date(instant + entry.offset * 60_000).toISOString().slice(0, 16);
     const day = dateOf(wall) === today ? "" : `${relativeDay(w, dateOf(wall), today) ?? ""} `;
     return (
-      <div key={entry.zone} id={`${id}-${index}`} role="option" aria-selected={entry.zone === canonicalZone(value)} data-active={index === active ? "" : undefined}
-        data-last-front={index === front - 1 ? "" : undefined} className="du-calendar-option du-calendar-zone-option"
-        onPointerMove={() => { if (index !== active) setActive(index); }} onPointerDown={(event) => event.preventDefault()} onClick={() => onSelect(entry.zone)}>
+      <div key={entry.zone} {...drawn(index)} role="option" aria-selected={entry.zone === canonicalZone(value)} data-last-front={index === front - 1 ? "" : undefined} className="du-calendar-option du-calendar-zone-option">
         <span className="du-calendar-zone-text"><strong>{entry.city}</strong><span>{entry.title}</span></span>
         <span className="du-calendar-zone-time">{day}{formatTime(w, timeOf(wall), clock)}<span>{offsetLabel(entry.offset)}</span></span>
       </div>
@@ -95,17 +91,12 @@ function ZoneList({ value, favorites, instant, clock, onSelect }: ZoneListProps)
     <>
       <div className="du-calendar-search">
         <Icon name="search" size="md" />
-        <input data-autofocus="" className="du-calendar-input" role="combobox" aria-expanded="true" aria-controls={`${id}-list`} aria-label={w.searchZone} autoComplete="off"
-          aria-activedescendant={items.length ? `${id}-${active}` : undefined} placeholder={w.searchZoneHint} value={query}
-          onChange={(event) => { setQuery(event.target.value); setActive(0); list.current?.scrollTo({ top: 0 }); }}
-          onKeyDown={(event) => {
-            if (isComposing(event)) return;
-            const moves: Record<string, number> = { ArrowDown: active + 1, ArrowUp: active - 1, PageDown: active + 8, PageUp: active - 8 };
-            if (event.key in moves) { event.preventDefault(); move(moves[event.key]); }
-            else if (event.key === "Enter" && items[active]) { event.preventDefault(); onSelect(items[active].zone); }
-          }} />
+        <input data-autofocus="" className="du-calendar-input" role="combobox" aria-expanded="true" {...field} aria-label={w.searchZone} autoComplete="off"
+          placeholder={w.searchZoneHint} value={query}
+          onChange={(event) => { setQuery(event.target.value); list.current?.scrollTo({ top: 0 }); }}
+          onKeyDown={keys} />
       </div>
-      <div ref={list} role="listbox" id={`${id}-list`} aria-label={w.zone} className="du-calendar-options du-calendar-zone-list">{items.map(row)}</div>
+      <div ref={list} role="listbox" id={id} aria-label={w.zone} className="du-calendar-options du-calendar-zone-list">{items.map(row)}</div>
       {!items.length && <p className="du-calendar-empty">{w.noZone(search.trim())}</p>}
     </>
   );

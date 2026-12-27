@@ -246,7 +246,7 @@
 }
 
 .du-files-path-option:hover,
-.du-files-path-option[aria-selected="true"] {
+.du-files-path-option[data-pointed] {
   background: var(--du-hover);
 }
 

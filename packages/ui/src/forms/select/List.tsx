@@ -1,10 +1,10 @@
 import { CheckMark } from "../../foundation/Check.tsx";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Spinner } from "../../foundation/Spinner.tsx";
 import { Icon } from "../../foundation/Icon.tsx";
 import { TextButton } from "../../foundation/Button.tsx";
-import { usePointed, type Pointed } from "../../foundation/hooks.ts";
+import { usePointed, type Pointed, type PointedOptions } from "../../foundation/hooks.ts";
 import { cx, useEvent } from "../core/base.ts";
 import { useWords } from "../core/words.tsx";
 import { canPick } from "./options.ts";
@@ -27,72 +27,28 @@ export function Marked({ text, ranges }: { text: string; ranges: readonly [numbe
   return parts;
 }
 
-export interface Walk<V extends OptionValue> {
-  id: string;
+export interface Walk<V extends OptionValue> extends Pointed<Row<V>> {
   rows: readonly Row<V>[];
-  active: number;
-  /** 要第几行，不写就是亮着的这一行。拿了就算指过它；不能选的、已经没了的拿不到 */
-  take: (at?: number) => Row<V> | undefined;
-  /** 放开指着的那一行，回到起点 */
-  letGo: () => void;
-  /** 铺在第几行上，鼠标动到它就是指到它 */
-  over: (at: number) => Partial<ReturnType<Pointed<Row<V>>["over"]>>;
-  /** 处理上下、翻页、首尾键；用掉了返回 true */
-  onKey: (event: KeyboardEvent) => boolean;
-  rowId: (at: number) => string;
   /** 记一次由键盘引起的移动，列表据此滚动 */
   jump: number;
-  /** 人指过的那一行没了，这时拿不到，回车不起作用 */
-  gone: boolean;
 }
 
-/** 列表里“当前是哪一项”。焦点留在输入框，移动的只是这个标记。名单自己变了怎么办，见 usePointed。 */
-export function useWalk<V extends OptionValue>(rows: readonly Row<V>[], { id, start, reset }: {
-  id: string;
+/** 列表里“当前是哪一项”。焦点留在输入框，移动的只是这个标记。规矩都在 usePointed。 */
+export function useWalk<V extends OptionValue>(rows: readonly Row<V>[], { start, free, reset, onPick }: Pick<PointedOptions<Row<V>>, "reset"> & {
+  onPick: (row: Row<V>) => void;
   /** 打开时停在哪一项：已选的那个 */
   start?: (row: Row<V>) => boolean;
-  /** 变了就回到起点：查询词、开合 */
-  reset: unknown;
+  /** 写什么都可以，选项只是建议：用方向键指过才亮，没指过回车归自己写的，鼠标经过也不抢 */
+  free?: boolean;
 }): Walk<V> {
   const [jump, setJump] = useState(0);
   const chosen = start ? rows.findIndex((row) => canPick(row) && start(row)) : -1;
-  const { at: active, point, over, gone } = usePointed(rows, (row) => row.key, chosen >= 0 ? chosen : rows.findIndex(canPick), reset);
+  const pointed = usePointed(rows, {
+    keyOf: (row) => row.key, start: free ? -1 : chosen >= 0 ? chosen : rows.findIndex(canPick), reset, still: free, can: canPick, onPick: (row) => onPick(row),
+    onMove: () => setJump((last) => last + 1),
+  });
   useLayoutEffect(() => setJump((last) => last + 1), [reset]);
-  const go = (from: number, way: 1 | -1, loop: boolean) => {
-    for (let step = 0, at = from; step < rows.length; step += 1, at += way) {
-      if (at < 0 || at >= rows.length) {
-        if (!loop) return;
-        at = way > 0 ? 0 : rows.length - 1;
-      }
-      if (canPick(rows[at])) {
-        point(at);
-        setJump((last) => last + 1);
-        return;
-      }
-    }
-  };
-  return {
-    id, rows,
-    active, jump, gone,
-    take: (at) => {
-      const row = at === undefined || canPick(rows[at]) ? point(at) : undefined;
-      return canPick(row) ? row : undefined;
-    },
-    letGo: () => void point(-1),
-    over: (at) => (canPick(rows[at]) ? over(at) : {}),
-    rowId: (at) => `${id}-${at}`,
-    onKey: (event) => {
-      if (event.key === "ArrowDown") go(active + 1, 1, true);
-      else if (event.key === "ArrowUp") go(active - 1, -1, true);
-      else if (event.key === "PageDown") go(Math.min(active + 8, rows.length - 1), active + 8 >= rows.length ? -1 : 1, false);
-      else if (event.key === "PageUp") go(Math.max(active - 8, 0), active - 8 <= 0 ? 1 : -1, false);
-      else if (event.key === "Home") go(0, 1, false);
-      else if (event.key === "End") go(rows.length - 1, -1, false);
-      else return false;
-      event.preventDefault();
-      return true;
-    },
-  };
+  return { ...pointed, rows, jump };
 }
 
 export interface OptionListProps<V extends OptionValue> {
@@ -100,7 +56,6 @@ export interface OptionListProps<V extends OptionValue> {
   source: Source<V>;
   query: string;
   picked: (value: V) => boolean;
-  onSelect: (row: Row<V>) => void;
   multiple?: boolean;
   label?: string;
   minQuery?: number;
@@ -110,7 +65,7 @@ export interface OptionListProps<V extends OptionValue> {
 
 const many = 100;
 
-export function OptionList<V extends OptionValue>({ walk, source, query, picked, onSelect, multiple, label, minQuery = 0, empty }: OptionListProps<V>) {
+export function OptionList<V extends OptionValue>({ walk, source, query, picked, multiple, label, minQuery = 0, empty }: OptionListProps<V>) {
   const { id, rows } = walk;
   const words = useWords();
   const box = useRef<HTMLDivElement>(null);
@@ -138,19 +93,19 @@ export function OptionList<V extends OptionValue>({ walk, source, query, picked,
   }, []);
   useLayoutEffect(() => {
     const node = box.current;
-    if (!node || walk.active < 0 || seen.current === walk.jump) return;
+    if (!node || walk.at < 0 || seen.current === walk.jump) return;
     seen.current = walk.jump;
     if (tops) {
-      const top = tops[walk.active]!;
-      const bottom = tops[walk.active + 1]!;
+      const top = tops[walk.at]!;
+      const bottom = tops[walk.at + 1]!;
       if (top < node.scrollTop) node.scrollTop = Math.max(0, top - 8);
       else if (bottom > node.scrollTop + node.clientHeight) node.scrollTop = bottom - node.clientHeight + 8;
       setView({ top: node.scrollTop, height: node.clientHeight || 360 });
     } else {
-      const row = node.querySelector<HTMLElement>(`[data-at="${walk.active}"]`);
+      const row = node.querySelector<HTMLElement>("[data-pointed]");
       if (!row) return;
       // 第一项前面还有组名，一并露出来
-      const lead = walk.active > 0 && rows[walk.active - 1]?.kind === "group" ? 28 : 4;
+      const lead = walk.at > 0 && rows[walk.at - 1]?.kind === "group" ? 28 : 4;
       if (row.offsetTop - lead < node.scrollTop) node.scrollTop = row.offsetTop - lead;
       else if (row.offsetTop + row.offsetHeight + 4 > node.scrollTop + node.clientHeight) {
         node.scrollTop = row.offsetTop + row.offsetHeight + 4 - node.clientHeight;
@@ -191,23 +146,10 @@ export function OptionList<V extends OptionValue>({ walk, source, query, picked,
   const draw = (row: Row<V>, at: number) => {
     const style = tops ? { position: "absolute" as const, insetInline: 0, top: tops[at], height: tops[at + 1]! - tops[at]! } : undefined;
     if (row.kind === "group") return <div key={row.key} role="presentation" className="du-forms-list-group" style={style}>{row.label}</div>;
-    const active = at === walk.active;
-    const select = () => {
-      const taken = walk.take(at);
-      if (taken) onSelect(taken);
-    };
-    const shared = {
-      id: walk.rowId(at),
-      role: "option",
-      "data-at": at,
-      style,
-      ...walk.over(at),
-      // 焦点留在输入框
-      onMouseDown: (event: MouseEvent) => event.preventDefault(),
-    } as const;
+    const shared = { ...walk.row(at), role: "option", style } as const;
     if (row.kind === "create") {
       return (
-        <div key={row.key} {...shared} aria-selected={false} className={cx("du-forms-item is-create", active && "is-active")} onClick={select}>
+        <div key={row.key} {...shared} aria-selected={false} className="du-forms-item is-create">
           <span className="du-forms-slot"><Icon name="plus" /></span>
           <span className="du-forms-item-label">{words.create(row.text)}</span>
         </div>
@@ -224,8 +166,7 @@ export function OptionList<V extends OptionValue>({ walk, source, query, picked,
         aria-disabled={option.disabled ? true : undefined}
         aria-setsize={tops ? total : undefined}
         aria-posinset={tops ? at + 1 : undefined}
-        className={cx("du-forms-item", active && "is-active", on && "is-picked", option.disabled && "is-disabled")}
-        onClick={select}
+        className={cx("du-forms-item", on && "is-picked", option.disabled && "is-disabled")}
       >
         {multiple ? <CheckMark checked={on} /> : null}
         {option.icon ? <span className="du-forms-slot">{option.icon}</span> : null}

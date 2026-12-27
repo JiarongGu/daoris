@@ -1,6 +1,6 @@
 import { Spinner } from "../../foundation/Spinner.tsx";
 import type { RootProps } from "../../foundation/utils.ts";
-import { useId, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode, Ref } from "react";
 import { Icon } from "../../foundation/Icon.tsx";
 import { IconButton, TextButton } from "../../foundation/Button.tsx";
@@ -68,7 +68,6 @@ export function Select<V extends OptionValue = string>(props: SelectProps<V>) {
   } = props;
   const words = useWords();
   const control = useControl(rest);
-  const listId = useId();
   const [now, set] = useControlled<V | null, [ChangeMeta]>(value, defaultValue, onValueChange);
   const [open, setOpenState] = useState(false);
   const [query, setQuery] = useState("");
@@ -83,7 +82,7 @@ export function Select<V extends OptionValue = string>(props: SelectProps<V>) {
     () => buildRows(source.options, query, load && filter === undefined ? false : filter, onCreate !== undefined && source.state !== "loading"),
     [source.options, source.state, query, filter, load, onCreate],
   );
-  const walk = useWalk(rows, { id: listId, reset: `${open}:${query}`, start: (row) => !query && row.kind === "option" && row.option.value === now });
+  const walk = useWalk(rows, { reset: `${open}:${query}`, start: (row) => !query && row.kind === "option" && row.option.value === now, onPick: (row) => void pick(row) });
   // 开着的时候有没有搜索框不变：选项一多一少就换，正写着字的那一格会没了，键盘也跟着没了。
   const wanted = searchable ?? (load !== undefined || onCreate !== undefined || (options?.length ?? 0) > 8);
   const [held, hold] = useState(wanted);
@@ -114,7 +113,7 @@ export function Select<V extends OptionValue = string>(props: SelectProps<V>) {
 
   const onListKey = (event: KeyboardEvent) => {
     if (composing(event)) return;
-    if (event.key === "Enter" || (event.key === " " && !search)) {
+    if (event.key === " " && !search) {
       event.preventDefault();
       void pick(walk.take());
     } else if (event.key === "Tab") {
@@ -126,19 +125,18 @@ export function Select<V extends OptionValue = string>(props: SelectProps<V>) {
     } else if (event.altKey && event.key === "ArrowUp") {
       event.preventDefault();
       setOpen(false);
-    } else if (search && (event.key === "Home" || event.key === "End")) {
-      // 留给搜索框移动光标
-    } else walk.onKey(event);
+      // 没有可选的，回车也不漏给外面的表单
+    } else if (!walk.keys(event) && event.key === "Enter") event.preventDefault();
   };
 
   /** 收着的时候打字：直接跳到对应的一项 */
   const typeahead = (char: string) => {
     const list = (options ?? []).filter((option) => !option.disabled);
-    const lit = open ? rows[walk.active] : undefined;
+    const lit = open ? walk.lit : undefined;
     const at = list.findIndex((option) => option.value === (lit?.kind === "option" ? lit.option.value : now));
     const hit = list[findByPrefix(list, at, typed(char), (option) => option.label)];
     if (!hit) return;
-    if (open) walk.take(rows.findIndex((row) => row.kind === "option" && row.option.value === hit.value));
+    if (open) walk.point(rows.findIndex((row) => row.kind === "option" && row.option.value === hit.value));
     else {
       set(hit.value, { reason: "pick" });
       onSelect?.(hit);
@@ -157,8 +155,7 @@ export function Select<V extends OptionValue = string>(props: SelectProps<V>) {
   const popup = {
     role: "combobox",
     "aria-expanded": open,
-    "aria-controls": open ? listId : undefined,
-    "aria-activedescendant": open && walk.active >= 0 ? walk.rowId(walk.active) : undefined,
+    ...(open ? walk.field : {}),
   } as const;
 
   return (
@@ -243,7 +240,6 @@ export function Select<V extends OptionValue = string>(props: SelectProps<V>) {
           empty={empty}
           label={rest["aria-label"]}
           picked={(one) => one === now}
-          onSelect={(row) => void pick(row)}
         />
         {footer ? <div className="du-forms-picker-foot">{typeof footer === "function" ? footer(() => setOpen(false)) : footer}</div> : null}
       </Popup>
@@ -275,7 +271,6 @@ export function MultiSelect<V extends OptionValue = string>(props: MultiSelectPr
   } = props;
   const words = useWords();
   const control = useControl(rest);
-  const listId = useId();
   const [now, set] = useControlled<readonly V[], [ChangeMeta]>(
     value, defaultValue ?? [], onValueChange as ((next: readonly V[], meta: ChangeMeta) => void) | undefined,
   );
@@ -299,7 +294,7 @@ export function MultiSelect<V extends OptionValue = string>(props: MultiSelectPr
     () => buildRows(offered, query, load && filter === undefined ? false : filter, onCreate !== undefined && !full && source.state !== "loading"),
     [offered, query, filter, load, onCreate, full, source.state],
   );
-  const walk = useWalk(rows, { id: listId, reset: `${open}:${query}` });
+  const walk = useWalk(rows, { reset: `${open}:${query}`, onPick: (row) => void toggle(row) });
   const shown = rows.flatMap((row) => (row.kind === "option" && !row.option.disabled ? [row.option] : []));
   const allShown = shown.length > 0 && shown.every((option) => now.includes(option.value));
 
@@ -385,8 +380,7 @@ export function MultiSelect<V extends OptionValue = string>(props: MultiSelectPr
             aria-autocomplete="list"
             aria-haspopup="listbox"
             aria-expanded={open}
-            aria-controls={open ? listId : undefined}
-            aria-activedescendant={open && walk.active >= 0 ? walk.rowId(walk.active) : undefined}
+            {...(open ? walk.field : {})}
             aria-required={control.required || undefined}
             autoComplete="off"
             spellCheck={false}
@@ -425,11 +419,8 @@ export function MultiSelect<V extends OptionValue = string>(props: MultiSelectPr
                   event.preventDefault();
                   setOpen(true);
                 }
-              } else if (event.key === "Enter") {
-                event.preventDefault();
-                void toggle(walk.take());
               } else if (event.key === "Tab") setOpen(false);
-              else if (event.key !== "Home" && event.key !== "End") walk.onKey(event);
+              else if (!walk.keys(event) && event.key === "Enter") event.preventDefault();
             }}
           />
         </div>
@@ -444,7 +435,6 @@ export function MultiSelect<V extends OptionValue = string>(props: MultiSelectPr
           label={rest["aria-label"]}
           multiple
           picked={(one) => now.includes(one)}
-          onSelect={(row) => void toggle(row)}
         />
         {bulk ? (
           <div className="du-forms-picker-foot">
@@ -487,12 +477,10 @@ export function Combobox(props: ComboboxProps) {
   } = props;
   const words = useWords();
   const control = useControl(rest);
-  const listId = useId();
   const [now, set] = useControlled<string, [ChangeMeta]>(value, defaultValue, onValueChange);
   const [open, setOpen] = useState(false);
   // 刚打开时给全部建议；动了字才开始筛
   const [typing, setTyping] = useState(false);
-  const [aimed, setAimed] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLInputElement>(null);
   const merged = useMergedRef(box, ref);
@@ -500,13 +488,14 @@ export function Combobox(props: ComboboxProps) {
   const query = typing ? now : "";
   const source = useSource({ options, load, query, open, minQuery });
   const rows = useMemo(() => buildRows(source.options, query, load && filter === undefined ? false : filter), [source.options, query, filter, load]);
-  const walk = useWalk(rows, { id: listId, reset: `${open}:${query}`, start: (row) => row.kind === "option" && row.option.label === now });
+  const walk = useWalk(rows, { reset: `${open}:${query}`, free: true, onPick: (row) => pick(row) });
+  /** 写着的字正好是哪一条建议，方向键从它走起 */
+  const same = rows.findIndex((row) => row.kind === "option" && !row.option.disabled && row.option.label === now);
   const still = control.disabled || control.readOnly;
   const visible = open && !still && (rows.length > 0 || source.state !== "ready" || empty !== undefined);
 
   const show = () => {
     setTyping(false);
-    setAimed(false);
     setOpen(true);
   };
   const commit = (text: string) => {
@@ -514,8 +503,8 @@ export function Combobox(props: ComboboxProps) {
     given.current = text;
     onCommit?.(text);
   };
-  const pick = (row: Row<string> | undefined) => {
-    if (row?.kind !== "option") return;
+  const pick = (row: Row<string>) => {
+    if (row.kind !== "option") return;
     set(row.option.label, { reason: "pick" });
     setOpen(false);
     onSelect?.(row.option);
@@ -548,8 +537,7 @@ export function Combobox(props: ComboboxProps) {
           aria-autocomplete="list"
           aria-haspopup="listbox"
           aria-expanded={visible}
-          aria-controls={visible ? listId : undefined}
-          aria-activedescendant={visible && aimed && walk.active >= 0 ? walk.rowId(walk.active) : undefined}
+          {...(visible ? walk.field : {})}
           aria-required={control.required || undefined}
           autoComplete="off"
           spellCheck={false}
@@ -564,7 +552,6 @@ export function Combobox(props: ComboboxProps) {
           onChange={(event) => {
             set(event.target.value, { reason: "type" });
             setTyping(true);
-            setAimed(false);
             setOpen(true);
           }}
           onBlur={() => {
@@ -573,39 +560,22 @@ export function Combobox(props: ComboboxProps) {
           }}
           onKeyDown={(event) => {
             if (still || composing(event)) return;
-            // 指过的那一条没了：这一下回车到此为止，放开以后再按，才是采用自己写的
-            if (event.key === "Enter" && aimed && walk.gone) {
+            if (!visible && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
               event.preventDefault();
-              walk.letGo();
-              setAimed(false);
-              return;
-            }
-            if (!visible) {
-              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                event.preventDefault();
-                show();
-              } else if (event.key === "Enter") commit(now);
-              return;
-            }
-            if (event.key === "Enter") {
+              show();
+            } else if (visible && event.key === "ArrowDown" && walk.at < 0 && same >= 0) {
+              event.preventDefault();
+              walk.point(same);
+            } else if ((visible || walk.gone) && walk.keys(event)) return;
+            else if (event.key === "Enter") {
               // 没有用方向键点过建议，回车就是采用自己写的
-              if (aimed) {
-                event.preventDefault();
-                pick(walk.take());
-              } else {
-                setOpen(false);
-                commit(now);
-              }
+              setOpen(false);
+              commit(now);
             } else if (event.key === "Tab") setOpen(false);
-            else if (event.key === "ArrowDown" && !aimed) {
-              event.preventDefault();
-              walk.take();
-              setAimed(true);
-            } else if (event.key !== "Home" && event.key !== "End" && walk.onKey(event)) setAimed(true);
           }}
         />
       </Frame>
-      <Popup open={visible} onClose={() => setOpen(false)} anchor={frame} width="equal" className={cx("du-forms-picker", !aimed && "is-loose")}>
+      <Popup open={visible} onClose={() => setOpen(false)} anchor={frame} width="equal" className="du-forms-picker is-loose">
         <OptionList
           walk={walk}
           source={source}
@@ -614,7 +584,6 @@ export function Combobox(props: ComboboxProps) {
           empty={empty}
           label={rest["aria-label"]}
           picked={(one) => rows.some((row) => row.kind === "option" && row.option.value === one && row.option.label === now)}
-          onSelect={pick}
         />
       </Popup>
     </div>

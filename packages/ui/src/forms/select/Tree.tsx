@@ -91,8 +91,6 @@ export function TreeList(props: TreeListProps) {
     nodes, value, onChange: onValueChange, multiple, leavesOnly, query = "", loadChildren, defaultOpen, disabled, id, keys, onActive, className, ...names
   } = props;
   const words = useWords();
-  const own = useId();
-  const base = id ?? own;
   const picked = useMemo(() => new Set(value), [value]);
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => {
     const start = new Set(defaultOpen ?? []);
@@ -146,9 +144,15 @@ export function TreeList(props: TreeListProps) {
     return out;
   }, [nodes, opened, fetched, query]);
 
-  const { at: here, point, gone } = usePointed(lines, (line) => line.node.value, Math.max(0, lines.findIndex((line) => picked.has(line.node.value))), query);
-  const nodeId = (at: number) => `${base}-${at}`;
-  const report = useEvent(() => onActive?.(here >= 0 ? nodeId(here) : undefined));
+  const { id: base, lit, at: here, row, field, keys: walk, point, take } = usePointed(lines, {
+    id, keyOf: (line) => line.node.value, start: Math.max(0, lines.findIndex((line) => picked.has(line.node.value))), reset: query, loop: false, still: true, onPick: (line) => pick(line),
+    onMove: (_, at) => {
+      const own = box.current?.querySelector<HTMLElement>(`[id="${CSS.escape(`${base}-${at}`)}"]`);
+      own?.scrollIntoView({ block: "nearest" });
+      if (focused.current) own?.focus({ preventScroll: true });
+    },
+  });
+  const report = useEvent(() => onActive?.(field["aria-activedescendant"]));
   useLayoutEffect(report, [here, lines.length, report]);
 
   const fetchInto = (node: TreeNode) => {
@@ -185,46 +189,21 @@ export function TreeList(props: TreeListProps) {
     onValueChange([...next], { reason: off ? "remove" : "pick" });
   };
 
-  const goTo = (at: number) => {
-    if (!lines[at]) return;
-    point(at);
-    const row = box.current?.querySelector<HTMLElement>(`[id="${CSS.escape(nodeId(at))}"]`);
-    row?.scrollIntoView({ block: "nearest" });
-    if (focused.current) row?.focus({ preventScroll: true });
-  };
   const onKey = useEvent((event: KeyboardEvent) => {
-    const line = lines[here];
-    if (composing(event)) return;
-    const turn = (on: boolean) => {
-      const own = point();
-      if (own) expand(own, on);
-    };
-    if (!line) {
-      // 指过的那一项没了：回车不起作用，方向键重新指
-      if (event.key === "ArrowDown") goTo(0);
-      else if (event.key === "ArrowUp") goTo(lines.length - 1);
-      else if (event.key !== "Enter" || !gone) return;
-      return event.preventDefault();
-    }
-    const typing = (event.target as HTMLElement).tagName === "INPUT";
-    if (event.key === "ArrowDown") goTo(Math.min(here + 1, lines.length - 1));
-    else if (event.key === "ArrowUp") goTo(Math.max(here - 1, 0));
-    else if (event.key === "ArrowRight" && line.branch && !(typing && query)) {
-      if (!line.open) turn(true);
-      else goTo(here + 1);
-    } else if (event.key === "ArrowLeft" && !(typing && query)) {
-      if (line.branch && line.open) turn(false);
-      else if (line.parent >= 0) goTo(line.parent);
+    if (composing(event) || walk(event) || !lit) return;
+    const typing = (event.target as HTMLElement).tagName === "INPUT", across = !(typing && query);
+    if (event.key === "ArrowRight" && lit.branch && across) {
+      if (lit.open) point(here + 1);
+      else expand(take()!, true);
+    } else if (event.key === "ArrowLeft" && across) {
+      if (lit.branch && lit.open) expand(take()!, false);
+      else if (lit.parent >= 0) point(lit.parent);
       else return;
-    } else if (event.key === "Home" && !typing) goTo(0);
-    else if (event.key === "End" && !typing) goTo(lines.length - 1);
-    else if (event.key === "Enter" || (event.key === " " && !typing)) {
-      point();
-      pick(line);
-    } else if (event.key === "*" && !typing) {
-      point();
+    } else if (event.key === " " && !typing) pick(take()!);
+    else if (event.key === "*" && !typing) {
+      const { parent } = take()!;
       // 展开同一层的全部
-      setOpened(new Set([...opened, ...lines.filter((one) => one.parent === line.parent && one.branch && !one.node.lazy).map((one) => one.node.value)]));
+      setOpened(new Set([...opened, ...lines.filter((one) => one.parent === parent && one.branch && !one.node.lazy).map((one) => one.node.value)]));
     } else return;
     event.preventDefault();
   });
@@ -253,10 +232,11 @@ export function TreeList(props: TreeListProps) {
         const { node } = line;
         const tick = multiple ? tickOf(node, picked) : picked.has(node.value) ? "all" : "none";
         const state = fetched.get(node.value);
+        const own = row(at);
         return (
           <div
             key={node.value}
-            id={nodeId(at)}
+            {...own}
             role="treeitem"
             aria-level={line.depth + 1}
             aria-posinset={line.at}
@@ -266,15 +246,10 @@ export function TreeList(props: TreeListProps) {
             aria-checked={multiple ? (tick === "some" ? "mixed" : tick === "all") : undefined}
             aria-disabled={node.disabled || disabled || undefined}
             tabIndex={keys || disabled ? -1 : at === Math.max(0, here) ? 0 : -1}
-            className={cx("du-forms-item du-forms-tree-item", at === here && "is-active", tick !== "none" && !multiple && "is-picked", (node.disabled || disabled) && "is-disabled")}
+            className={cx("du-forms-item du-forms-tree-item", tick !== "none" && !multiple && "is-picked", (node.disabled || disabled) && "is-disabled")}
             style={{ "--du-forms-depth": line.depth } as CSSProperties}
-            onMouseDown={(event) => {
-              if (keys) event.preventDefault();
-            }}
-            onClick={() => {
-              point(at);
-              pick(line);
-            }}
+            // 键盘在外面的搜索框里时才不抢焦点
+            onMouseDown={keys ? own.onMouseDown : undefined}
           >
             {line.branch ? (
               <button
@@ -481,8 +456,14 @@ export function TreeSelect(props: TreeSelectProps) {
   );
 }
 
+/** 从最上级到它自己 */
+type Path = readonly TreeNode[];
+const valuesOf = (path: Path) => path.map((node) => node.value);
 /** 同名的路径也认得出是哪一条 */
-const keyOf = (path: readonly TreeNode[]) => JSON.stringify(path.map((node) => node.value));
+const keyOf = (path: Path) => JSON.stringify(valuesOf(path));
+const isFree = (path: Path) => !path.some((node) => node.disabled);
+/** 每一级都算一条 */
+const pathsIn = (nodes: readonly TreeNode[], above: Path = []): Path[] => nodes.flatMap((node) => [[...above, node], ...pathsIn(node.children ?? [], [...above, node])]);
 
 export interface CascaderProps extends ControlProps, RootProps {
   nodes: readonly TreeNode[];
@@ -499,13 +480,13 @@ export function Cascader(props: CascaderProps) {
   const { nodes, value, defaultValue, onChange: onValueChange, placeholder, clearable, className, ...rest } = props;
   const words = useWords();
   const control = useControl(rest);
-  const base = useId();
   const [now, set] = useControlled<readonly string[], [ChangeMeta]>(
     value, defaultValue ?? [], onValueChange as ((next: readonly string[], meta: ChangeMeta) => void) | undefined,
   );
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  // 正在看的路径，最后一个是键盘所在。自己还没走过时停在已选的，没有就停在第一项，跟着名单走
+  const searching = query.trim() !== "";
+  // 自己走到了哪里。还没走过时停在已选的，没有就停在第一项，跟着名单走
   const [own, setTrail] = useState<readonly string[]>();
   const free = nodes.find((node) => !node.disabled);
   const trail = own ?? (now.length ? now : free ? [free.value] : []);
@@ -524,39 +505,49 @@ export function Cascader(props: CascaderProps) {
     return out;
   };
   const chosen = along(now);
-  const walked = along(trail);
-  const columns = [nodes, ...walked.flatMap((node) => (node.children?.length ? [node.children] : []))];
 
-  const flat = useMemo(() => {
-    if (!query.trim()) return [];
-    const out: { path: TreeNode[]; label: string; ranges: [number, number][]; score: number }[] = [];
-    const visit = (list: readonly TreeNode[], path: TreeNode[]) => {
-      for (const node of list) {
-        const here = [...path, node];
-        if (node.children?.length) visit(node.children, here);
-        else {
-          const label = here.map((one) => one.label).join(" / ");
-          const match = matchText(label, query, here.flatMap((one) => one.keywords ?? []));
-          if (match && !here.some((one) => one.disabled)) out.push({ path: here, label, ranges: match.ranges, score: match.score });
-        }
-      }
-    };
-    visit(nodes, []);
+  const all = useMemo(() => pathsIn(nodes), [nodes]);
+  const found = useMemo(() => {
+    if (!searching) return [];
+    const out: { path: Path; label: string; ranges: [number, number][]; score: number }[] = [];
+    for (const path of all) {
+      if (path.at(-1)!.children?.length || !isFree(path)) continue;
+      const label = path.map((one) => one.label).join(" / ");
+      const match = matchText(label, query, path.flatMap((one) => one.keywords ?? []));
+      if (match) out.push({ path, label, ranges: match.ranges, score: match.score });
+    }
     return out.sort((a, b) => b.score - a.score).slice(0, 60);
-  }, [nodes, query]);
-  const { at: hit, point: setHit, over } = usePointed(flat, (line) => keyOf(line.path), 0, query);
+  }, [all, query, searching]);
+  // 一列列摆着的和搜出来的都是一条条路径，指着哪一条是同一套
+  const rows = useMemo(() => (searching ? found.map((line) => line.path) : all), [searching, found, all]);
+  const places = useMemo(() => new Map(rows.map((path, at) => [keyOf(path), at])), [rows]);
+  const { lit, gone, at: hit, row, field, keys, point } = usePointed(rows, {
+    keyOf, start: searching ? 0 : places.get(JSON.stringify(trail)) ?? -1, reset: `${open}/${query}`, can: isFree, still: !searching,
+    onMove: (path) => {
+      if (!searching) setTrail(valuesOf(path));
+    },
+    onPick: (path, event) => {
+      const last = path.at(-1)!, child = last.children?.find((node) => !node.disabled);
+      if (!last.children?.length) finish(path);
+      else if (child && event.type !== "click") go([...path, child]);
+    },
+  });
+  const go = (path: Path) => point(places.get(keyOf(path)) ?? -1);
+  // 指着的那一项没了，走得到的路就短了一截，它原来那一列还开着
+  const walked: Path = lit && !searching ? lit : along(gone ? own ?? now : trail);
+  const columns = [nodes, ...walked.flatMap((node) => (node.children?.length ? [node.children] : []))];
 
   const start = () => {
     setTrail(undefined);
     setQuery("");
     setOpen(true);
   };
-  const finish = (path: readonly TreeNode[]) => {
-    set(path.map((node) => node.value), { reason: "pick" });
+  const finish = (path: Path) => {
+    set(valuesOf(path), { reason: "pick" });
     setOpen(false);
   };
   useLayoutEffect(() => {
-    panel.current?.querySelectorAll(".is-active, .is-trail").forEach((node) => node.scrollIntoView({ block: "nearest", inline: "nearest" }));
+    panel.current?.querySelectorAll("[data-pointed], .is-trail").forEach((node) => node.scrollIntoView({ block: "nearest", inline: "nearest" }));
   }, [own, hit, open]);
 
   const onKey = (event: KeyboardEvent) => {
@@ -565,33 +556,18 @@ export function Cascader(props: CascaderProps) {
       event.preventDefault();
       return setOpen(false);
     }
-    if (query.trim()) {
-      if (event.key === "ArrowDown") setHit(Math.min(hit + 1, flat.length - 1));
-      else if (event.key === "ArrowUp") setHit(Math.max(hit - 1, 0));
-      else if (event.key === "Enter") {
-        const line = setHit();
-        if (line) finish(line.path);
-      } else return;
-      return event.preventDefault();
-    }
-    // 指着的那一项没了，走得到的路就短了一截：回车不起作用，上下键在它原来那一列重新指
-    const depth = walked.length < trail.length ? walked.length : Math.max(0, walked.length - 1);
-    const last = walked[depth];
-    const list = ((depth ? walked[depth - 1]!.children : nodes) ?? []).filter((node) => !node.disabled);
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      const next = list[stride(event.key, last ? list.indexOf(last) : -1, list.length) ?? 0];
-      if (next) setTrail([...trail.slice(0, depth), next.value]);
-    } else if (event.key === "ArrowRight") {
-      const child = last?.children?.find((node) => !node.disabled);
-      if (child) setTrail([...trail, child.value]);
-    } else if (event.key === "ArrowLeft") {
-      if (depth) setTrail(trail.slice(0, depth));
-    } else if (event.key === "Enter") {
-      const child = last?.children?.find((node) => !node.disabled);
-      if (child) setTrail([...trail, child.value]);
-      else if (last) finish(walked);
-    } else return;
+    // 一列列摆着时，上下键只在这一列里走，左右键换列
+    const depth = lit ? lit.length - 1 : walked.length, above = walked.slice(0, depth), last = lit?.at(-1);
+    const across = searching ? null : event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : event.key === "ArrowDown" || event.key === "ArrowUp" ? 0 : null;
+    if (across === null) return void keys(event);
     event.preventDefault();
+    if (across < 0) {
+      if (depth) go(above);
+      return;
+    }
+    const list = ((across ? last : above.at(-1))?.children ?? (depth || across ? [] : nodes)).filter((node) => !node.disabled);
+    const next = across ? list[0] : list[stride(event.key, last ? list.indexOf(last) : -1, list.length) ?? 0];
+    if (next) go([...(across ? lit! : above), next]);
   };
 
   return (
@@ -612,8 +588,7 @@ export function Cascader(props: CascaderProps) {
             data-autofocus
             role="combobox"
             aria-expanded
-            aria-controls={`${base}-panel`}
-            aria-activedescendant={query.trim() ? (flat[hit] ? `${base}-f${hit}` : undefined) : walked.length ? `${base}-${walked.length - 1}-${walked[walked.length - 1]!.value}` : undefined}
+            {...field}
             aria-label={words.searchOptions}
             placeholder={words.search}
             autoComplete="off"
@@ -625,56 +600,33 @@ export function Cascader(props: CascaderProps) {
             onKeyDown={onKey}
           />
         </div>
-        <div ref={panel} id={`${base}-panel`} className="du-forms-cascade">
-          {query.trim() ? (
+        <div ref={panel} id={field["aria-controls"]} className="du-forms-cascade">
+          {searching ? (
             <div role="listbox" tabIndex={-1} aria-label={words.search} className="du-forms-list du-forms-scroll">
-              {flat.length ? flat.map((line, at) => (
-                <div
-                  key={keyOf(line.path)}
-                  id={`${base}-f${at}`}
-                  role="option"
-                  aria-selected={false}
-                  className={cx("du-forms-item", at === hit && "is-active")}
-                  {...over(at)}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => finish(line.path)}
-                >
+              {found.length ? found.map((line, at) => (
+                <div key={keyOf(line.path)} {...row(at)} role="option" aria-selected={false} className="du-forms-item">
                   <span className="du-forms-item-label"><Marked text={line.label} ranges={line.ranges} /></span>
                 </div>
               )) : <div className="du-forms-list-state">{words.noMatch(query.trim())}</div>}
             </div>
           ) : columns.map((list, depth) => (
             <div key={depth} role="listbox" tabIndex={-1} aria-label={depth ? walked[depth - 1]!.label : words.choose} className="du-forms-list du-forms-scroll">
-              {list.map((node) => {
-                const on = trail[depth] === node.value;
-                return (
-                  <div
-                    key={node.value}
-                    id={`${base}-${depth}-${node.value}`}
-                    role="option"
-                    aria-selected={now[depth] === node.value}
-                    aria-disabled={node.disabled || undefined}
-                    className={cx("du-forms-item", on && (depth === trail.length - 1 ? "is-active" : "is-trail"), now[depth] === node.value && "is-picked", node.disabled && "is-disabled")}
-                    // 这里点了才换，鼠标动到本来就亮着的那一项，也算指着它
-                    onPointerMove={() => {
-                      if (on && !own) setTrail(trail);
-                    }}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => {
-                      if (node.disabled) return;
-                      const path = [...trail.slice(0, depth), node.value];
-                      setTrail(path);
-                      if (!node.children?.length) finish(along(path));
-                    }}
-                  >
-                    {node.icon ? <span className="du-forms-slot">{node.icon}</span> : null}
-                    <span className="du-forms-item-label">{node.label}</span>
-                    <span className={cx("du-forms-item-check", Boolean(node.children?.length) && "is-onward")}>
-                      {node.children?.length ? <Icon name="chevronRight" size="sm" /> : now[depth] === node.value ? <Icon name="check" /> : null}
-                    </span>
-                  </div>
-                );
-              })}
+              {list.map((node) => (
+                <div
+                  key={node.value}
+                  {...row(places.get(keyOf([...walked.slice(0, depth), node]))!)}
+                  role="option"
+                  aria-selected={now[depth] === node.value}
+                  aria-disabled={node.disabled || undefined}
+                  className={cx("du-forms-item", walked[depth] === node && node !== lit?.at(-1) && "is-trail", now[depth] === node.value && "is-picked", node.disabled && "is-disabled")}
+                >
+                  {node.icon ? <span className="du-forms-slot">{node.icon}</span> : null}
+                  <span className="du-forms-item-label">{node.label}</span>
+                  <span className={cx("du-forms-item-check", Boolean(node.children?.length) && "is-onward")}>
+                    {node.children?.length ? <Icon name="chevronRight" size="sm" /> : now[depth] === node.value ? <Icon name="check" /> : null}
+                  </span>
+                </div>
+              ))}
             </div>
           ))}
         </div>

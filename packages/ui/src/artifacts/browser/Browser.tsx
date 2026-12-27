@@ -115,10 +115,9 @@ const securityIcons = { local: "monitor", secure: "lock", insecure: "unlock", bl
 /** 前进后退、刷新、地址。平时只显示主要部分，点进去是完整地址。 */
 export function AddressBar({ address, onNavigate, loading, progress, canGoBack, canGoForward, onBack, onForward, onReload, onStop, onHome, security, suggestions = [], onQueryChange, onOpenExternal, tools, readOnlyReason, className, style, ref }: AddressBarProps) {
   const t = useArtifactWords();
-  const id = useId();
   const [draft, setDraft] = useState<string>();
-  // 没有指着建议时，回车去的是自己写的地址；指过的那一条没了，这一下先不去，放开以后再按才是自己写的。
-  const { at, point, over, gone } = usePointed(suggestions, (item) => item.id, -1, draft);
+  // 没有指着建议时，回车去的是自己写的地址。
+  const { id, row, field, keys } = usePointed(suggestions, { keyOf: (item) => item.id, start: -1, reset: draft, onPick: (item) => go(item.address) });
   const input = useRef<HTMLInputElement>(null);
   const editing = draft !== undefined;
   const open = editing && suggestions.length > 0;
@@ -140,22 +139,21 @@ export function AddressBar({ address, onNavigate, loading, progress, canGoBack, 
         {!editing && <button type="button" tabIndex={-1} aria-hidden="true" title={readOnlyReason ?? address} disabled={Boolean(readOnlyReason)} onClick={() => { setDraft(address); requestAnimationFrame(() => input.current?.select()); }}>
           {address ? <>{from >= 0 && address.slice(0, from).replace(/^https?:\/\//u, "")}<b>{host}</b>{from >= 0 && address.slice(from + host.length).replace(/^\/$/u, "")}</> : <span>{t.browser.placeholder}</span>}
         </button>}
-        <input ref={input} role="combobox" aria-label={t.browser.address} aria-expanded={open} aria-controls={`${id}-list`} aria-autocomplete="list" {...(at >= 0 ? { "aria-activedescendant": `${id}-${at}` } : {})}
+        <input ref={input} role="combobox" aria-label={t.browser.address} aria-expanded={open} aria-autocomplete="list" {...field}
           value={draft ?? address} data-quiet={!editing || undefined} readOnly={Boolean(readOnlyReason)} spellCheck={false} autoComplete="off" autoCapitalize="off" inputMode="url"
           onFocus={(event) => { if (readOnlyReason) return; setDraft(address); const node = event.currentTarget; requestAnimationFrame(() => node.select()); }}
           onBlur={leave} onChange={(event) => { setDraft(event.target.value); onQueryChange?.(event.target.value); }}
           onKeyDown={(event) => {
-            if (isComposing(event)) return;
-            if (event.key === "Enter") { event.preventDefault(); if (gone) point(-1); else go(point()?.address ?? draft ?? ""); }
+            if (isComposing(event) || editing && keys(event)) return;
+            if (event.key === "Enter") { event.preventDefault(); go(draft ?? ""); }
             else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); leave(); event.currentTarget.blur(); }
-            else if (open && (event.key === "ArrowDown" || event.key === "ArrowUp")) { event.preventDefault(); const next = at + (event.key === "ArrowDown" ? 1 : -1); point(next < -1 ? suggestions.length - 1 : next >= suggestions.length ? -1 : next); }
           }} />
         {!editing && address && <CopyButton value={address} size="xs" label={t.browser.copyAddress} />}
         {!editing && address && onOpenExternal && <IconButton icon="external" label={t.browser.openExternal} size="xs" onClick={() => onOpenExternal(address)} />}
         {open && (
-          <ul id={`${id}-list`} role="listbox" aria-label={t.browser.suggestions}>
+          <ul id={id} role="listbox" aria-label={t.browser.suggestions}>
             {suggestions.map((item, index) => (
-              <li key={item.id} id={`${id}-${index}`} role="option" aria-selected={index === at} onPointerDown={(event) => event.preventDefault()} {...over(index)} onClick={() => go(item.address)}>
+              <li key={item.id} role="option" {...row(index)}>
                 {renderIcon(item.icon ?? "history", "sm")}<span>{item.title}</span><small>{item.address}</small>
               </li>
             ))}

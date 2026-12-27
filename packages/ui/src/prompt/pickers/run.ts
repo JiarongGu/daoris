@@ -36,9 +36,8 @@ export function fitRun(choice: RunChoice, models: readonly ModelOption[], effort
   let next = effort;
   if (effort !== undefined && allowed && !allowed.some(item => item.id === effort)) {
     // 说不出深浅的不拿来比：程序列出的“default”，厂家自己起的名字。模型自己报的先后不算，它可能从重到轻。
-    const rank = (id: string) => id === "default" ? -1 : efforts.findIndex(item => item.id === id && !item.unranked), at = rank(effort);
-    const ranked = allowed.filter(({ id }) => rank(id) >= 0).sort((a, b) => rank(a.id) - rank(b.id));
-    next = at < 0 ? undefined : (ranked.findLast(({ id }) => rank(id) < at) ?? ranked[0])?.id;
+    const ranked = efforts.filter(({ id, unranked }) => id !== "default" && !unranked), at = ranked.findIndex(({ id }) => id === effort), has = ({ id }: EffortOption) => allowed.some(item => item.id === id);
+    next = at < 0 ? undefined : (ranked.slice(0, at).findLast(has) ?? ranked.find(has))?.id;
   }
   return { ...rest, ...(next === undefined ? {} : { effort: next }), ...(kept === undefined ? {} : { account: kept }) };
 }

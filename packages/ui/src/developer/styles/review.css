@@ -44,7 +44,7 @@
 .du-developer-change:hover { background: var(--du-hover); }
 .du-developer-change[aria-selected="true"] { background: var(--du-selected); }
 .du-developer-change[aria-selected="true"] > .du-developer-change-name { color: var(--du-ink); font-weight: var(--du-weight-medium); }
-.du-developer-change-rows:focus-visible > .du-developer-change[data-at] { outline: 2px solid var(--du-accent); outline-offset: -2px; }
+.du-developer-change-rows:focus-visible > .du-developer-change[data-pointed] { outline: 2px solid var(--du-accent); outline-offset: -2px; }
 
 /* ---------- 评论串 ---------- */
 

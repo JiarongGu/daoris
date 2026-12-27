@@ -12,7 +12,7 @@ import type { ControlProps } from "../field/Field.tsx";
 import { TextField } from "../inputs/Text.tsx";
 import { OptionList, useWalk } from "../select/List.tsx";
 import { buildRows } from "../select/options.ts";
-import type { Option } from "../select/options.ts";
+import type { Option, Row } from "../select/options.ts";
 import { fromHtml, fromMarkdown, fromText, looksLikeMarkdown, toHtml, toText } from "./convert.ts";
 import { before, caret, copySpan, edges, emptyDoc, isCaret, isMention, isVoid, lengthOf, makeBlock, slicePieces } from "./model.ts";
 import type { BlockType, Doc, Mention, Point, Span } from "./model.ts";
@@ -719,11 +719,13 @@ function LinkForm({ href, text, fresh, anchor, onClose, onApply }: {
 
 function LanguagePicker({ anchor, value, onClose, onSelect }: { anchor: HTMLElement; value: string; onClose: () => void; onSelect: (value: string) => void }) {
   const words = useWords();
-  const id = useId();
   const [query, setQuery] = useState("");
   const options = useMemo(() => [{ value: "", label: words.plainText }, ...languages], [words]);
   const rows = useMemo(() => buildRows(options, query), [options, query]);
-  const walk = useWalk(rows, { id, reset: query, start: (row) => !query && row.kind === "option" && row.option.value === value });
+  const pick = (row: Row<string> | undefined) => {
+    if (row?.kind === "option") onSelect(row.option.value);
+  };
+  const walk = useWalk(rows, { reset: query, start: (row) => !query && row.kind === "option" && row.option.value === value, onPick: pick });
   return (
     <Popup open onClose={onClose} anchor={() => anchor.getBoundingClientRect()} placement="bottom-end" focus="first" width={200} maxHeight={280} className="du-forms-picker">
       <div className="du-forms-picker-search">
@@ -731,19 +733,15 @@ function LanguagePicker({ anchor, value, onClose, onSelect }: { anchor: HTMLElem
           role="combobox"
           data-autofocus
           aria-expanded
-          aria-controls={id}
-          aria-activedescendant={walk.active >= 0 ? walk.rowId(walk.active) : undefined}
+          {...walk.field}
           aria-label={words.codeLanguage}
           placeholder={words.codeLanguage}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
-            if (isComposing(event)) return;
-            if (event.key === "Enter" || event.key === "Tab") {
-              event.preventDefault();
-              const row = walk.take();
-              if (row?.kind === "option") onSelect(row.option.value);
-            } else walk.onKey(event);
+            if (isComposing(event) || walk.keys(event) || event.key !== "Tab") return;
+            event.preventDefault();
+            pick(walk.take());
           }}
         />
       </div>
@@ -752,9 +750,6 @@ function LanguagePicker({ anchor, value, onClose, onSelect }: { anchor: HTMLElem
         source={{ options, state: "ready", retry: () => undefined, more: () => undefined }}
         query={query}
         picked={(one) => one === value}
-        onSelect={(row) => {
-          if (row.kind === "option") onSelect(row.option.value);
-        }}
       />
     </Popup>
   );

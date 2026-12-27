@@ -10,6 +10,6 @@ declare global { interface Window { run: Runs; chose: (choice: object) => void }
 /** What is chosen holds, as in a conversation. */
 function Page() {
   const [run, set] = useState(window.run);
-  return <Box draftId="test" run={run} choice={run} onRun={choice => { window.chose(choice); set({ ...run, ...choice as Partial<Runs> }); }} onSend={async () => {}} />;
+  return <Box draftId="test" run={run} now={window.run.maker} choice={run} onRun={choice => { window.chose(choice); set({ ...run, ...choice as Partial<Runs> }); }} onSend={async () => {}} />;
 }
 createRoot(document.body.appendChild(document.createElement("div"))).render(<Page />);

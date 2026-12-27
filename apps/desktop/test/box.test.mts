@@ -48,6 +48,8 @@ const look = async (page: Page) => { await page.getByRole("button", { name: /^�
 // Whatever is done to the one that is lit is done to that one, and is pointing at it as much as a click is.
 const ways: Record<string, (page: Page) => Promise<unknown>> = {
   "clicked on": page => page.getByRole("option", { name: /Sonnet Pro/ }).click(),
+  "moved the mouse onto": page => page.getByRole("option", { name: /Sonnet Pro/ }).hover(),
+  "went to by the keys": async page => { for (const key of ["ArrowDown", "ArrowUp"]) await page.getByRole("searchbox").press(key); },
   "had think harder, by the keys": page => page.getByRole("searchbox").press("Control+ArrowUp"),
   "had think harder, beside the list": page => page.getByRole("radio", { name: "高" }).click(),
 };
@@ -104,8 +106,37 @@ test("where a model turns out not to think as hard as was chosen it thinks as it
 
   const late = await open({ ...at, lists: lists() }), search = await look(late.page);
   await late.page.getByRole("option", { name: /Two/ }).click();
-  await late.page.getByRole("radio", { name: "中" }).waitFor();
+  await late.page.getByText("这个模型最高支持中").waitFor();
   await search.press("Enter");
   await search.waitFor({ state: "detached" });
   assert.deepEqual(late.chosen, [{ maker: "copilot", model: "two", effort: "medium" }]);
+  // One that has a harder level and lacks this one is not said to be at its limit.
+  await look(late.page);
+  await late.page.getByRole("option", { name: /One/ }).click();
+  await late.page.getByText("没有“中”这一档，改用低").waitFor();
+});
+
+test("going back to how hard a model thinks by itself asks for that level, in the list of models as under the box, and is not offered where nobody knows it", async () => {
+  const model = { id: "one", label: "One", efforts: levels("low", "high") }, at = { maker: "codex", model: "one", effort: "high" };
+  const known = await open({ ...at, lists: { codex: [{ ...model, defaultEffort: "low" }] } });
+  await look(known.page);
+  await known.page.getByRole("radio", { name: "默认" }).click();
+  await known.page.getByText("默认是低").waitFor();
+  await known.page.getByRole("button", { name: "使用 One" }).click();
+  await known.page.getByRole("button", { name: "推理强度：低" }).click();
+  await known.page.getByRole("option", { name: /^默认/ }).click();
+  assert.deepEqual(known.chosen, [{ ...at, effort: "low" }, { ...at, effort: "low" }]);
+
+  const unknown = await open({ ...at, lists: { codex: [model] } });
+  await look(unknown.page);
+  await unknown.page.getByRole("radio", { name: "高" }).waitFor();
+  assert.equal(await unknown.page.getByRole("radio", { name: "默认" }).count(), 0);
+});
+
+test("under the box it is said whose model it is, where two makers have one of the same name", async () => {
+  const lists = { claude: [{ id: "shared", label: "Shared" }], codex: [{ id: "shared", label: "Shared" }] };
+  for (const maker of ["claude", "codex"]) {
+    const { page } = await open({ lists, maker, model: "shared" });
+    await page.getByRole("button", { name: `模型：Shared · ${maker}` }).waitFor();
+  }
 });

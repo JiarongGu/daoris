@@ -4,7 +4,6 @@ import { Area } from "../foundation/Input.tsx";
 import { useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Empty } from "../foundation/Empty.tsx";
-import { stride } from "../foundation/focus.ts";
 import { usePointed } from "../foundation/hooks.ts";
 import { Icon } from "../foundation/Icon.tsx";
 import { IconButton, TextButton } from "../foundation/Button.tsx";
@@ -257,18 +256,19 @@ function TagEditor({ label: ownLabel, tags, choices, onChange, onCreate }: TagEd
   const word = text.trim().toLocaleLowerCase();
   const left = choices.filter((choice) => !tags.some((tag) => tag.id === choice.id) && choice.label.toLocaleLowerCase().includes(word));
   const fresh = word !== "" && onCreate !== undefined && ![...choices, ...tags].some((tag) => tag.label.toLocaleLowerCase() === word);
-  const count = left.length + (fresh ? 1 : 0);
-  const { at: active, point } = usePointed([...left.map((tag) => `tag/${tag.id}`), ...(fresh ? ["new"] : [])], (key) => key, 0, text);
-
-  const add = (index: number) => {
-    if (index < 0) return;
-    const tag = left[index] ?? (fresh ? onCreate?.(text.trim()) : undefined);
-    if (!tag) return;
-    onChange?.([...tags, tag]);
-    setText("");
-    point(-1);
-    input.current?.focus();
-  };
+  // 最后一行是照写的新建一个，没有标签可给
+  const rows: (FileTag | undefined)[] = [...left, ...(fresh ? [undefined] : [])];
+  const { row, field, keys, point } = usePointed(rows, {
+    id: `${id}-list`, keyOf: (tag) => tag ? `tag/${tag.id}` : "new", start: 0, reset: text,
+    onPick: (choice) => {
+      const tag = choice ?? onCreate?.(text.trim());
+      if (!tag) return;
+      onChange?.([...tags, tag]);
+      setText("");
+      point(-1);
+      input.current?.focus();
+    },
+  });
 
   return (
     <div className="du-files-info-part">
@@ -288,9 +288,8 @@ function TagEditor({ label: ownLabel, tags, choices, onChange, onCreate }: TagEd
             ref={input}
             role="combobox"
             aria-labelledby={`${id}-label`}
-            aria-expanded={open && count > 0}
-            aria-controls={`${id}-list`}
-            aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
+            aria-expanded={open && rows.length > 0}
+            {...(open ? field : {})}
             aria-autocomplete="list"
             value={text}
             placeholder={tags.length === 0 ? w.addTag : w.anotherTag}
@@ -302,35 +301,25 @@ function TagEditor({ label: ownLabel, tags, choices, onChange, onCreate }: TagEd
             }}
             onKeyDown={(event) => {
               if (composing(event)) return;
-              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                event.preventDefault();
-                setOpen(true);
-                point(stride(event.key, active, count) ?? -1);
-              } else if (event.key === "Enter") {
-                event.preventDefault();
-                if (open && count > 0) add(active);
-              } else if (event.key === "Escape" && open) {
+              if (event.key === "ArrowDown" || event.key === "ArrowUp") setOpen(true);
+              else if (event.key === "Enter") event.preventDefault();
+              else if (event.key === "Escape" && open) {
                 event.preventDefault();
                 event.stopPropagation();
                 setOpen(false);
               } else if (event.key === "Backspace" && text === "" && tags.length > 0) onChange(tags.slice(0, -1));
+              if (open || event.key !== "Enter") keys(event);
             }}
           />
         )}
-        {open && count > 0 && (
+        {open && rows.length > 0 && (
           <ul id={`${id}-list`} role="listbox" aria-labelledby={`${id}-label`} className="du-files-info-choices">
-            {left.map((tag, index) => (
-              <li key={tag.id} id={`${id}-${index}`} role="option" aria-selected={index === active} onMouseDown={(event) => event.preventDefault()} onClick={() => add(index)}>
-                <span className="du-files-dot" style={hueVars(tag.hue)} />
-                <span>{tag.label}</span>
+            {rows.map((tag, index) => (
+              <li key={tag?.id ?? "new"} role="option" {...row(index)}>
+                {tag ? <span className="du-files-dot" style={hueVars(tag.hue)} /> : <Icon name="plus" size="xs" />}
+                <span>{tag ? tag.label : w.newTag(text.trim())}</span>
               </li>
             ))}
-            {fresh && (
-              <li id={`${id}-${left.length}`} role="option" aria-selected={active === left.length} onMouseDown={(event) => event.preventDefault()} onClick={() => add(left.length)}>
-                <Icon name="plus" size="xs" />
-                <span>{w.newTag(text.trim())}</span>
-              </li>
-            )}
           </ul>
         )}
       </div>

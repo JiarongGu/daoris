@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type Ref, type RefCallback, type RefObject } from "react";
-import { stride } from "./focus.ts";
+import { createContext, useCallback, useContext, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type Ref, type RefCallback, type RefObject } from "react";
+import { isTyping, stride } from "./focus.ts";
 import { isComposing, mergeRefs, writeClipboard } from "./utils.ts";
 
 /** 同 mergeRefs，引用没换时函数也不换，元素不会每次渲染都卸下再装上。refs 的个数要固定。 */
@@ -239,51 +239,127 @@ export function useNow(interval = 1000): number {
   return now;
 }
 
+export interface PointedOptions<T> {
+  /** 真正认得出这一行的那个值，例如编号，不是显示的名字：名字会重。 */
+  keyOf: (row: T) => string;
+  /** 人没动过时停在第几行，跟着名单走。-1 是谁也不指，回车归自己写的，方向键也绕得回来。 */
+  start: number;
+  /** 变了就从头来：查询词、开合。 */
+  reset: unknown;
+  /** 定下来：回车，或者点一下。 */
+  onPick: (row: T, event: KeyboardEvent | MouseEvent) => void;
+  /** 走到、点到、替它调别的以后还要做的，例如滚过去。鼠标只是经过的不叫。 */
+  onMove?: ((row: T, to: number) => void) | undefined;
+  /** 指不到、也要不了的：组名、停用的。不写就都行。 */
+  can?: ((row: T) => boolean) | undefined;
+  /** 点了才换的名单，例如旁边写着亮着的这一行的说明：鼠标经过别的行不动，动到亮着的这一行仍算指着它。 */
+  still?: boolean | undefined;
+  /** 方向键到头回到另一端，默认是。 */
+  loop?: boolean | undefined;
+  /** 名单的编号，也是各行编号的开头。 */
+  id?: string | undefined;
+}
+
+/** 铺在一行上的一整套，不拆开用。亮着的样子只认 `data-pointed`，它只从这里来，鼠标和点也在里面：少铺了，这一行就不亮。 */
+export interface PointedRow {
+  id: string;
+  "data-pointed": "" | undefined;
+  /** 选中另有意思的名单，铺完再写自己的。 */
+  "aria-selected": boolean;
+  onPointerMove: () => void;
+  onMouseDown: (event: MouseEvent) => void;
+  onClick: (event: MouseEvent) => void;
+}
+
 export interface Pointed<T> {
-  /** 眼下指着第几行，-1 是谁也没指。只拿来画。 */
+  /** 名单的编号。 */
+  id: string;
+  /** 亮着的那一行，写旁边的话用。要对它动手，从 `take` 拿。 */
+  lit: T | undefined;
+  /** 它是第几行，-1 是谁也没指。 */
   at: number;
-  /**
-   * 人对第几行动了手：走到、点到。不写第几行，就是眼下亮着的这一行：回车要它、勾上它、替它调别的，都先从这里拿。
-   * 拿了就算指过它，答的是那一行；没有可拿的答 undefined。给 -1 是放开，回到起点。
-   */
-  point: (to?: number) => T | undefined;
-  /** 铺在第几行上：鼠标真的动到它就算指到它，本来就亮着也算。 */
-  over: (to: number) => { onPointerMove: (event: PointerEvent) => void };
-  /** 人指过的那一行没了，等着重新指。这时回车不起作用。 */
+  /** 人指过的那一行没了，等着重新指。 */
   gone: boolean;
+  /** 第几行铺什么。名单和亮着的没变时，给的是同一份。 */
+  row: (to: number) => PointedRow;
+  /** 铺在握着键盘的那一格上。 */
+  field: { "aria-controls": string; "aria-activedescendant": string | undefined };
+  /** 按键先给它：上下、翻页、回车，不在写字的地方还有 Home、End。用掉了返回真。 */
+  keys: (event: KeyboardEvent) => boolean;
+  /** 走到第几行。给 -1 是放开，回到起点。 */
+  point: (to: number) => void;
+  /** 要亮着的这一行：勾上它、替它调别的，都从这里拿，拿了就算指过它。没有可拿的答 undefined。 */
+  take: () => T | undefined;
 }
 
 /**
  * 一列里眼下指着哪一行，回车要的就是它。名单随时会自己变：
  * 人没动过，停在 start 给的那一行，跟着名单走；人自己指过，认的是那一行，不是第几行，它挪了就跟过去，没了就谁也不指，不换成别的。
- * keyOf 给真正认得出它的那个值，例如编号，不是显示的名字：名字会重。
- * reset 变了（换了查询、重新打开）从头来。
  */
-export function usePointed<T>(rows: readonly T[], keyOf: (row: T) => string, start: number, reset?: unknown): Pointed<T> {
-  const [own, setOwn] = useState<string>();
-  const mouse = useRef("");
-  const [seen, setSeen] = useState(reset);
+export function usePointed<T>(rows: readonly T[], { keyOf, start, reset, onPick, onMove, can = () => true, still, loop = true, id }: PointedOptions<T>): Pointed<T> {
+  const [own, setOwn] = useState<string>(), [seen, setSeen] = useState(reset), made = useId(), base = id ?? made;
   const fresh = !Object.is(seen, reset);
   if (fresh) { setSeen(reset); setOwn(undefined); }
   const held = fresh ? undefined : own, found = held === undefined ? -1 : rows.findIndex((row) => keyOf(row) === held);
-  const at = held === undefined ? Math.min(start, rows.length - 1) : found;
-  const point = (to?: number) => {
-    const row = rows[to ?? at];
-    if (row !== undefined || to !== undefined) setOwn(row === undefined ? undefined : keyOf(row));
+  const at = held === undefined ? Math.min(start, rows.length - 1) : found, gone = held !== undefined && found < 0;
+
+  const point = (to: number) => {
+    const row = rows[to];
+    setOwn(row === undefined ? undefined : keyOf(row));
+    if (row !== undefined) onMove?.(row, to);
+  };
+  const take = () => {
+    const row = rows[at];
+    if (row === undefined || !can(row)) return undefined;
+    point(at);
     return row;
   };
+  const hover = useLatest((to: number) => {
+    const row = rows[to];
+    if (row !== undefined && can(row) && (!still || to === at)) setOwn(keyOf(row));
+  });
+  const click = useLatest((to: number, event: MouseEvent) => {
+    const row = rows[to];
+    if (row === undefined || !can(row)) return;
+    point(to);
+    onPick(row, event);
+  });
+  // 上下走一步只有两行换了样子，其余的拿到的还是原来那一份，不必重画。
+  const drawn = useMemo(() => new Map<number, [PointedRow, PointedRow]>(), [rows, base]);
+  const step = (key: string) => {
+    const free = rows.flatMap((row, to) => can(row) ? [to] : []), down = key === "ArrowDown";
+    if (start < 0 && (down ? at === free.at(-1) : key === "ArrowUp" && at === free[0])) return -1;
+    let from = at < 0 ? -1 : free.findIndex((to) => to >= at);
+    if (at >= 0 && from < 0) from = free.length;
+    // 亮着的这一行后来停用了：往下是它后面的那一个。
+    if (at >= 0 && down && free[from] !== at) from -= 1;
+    const to = stride(key, from, free.length, { loop, page: 8 });
+    return to === null ? null : free[to]!;
+  };
   return {
-    at, point,
-    over: (to) => ({
-      onPointerMove: ({ clientX, clientY }) => {
-        // 名单在不动的鼠标下面挪过去，不是人在指。
-        const spot = `${clientX},${clientY}`;
-        if (spot === mouse.current) return;
-        mouse.current = spot;
-        point(to);
-      },
-    }),
-    gone: held !== undefined && found < 0,
+    id: base, lit: rows[at], at, gone, point, take,
+    row: (to) => {
+      let pair = drawn.get(to);
+      if (!pair) {
+        const all = { id: `${base}-${to}`, onPointerMove: () => hover(to), onMouseDown: (event: MouseEvent) => event.preventDefault(), onClick: (event: MouseEvent) => click(to, event) };
+        drawn.set(to, pair = [{ ...all, "data-pointed": undefined, "aria-selected": false }, { ...all, "data-pointed": "", "aria-selected": true }]);
+      }
+      return pair[to === at ? 1 : 0];
+    },
+    field: { "aria-controls": base, "aria-activedescendant": at < 0 ? undefined : `${base}-${at}` },
+    keys: (event) => {
+      if (isComposing(event) || event.altKey || event.ctrlKey || event.metaKey) return false;
+      const enter = event.key === "Enter";
+      if (enter ? at < 0 && !gone : (event.key === "Home" || event.key === "End") && isTyping(event.target)) return false;
+      const to = enter ? at : step(event.key);
+      if (to === null) return false;
+      event.preventDefault();
+      if (!enter) point(to);
+      // 指过的那一行没了，回车到这里为止，不选别的，也不漏给外面。本来谁也不指的就此放开，再按一下才归自己写的。
+      else if (gone) { if (start < 0) point(-1); }
+      else if (!event.repeat) { const row = take(); if (row !== undefined) onPick(row, event); }
+      return true;
+    },
   };
 }
 

@@ -1,4 +1,5 @@
 .du-prompt-link.du-foundation-text-button { font-size: var(--du-text-xs); }
+.du-prompt-model-mark { display: grid; flex: none; place-items: center; }
 
 /* ---- 运行设置 ---- */
 .du-prompt-panel-title b { color: var(--du-accent-ink); font-weight: var(--du-weight-medium); }

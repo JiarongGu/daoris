@@ -24,7 +24,7 @@
 
 .du-documents-mentions { display: grid; min-width: 180px; padding: var(--du-space-1); }
 .du-documents-mentions > [role="option"] { display: flex; align-items: center; min-height: var(--du-row-md); padding-inline: var(--du-space-2); border-radius: var(--du-radius-sm); font-size: var(--du-text-sm); cursor: pointer; }
-.du-documents-mentions > [aria-selected="true"] { background-color: var(--du-hover); }
+.du-documents-mentions > [data-pointed] { background-color: var(--du-hover); }
 
 /* ---------- 署名 ---------- */
 
