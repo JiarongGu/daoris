@@ -918,7 +918,8 @@ describe('in the middle of a turn', { concurrency: true, timeout: 60_000 }, () =
     await until('Kai to be asked', () => heard(/^Wren asks you/).length)
     await say('Everybody brings a dish.')
     await until('Wren to hear it', () => heard(/brings a dish/).length)
-    const { both: [asked, kept] } = log().find((one) => one.both)
+    // Codex hears them the moment the last of its tools is done, which is before it has said what those told it.
+    const { both: [asked, kept] } = await until('what its tools told it', () => log().find((one) => one.both))
     assert.match(asked, /^Kai is still working on it\. Ask again in the same words/)
     assert.equal(kept, 'Kept as 1.')
     writeFileSync(at('go'), '')
