@@ -8,6 +8,15 @@ export type Result<Name extends keyof Actions> = Awaited<ReturnType<Actions[Name
 /** `gone` says why in the host's own last words, and whether all was `kept`: it closed in order then, or was only held up as it left. */
 export type HostState = { phase: "starting" | "ready" } | { phase: "gone"; why: string; kept: boolean };
 
+export interface Standing {
+  /** Somebody is at work, and the computer is not to go to sleep over it. */
+  awake: boolean;
+  /** On the window's button in the taskbar: a small picture, and what it says. */
+  badge?: { picture: string; words: string } | undefined;
+  /** Closed, the window stays beside the clock and all goes on. These are what is written there. */
+  stays?: { name: string; open: string; leave: string } | undefined;
+}
+
 export type Edit = "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll";
 
 /** What is only looked at, and may be opened in its own program. Agents write files too, and whatever is not known to be one of these
@@ -29,6 +38,8 @@ export interface Bridge {
     paint(colours: { ground: string; ink: string }): void;
     /** To the front, from wherever it is. */
     show(): void;
+    /** What the system does about it all while the person looks elsewhere. */
+    stands(how: Standing): void;
     /** As the keys for it do, where the person is writing. */
     edit(what: Edit): void;
   };

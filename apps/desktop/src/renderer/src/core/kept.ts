@@ -8,7 +8,7 @@ import type { KeptFile } from "./files.ts";
 import type { Choice } from "./store.ts";
 
 /** What the person has marked a conversation with. `read` is up to when they have seen it. */
-export interface Marks { pinned?: boolean | undefined; archived?: boolean | undefined; read?: number | undefined }
+export interface Marks { pinned?: boolean | undefined; archived?: boolean | undefined; read?: number | undefined; /** Nothing that comes there is told of while the window is not in front. */ quiet?: boolean | undefined }
 
 export interface Kept {
   language: "system" | "zh-CN" | "en";
@@ -17,8 +17,11 @@ export interface Kept {
   since: number;
   /** What was chosen for the next words of a conversation, where another maker's agent is to take over with them. */
   next: Readonly<Record<string, Choice>>;
-  /** Tells the person when something waits for them and the window is not in front. */
-  reminds: boolean;
+  /** What the person is told of while the window is not in front: that something waits for them, and that something is done. */
+  tells: { needs: boolean; done: boolean };
+  /** The computer stays awake while somebody is at work, and the window goes on beside the clock once it is closed. */
+  awake: boolean;
+  stays: boolean;
   drafts: Readonly<Record<string, PromptDraft>>;
   /** What the person has seen or done with of what came from before Orca kept the rooms: the notice of it, and words that nobody had heard yet. */
   before: { seen?: true | undefined; done: readonly string[] };
@@ -40,7 +43,7 @@ export interface Kept {
 }
 
 const first: Kept = {
-  language: "system", marks: {}, since: Date.now(), next: {}, reminds: true, drafts: {}, before: { done: [] }, start: { people: [] }, replies: {}, files: {}, places: {}, list: { groupBy: "time", sort: "recent", show: "all", projects: [] }, folded: {}, sidebar: true, beside: false, rail: {}, layout: null,
+  language: "system", marks: {}, since: Date.now(), next: {}, tells: { needs: true, done: true }, awake: true, stays: false, drafts: {}, before: { done: [] }, start: { people: [] }, replies: {}, files: {}, places: {}, list: { groupBy: "time", sort: "recent", show: "all", projects: [] }, folded: {}, sidebar: true, beside: false, rail: {}, layout: null,
 };
 const held = new Map<keyof Kept, unknown>(), readers = new Set<() => void>();
 

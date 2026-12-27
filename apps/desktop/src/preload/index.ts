@@ -24,6 +24,7 @@ const bridge: Bridge = {
   window: {
     paint: colours => ipcRenderer.send("window.paint", colours),
     show: () => ipcRenderer.send("window.show"),
+    stands: how => ipcRenderer.send("window.stands", how),
     edit: what => ipcRenderer.send("window.edit", what),
   },
   chooseFolder: () => ipcRenderer.invoke("folder.choose"),

@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { app, BrowserWindow, dialog, ipcMain, Menu, screen, shell, type IpcMainEvent, type Rectangle } from "electron";
-import { canOpen, type Edit } from "../bridge.ts";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerSaveBlocker, screen, shell, Tray, type IpcMainEvent, type Rectangle } from "electron";
+import { canOpen, type Edit, type Standing } from "../bridge.ts";
 import { Host } from "./host.ts";
 
 // Everything is kept in one folder: what Electron keeps for the page, and what the host has in a folder of its own inside.
@@ -23,7 +23,9 @@ function lastPlace(): Place {
   } catch { return {}; }
 }
 
-let window: BrowserWindow | undefined, host: Host | undefined;
+let window: BrowserWindow | undefined, host: Host | undefined, tray: Tray | undefined, blocker: number | undefined;
+/** The person, or the system as it shuts down, has it end and not only out of sight. */
+let leaving = false;
 /** Opened again while the last one was still saving. */
 let again = false;
 
@@ -38,7 +40,12 @@ function openWindow() {
     webPreferences: { preload: join(__dirname, "../preload/index.js") },
   });
   own.once("ready-to-show", () => { if (full) own.maximize(); own.show(); });
-  own.on("close", () => writeFileSync(places, JSON.stringify({ ...own.getNormalBounds(), full: own.isMaximized() })));
+  own.on("close", event => {
+    writeFileSync(places, JSON.stringify({ ...own.getNormalBounds(), full: own.isMaximized() }));
+    // Where the page is gone nobody could be told of anything any more, and it ends as it would without a place beside the clock.
+    if (tray && !leaving && !own.webContents.isCrashed()) { event.preventDefault(); own.hide(); }
+  });
+  own.on("query-session-end", () => { leaving = true; });
   own.on("closed", () => { window = undefined; });
   // The web belongs in the person's browser, and the window shows nothing but its own page.
   own.webContents.setWindowOpenHandler(({ url }) => {
@@ -58,6 +65,20 @@ function show() {
   window.focus();
 }
 
+function stand({ awake, badge, stays }: Standing) {
+  if (awake) blocker ??= powerSaveBlocker.start("prevent-app-suspension");
+  else if (blocker !== undefined) { powerSaveBlocker.stop(blocker); blocker = undefined; }
+  window?.setOverlayIcon(badge ? nativeImage.createFromDataURL(badge.picture) : null, badge?.words ?? "");
+  if (!stays) { tray?.destroy(); tray = undefined; return; }
+  if (!tray) {
+    const own = tray = new Tray(nativeImage.createEmpty());
+    void app.getFileIcon(app.getPath("exe"), { size: "small" }).then(icon => { if (!own.isDestroyed()) own.setImage(icon); });
+    tray.on("click", show);
+  }
+  tray.setToolTip([stays.name, badge?.words].filter(Boolean).join(" · "));
+  tray.setContextMenu(Menu.buildFromTemplate([{ label: stays.open, click: show }, { type: "separator" }, { label: stays.leave, click: () => app.quit() }]));
+}
+
 /** The host is not Electron's: that carries an older Node. A packaged window has the one it was packed with. */
 function startHost() {
   const beside = app.isPackaged ? join(process.resourcesPath, "host") : join(app.getAppPath(), "../host/dist"), data = join(kept, "host");
@@ -74,6 +95,7 @@ ipcMain.handle("host.call", (_, name: string, params: object) => host!.call(name
 ipcMain.handle("host.state", () => host!.state);
 ipcMain.handle("host.restart", () => host!.restart());
 ipcMain.on("window.show", show);
+ipcMain.on("window.stands", (_, how: Standing) => stand(how));
 ipcMain.on("window.edit", ({ sender }, what: Edit) => sender[what]());
 ipcMain.on("window.paint", ({ sender }: IpcMainEvent, { ground, ink }: { ground: string; ink: string }) => {
   const own = BrowserWindow.fromWebContents(sender);
@@ -95,6 +117,7 @@ else {
   // The menus are the page's own. Without this Alt would still open the system's.
   if (process.platform !== "darwin") Menu.setApplicationMenu(null);
   app.on("second-instance", () => { if (window) show(); else again = true; });
+  app.on("before-quit", () => { leaving = true; });
   app.on("window-all-closed", () => app.quit());
   app.on("will-quit", event => {
     if (!host) return;

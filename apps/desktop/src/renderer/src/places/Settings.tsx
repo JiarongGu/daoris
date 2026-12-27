@@ -22,7 +22,7 @@ import { Usage } from "./Usage.tsx";
 const modes = ["ask", "accept-edits", "auto", "full-access"] as const, arrangements = ["usual", "free", "turns"] as const;
 
 function General() {
-  const all = useSay(), say = all.settings, { permissions, arrangement } = useStore(state => state.settings!), { mode, density, textSize, set } = useTheme(), [language, speak] = useKept("language"), [reminds, remind] = useKept("reminds");
+  const all = useSay(), say = all.settings, { permissions, arrangement } = useStore(state => state.settings!), { mode, density, textSize, set } = useTheme(), [language, speak] = useKept("language"), [tells, tell] = useKept("tells"), [awake, stayAwake] = useKept("awake"), [stays, stay] = useKept("stays");
   return <Stack gap={8}>
     <SettingsPart title={say.look}><SettingsRows label={say.look}>
       <SettingsRow title={say.language} control={<Segmented size="sm" aria-label={say.language} value={language} onChange={speak} options={[{ value: "system", label: say.system }, { value: "en", label: "English" }, { value: "zh-CN", label: "简体中文" }]} />} />
@@ -34,7 +34,14 @@ function General() {
       <SettingsRow title={say.may} description={say.mayNote} control={<Select aria-label={say.may} size="sm" listWidth={260} value={permissions} options={modes.map(id => ({ value: id, label: all.cast.permissions[id]![0], description: all.cast.permissions[id]![1] }))} onChange={permissions => { if (permissions) void changeSettings({ permissions }); }} />} />
       <SettingsRow title={say.arrange} description={say.arrangeNote} control={<Select aria-label={say.arrange} size="sm" listWidth={260} value={arrangement} options={arrangements.map(id => ({ value: id, label: say.arrangements[id]![0], description: say.arrangements[id]![1] }))} onChange={arrangement => { if (arrangement) void changeSettings({ arrangement }); }} />} />
     </SettingsRows></SettingsPart>
-    <SettingsPart title={say.alerts}><SettingsRows label={say.alerts}><SettingsRow title={say.remind} control={<Switch aria-label={say.remind} checked={reminds} onChange={remind} />} /></SettingsRows></SettingsPart>
+    <SettingsPart title={say.away}><SettingsRows label={say.away}>
+      <SettingsRow title={say.awake} control={<Switch aria-label={say.awake} checked={awake} onChange={stayAwake} />} />
+      <SettingsRow title={say.stays} description={say.staysNote} control={<Switch aria-label={say.stays} checked={stays} onChange={stay} />} />
+    </SettingsRows></SettingsPart>
+    <SettingsPart title={say.alerts} description={say.alertsNote} actions={<Button size="sm" variant="ghost" icon="bell" onClick={() => new Notification(all.name, { body: say.tried })}>{say.tryIt}</Button>}><SettingsRows label={say.alerts}>
+      <SettingsRow title={say.tellsNeeds} control={<Switch aria-label={say.tellsNeeds} checked={tells.needs} onChange={needs => tell({ ...tells, needs })} />} />
+      <SettingsRow title={say.tellsDone} control={<Switch aria-label={say.tellsDone} checked={tells.done} onChange={done => tell({ ...tells, done })} />} />
+    </SettingsRows></SettingsPart>
   </Stack>;
 }
 

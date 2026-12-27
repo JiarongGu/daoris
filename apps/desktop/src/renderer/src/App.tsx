@@ -143,6 +143,18 @@ const still = (start: Start, { companions, projects }: Pick<State, "companions" 
   ...start, people: start.people.filter(id => companions.some(one => one.id === id)), place: start.place?.project === undefined || projects.some(({ id }) => id === start.place?.project) ? start.place : undefined,
 });
 
+/** How many wait for the person, as the small picture that the taskbar puts over the window's button. */
+function badgeOf(count: number) {
+  const canvas = Object.assign(document.createElement("canvas"), { width: 32, height: 32 }), draw = canvas.getContext("2d")!, style = getComputedStyle(document.documentElement);
+  draw.fillStyle = style.getPropertyValue("--du-danger");
+  draw.beginPath();
+  draw.arc(16, 16, 16, 0, 2 * Math.PI);
+  draw.fill();
+  Object.assign(draw, { fillStyle: "white", font: `bold ${count > 9 ? 17 : 22}px ${style.getPropertyValue("--du-font") || "sans-serif"}`, textAlign: "center", textBaseline: "middle" });
+  draw.fillText(count > 99 ? "99" : `${count}`, 16, 17);
+  return canvas.toDataURL();
+}
+
 const faces = (who: ComponentProps<typeof Face>["who"], size: ComponentProps<typeof Face>["size"]) => <Face who={who} size={size} />;
 
 export function App() {
@@ -182,14 +194,17 @@ export function App() {
     return onStatus(({ sessionId, status, lastAssistantMessage = "" }) => {
       const before = stood.get(sessionId), asks = status === "attention";
       stood.set(sessionId, status);
-      if (document.hasFocus() || !kept("reminds") || before === status || !(asks || status === "idle" && before)) return;
+      if (document.hasFocus() || !kept("tells")[asks ? "needs" : "done"] || before === status || !(asks || status === "idle" && before)) return;
       // What a helper or a night came to is told by whoever sent it off.
-      const room = now().rooms.find(({ seats }) => seats.some(({ session }) => session === sessionId));
-      if (!room) return;
+      const { rooms, companions } = now(), room = rooms.find(({ seats }) => seats.some(({ session }) => session === sessionId)), whose = room?.seats.find(({ session }) => session === sessionId)?.companion;
+      if (!room || kept("marks")[room.id]?.quiet || companions.some(({ id, isQuiet }) => id === whose && isQuiet)) return;
       const told = new Notification(asks ? say.waiting.title : titleOf(room) || say.name, { body: (asks ? titleOf(room) : lastAssistantMessage).slice(0, 200), tag: room.id });
       told.onclick = () => { bridge.window.show(); go({ to: "room", room: room.id }); };
     });
   }, [go, say]);
+  // What the system is to know while the person looks elsewhere. An agent at work is one that writes or does something, and none that waits.
+  const isBusy = useStore(state => Object.values(state.statuses).some(({ status }) => status === "working")), [staysAwake] = useKept("awake"), [stays] = useKept("stays");
+  useEffect(() => bridge.window.stands({ awake: staysAwake && isBusy, badge: waiting.length ? { picture: badgeOf(waiting.length), words: say.nav.needs(waiting.length) } : undefined, stays: stays ? { name: say.name, ...say.tray } : undefined }), [staysAwake, isBusy, stays, waiting.length, say, theme]);
   useEffect(() => {
     const leave = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented && !floating() && at.to === "settings" && !(event.target as Element).closest?.("input, textarea")) (desk.back ?? (() => go({ to: "home" })))(); };
     window.addEventListener("keydown", leave);
