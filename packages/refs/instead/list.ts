@@ -68,7 +68,7 @@ export const INSTEAD: readonly Instead[] = [
   {
     theirs: 'src/main/bots/turns/bot-preamble.ts',
     ours: 'bot-preamble.ts',
-    why: 'a bot is told that it is a bot in Orca that hands on code, with GitHub and Linear on most lines, and a companion does anything',
+    why: 'a bot is told that it is a bot in Orca that hands on code, with GitHub and Linear on most lines, and to offer connecting them, which leads nowhere here. A companion does anything',
     adds: ['mustFit'],
     tries: 'mustFit'
   },

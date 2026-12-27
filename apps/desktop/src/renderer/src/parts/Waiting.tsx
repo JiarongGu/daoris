@@ -1,6 +1,6 @@
 // What waits for the person, as a card they can answer where it stands: over the box of its conversation, or in the inbox.
 import { Fragment, useMemo, type ReactNode } from "react";
-import type { Approval, Item, Question } from "@daoris/refs/orca";
+import type { Approval, Choice, Item, Question } from "@daoris/refs/orca";
 import { MessageDiff, type PermissionData } from "@daoris/ui/conversation";
 import { Facts, Stack, Text } from "@daoris/ui/foundation";
 import { PermissionRequest, QuestionRequest, type QuestionAnswer } from "@daoris/ui/prompt";
@@ -54,10 +54,10 @@ function aroundIn({ title, question }: NonNullable<Waiting["of"]>) {
 }
 
 function Asks({ wait, overComposer, body: { question, questions, options, freeTextQuestionId } }: CardProps & { body: Question }) {
-  const from = usePeople().seat(wait.seat), { reply, write } = useReply(wait.id), asked = questions ?? [{ id: "q1", question, options, freeTextQuestionId }], { of } = wait, repliesOf = (at: number) => of?.question?.decisions?.[at];
-  return <QuestionRequest overComposer={overComposer} questions={asked.map((one, at) => ({ id: one.id, from, title: one.question, state: "waiting", ...of && { description: aroundIn(of), multiple: repliesOf(at)?.multi }, options: one.options.map(({ id, label }, n) => ({ id, label, description: repliesOf(at)?.replies[n]?.detail, recommended: repliesOf(at)?.replies[n]?.recommended })), open: !one.options.length || !!one.freeTextQuestionId }))}
+  const from = usePeople().seat(wait.seat), { reply, write } = useReply(wait.id), asked: readonly Choice[] = questions ?? [{ id: "q1", question, options, ...freeTextQuestionId && { freeTextQuestionId } }], { of } = wait, repliesOf = (at: number) => of?.question?.decisions?.[at];
+  return <QuestionRequest overComposer={overComposer} questions={asked.map((one, at) => ({ id: one.id, from, title: one.question, topic: one.header, state: "waiting", multiple: one.multiSelect ?? repliesOf(at)?.multi, ...of && { description: aroundIn(of) }, options: one.options.map(({ id, label, description, preview }, n) => ({ id, label, preview, description: description ?? repliesOf(at)?.replies[n]?.detail, recommended: repliesOf(at)?.replies[n]?.recommended })), open: !one.options.length || !!one.freeTextQuestionId }))}
     answers={Object.fromEntries(asked.flatMap(({ id }) => { const given = reply(id); return given ? [[id, given]] : []; }))} onAnswersChange={given => { for (const { id } of asked) write(id, given[id]); }}
-    onSubmit={given => of ? answerItem(wait, given) : answer(wait, "Question", { answers: asked.map(({ id }) => { const { options = [], text } = given[id] ?? {}; return { questionId: id, optionIds: [...options], ...!options.length && text && { other: text } }; }) })} />;
+    onSubmit={given => of ? answerItem(wait, given) : answer(wait, "Question", { answers: asked.map(({ id, multiSelect }) => { const { options = [], text } = given[id] ?? {}; return { questionId: id, optionIds: [...options], ...(multiSelect || !options.length) && text && { other: text } }; }) })} />;
 }
 
 function Leave({ wait, more, about, overComposer, drafted, item }: CardProps & { item: Item & { body: Approval } }) {

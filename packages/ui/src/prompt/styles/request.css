@@ -46,6 +46,7 @@
 .du-prompt-choice > span { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .du-prompt-choice > span > span:first-child { display: flex; align-items: center; gap: var(--du-space-2); }
 .du-prompt-choice small { color: var(--du-subtle); font-size: var(--du-text-xs); }
+.du-prompt-choice code { max-height: 200px; margin-block-start: var(--du-space-1); padding: var(--du-space-2); overflow: auto; border-radius: var(--du-radius-sm); background-color: var(--du-sunken); color: var(--du-ink); font-family: var(--du-font-mono); font-size: var(--du-text-xs); line-height: var(--du-leading-dense); white-space: pre; }
 .du-prompt-choice[data-danger]:hover { border-color: color-mix(in srgb, var(--du-danger) 50%, transparent); background-color: var(--du-danger-soft); }
 .du-prompt-choice[aria-checked="true"] { border-color: var(--du-accent); background-color: var(--du-accent-soft); }
 .du-prompt-choice[aria-checked="true"] > kbd { background-color: var(--du-accent); color: var(--du-on-accent); }

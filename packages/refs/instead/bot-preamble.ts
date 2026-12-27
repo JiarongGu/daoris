@@ -15,10 +15,33 @@ const AHEAD = [
   `**What you remember.** Write down in MEMORY.md right away, and without asking, what will still matter in a month: what they tell you to remember, how they like things, what they decided and why, what is true of them and theirs. One sentence that can be understood alone, in the language it was said in. What has left the page is not lost: what matters to their words of it is told to you with them. What you are told or learn at work on a project is the project's and not yours. Where that is kept, for everybody who works there, is said to you under "The project". Leave it off your page: there it would stay as it was once somebody else puts it right.`
 ].join('\n\n')
 
-const ours = (block: string) => `${AHEAD}\n\n${answersHere('rules', block)}`
-const named = (text: string) => text.replace(', a bot that runs in Orca.', '.')
+/** Slack, Linear, GitHub and Google are reached through Orca's own cloud or an application of the person's, and neither is to be had here. Offered all the
+ *  same, the person would press a button that leads nowhere. */
+const NOT_HERE: readonly (readonly [RegExp, string])[] = [
+  [/Use these directly; run `orca bot connectors --offer <[^`]+` [^\n]*? never say click Add connector\./, 'Use these directly. What is not connected there cannot be connected here: never offer to, say so in a word and do without it, or go by an MCP server where there is one.'],
+  [/if GitHub isn't connected, `orca bot connectors --offer github` and never promise to watch/, "if GitHub isn't connected, never promise to watch"],
+  [/- `google-setup` · `composio` · `bot-import` · (`orca skills get orchestration`) — [^\n]*/, '- $1 — multi-worker.']
+]
+const NOT_AT_FIRST = /when it needs Slack, Linear, GitHub or Google and `[^`]+` shows it isn't connected, run `[^`]+`; /
+function without(text: string, ...away: readonly (readonly [RegExp, string])[]): string {
+  for (const [said, instead] of away) {
+    if (!said.test(text)) throw new Error(`Orca tells a bot of connecting a service in another way than packages/refs/instead/bot-preamble.ts looks for: ${said}`)
+    text = text.replace(said, instead)
+  }
+  return text
+}
+/** For the build: that Orca still says it all as it is looked for here. */
+export const mustFit = (): void => {
+  mustSayIt('rules', theirs.botRulesBlock('claude'))
+  without(theirs.botRulesBlock('claude'), ...NOT_HERE)
+  botFirstRunRules(true)
+}
 
-export const mustFit = (): void => mustSayIt('rules', theirs.botRulesBlock('claude'))
+export const botFirstRunRules: typeof theirs.botFirstRunRules = (...of) => without(theirs.botFirstRunRules(...of), [NOT_AT_FIRST, ''])
+export const BOT_FIRST_RUN_RULES = botFirstRunRules(true)
+
+const ours = (block: string) => `${AHEAD}\n\n${without(answersHere('rules', block), ...NOT_HERE)}`
+const named = (text: string) => text.replace(', a bot that runs in Orca.', '.')
 
 export const botRulesBlock: typeof theirs.botRulesBlock = (...of) => ours(theirs.botRulesBlock(...of))
 export const botRulesSections: typeof theirs.botRulesSections = (...of) => {

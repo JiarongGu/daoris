@@ -84,7 +84,7 @@ async function main(): Promise<void> {
   await copyMemory(DATA)
   const memories = openMemories(join(DATA, 'memory.db'), (owner) => taskOf(settings.now.before, owner))
   open.push(memories.close)
-  const companions = openCompanions({ memories, orca: () => orca }), projects = openProjects({ data: DATA, orca: () => orca, settings, memories }), tools = openTools(projects)
+  const companions = openCompanions({ memories, settings, orca: () => orca }), projects = openProjects({ data: DATA, orca: () => orca, settings, memories }), tools = openTools(projects)
   open.push(tools.close)
   prepareAgents({
     ...places, orca: () => orca, projects, tools, begins: usage.begins,
@@ -106,6 +106,10 @@ async function main(): Promise<void> {
         agentDefaultSurface: 'chat', agentStatusHooksEnabled: false,
         // Pages drawn by an agent into the conversation are nothing this window can show, and Orca is told nothing of what is done here.
         nativeChatInlineVisuals: false, telemetry: { ...telemetry, optedIn: false },
+        // A page of theirs could only be published with an account of Orca's, which nobody has here. An agent told that it may would try in vain.
+        artifactSharingEnabled: false,
+        // What was said is kept when the copy of a repository goes that it was said in.
+        deleteOrcaChatsWithWorkspace: false, deleteAgentTranscriptsWithWorkspace: false,
         // Orca asks for a title in English and does not say in which language it is to be.
         sourceControlAi: { ...sourceControlAi, actions: { ...sourceControlAi?.actions, conversationName: { commandInputTemplate: '{basePrompt}\n\nWrite the title in the language of the first request.' } } }
       })
@@ -117,7 +121,7 @@ async function main(): Promise<void> {
   const accounts = await openAccounts({ orca, programs: places.programs })
   open.push(accounts.close)
   arranged = openArranging({ orca, settings, makers: accounts.signedIn })
-  open.push(arranged.close, tools.answerFor(orca))
+  open.push(arranged.close, tools.answerFor(orca), await companions.welcome())
 
   const own = actionsOf({ orca, accounts, companions, projects, arranged, usage, settings, notify }), actions: Record<string, (params: any) => unknown> = own
   // What cannot be brought along now stays where it is, and is tried again at the next start.

@@ -184,6 +184,8 @@ export interface QuestionOption {
   id: string;
   label: string;
   description?: string;
+  /** 选之前可以对着看的一段：样子、代码。照原样排，不换行。 */
+  preview?: string | undefined;
   recommended?: boolean;
   /** 不能选的原因。填了就不能选。 */
   disabled?: string;
@@ -193,6 +195,8 @@ export interface QuestionData {
   id: string;
   from: Participant;
   title: string;
+  /** 问的是哪一方面，几个字。几题连着问时，看得出现在说到哪。 */
+  topic?: string | undefined;
   /** Markdown 文字。 */
   description?: string;
   options: QuestionOption[];

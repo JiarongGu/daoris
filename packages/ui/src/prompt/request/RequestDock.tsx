@@ -63,14 +63,14 @@ function useQuiet(key: string) {
   return () => performance.now() - since.current < QUIET;
 }
 
-function Choice({ index, label, description, icon, chosen, multiple, busy, disabled, danger, tag, onPress }: {
-  index: number; label: string; description?: string | undefined; icon?: IconName | undefined; chosen?: boolean | undefined; multiple?: boolean | undefined; busy?: boolean; disabled?: boolean; danger?: boolean; tag?: string | undefined; onPress: () => void;
+function Choice({ index, label, description, preview, icon, chosen, multiple, busy, disabled, danger, tag, onPress }: {
+  index: number; label: string; description?: string | undefined; preview?: string | undefined; icon?: IconName | undefined; chosen?: boolean | undefined; multiple?: boolean | undefined; busy?: boolean; disabled?: boolean; danger?: boolean; tag?: string | undefined; onPress: () => void;
 }) {
   const role = chosen === undefined ? {} : { role: multiple ? "checkbox" : "radio", "aria-checked": chosen };
   return (
     <button type="button" {...role} data-choice="" data-danger={danger || undefined} aria-disabled={disabled || undefined} aria-busy={busy || undefined} className="du-prompt-choice" onClick={() => { if (!disabled) onPress(); }}>
       <kbd aria-hidden="true">{busy ? <Spinner size="xs" /> : chosen ? <Icon name="check" size="sm" /> : index < 10 ? index : ""}</kbd>
-      <span><span>{label}{tag && <Badge size="sm" tone="accent">{tag}</Badge>}</span>{description && <small>{description}</small>}</span>
+      <span><span>{label}{tag && <Badge size="sm" tone="accent">{tag}</Badge>}</span>{description && <small>{description}</small>}{preview && <code>{preview}</code>}</span>
       {icon && <Icon name={icon} size="md" />}
     </button>
   );
@@ -267,10 +267,10 @@ export function QuestionRequest({ questions, onSubmit, answers: given, onAnswers
   };
   const allDone = questions.every(item => answered(answers[item.id]));
   return (
-    <RequestCard className={className} style={style} ref={outer} from={question.from} title={question.title} onKeyDown={keys}>
+    <RequestCard className={className} style={style} ref={outer} from={question.from} title={question.title} about={question.topic} onKeyDown={keys}>
       {question.description && <div className="du-prompt-request-detail">{renderDetail(question.description)}</div>}
       <div className="du-prompt-choices" role={question.multiple ? "group" : "radiogroup"} aria-label={question.title}>
-        {question.options.map((option, i) => <Choice key={option.id} index={i + 1} label={option.label} description={option.disabled ?? option.description} disabled={!!option.disabled || pending !== "" || !onSubmit} chosen={answer.options.includes(option.id)} multiple={question.multiple} tag={option.recommended ? words.request.recommended : undefined} onPress={() => pick(option.id)} />)}
+        {question.options.map((option, i) => <Choice key={option.id} index={i + 1} label={option.label} description={option.disabled ?? option.description} preview={option.preview} disabled={!!option.disabled || pending !== "" || !onSubmit} chosen={answer.options.includes(option.id)} multiple={question.multiple} tag={option.recommended ? words.request.recommended : undefined} onPress={() => pick(option.id)} />)}
         {question.delegable && <Choice index={question.options.length + 1} label={words.request.decide} disabled={pending !== "" || !onSubmit} chosen={!!answer.delegated} multiple={question.multiple} onPress={() => { const all = set({ options: [], delegated: true }); if (!last) forward(all); }} />}
       </div>
       {onSubmit && question.open && (

@@ -5,6 +5,7 @@ import { botHomeFolder, isStarterSoul, parseBotMemoryFacts, setMemoryHears, setN
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { workspaceOf, type Orca } from './orca.ts'
+import type { openSettings } from './settings.ts'
 
 /** What the person says of one. Null takes something away. `face` is a square picture on this computer. */
 export type Said = { name?: string; nature?: string; maker?: string; model?: string | null; effort?: string | null; permissions?: string | null; face?: string }
@@ -19,7 +20,7 @@ const ownerOf = (companion: string) => `companion/${companion}` as const
 const PAGE = { lines: 60, characters: 6_000 }
 
 /** Before Orca is started: a night can be due right away, and it is told of what is remembered before it goes over it. */
-export function openCompanions({ memories, orca }: { memories: Memories; orca(): Orca }) {
+export function openCompanions({ memories, settings, orca }: { memories: Memories; settings: ReturnType<typeof openSettings>; orca(): Orca }) {
   const failed = (error: unknown) => console.error('what a companion remembers was not kept', error)
   const bots = (): Bot[] => orca().runtime.parts.bots.bots.list()
   const pageOf = async (folder: string): Promise<Fact[]> => factsOf(await readFile(join(folder, 'MEMORY.md'), 'utf8').catch(() => ''))
@@ -65,14 +66,32 @@ export function openCompanions({ memories, orca }: { memories: Memories; orca():
     if (text === undefined) throw new Error('that does not hold any more')
     return { text, isOnPage: (await pageOf(botHomeFolder(named(companion)))).some((one) => one.text === text) }
   }
+  let welcoming = Promise.resolve()
+  /** Looking around by themselves spends what the person pays for, so nobody does until the person wants it, and what tools the person added is there
+   *  for all of them. Orca has both the other way round. It is said once of everybody, however they came to be here, and is the person's from then on. */
+  const welcome = () => (welcoming = welcoming.then(async () => {
+    for (const { id, lookAround } of bots()) {
+      if (settings.now.welcomed.includes(id)) continue
+      if (!lookAround) await orca().call('bots.update', { botId: id, updates: { lookAround: { on: false } } })
+      await orca().call('bots.tools.setHostMcpServers', { botId: id, enabled: true })
+      settings.change({ welcomed: [...settings.now.welcomed, id] })
+    }
+  }).catch((error) => console.error('somebody new was not given what everybody begins with', error)))
   const launchOf = (model: string | null | undefined, effort: string | null | undefined) => (model || effort ? { ...(model ? { model } : {}), ...(effort ? { options: { effort } } : {}) } : null)
 
   return {
+    /** Sees to all there are, and to whoever comes, also one that another of them proposed. Gives back how to stop. */
+    async welcome(): Promise<() => void> {
+      await welcome()
+      return orca().follow('runtime.clientEvents.subscribe', {}, ({ type, kinds }) => { if (type === 'botsChanged' && (!kinds || kinds.includes('bot'))) void welcome() })
+    },
     /** Everybody there is, as the person knows them. */
     list: () =>
       Promise.all(bots().map(async (bot) => {
-        const soul = await readFile(soulOf(bot), 'utf8').catch(() => ''), { chats } = await orca().call('bots.chats', { botId: bot.id, all: true }), { id, name, agent: maker, launch, permissionMode: permissions, avatar } = bot
+        const soul = await readFile(soulOf(bot), 'utf8').catch(() => ''), { chats } = await orca().call('bots.chats', { botId: bot.id, all: true }), { id, name, agent: maker, launch, permissionMode: permissions, avatar, lookAround, notifications } = bot
         return {
+          /** Nothing is begun by them while they rest: they look around at nothing, tidy nothing up and keep no times. */
+          rests: !!bot.paused, tools: !!bot.hostMcpServers, skills: bot.skillProjects ?? [], isQuiet: !!notifications && !Object.values(notifications).some(Boolean), lookAround, made: bot.acceptedOffers ?? [],
           id, name, maker, model: launch?.model, effort: launch?.options?.effort, permissions, nature: isStarterSoul(soul) ? '' : soul.replace(/^# .*\n+/, '').trim(),
           face: avatar?.startsWith('data:') || (avatar && isAbsolute(avatar)) ? avatar : undefined, workspace: workspaceOf(bot), folder: botHomeFolder(bot), chat: bot.chatSessionId ?? undefined,
           /** Those that somebody had with them. A night is none. */

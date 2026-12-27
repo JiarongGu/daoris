@@ -1,9 +1,12 @@
 // What was said and done, as one conversation. With one agent it is the rows of its conversation. In a room of several it is what was said there, and
 // how each turn went is put in from the conversation that member works in, below the words it answers.
 import type { Item, ItemBody, RoomMessage, RoomTurn } from "@daoris/refs/orca";
+import { createElement } from "react";
 import { actWords, type ConversationEntry, type ConversationWords, type Participant } from "@daoris/ui/conversation";
 import { isAskUserQuestionTool, isStructuredAgentSessionStopNote, quietBotAnswer, readAgentPermissionNextMessageFrame } from "@daoris/refs/orca-tools";
 import { previewText } from "@daoris/documents";
+import { Offered } from "../parts/Offered.tsx";
+import { when } from "./accounts.ts";
 import { callOf, gistOf, heldBy, isCall, leaveIn, saidThere, type CallItem } from "./calls.ts";
 import { attached } from "./files.ts";
 import type { People } from "./people.ts";
@@ -66,7 +69,10 @@ export function entriesFrom(rows: readonly Item[], running: boolean, from: Parti
       put(item, once(item, [from, live], () => item.body.role === "reasoning"
         ? { kind: "reasoning", id: item.itemId, at: item.observedAt, reasoning: { id: item.itemId, from, text, state: live ? "running" : "done", startedAt: item.observedAt, endedAt: item.body.completedAt } }
         : { kind: "message", id: item.itemId, at: item.observedAt, message: { id: item.itemId, from, text, at: item.observedAt, state: live ? "streaming" : undefined } }));
-    } else if (is(item, "status") && !item.body.providerFrame && !item.body.harnessSwitch && !item.body.failure && !item.body.presentation && !isStructuredAgentSessionStopNote(item.itemId)) {
+    } else if (is(item, "status") && item.body.presentation === "plan-document") {
+      close();
+      put(item, once(item, [from], () => ({ kind: "message", id: item.itemId, at: item.observedAt, message: { id: item.itemId, from, text: item.body.text, at: item.observedAt } })));
+    } else if (is(item, "status") && item.body.text && !item.body.providerFrame && !item.body.harnessSwitch && !item.body.failure && !isStructuredAgentSessionStopNote(item.itemId)) {
       close();
       put(item, once(item, [from], () => ({ kind: "step", id: item.itemId, at: item.observedAt, title: item.body.text, from })));
     }
@@ -79,6 +85,24 @@ export function entriesFrom(rows: readonly Item[], running: boolean, from: Parti
 function noteOf(text: string, say: Say): string {
   for (const [says, told] of say.talk.notes) { const names = says.exec(text); if (names) return told(...names.slice(1)); }
   return text;
+}
+/** What Orca writes down beside what was said, on one line: a time that was kept, how something stands that a companion has under way. What is not known
+ *  here is told in Orca's own words, so that nobody takes it that the person has seen what they have not. Empty for what says nothing to anybody. */
+function lineOf({ itemId, body }: Item, say: Say): string {
+  const says = say.talk.kept, title = (text: string, most = 90) => previewText(text.trim().split("\n")[0]!, most);
+  switch (body.kind) {
+    case "automation-saved": return says.time(body.automation.name, body.change === "created", body.automation.nextRunAt ? when(body.automation.nextRunAt) : "");
+    case "wait-ended": return says.waited[body.ending.kind](body.automation.name);
+    case "automation-run-not-started": return says.notBegun(body.run.automation.name, title(body.error));
+    case "tool-added": return says.tool(body.tool.name);
+    case "bot-item-note": return body.entries.map(({ event, title: name, status, note, text = "", question }) => event === "commented" ? says.said(body.by === "owner", name, title(question?.text ?? text)) : event === "status" ? says.stands(name, say.work.states[status], note ? title(note) : "") : event === "made" ? says.took(name) : says.changed(name)).join(says.and);
+    case "status": {
+      const { text, providerFrame, harnessSwitch, failure, automationResult: came, tidyUp, compaction, presentation } = body;
+      if (providerFrame || harnessSwitch || failure || isStructuredAgentSessionStopNote(itemId)) return "";
+      return came ? says.came(came.automationName, came.outcome === "finished", title(came.result, 200)) : tidyUp ? says.tidied(tidyUp.changes) : presentation === "compaction" ? says.short(compaction?.tokensBefore, compaction?.tokensAfter) : noteOf(text, say);
+    }
+    default: return "";
+  }
 }
 
 interface Around { folder: string; people: People; say: Say; isBefore?: true | undefined }
@@ -96,6 +120,10 @@ const othersOf = (from: Participant, { folder, people, say }: Around) => (item: 
     return told(() => ({ kind: "permission", id: item.itemId, at: item.observedAt, permission: { id: item.itemId, from, title: gistOf(item.body.title, leaveIn(item.body), folder, say),
       state: choice.intent?.startsWith("allow") ? "allowed" : "refused", answer: { label: say.leave.answers[choice.label] ?? choice.label, by: people.me.name, at: resolvedAt ?? undefined, note: feedback } } }));
   }
+  const offer = is(item, "status") && (item.body.botCreateOffer ?? item.body.botCreateOfferWithAgent);
+  if (offer) return told(() => ({ kind: "custom", id: item.itemId, at: item.observedAt, from, text: `${offer.proposal.name}\n${offer.proposal.purpose}`, render: () => createElement(Offered, { offer }) }));
+  const line = !(is(item, "status") && item.body.presentation === "plan-document") && lineOf(item, say);
+  if (line) return told(() => ({ kind: "step", id: item.itemId, at: item.observedAt, title: line, from }));
   if (!is(item, "question")) return false;
   const { question, questions, options, resolution: { answers, state } } = item.body;
   if (state !== "pending") for (const one of questions ?? [{ id: "q1", question, options }]) {
@@ -140,7 +168,7 @@ function aloneIn(rows: readonly Item[], seat: Seat, spent: readonly Spent[], aro
   };
   const end = () => {
     close();
-    if (of?.row && of.row.body.state !== "running" && !of.row.body.steered) found.push(endOf(of, whoAt(of.rows.at(-1) ?? of.row), spent, around));
+    if (of?.row && of.row.body.state !== "running" && !of.row.body.steered && !of.rows.some(item => isTold(item) && item.body.command?.idle)) found.push(endOf(of, whoAt(of.rows.at(-1) ?? of.row), spent, around));
     of = undefined;
   };
   for (const item of rows) {
@@ -150,16 +178,18 @@ function aloneIn(rows: readonly Item[], seat: Seat, spent: readonly Spent[], aro
     of = turn;
     if (isTold(item)) {
       close();
-      const { from, automationRun, origin } = item.body, text = textOf(item), sender = from?.senders?.map(({ name }) => name).filter(Boolean).join(", ") || automationRun?.automation.name;
+      const { from, automationRun, origin, command } = item.body, text = textOf(item), sender = from?.senders?.map(({ name }) => name).filter(Boolean).join(", "), asks = command && say.talk.commands[command.name];
+      // Orca puts a long conversation in short by itself while nobody is there. What came of it is told, and nobody is said to have asked.
+      if (command?.idle) continue;
       // Words that are not the person's own: another agent's, those of a time that was kept, or Orca's.
-      if (from || automationRun || origin) found.push(once(item, [seat, say], () => ({ kind: "step", id: item.itemId, at: item.observedAt, title: sender ? say.talk.cameFrom(sender) : say.talk.came, from: people.seat(seat) })));
+      if (from || automationRun || origin || asks) found.push(once(item, [seat, say], () => ({ kind: "step", id: item.itemId, at: item.observedAt, title: asks || (automationRun ? say.talk.kept.due(automationRun.automation.name) : sender ? say.talk.cameFrom(sender) : say.talk.came), from: people.seat(seat) })));
       else found.push(personSays(item, item.itemId, item.observedAt, around.isBefore ? saidThere(text) : text, item.body.blocks.flatMap(({ path }) => path ?? []), people.me));
     } else if (is(item, "status") && item.body.harnessSwitch) {
       close();
       found.push(once(item, [seat, say], () => ({ kind: "step", id: item.itemId, at: item.observedAt, title: say.talk.switched(people.seat({ ...seat, maker: item.body.harnessSwitch!.fromAgent ?? "", model: undefined }).maker ?? "", people.seat({ ...seat, maker: item.body.harnessSwitch!.toAgent ?? seat.maker, model: undefined }).maker ?? ""), from: whoAt(item) })));
-    } else if (!turn && is(item, "status") && !item.body.providerFrame && !isStructuredAgentSessionStopNote(item.itemId)) {
+    } else if (!turn && item.itemId.includes("auto-permission-fallback")) {
       close();
-      found.push(once(item, [seat, say], () => ({ kind: "step", id: item.itemId, at: item.observedAt, title: item.itemId.includes("auto-permission-fallback") ? say.talk.noAuto(whoAt(item).maker ?? seat.name) : noteOf(item.body.text, say), from: whoAt(item) })));
+      found.push(once(item, [seat, say], () => ({ kind: "step", id: item.itemId, at: item.observedAt, title: say.talk.noAuto(whoAt(item).maker ?? seat.name), from: whoAt(item) })));
     } else stretch.push(item);
   }
   // The turn at hand goes on below its last row.

@@ -110,6 +110,8 @@ Orca 里要定这件事的几处，打包时都换成先问一声内核，[清�
 
 换一家的模型，家、性子和记得的都不变。
 
+**有两样开头和 Orca 不一样。** Orca 让新的一位每天自己四处看看几次，又不给它用人加的外接工具；道衍反过来：四处看看先关着，工具先给。每位只在头一次见到时设一次，别的伙伴提议、人点头请进来的也一样，之后人怎么改就怎么算。
+
 ## 项目里记得的
 
 一个项目里学到的归这个项目，不归哪位伙伴：在里面干活的都看得到，没做过的伙伴那里没有。存在哪由人给每个项目各选一种（[`src/projects.ts`](src/projects.ts)）：
@@ -203,7 +205,7 @@ $env:XDG_DATA_HOME = '<数据目录>\accounts\opencode\data'; opencode auth logi
 
 所有东西都写在 `--data` 指的目录里，临时文件也是，除非某一家选用了本机的登录，或者用的是 Antigravity。Orca 的在 `state`，伙伴的家在里面的 `bots`；登录信息在 `accounts`、`state` 和 `.orca` 里，这个目录不要给别人；伙伴和项目记得的在 `memory.db`；仓库另开的副本在 `copies`。Orca 原来会往主目录的 `.orca`、`.codex` 和 `orca/workspaces` 写，都改到了这里；它往各家设置里装的钩子关掉了，用量上报也关掉了。
 
-`host.json` 只认七样：`commands` 指定某家 agent 用哪个程序启动，`computerSignIn` 列出选用本机登录的 agent，`arrangement` 是排法，`listens` 是谁旁听哪里，`projects` 是人给每个项目定的，`about` 是哪段对话做的是哪个项目，`before` 是升级走到哪一步。写了别的，或者写错了名字，后台说明原因，不启动。
+`host.json` 只认八样：`commands` 指定某家 agent 用哪个程序启动，`computerSignIn` 列出选用本机登录的 agent，`arrangement` 是排法，`listens` 是谁旁听哪里，`projects` 是人给每个项目定的，`about` 是哪段对话做的是哪个项目，`welcomed` 是哪几位伙伴已经照道衍的开头设过，`before` 是升级走到哪一步。写了别的，或者写错了名字，后台说明原因，不启动。
 
 换到这一版以前的目录，第一次打开时带过来（[`src/before.ts`](src/before.ts)），一步一步做，做完一步在 `host.json` 里记一步，中途被关掉，再开从那一步接着：
 

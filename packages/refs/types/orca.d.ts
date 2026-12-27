@@ -23,6 +23,9 @@ export type SendBody = { kind: 'message'; role: 'user'; blocks: readonly { type:
 export type PromptOption = {
   id: string
   label: string
+  description?: string
+  /** Something to look at before choosing it, such as a sketch or a few lines of code, as it is. */
+  preview?: string
   intent?: 'allow_once' | 'allow_always' | 'reject_once' | 'reject_always'
 }
 type Prompt = { options: readonly PromptOption[]; resolution: { state: string; selectedOptionId?: string | null; answers?: readonly { questionId: string; optionIds: readonly string[]; other?: string }[]; feedback?: string; resolvedAt?: number | null; /** The `callerKey` it was answered with. */ resolvedBy?: string } }
@@ -41,7 +44,7 @@ export type Approval = {
   /** A refusal can say why. */
   declineFeedback?: true
 } & Prompt
-export type Choice = { id: string; question: string; options: readonly PromptOption[]; freeTextQuestionId?: string }
+export type Choice = { id: string; question: string; /** What it is about, in a word or two. */ header?: string; multiSelect?: boolean; options: readonly PromptOption[]; freeTextQuestionId?: string }
 /** Several come together in `questions`; one alone may come as the row itself. */
 export type Question = { kind: 'question'; question: string; questions?: readonly Choice[]; freeTextQuestionId?: string } & Prompt
 /** `steered` is one that was ended only to take the words that came next. `userItemId` is what opened it, and its own row where
@@ -81,10 +84,18 @@ export type Beside = { children?: ChildWork[]; finishedRuns?: ChildWork[]; suppo
 /** `head` is where a text that is too long for a window was cut. Of what a tool gives back a conversation keeps 64 KiB: more than that is
  *  `truncated` for good, with its beginning and its end in `head`. */
 type Payload = { head: string; byteLength: number; truncated: boolean }
+/** A time that is kept, as a row of a conversation has it. */
+type Kept = { id: string; name: string; enabled?: boolean; nextRunAt?: number | null; once?: { by?: number } }
+/** Whom a bot proposes, and `offerId` for whoever is made from that. */
+export type Offer = { botId: string; offerId: string; proposal: { name: string; purpose: string; watches?: string; does?: string; reports?: string; automations?: readonly string[]; templateId?: string; agent?: string; launch?: Bot['launch'] } }
+/** How something stands that a bot has under way. */
+export type ItemStatus = 'planned' | 'working' | 'waiting' | 'needs_you' | 'done' | 'canceled'
 /** One row of a conversation. Kinds we do not name still arrive. */
 export type ItemBody =
   /** What came of a command that Claude left running stands in a block that names the call it was begun with. */
   | { kind: 'message'; role: string; blocks: readonly { type: string; text?: string; path?: string; parentToolUseId?: string; state?: ChildWork['state']; settledAt?: number }[]; completedAt?: number
+      /** The words are a command to the conversation itself, such as `compact`. With `idle` Orca gave it, while nobody was there. */
+      command?: { name: string; instructions?: string; idle?: true }
       /** Each of these is there where the words are not the person's own: Orca's, those of a time that was kept, or another agent's. */
       origin?: string; automationRun?: { automation: { name: string } }; from?: { senders?: readonly { name: string | null }[] }; memorySource?: string }
   | { kind: 'tool-call'; name: string; callId?: string; input: unknown; state: 'running' | 'completed' | 'failed'; endedAs?: string; output?: Payload; editPatch?: unknown }
@@ -94,11 +105,24 @@ export type ItemBody =
   | { kind: 'diff'; path: string; patch: Payload }
   | { kind: 'status'; text: string; failure?: { kind: string }; providerFrame?: { payload?: Payload }; /** The words are Orca's own of a change to another maker or model. */ harnessSwitch?: { fromAgent?: string; toAgent?: string }
       /** What the words are about, where they are Orca's own of a bot. */
-      presentation?: string; botRequest?: { toBotName: string; subject: string } }
+      presentation?: string; botRequest?: { toBotName: string; subject: string }
+      /** Somebody new that a bot proposes. The second is there in place of the first where it says whose agent that is to be. */
+      botCreateOffer?: Offer; botCreateOfferWithAgent?: Offer
+      /** What came of a time that was kept, in the conversation a bot and the person always have. `sessionId` is where it was done. */
+      automationResult?: { automationId: string; automationName: string; outcome: 'finished' | 'couldNotFinish'; result: string; sessionId?: string }
+      tidyUp?: { changes: number }
+      botContext?: { changed: readonly ('soul' | 'memory')[] }
+      /** The conversation was put in short, and with `idle` by Orca itself while nobody was there. */
+      compaction?: { tokensBefore?: number; tokensAfter?: number; idle?: true } }
   /** A bot was given a time to come back at, or it was changed or taken away. */
-  | { kind: 'automation-saved'; change: string; automation: { name: string; nextRunAt?: number; once?: { by: number } } }
+  | { kind: 'automation-saved'; change: 'created' | 'updated'; automation: Kept }
+  /** Something it waited for came about or did not, and that is over. */
+  | { kind: 'wait-ended'; automation: Kept; ending: { kind: 'event' | 'deadline' | 'expired'; at: number } }
+  | { kind: 'automation-run-not-started'; run: { automation: Kept }; error: string; at: number }
+  /** A bot gave itself a tool. */
+  | { kind: 'tool-added'; botId: string; tool: { name: string; detail: string }; addedAt: number }
   /** What a bot did with something it has under way. */
-  | { kind: 'bot-item-note'; entries: readonly { uid: string; title: string; event: string; to?: string; question?: { text: string } }[] }
+  | { kind: 'bot-item-note'; by: 'bot' | 'owner' | 'other-chat' | 'other-agent' | { chatId: string }; entries: readonly { uid: string; title: string; event: 'made' | 'status' | 'edited' | 'commented' | 'linked'; status: ItemStatus; to?: ItemStatus; note?: string; text?: string; question?: { text: string } }[] }
   /** Somebody was sent off to work. */
   | { kind: 'agent-start'; worker: { name?: string }; task?: string }
 /** Rows of one turn share its id. They stand in the order of `sequence`, and those of one write in that of `sequenceIndex`. A row
@@ -302,7 +326,18 @@ export type Bot = {
   /** The conversation the person and it have, once there is one. */
   chatSessionId?: string | null
   tidyUp?: Partial<TidyUp>
+  lookAround?: LookAround
+  /** Whether it has the tools there are for everybody. */
+  hostMcpServers?: boolean
+  /** The projects, by id, whose skills it has. */
+  skillProjects?: string[]
+  /** Which of what it does is told of outside the window. */
+  notifications?: { needsPermission: boolean; taskComplete: boolean; couldNotFinish: boolean }
+  /** The others that were made from what it proposed, by the card. */
+  acceptedOffers?: { offerId: string; botId: string }[]
 }
+/** Whether a bot looks around by itself a few times a day for what waits for the person, and for what. */
+export type LookAround = { on: boolean; every: 'every-4h' | 'every-2h' | 'twice-daily' | 'mornings'; weekdaysOnly: boolean; focus: string }
 /** Whether a bot goes over its day at night, each night or each week, and from what hour on, such as `03:00`. */
 export type TidyUp = { on: boolean; every: 'night' | 'week'; at: string }
 export declare function botHomeFolder(bot: Pick<Bot, 'folder'>): string
@@ -333,6 +368,44 @@ export type BotItem = {
   question: { eventId: string; text: string; decisions?: { question: string; replies: { label: string; detail?: string; recommended: boolean }[]; multi?: true }[] } | null
   lastActivityAt: number
 }
+/** Something that is done when its time comes: by a bot, or by an agent alone in a workspace. */
+export type Automation = {
+  id: string
+  name: string
+  prompt: string
+  agentId: string
+  /** `runsIn` is where: each time in a conversation of its own, or in the one named by `chat`, or else in the one a bot and the person always have. */
+  bot?: { botId: string; runsIn: 'new' | 'chat'; chat?: { sessionId: string; title?: string }; resultsTo: 'chat' | 'none' }
+  workspaceId?: string | null
+  /** Cron, or a recurrence rule. It says nothing where `once` is there, or `on`. */
+  rrule: string
+  dtstart: number
+  timezone?: string
+  enabled: boolean
+  nextRunAt?: number | null
+  /** Done once and then gone: by that time, or when something comes about before. */
+  once?: { by?: number }
+  on?: readonly { source: string; event: string }[]
+  missedRunGraceMinutes?: number
+  createdAt: number
+}
+export type AutomationRun = {
+  id: string
+  automationId: string
+  runNumber?: number
+  title: string
+  scheduledFor: number
+  status: 'pending' | 'dispatching' | 'dispatched' | 'completed' | 'skipped_precheck' | 'skipped_missed' | 'skipped_unavailable' | 'skipped_needs_interactive_auth' | 'dispatch_failed'
+  trigger: 'scheduled' | 'manual' | 'event'
+  /** The conversation it was done in, once there is one. */
+  chatSessionId: string | null
+  outputSnapshot: { content: string } | null
+  error: string | null
+  startedAt: number | null
+  dispatchedAt: number | null
+  createdAt: number
+}
+
 /** One turn that somebody took in a room. Without `reply` it is still at it, and with null it ended without a word. */
 export type RoomTurn = { operationId: string; botId: string; botName: string; agent: string; sessionId: string; error?: string; reply?: string | null; outcome?: string; durationMs?: number; endedAt?: number; answer?: string; continuedBy?: string; openerKeepsTurn?: true; mailbox?: true; workerDispatchIds?: string[] }
 /** One line in a room: the person's, or a member's that woke others. */
@@ -443,6 +516,11 @@ export type Settings = {
   workspaceDir: string
   agentDefaultSurface?: 'chat' | 'terminal'
   nativeChatInlineVisuals?: boolean
+  /** Whether an agent may publish a page for anybody who has its address. */
+  artifactSharingEnabled?: boolean
+  /** Whether what was said in a copy of a repository goes with that copy: Orca's record of it, and the one the maker's program keeps. */
+  deleteOrcaChatsWithWorkspace?: boolean
+  deleteAgentTranscriptsWithWorkspace?: boolean
   nativeChatPermissionMode?: PermissionMode
   telemetry?: { optedIn?: boolean }
   /** `{basePrompt}` stands for what Orca asks by itself. */

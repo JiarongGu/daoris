@@ -41,6 +41,7 @@ describe('a companion', { concurrency: true, timeout: 90_000 }, () => {
     assert.match(told, /You are Ann\./)
     assert.match(told, /- 2026-12-28 The cat is called Miso/)
     assert.match(told, /A companion: somebody of your own/)
+    assert.doesNotMatch(told, /--offer (<slack|github|google)/, 'nothing can be connected here, so she is not told to offer it')
     await again.close()
 
     // A page is not all there is. What a night took off it comes back once it is spoken of, and what is on it is not said twice.
@@ -52,6 +53,18 @@ describe('a companion', { concurrency: true, timeout: 90_000 }, () => {
     const { heard } = await until('her to be told', () => lines(at('acts.jsonl')).find((one) => one.heard?.includes('what is the cat called?')))
     assert.match(heard, /You also remember this, which is not in MEMORY\.md:\n- 2026-12-28: The cat is called Miso/)
     await third.close()
+  })
+
+  test('looks around only once the person wants it, has the tools there are for everybody, and stays as the person has it', async (t) => {
+    const at = place('companion-begins'), host = await openHost(t, at, played(at)), { id } = await host.call('companion.add', { name: 'Ann', maker: 'claude' });
+    const begins = async (of: Host) => (await of.call('companion.list')).map(({ lookAround, tools }: any) => [lookAround?.on, tools])
+    for (const deadline = Date.now() + 10_000; JSON.stringify(await begins(host)) !== '[[false,true]]'; await new Promise((next) => setTimeout(next, 50))) assert.ok(Date.now() < deadline, host.log())
+    await host.orca('bots.update', { botId: id, updates: { lookAround: { on: true } } })
+    await host.orca('bots.tools.setHostMcpServers', { botId: id, enabled: false })
+    await host.close()
+    const again = await openHost(t, at, played(at))
+    assert.deepEqual(await begins(again), [[true, false]])
+    await again.close()
   })
 
   test('goes over the day at night, and it can be taken back', async (t) => {

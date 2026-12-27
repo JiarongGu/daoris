@@ -17,10 +17,12 @@ export type Settings = {
   projects: Readonly<Record<string, ProjectSays>>
   /** Which project a conversation or a room is about that does not work in its folder, by its id. */
   about: Readonly<Record<string, About>>
+  /** The companions that were given what everybody begins with here, where that is not what Orca begins with: see `welcome` in ./companions.ts. */
+  welcomed: readonly string[]
   /** How far a folder from before all of Orca ran here has been brought along, and what of it was not. */
   before: Before
 }
-const UNSAID: Settings = { commands: {}, computerSignIn: [], arrangement: 'usual', listens: {}, projects: {}, about: {}, before: { companions: {}, projects: {} } }
+const UNSAID: Settings = { commands: {}, computerSignIn: [], arrangement: 'usual', listens: {}, projects: {}, about: {}, welcomed: [], before: { companions: {}, projects: {} } }
 
 export function openSettings(file: string) {
   const said = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}, unknown = Object.keys(said).filter((name) => !Object.hasOwn(UNSAID, name))

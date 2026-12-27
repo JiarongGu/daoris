@@ -26,10 +26,23 @@ const zh = {
       [/^Moved to (.+?)\.?$/, to => `额度用完了，换到“${to}”接着做`], [/^(.+) isn't signed in\. Switched to (.+)\.$/, (from, to) => `“${from}”要重新登录，换到“${to}”接着做`], [/^All saved .+ accounts are out of/, () => "几个账号都用完了，有一个恢复就接着做"],
       [/You only have one .+ account saved/, () => "额度用完了，没有别的账号可换"], [/your other accounts are paused/, () => "额度用完了，别的账号都关着"], [/Your other accounts need signing in again/, () => "额度用完了，别的账号要重新登录"], [/^(.+) isn't signed in, and no other/, who => `“${who}”要重新登录，别的账号也接不了`],
       [/^Memory updated(?: · (.+))?$/, (what = "") => `它的记忆有改动${what && "："}${what.replace(/(\d+) added/, "添了 $1 条").replace(/(\d+) removed/, "去掉 $1 条").replace(/(\d+) notes? changed/, "改了 $1 篇笔记").replace(/(\d+) changes?/, "$1 处").replaceAll(", ", "，")}`],
+      [/^Context cleared/, () => "从这里起，前面说过的它不再记得"], [/^Forked from/, () => "从另一段对话接过来的，前面是抄过来的"], [/^Updated soul applied$/, () => "它的性子改了，从这里起照新的"], [/^Memory edited outside this chat$/, () => "它记得的在别处改过了"], [/^Updated soul applied · Memory edited/, () => "它的性子和记得的都改过了，从这里起照新的"],
+      [/^File changes were interrupted before completion\.$/, () => "改文件改到一半被打断了"],
     ] as [says: RegExp, told: (...names: string[]) => string][], facts: { input: "读入的令牌", cached: "从缓存读的令牌", output: "写出的令牌" }, empty: "从这里开始", archive: "归档", unarchive: "取消归档", unread: "标为未读", folder: "打开文件夹", open: "用它自己的程序打开",
     stays: "不换了", comes: (maker: string) => `下一句起换成 ${maker}，说过的和做过的一起带过去`,
+    /** What was asked of the conversation itself, and what Orca writes down beside what was said. */
+    commands: { compact: "你让它把前面的压短", clear: "你让它从头开始，前面的不再带着" } as Record<string, string>,
+    kept: {
+      and: "；", due: (name: string) => `到点了：${name}`, time: (name: string, isNew: boolean, next: string) => `${isNew ? "定了时" : "改了定时"}：${name}${next && `，下一次 ${next}`}`, waited: { event: name => `等的事来了：${name}`, deadline: name => `到时候了：${name}`, expired: name => `等过了头，不等了：${name}` } as Record<"event" | "deadline" | "expired", (name: string) => string>,
+      notBegun: (name: string, why: string) => `到点没做成：${name}。${why}`, tool: (name: string) => `它给自己加了一样工具：${name}`, came: (name: string, isDone: boolean, what: string) => `${isDone ? "定时的做完了" : "定时的没做成"}：${name}${what && `。${what}`}`, tidied: (n: number) => `整理了记得的，改了 ${n} 处`,
+      short: (before?: number, after?: number) => before && after ? `把前面的压短了：${Math.round(before / 1000)}k → ${Math.round(after / 1000)}k 令牌` : "把前面的压短了", took: (title: string) => `记下一件事：${title}`, changed: (title: string) => `改了这件事的写法：${title}`, stands: (title: string, to: string, note: string) => `${title}：${to}${note && `，${note}`}`, said: (isMe: boolean, title: string, text: string) => `${isMe ? "你" : "它"}在“${title}”上写：${text}`,
+    },
     fromNext: (mode: string) => `从你的下一句起用“${mode}”。现在就插进去说，手上这一轮会断在那里。想马上换，先停下这一轮`, noAuto: (maker: string) => `${maker} 的这个账号没有“自己判断”这一档，所以改成每次都问`,
   },
+  /** Somebody new whom a companion proposes. */
+  offer: { watches: "看着什么", does: "做什么", reports: "怎么回报", times: "想定的时", maker: "由谁来做", take: "请进来", came: (name: string) => `${name} 来了`, speak: "说句话", look: "看看设置", gone: "请进来过，后来移除了", nobody: "提议的那位已经不在了", taken: (name: string) => `已经有一位叫 ${name}，先给那位改个名字` },
+  /** What a companion has under way. */
+  work: { states: { planned: "打算做", working: "在做", waiting: "等外面", needs_you: "等你决定", done: "做完了", canceled: "不做了" } as Record<string, string> },
   leave: {
     may: { command: "可以运行这条命令吗？", edit: "可以改这个文件吗？", read: "可以读这个文件吗？", tool: "可以用这个工具吗？" },
     line: { command: (what: string) => `运行 ${what}`, edit: (what: string) => `改 ${what}`, read: (what: string) => `读 ${what}`, tool: (what: string) => `用 ${what}` },
@@ -114,8 +127,16 @@ const en: typeof zh = {
     search: "Find in this conversation", results: "Results", overview: "Overview", files: "Results & files", beside: "Overview", closeBeside: "Close", placeholder: "Write a message", everyone: "Everybody here", everyoneToo: ["all"], everyoneSays: { usual: "All of them answer what names nobody", free: "Whoever is free answers what names nobody", turns: "They take turns with what names nobody" }, named: "Whoever is named", namedNote: "Nobody answers what names nobody", unchanged: why => `Who answers here could not be changed: ${why}`, here: "Who is here", writing: "Writing", thinking: "Thinking", waits: until => `Used up. Goes on at ${until}`, failed: "It came to nothing.", helper: "A helper", room: "A room", cameFrom: who => `Word from ${who}`, came: "Daoris has it go on", inFolder: path => `This is to be done in this folder: ${path}`,
     switched: (from, to) => `Went from ${from} to ${to}`, notes: [], facts: { input: "Tokens read", cached: "Tokens read from cache", output: "Tokens written" }, empty: "Begin here", archive: "Archive", unarchive: "Take out of the archive", unread: "Mark as unread", folder: "Open the folder", open: "Open in its own program",
     stays: "Stay as it is", comes: maker => `${maker} takes over with your next words, and is given what was said and done`,
+    commands: { compact: "You had what was said before put in short", clear: "You had it begin anew, without what was said before" },
+    kept: {
+      and: "; ", due: name => `It is time: ${name}`, time: (name, isNew, next) => `${isNew ? "A time was set" : "A time was changed"}: ${name}${next && `, next at ${next}`}`, waited: { event: name => `It came: ${name}`, deadline: name => `It is time: ${name}`, expired: name => `It did not come in time: ${name}` },
+      notBegun: (name, why) => `It was not begun when it was time: ${name}. ${why}`, tool: name => `Gave themselves a tool: ${name}`, came: (name, isDone, what) => `${isDone ? "Done at its time" : "Not done at its time"}: ${name}${what && `. ${what}`}`, tidied: n => n === 1 ? "Tidied up what they remember: 1 change" : `Tidied up what they remember: ${n} changes`,
+      short: (before, after) => before && after ? `What was said before is put in short: ${Math.round(before / 1000)}k → ${Math.round(after / 1000)}k tokens` : "What was said before is put in short", took: title => `Took on: ${title}`, changed: title => `Put otherwise: ${title}`, stands: (title, to, note) => `${title}: ${to}${note && `, ${note}`}`, said: (isMe, title, text) => `${isMe ? "You" : "They"} wrote on “${title}”: ${text}`,
+    },
     fromNext: mode => `“${mode}” holds from your next words. Said in the middle of this turn, they cut it off there. Stop this turn to have it hold now`, noAuto: maker => `${maker} does not let this account have it judge for itself, so it asks every time`,
   },
+  offer: { watches: "Watches", does: "Does", reports: "Tells you", times: "Would keep times", maker: "Whose agent", take: "Have them in", came: name => `${name} is here`, speak: "Say something", look: "Their settings", gone: "They were here, and were removed since", nobody: "Whoever proposed them is not here any more", taken: name => `There is a ${name} already. Give that one another name first` },
+  work: { states: { planned: "Planned", working: "Under way", waiting: "Waiting for something outside", needs_you: "Waiting for you", done: "Done", canceled: "Called off" } },
   leave: {
     may: { command: "May this command be run?", edit: "May this file be changed?", read: "May this file be read?", tool: "May this tool be used?" },
     line: { command: what => `Run ${what}`, edit: what => `Change ${what}`, read: what => `Read ${what}`, tool: what => `Use ${what}` },
