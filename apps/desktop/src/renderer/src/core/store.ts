@@ -2,7 +2,7 @@
 // with an agent alone, with a companion or with several in a room: see roomsOf.
 import { useSyncExternalStore } from "react";
 import type { Actions, Bridge, HostState, Notices, Params, Result } from "../../../bridge.ts";
-import type { Beside, BotItem, ConversationEvent, ConversationStatus, HistoryPage, Item, LimitWait, Queued, Room as Group, RoomMessage, SessionOptions, StatusEvent } from "@daoris/refs/orca";
+import type { Automation, AutomationRun, Beside, BotItem, ConversationEvent, ConversationStatus, HistoryPage, Item, LimitWait, Queued, Room as Group, RoomMessage, SessionOptions, StatusEvent } from "@daoris/refs/orca";
 import { saidThere } from "./calls.ts";
 import type { Coming } from "./files.ts";
 import { joinHostModelListingWait, usesModelSpecificAcpEfforts } from "@daoris/refs/orca-tools";
@@ -56,6 +56,9 @@ export interface State {
   items: readonly BotItem[];
   rooms: readonly Room[];
   waiting: readonly Waiting[];
+  /** What is done when its time comes, and what came of each the last few times, the latest first. */
+  times: readonly Automation[];
+  ran: Readonly<Record<string, readonly AutomationRun[]>>;
   /** What was said in the rooms of several that were opened, and the rows of the conversations that are followed. */
   lines: Readonly<Record<string, readonly RoomMessage[]>>;
   sessions: Readonly<Record<string, readonly Item[]>>;
@@ -77,7 +80,7 @@ export interface State {
   coming: Readonly<Record<string, readonly Coming[]>>;
 }
 
-let state: State = { host: { phase: "starting" }, companions: [], projects: [], makers: [], accounts: [], statuses: {}, groups: [], items: [], rooms: [], waiting: [], lines: {}, sessions: {}, turns: {}, besides: {}, queues: {}, runs: {}, spent: {}, models: {}, coming: {} };
+let state: State = { host: { phase: "starting" }, companions: [], projects: [], makers: [], accounts: [], statuses: {}, groups: [], items: [], rooms: [], waiting: [], times: [], ran: {}, lines: {}, sessions: {}, turns: {}, besides: {}, queues: {}, runs: {}, spent: {}, models: {}, coming: {} };
 const readers = new Set<() => void>();
 /** An agent that writes is told of many times a second. The page is drawn once for all that came meanwhile, so that something else gets its turn too. */
 const soon = 16;
@@ -142,7 +145,8 @@ function roomsOf({ statuses, groups, companions, projects, home, makers, setting
     if (status.status === null || inRooms.has(sessionId) || (companion ? !companion.chats.includes(sessionId) : workspaceId.startsWith("folder:"))) return [];
     const isBefore = !workspaceId.includes("::") && !workspaceId.startsWith("folder:") || undefined;
     return [same(sessionId, [status, companion, where?.project, its, makers, named.get(sessionId)], () => ({
-      id: sessionId, isBefore, name: companion && sessionId === companion.chat ? companion.name : isBefore && status.conversationNameSource !== "user" ? named.get(sessionId) || undefined : status.conversationName, first: isBefore ? saidThere(status.latestPrompt) : status.latestPrompt, folder: its?.folder ?? companion?.folder ?? where?.place.folder ?? workspaceId.replace(/^[^:]{2,}::/, ""),
+      id: sessionId, isBefore, name: companion && sessionId === companion.chat ? companion.name : isBefore && status.conversationNameSource !== "user" ? named.get(sessionId) || undefined : // So Orca calls what is done at its time.
+        status.conversationName?.replace(/ run (\d+)$/, " #$1"), first: isBefore ? saidThere(status.latestPrompt) : status.latestPrompt, folder: its?.folder ?? companion?.folder ?? where?.place.folder ?? workspaceId.replace(/^[^:]{2,}::/, ""),
       project: its?.id ?? (where && where.project !== home ? where.project.id : undefined), seats: [seatOf(status, companion, makers)], last: { at: status.updatedAt, text: status.lastAssistantMessage ?? "", failed: status.turnOutcome === "failure" },
     }))];
   });
@@ -177,6 +181,11 @@ export const readCompanions = async () => { set({ companions: await call("compan
 export async function readItems() {
   const all = await Promise.all(state.companions.map(({ id: botId }) => orca<{ items?: BotItem[] }>("bots.items.owner.list", { botId, needsYouOnly: true, everyone: true }).then(({ items = [] }) => items, () => []))), items = all.flat().map(one => { const was = state.items.find(({ uid }) => uid === one.uid); return was && JSON.stringify(was) === JSON.stringify(one) ? was : one; });
   if (items.length !== state.items.length || items.some((one, at) => one !== state.items[at])) set({ items });
+}
+/** What is done when its time comes, with the last few times of each. */
+export async function readTimes() {
+  const { automations } = await orca<{ automations: Automation[] }>("automation.list", {}), ran = await Promise.all(automations.map(async ({ id: automationId }) => [automationId, (await orca<{ runs: AutomationRun[] }>("automation.runs", { automationId, preview: true, limit: 8 }).catch(() => ({ runs: [] }))).runs] as const));
+  set({ times: automations, ran: Object.fromEntries(ran) });
 }
 export const readProjects = async () => set(await call("project.list"));
 export const readGroups = async () => set({ groups: (await orca<{ groups: Group[] }>("bots.groups.list")).groups });
@@ -321,6 +330,7 @@ function hearStatus(event: StatusEvent) {
 /** What Orca tells its own window of what has changed. */
 function hearOrca(event: { type: string; kinds?: string[]; groupIds?: string[] }) {
   if (event.type === "reposChanged" || event.type === "worktreesChanged") void readProjects();
+  if (event.type === "automationsChanged") void readTimes();
   if (event.type !== "botsChanged") return;
   if (!event.kinds || event.kinds.includes("bot")) void readCompanions();
   else if (event.kinds.includes("items")) void readItems();
@@ -337,7 +347,7 @@ export const onStatus = (hear: Heard) => { others.add(hear); return () => { othe
 async function begin() {
   for (const known of [followed, stood, counted]) known.clear();
   set({ statuses: {} });
-  await Promise.all([readSettings(), readCompanions(), readProjects(), readGroups(), call("makers.list").then(makers => set({ makers })), call("accounts.subscribe").then(accounts => hearAccounts(accounts, true))]);
+  await Promise.all([readSettings(), readCompanions(), readProjects(), readGroups(), readTimes(), call("makers.list").then(makers => set({ makers })), call("accounts.subscribe").then(accounts => hearAccounts(accounts, true))]);
   await Promise.all([call("orca.follow", { id: "status", method: "agentSession.subscribeStatus" }), call("orca.follow", { id: "orca", method: "runtime.clientEvents.subscribe", params: {} })]);
   showRoom(shown);
 }

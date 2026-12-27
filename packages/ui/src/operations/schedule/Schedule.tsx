@@ -45,6 +45,8 @@ export interface ScheduleHandlers {
   onOpen?: (id: string) => void;
   onToggle?: (id: string, on: boolean) => Handled;
   onRunNow?: (id: string) => Handled;
+  /** 停下正在跑的这一次，以后的照旧。 */
+  onStop?: (id: string) => Handled;
   onEdit?: (id: string) => void;
   onCopy?: (id: string) => Handled;
   onDelete?: (id: string) => Handled;
@@ -58,7 +60,7 @@ export function useRuleText(): (rule: ScheduleRule, zone?: string) => string {
   const { words, zone: here } = useOperationsSettings();
   return (rule, zone) => {
     const said = words.schedule.rule(rule);
-    return zone && zone !== here && rule.kind !== "event" && rule.kind !== "manual" ? words.schedule.inZone(said, zoneCity(w, zone)) : said;
+    return zone && zone !== here && rule.kind !== "event" && rule.kind !== "manual" && rule.kind !== "other" ? words.schedule.inZone(said, zoneCity(w, zone)) : said;
   };
 }
 
@@ -80,10 +82,11 @@ export function OutcomeStrip({ outcomes, most = 10, onOpen, className, style, re
   );
 }
 
-export function ScheduleRow({ schedule, onOpen, onToggle, onRunNow, onEdit, onCopy, onDelete, onOutcome, className, style, ref }: { schedule: ScheduleData } & ScheduleHandlers & RootProps<HTMLLIElement>) {
+export function ScheduleRow({ schedule, onOpen, onToggle, onRunNow, onStop, onEdit, onCopy, onDelete, onOutcome, className, style, ref }: { schedule: ScheduleData } & ScheduleHandlers & RootProps<HTMLLIElement>) {
   const words = useWords(), w = words.schedule, act = useAct(), text = useRuleText();
   const { id, rule, zone, on, error } = schedule, next = on ? schedule.next?.[0] : undefined;
   const entries: (MenuEntry | false)[] = [
+    !!onStop && !!schedule.running && { id: "stop", label: w.stop, icon: <Icon name="stop" />, onSelect: () => act.run("stop", () => onStop(id)) },
     !!onRunNow && { id: "now", label: w.runNow, description: w.runNowDetail, icon: <Icon name="play" />, disabled: schedule.running, onSelect: () => act.run("now", () => onRunNow(id)) },
     !!onEdit && { id: "edit", label: w.edit, icon: <Icon name="edit" />, onSelect: () => onEdit(id) },
     !!onCopy && { id: "copy", label: w.copy, icon: <Icon name="copy" />, onSelect: () => act.run("copy", () => onCopy(id)) },

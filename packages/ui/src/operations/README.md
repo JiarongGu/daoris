@@ -93,7 +93,7 @@ import "@daoris/ui/style.css";
 
 ## 定时
 
-`ScheduleRule` 有六种：`daily` `interval` `monthly` `once` `event` `manual`。日历组的重复规则只管“哪几天”，这里还要管“一天里隔多久”和“等一件事发生”，所以单独定义。
+`ScheduleRule` 有七种：`daily` `interval` `monthly` `once` `event` `manual`，和 `other`：宿主认得、这里写不出来的，照宿主的说法原样写。日历组的重复规则只管“哪几天”，这里还要管“一天里隔多久”和“等一件事发生”，所以单独定义。
 
 | 组件 | 用处 |
 | --- | --- |

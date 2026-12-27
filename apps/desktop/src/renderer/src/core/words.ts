@@ -3,7 +3,7 @@ import { defineWords, useTable } from "@daoris/ui/foundation";
 
 const zh = {
   name: "道衍", me: "你",
-  nav: { start: "新对话", home: "首页", inbox: "待办", members: "成员", settings: "设置", search: "搜索", accounts: "账号", hideList: "收起侧栏", showList: "展开侧栏", unread: (n: number) => `${n} 项有更新`, needs: (n: number) => `${n} 件事等你`, lapsedOne: (maker: string) => `${maker} 要重新登录`, lapsed: (n: number) => `${n} 个账号要重新登录` },
+  nav: { start: "新对话", home: "首页", inbox: "待办", times: "定时", members: "成员", settings: "设置", search: "搜索", accounts: "账号", hideList: "收起侧栏", showList: "展开侧栏", unread: (n: number) => `${n} 项有更新`, needs: (n: number) => `${n} 件事等你`, lapsedOne: (maker: string) => `${maker} 要重新登录`, lapsed: (n: number) => `${n} 个账号要重新登录` },
   menu: { all: "菜单", file: "文件", edit: "编辑", view: "视图", help: "帮助", folder: "打开项目文件夹…", undo: "撤销", redo: "重做", cut: "剪切", copy: "复制", paste: "粘贴", selectAll: "全选", back: "后退", forward: "前进", list: "显示侧栏", beside: "显示概览", keys: "快捷键", intro: "怎么用道衍" },
   intro: ["登录一个账号，然后用自己的话说想做什么。可以直接说，也可以交给一位伙伴，或者请几位一起在会议室里做。", "做的过程里可以随时插话或者停下。只有你能决定的事会放进待办，答一次就够。", "做出来的文件和改动，在对话旁边的“产物与文件”里。"],
   tray: { open: "打开道衍", leave: "退出，手上的事下次接着做" },
@@ -39,6 +39,12 @@ const zh = {
       short: (before?: number, after?: number) => before && after ? `把前面的压短了：${Math.round(before / 1000)}k → ${Math.round(after / 1000)}k 令牌` : "把前面的压短了", took: (title: string) => `记下一件事：${title}`, changed: (title: string) => `改了这件事的写法：${title}`, stands: (title: string, to: string, note: string) => `${title}：${to}${note && `，${note}`}`, said: (isMe: boolean, title: string, text: string) => `${isMe ? "你" : "它"}在“${title}”上写：${text}`,
     },
     fromNext: (mode: string) => `从你的下一句起用“${mode}”。现在就插进去说，手上这一轮会断在那里。想马上换，先停下这一轮`, noAuto: (maker: string) => `${maker} 的这个账号没有“自己判断”这一档，所以改成每次都问`,
+  },
+  /** What is done when its time comes. */
+  times: {
+    title: "定时要做的", soon: "接下来一天", add: "新的定时", edit: "改一改", none: "还没有定时要做的事", note: "道衍开着、电脑醒着才会做。错过不到 12 小时的，打开后补做一次。也可以直接跟伙伴说“每天早上九点……”。", waits: "等一件事发生", hourly: (minute: number) => `每小时的第 ${minute} 分`, agentOf: (maker: string) => `${maker}，不请伙伴`,
+    nobody: "做这件事的伙伴已经不在了", rests: (name: string) => `${name} 歇着，不会做`, gone: "那次的对话已经不在了", often: "这么密，额度会用得很快。",
+    cannot: { noTime: "还没选时刻", noDays: "至少选一天", past: "这个时刻已经过了", far: "最远只能定到 360 天以后", minutes: "一天做几次时，几个时刻的分钟得一样，例如 9:00 和 18:00", hours: "时段要从整点到整点，后面的晚于前面的", every: "只能隔 5、6、10、12、15、20、30 分钟，或者整小时", lastDay: "“最后一天”现在定不了，可以选 28 日" },
   },
   /** Somebody new whom a companion proposes. */
   offer: { watches: "看着什么", does: "做什么", reports: "怎么回报", times: "想定的时", maker: "由谁来做", take: "请进来", came: (name: string) => `${name} 来了`, speak: "说句话", look: "看看设置", gone: "请进来过，后来移除了", nobody: "提议的那位已经不在了", taken: (name: string) => `已经有一位叫 ${name}，先给那位改个名字` },
@@ -110,7 +116,7 @@ const zh = {
 
 const en: typeof zh = {
   name: "Daoris", me: "You",
-  nav: { start: "New chat", home: "Home", inbox: "Inbox", members: "Members", settings: "Settings", search: "Search", accounts: "Accounts", hideList: "Hide the sidebar", showList: "Show the sidebar", unread: n => n === 1 ? "1 update" : `${n} updates`, needs: n => `${n} waiting for you`, lapsedOne: maker => `Sign in to ${maker} again`, lapsed: n => `${n} accounts to sign in to again` },
+  nav: { start: "New chat", home: "Home", inbox: "Inbox", times: "Schedule", members: "Members", settings: "Settings", search: "Search", accounts: "Accounts", hideList: "Hide the sidebar", showList: "Show the sidebar", unread: n => n === 1 ? "1 update" : `${n} updates`, needs: n => `${n} waiting for you`, lapsedOne: maker => `Sign in to ${maker} again`, lapsed: n => `${n} accounts to sign in to again` },
   menu: { all: "Menu", file: "File", edit: "Edit", view: "View", help: "Help", folder: "Open a project folder…", undo: "Undo", redo: "Redo", cut: "Cut", copy: "Copy", paste: "Paste", selectAll: "Select all", back: "Back", forward: "Forward", list: "Show the sidebar", beside: "Show the overview", keys: "Keyboard shortcuts", intro: "How Daoris works" },
   intro: ["Sign in to an account, then say in your own words what you would like done. Just say it, give it to a companion, or have several of them do it together in a room.", "You can speak or stop them at any time. What only you can decide goes to the inbox, and one answer is enough.", "The files and changes they make are in Results & files, beside the conversation."],
   tray: { open: "Open Daoris", leave: "Quit, and go on next time" },
@@ -136,6 +142,11 @@ const en: typeof zh = {
       short: (before, after) => before && after ? `What was said before is put in short: ${Math.round(before / 1000)}k → ${Math.round(after / 1000)}k tokens` : "What was said before is put in short", took: title => `Took on: ${title}`, changed: title => `Put otherwise: ${title}`, stands: (title, to, note) => `${title}: ${to}${note && `, ${note}`}`, said: (isMe, title, text) => `${isMe ? "You" : "They"} wrote on “${title}”: ${text}`,
     },
     fromNext: mode => `“${mode}” holds from your next words. Said in the middle of this turn, they cut it off there. Stop this turn to have it hold now`, noAuto: maker => `${maker} does not let this account have it judge for itself, so it asks every time`,
+  },
+  times: {
+    title: "At their time", soon: "The next day", add: "Another one", edit: "Change it", none: "Nothing is done at a set time yet", note: "It is done while Daoris is open and the computer is awake. What was missed by less than 12 hours is done once when it is opened. You can also just tell a companion “every morning at nine…”.", waits: "When something comes about", hourly: minute => `Every hour at minute ${minute}`, agentOf: maker => `${maker}, without a companion`,
+    nobody: "The companion who did it is not here any more", rests: name => `${name} is resting and will not do it`, gone: "The conversation of that time is not here any more", often: "This often, your limits are used up fast.",
+    cannot: { noTime: "Choose a time", noDays: "Choose a day at least", past: "That time has passed", far: "No more than 360 days ahead", minutes: "Several times a day have to share their minute, such as 9:00 and 18:00", hours: "From one full hour to a later one", every: "Every 5, 6, 10, 12, 15, 20 or 30 minutes, or full hours", lastDay: "“The last day” cannot be kept. Choose the 28th" },
   },
   offer: { watches: "Watches", does: "Does", reports: "Tells you", times: "Would keep times", maker: "Whose agent", take: "Have them in", came: name => `${name} is here`, speak: "Say something", look: "Their settings", gone: "They were here, and were removed since", nobody: "Whoever proposed them is not here any more", taken: name => `There is a ${name} already. Give that one another name first` },
   work: { states: { planned: "Planned", working: "Under way", waiting: "Waiting for something outside", needs_you: "Waiting for you", done: "Done", canceled: "Called off" } },

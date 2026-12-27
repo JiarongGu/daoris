@@ -23,6 +23,7 @@ import { Inbox } from "./places/Inbox.tsx";
 import { Members } from "./places/Members.tsx";
 import { Settings } from "./places/Settings.tsx";
 import { Talk } from "./places/Talk.tsx";
+import { Times } from "./places/Times.tsx";
 
 const same = (one: Stop, other: Stop) => JSON.stringify(one) === JSON.stringify(other);
 /** The edits of the page's own menu are done where the person was writing before they opened it. */
@@ -46,11 +47,11 @@ function Bar({ trail, step, help }: { trail: { stops: Stop[]; at: number }; step
     { id: "edit", label: say.menu.edit, entries: [...(["undo", "redo", "cut", "copy", "paste", "selectAll"] as const).map((id, at) => ({ id, label: say.menu[id], shortcut: ["Mod+Z", "Mod+Shift+Z", "Mod+X", "Mod+C", "Mod+V", "Mod+A"][at], onSelect: edits(id) })), { type: "separator" }, { id: "search", label: say.nav.search, shortcut: "Mod+K", onSelect: desk.search }] },
     { id: "view", label: say.menu.view, entries: [{ id: "back", label: say.menu.back, shortcut: "Alt+Left", disabled: !desk.back, onSelect: desk.back }, { id: "forward", label: say.menu.forward, shortcut: "Alt+Right", disabled: !desk.forward, onSelect: desk.forward }, { type: "separator" },
       { id: "list", label: say.menu.list, shortcut: "Mod+B", checked: sidebar.open, onSelect: sidebar.toggle }, { id: "beside", label: say.menu.beside, shortcut: "Mod+Shift+B", checked: inspector.open, disabled: at.to !== "room", onSelect: inspector.toggle }, { type: "separator" },
-      { id: "home", label: say.nav.home, onSelect: () => go({ to: "home" }) }, { id: "inbox", label: say.nav.inbox, onSelect: () => go({ to: "inbox" }) }, { id: "members", label: say.nav.members, onSelect: () => go({ to: "members" }) }] },
+      { id: "home", label: say.nav.home, onSelect: () => go({ to: "home" }) }, { id: "inbox", label: say.nav.inbox, onSelect: () => go({ to: "inbox" }) }, { id: "times", label: say.nav.times, onSelect: () => go({ to: "times" }) }, { id: "members", label: say.nav.members, onSelect: () => go({ to: "members" }) }] },
     { id: "help", label: say.menu.help, entries: [{ id: "intro", label: say.menu.intro, onSelect: () => help("intro") }, { id: "keys", label: say.menu.keys, shortcut: "F1", onSelect: () => help("keys") }] },
   ];
   // The settings bring a list of their own, as wide as the sidebar it takes the place of: see `.sheet`.
-  return <TitleBar className="caption" platform={bridge.platform === "darwin" ? "mac" : "web"} side={at.to === "settings" && !sidebar.over ? "var(--du-nav-sidebar)" : undefined} title={at.to === "inbox" || at.to === "members" ? say.nav[at.to] : undefined} start={<>
+  return <TitleBar className="caption" platform={bridge.platform === "darwin" ? "mac" : "web"} side={at.to === "settings" && !sidebar.over ? "var(--du-nav-sidebar)" : undefined} title={at.to === "inbox" || at.to === "times" || at.to === "members" ? say.nav[at.to] : undefined} start={<>
     <Menu open={listed} onOpenChange={list} label={say.menu.all} trigger={<IconButton size="sm" icon="menu" label={say.menu.all} shortcut="F10" hintSide="bottom" />} entries={menus} />
     <IconButton size="sm" icon="panelLeft" label={sidebar.open ? say.nav.hideList : say.nav.showList} shortcut="Mod+B" hintSide="bottom" disabled={at.to === "settings"} onClick={sidebar.toggle} />
     <span className="caption-ways"><HistoryButtons places={trail.stops.map((stop, at) => ({ id: `${at}`, label: names(stop), icon: stop.to === "room" ? "chat" : undefined }))} index={trail.at} onNavigate={step} /></span>
@@ -111,7 +112,7 @@ function Place({ at, room, entries, flow }: { at: Stop; room: Room | undefined; 
   const say = useSay();
   const page = (children: ReactNode) => <div className="page"><Stack className="column" gap={6}>{children}</Stack></div>;
   if (at.to === "room") return room ? <Talk key={room.id} room={room} entries={entries} flow={flow} entry={at.entry} /> : <Center><Empty title={say.people.none} /></Center>;
-  return at.to === "inbox" ? page(<Inbox />) : at.to === "members" ? page(<Members />) : at.to === "settings" ? <Settings section={at.section} id={at.id} account={at.account} /> : <Home key={at.to} fresh={at.to === "start"} />;
+  return at.to === "inbox" ? page(<Inbox />) : at.to === "times" ? page(<Times />) : at.to === "members" ? page(<Members />) : at.to === "settings" ? <Settings section={at.section} id={at.id} account={at.account} /> : <Home key={at.to} fresh={at.to === "start"} />;
 }
 
 /** The keys that work everywhere. They are the window's commands, so the search and the help name them too. */
@@ -120,7 +121,7 @@ function Keys({ help, layout }: { help: (what: "keys") => void; /** Gives the la
   useEffect(() => { layout.current = view; }, [layout, view]);
   useCommands(useMemo((): Command[] => [
     { id: "start", title: say.nav.start, group: say.find.places, icon: "edit", shortcut: "Mod+N", run: () => go({ to: "start" }) }, { id: "home", title: say.nav.home, group: say.find.places, icon: "home", run: () => go({ to: "home" }) },
-    { id: "inbox", title: say.nav.inbox, group: say.find.places, icon: "bell", run: () => go({ to: "inbox" }) }, { id: "members", title: say.nav.members, group: say.find.places, icon: "person", run: () => go({ to: "members" }) },
+    { id: "inbox", title: say.nav.inbox, group: say.find.places, icon: "bell", run: () => go({ to: "inbox" }) }, { id: "times", title: say.nav.times, group: say.find.places, icon: "clock", run: () => go({ to: "times" }) }, { id: "members", title: say.nav.members, group: say.find.places, icon: "person", run: () => go({ to: "members" }) },
     { id: "settings", title: say.nav.settings, group: say.find.places, icon: "sliders", shortcut: "Mod+,", run: () => go({ to: "settings" }) }, { id: "accounts", title: say.nav.accounts, group: say.find.places, icon: "key", run: () => go({ to: "settings", section: "accounts" }) }, { id: "usage", title: say.settings.usage, group: say.find.places, icon: "chart", run: () => go({ to: "settings", section: "usage" }) },
     { id: "folder", title: say.menu.folder, icon: "folderOpen", shortcut: "Mod+O", run: openFolder }, { id: "search", title: say.nav.search, hidden: true, shortcut: "Mod+K", run: search },
     { id: "back", title: say.menu.back, hidden: true, shortcut: "Alt+Left", run: () => back?.() }, { id: "forward", title: say.menu.forward, hidden: true, shortcut: "Alt+Right", run: () => forward?.() },

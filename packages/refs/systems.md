@@ -37,7 +37,7 @@ Orca 的后台整个打包进来，用它自己的 `backend/core-runtime.ts` 起
 | 有哪些模型 | `native-chat/agent-model-catalog/`，随会话主机 | 启动各家的程序去问，记住答案，按账号分开，下次打开先给上次的。没读到就隔 30 秒、一分钟地往后歇，人按重新读取时不歇。答的那一份从哪来，它自己说：`origin` 是 `unknown` 就是没读到。有几家只说得出正在跑的那一个模型有哪几档力度，带着 `selectedModel` 问，它就为那一个再去看。力度谁轻谁重用它的 `effort-level-order.ts`。窗口等着读完，用它的 `joinHostModelListingWait`。DeepSeek harness 列的是它自己的 agent 能调用的，不问别家的 | 在用 |
 | 排着的话 | `native-chat/agent-session-wire/delivery/` | 干活时说的先排着，停下、失败或重启后还没送的退回给人。会议室里的由它的群聊管 | 在用 |
 | 技能 | `skills/discovery/skill-native-discovery.ts` | 认得各家的技能目录 | 能打包 |
-| 定时 | `automations/automation-service.ts` | 随后台一起来，伙伴用 `orca` 命令能给自己约时间。窗口里还没有放。DeepSeek harness 的要先备好四个 Cordis 服务 | 能打包 |
+| 定时 | `automations/automation-service.ts` | 随后台一起来，伙伴用 `orca` 命令能给自己约时间，窗口的“定时”一页看、停、改、删、现在就跑。下一次在几点也问它的 `nextAutomationOccurrenceAfter`，不另算。它认 cron 和几种重复规则，一天几个时刻的分钟得一样。DeepSeek harness 的要先备好四个 Cordis 服务 | 在用 |
 | 搜索对话 | `ai-vault-search/session-search-in-process-service.ts` | 能搜各家 agent 留下的对话。DeepSeek harness 的搜索还在实验，是给 agent 用的工具 | 能打包 |
 | 给对话起名字 | `runtime/agent-session/naming/` | 照会话的账号另外启动一次那一家的程序，只为起名。道衍只多说一句：用第一句话的语言 | 在用 |
 | 换模型、力度、许可 | 随会话主机；提示在 `../shared/native-chat/transcript/notices/agent-permission-next-message-notice.ts` | 会话开着就能换，不用重开。正在做的一轮照原来的做完，它在会话里留一条提示，道衍的窗口认出来照着显示。DeepSeek harness 的只管它自己的 agent | 在用 |

@@ -17,7 +17,8 @@ const { entriesOf } = await load("talk"), { madeIn } = await load("results"), { 
 
 const seat = { id: "w", session: "w", name: "Writer", maker: "one", folder: "D:/work" }, checker = { id: "c", session: "c", companion: "c", name: "Checker", maker: "two", folder: "D:/work" };
 const people = { me: { id: "me", name: "You", kind: "person" }, seat: ({ name, maker, companion }: { name: string; maker?: string; companion?: string }) => (known[`${name}/${maker}`] ??= { id: companion ? `companion/${companion}` : name, name, maker }) }, known: Record<string, object> = {};
-const say = { cast: { permissions: { ask: ["Asks every time"] } }, talk: { notes: [], failed: "It came to nothing.", helper: "A helper", cameFrom: (who: string) => `From ${who}`, came: "By itself", inFolder: (path: string) => `In ${path}`, room: "A room", unchanged: (why: string) => `Nobody chosen: ${why}`, switched: (from: string, to: string) => `${from} -> ${to}`, facts: { input: "in", cached: "cached", output: "out" }, fromNext: (mode: string) => `From your next words: ${mode}`, noAuto: (maker: string) => `${maker} asks every time` }, run: { efforts: { high: "High" } }, leave: { line: { command: (what: string) => `Run ${what}`, edit: (what: string) => `Change ${what}`, read: (what: string) => `Read ${what}` }, answers: { Allow: "Yes" } } };
+const kept = { and: "; ", due: (name: string) => `Time for ${name}`, time: (name: string, isNew: boolean) => `${isNew ? "New" : "Changed"} time: ${name}`, came: (name: string, isDone: boolean, what: string) => `${name} ${isDone ? "done" : "not done"}: ${what}`, tool: (name: string) => `Tool ${name}`, stands: (title: string, to: string) => `${title}: ${to}`, short: (before: number, after: number) => `Shorter: ${before} to ${after}` };
+const say = { cast: { permissions: { ask: ["Asks every time"] } }, work: { states: { working: "Under way" } }, talk: { kept, commands: { compact: "Put it in short" }, notes: [], failed: "It came to nothing.", helper: "A helper", cameFrom: (who: string) => `From ${who}`, came: "By itself", inFolder: (path: string) => `In ${path}`, room: "A room", unchanged: (why: string) => `Nobody chosen: ${why}`, switched: (from: string, to: string) => `${from} -> ${to}`, facts: { input: "in", cached: "cached", output: "out" }, fromNext: (mode: string) => `From your next words: ${mode}`, noAuto: (maker: string) => `${maker} asks every time` }, run: { efforts: { high: "High" } }, leave: { line: { command: (what: string) => `Run ${what}`, edit: (what: string) => `Change ${what}`, read: (what: string) => `Read ${what}` }, answers: { Allow: "Yes" } } };
 
 let sequence = 0;
 /** A row in a turn of the agent's, and the row of the turn itself. */
@@ -60,6 +61,29 @@ test("a companion who has nothing to say says nothing, also while that is still 
   assert.deepEqual(told(read(rows("NO_REPLY"), who)), ["Ann: I have it."]);
   assert.deepEqual(told(read(rows("NO_R"), who)), ["Ann: I have it."]);
   assert.deepEqual(told(read(rows("NO_REPLY"), { since: 110 })), ["Writer: I have it.\n\nNO_REPLY", "Writer: NO_REPLY…"], "to anybody else it is a word as any other");
+});
+
+test("nothing that Orca wrote into a conversation is left out in silence, and what it asked by itself is not told as the person's", () => {
+  const is = (body: object) => body as unknown as ItemBody, offer = { botId: "ann", offerId: "1", proposal: { name: "Kai", purpose: "Looks after the garden" } };
+  const entries = read([turn("a", 110), row("a", 111, asked("Every morning at nine.")),
+    row("a", 120, is({ kind: "automation-saved", change: "created", automation: { id: "t", name: "Morning" } })), row("a", 121, is({ kind: "bot-item-note", by: "bot", entries: [{ uid: "u", title: "Book the hall", event: "status", status: "working" }] })), row("a", 122, is({ kind: "tool-added", botId: "ann", tool: { name: "maps", detail: "" } })),
+    row("a", 123, is({ kind: "status", text: "Ann suggests a new bot", presentation: "bot-create-offer", botCreateOffer: offer })), row("a", 124, is({ kind: "status", text: "Something new of Orca's", presentation: "not-known-here" })), row("a", 125, is({ kind: "status", text: "1. Look\n2. Do", presentation: "plan-document" })),
+    turn("b", 300), row("b", 301, asked("/compact", { command: { name: "compact", idle: true } })), row("b", 302, is({ kind: "status", text: "Context compacted", presentation: "compaction", compaction: { tokensBefore: 9, tokensAfter: 2 } })),
+    turn("c", 400), row("c", 401, asked("Water them.", { automationRun: { automation: { name: "Morning" } } })), row("c", 402, words("Done."))]);
+  assert.deepEqual(told(entries), ["You: Every morning at nine.", "New time: Morning", "Book the hall: Under way", "Tool maps", "custom", "Something new of Orca's", "Writer: 1. Look\n2. Do", "Writer done", "Shorter: 9 to 2", "Time for Morning", "Writer: Done.", "Writer done"]);
+});
+
+test("a time that the person chooses is kept as Orca can keep it and read back as they chose it, and what it cannot keep is said", async () => {
+  const { keptAs, nextOf, ruleOf } = await load("times"), cannot = { minutes: "one minute for all", every: "not so often", past: "gone", lastDay: "no last day" }, words = { times: { cannot, waits: "waits", hourly: String } }, zone = "Europe/Zurich", now = Date.UTC(2026, 11, 28, 12);
+  for (const rule of [
+    { kind: "daily", times: ["09:00"], weekdays: [1, 2, 3, 4, 5] }, { kind: "daily", times: ["07:30", "18:30"] }, { kind: "monthly", days: [1, 15], times: ["08:00"] },
+    { kind: "interval", minutes: 15, from: "09:00", until: "18:00", weekdays: [6, 0].sort() }, { kind: "interval", minutes: 60 }, { kind: "interval", minutes: 120, from: "08:00", until: "20:00" }, { kind: "once", at: "2027-01-03T10:00" },
+  ]) { const kept = keptAs(rule, zone, words, now); assert.deepEqual(ruleOf({ ...kept, timezone: zone }, words), rule, JSON.stringify(kept)); }
+  const why = (rule: object) => keptAs(rule, zone, words, now).error;
+  assert.deepEqual([why({ kind: "daily", times: ["09:00", "18:30"] }), why({ kind: "interval", minutes: 45 }), why({ kind: "once", at: "2026-12-28T12:00" }), why({ kind: "monthly", days: [-1], times: ["08:00"] })], Object.values(cannot));
+  assert.deepEqual(nextOf({ rrule: "0 9 * * 1-5", timezone: zone }, 2, now).map((at: number) => new Date(at).toISOString()), ["2026-12-29T08:00:00.000Z", "2026-12-30T08:00:00.000Z"]);
+  assert.deepEqual(ruleOf({ rrule: "FREQ=WEEKLY;BYDAY=MO,TU;BYHOUR=7;BYMINUTE=5" }, words), { kind: "daily", times: ["07:05"], weekdays: [1, 2] }, "as a companion keeps one");
+  assert.deepEqual(ruleOf({ rrule: "0 9 1 6 *" }, words), { kind: "other", said: "0 9 1 6 *" });
 });
 
 test("while more is written, what stands above it stays the very same", () => {
@@ -197,7 +221,7 @@ test("models that take long to be read are waited for, and where nothing came of
 test("models are those of the account in use, whatever is still on its way, and what was read before goes on beside why nothing came of it since", async () => {
   const { readModels, now } = await load("store"), { choicesOf, readingOf } = await load("running"), asked: { params: object; answer(list: object): void }[] = [];
   const list = (id: string, more = {}) => ({ models: [{ id, label: id, isDefault: true }], ...more }), use = (accountId: string) => notify("accounts.event", { makers: [{ agent: "claude", accounts: [{ accountId, email: accountId, selected: true }] }] });
-  host.call = (name, params) => name === "makers.models" ? new Promise(answer => asked.push({ params, answer })) : Promise.resolve(name === "accounts.subscribe" ? now().accounts : name === "project.list" ? { projects: [] } : name === "orca.call" ? { groups: [] } : []);
+  host.call = (name, params) => name === "makers.models" ? new Promise(answer => asked.push({ params, answer })) : Promise.resolve(name === "accounts.subscribe" ? now().accounts : name === "project.list" ? { projects: [] } : name === "orca.call" ? { groups: [], automations: [] } : []);
   const said = async (answer: object) => { asked.at(-1)!.answer(answer); await new Promise(next => setTimeout(next, 0)); return [now().models.claude?.map(({ id }: { id: string }) => id), now().readings.claude]; };
   use("first");
   readModels("claude", true);

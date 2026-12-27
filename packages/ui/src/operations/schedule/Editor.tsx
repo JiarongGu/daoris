@@ -22,7 +22,7 @@ export interface ScheduleDraft {
   zone: string;
   who?: string;
   place?: string;
-  overlap: Overlap;
+  overlap?: Overlap;
   missed: Missed;
 }
 
@@ -35,7 +35,7 @@ export interface RuleFieldProps extends RootProps {
   disabled?: boolean;
 }
 
-type Kind = Exclude<ScheduleRule["kind"], "manual">;
+type Kind = Exclude<ScheduleRule["kind"], "manual" | "other">;
 
 /** 什么时候跑。换一种方式再换回来，刚才填的还在。 */
 export function RuleField({ value, onChange, zone, events, disabled, className, style, ref }: RuleFieldProps) {
@@ -50,7 +50,7 @@ export function RuleField({ value, onChange, zone, events, disabled, className, 
     }
   };
   const swap = (kind: Kind) => {
-    if (value.kind !== "manual") kept.current[value.kind] = value;
+    if (value.kind !== "manual" && value.kind !== "other") kept.current[value.kind] = value;
     onChange(kept.current[kind] ?? fresh(kind));
   };
   const kinds = (["daily", "interval", "monthly", "once", "event"] as const).filter((kind) => kind !== "event" || events?.length);
@@ -68,7 +68,8 @@ export function RuleField({ value, onChange, zone, events, disabled, className, 
   };
   return (
     <div style={style} ref={ref} className={cx("du-operations du-operations-rule", className)}>
-      <Segmented<Kind> block aria-label={w.when} value={value.kind === "manual" ? "daily" : value.kind} disabled={disabled} onChange={swap} options={kinds.map((kind) => ({ value: kind, label: w.kinds[kind] }))} />
+      <Segmented<Kind | ""> block aria-label={w.when} value={value.kind === "manual" ? "daily" : value.kind === "other" ? "" : value.kind} disabled={disabled} onChange={(kind) => { if (kind) swap(kind); }} options={kinds.map((kind) => ({ value: kind, label: w.kinds[kind] }))} />
+      {value.kind === "other" && <div className="du-operations-rule-line"><span>{value.said}</span></div>}
       {value.kind === "interval" && (
         <div className="du-operations-rule-line">
           <span>{w.every}</span><NumberField aria-label={w.minutes} value={value.minutes} min={5} max={1440} step={5} disabled={disabled} onChange={(minutes: number | null) => onChange({ ...value, minutes: minutes ?? 0 })} /><span>{w.minutesUnit}</span>
@@ -118,6 +119,8 @@ export interface ScheduleEditorProps extends RootProps<HTMLFormElement> {
   zones?: readonly string[];
   /** 这条规则接下来在哪几刻跑、说不说得通。写的时候就会问。 */
   check?: (rule: ScheduleRule, zone: string) => RuleCheck;
+  /** 上次还没跑完时可以怎么办。给空的就不问，由宿主照它自己的来。 */
+  overlaps?: readonly Overlap[];
   onSave: (draft: ScheduleDraft) => Handled;
   onCancel?: () => void;
   /** 内容有没有改过。关掉窗口前要不要问，由外面决定。 */
@@ -128,7 +131,7 @@ export interface ScheduleEditorProps extends RootProps<HTMLFormElement> {
 
 const usual = ["Asia/Shanghai", "Asia/Tokyo", "Asia/Singapore", "Australia/Sydney", "Europe/London", "Europe/Berlin", "America/New_York", "America/Los_Angeles", "UTC"];
 
-export function ScheduleEditor({ value, agents = [], places = [], events, zones, check, onSave, onCancel, onDirtyChange, footer, className, style, ref }: ScheduleEditorProps) {
+export function ScheduleEditor({ value, agents = [], places = [], events, zones, check, overlaps = ["skip", "queue", "replace"], onSave, onCancel, onDirtyChange, footer, className, style, ref }: ScheduleEditorProps) {
   const { words, zone: here, locale } = useOperationsSettings(), w = words.schedule, act = useAct(), now = useClock(), form = useRef<HTMLFormElement>(null), id = useId();
   const outer = useMergedRef(form, ref);
   const [draft, setDraft] = useState<ScheduleDraft>(() => ({
@@ -168,7 +171,7 @@ export function ScheduleEditor({ value, agents = [], places = [], events, zones,
       <div className="du-operations-pair">
         {agents.length > 0 && <Field label={w.who}><Select value={draft.who ?? null} onSelect={(one) => set({ who: one.value })} options={agents.map((one) => ({ value: one.id, label: one.name, ...(one.model ? { description: one.model } : {}) }))} /></Field>}
         {places.length > 0 && <Field label={w.where}><Select value={draft.place ?? null} onSelect={(one) => set({ place: one.value })} options={places.map((one) => ({ value: one.id, label: one.name, ...(one.blocked ? { disabled: one.blocked } : {}) }))} /></Field>}
-        <Field label={w.overlap}><Select<Overlap> value={draft.overlap} onSelect={(one) => set({ overlap: one.value })} options={(["skip", "queue", "replace"] as const).map((one) => ({ value: one, label: w.overlaps[one] }))} /></Field>
+        {overlaps.length > 0 && <Field label={w.overlap}><Select<Overlap> value={draft.overlap ?? overlaps[0]!} onSelect={(one) => set({ overlap: one.value })} options={overlaps.map((one) => ({ value: one, label: w.overlaps[one] }))} /></Field>}
         <Field label={w.missed}><Select<Missed> value={draft.missed} onSelect={(one) => set({ missed: one.value })} options={(["run-once", "skip"] as const).map((one) => ({ value: one, label: w.misses[one] }))} /></Field>
       </div>
       <Problem>{act.error}</Problem>

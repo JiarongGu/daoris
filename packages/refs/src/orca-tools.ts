@@ -40,5 +40,8 @@ export { joinHostModelListingWait } from '../../../refs/orca/src/shared/agent-se
 export { usesModelSpecificAcpEfforts } from '../../../refs/orca/src/shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 /** How hard an agent can think, from the least to the most, whichever way round its maker says it, and which levels have such a place at all. */
 export { KNOWN_EFFORT_LEVELS, orderEffortLevels } from '../../../refs/orca/src/shared/agent-session/options/view/effort-level-order'
+/** When a time that is kept comes round, read from what it is kept as, and the next one after some moment. */
+export { parseSchedule } from '../../../refs/orca/src/shared/automations/scheduling/automation-schedule-parsing'
+export { nextAutomationOccurrenceAfter } from '../../../refs/orca/src/shared/automations/scheduling/automation-schedule-occurrences'
 /** A model by the name people know it by, out of what its maker's program calls it. */
 export { unlistedModelLabel as modelName } from '../../../refs/orca/src/shared/agent-session/options/model-catalog/model-id-label'

@@ -12,6 +12,8 @@ export type ScheduleRule =
   | { kind: "monthly"; days: readonly number[]; times: readonly TimeText[] }
   /** 等某件事发生。event 由宿主认，label 给人看。 */
   | { kind: "event"; event: string; label: string }
+  /** 宿主认得、这里写不出来的，照宿主的说法原样写。 */
+  | { kind: "other"; said: string }
   | { kind: "manual" };
 
 /** 宿主对一条规则的回答。 */

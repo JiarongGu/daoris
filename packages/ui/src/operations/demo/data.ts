@@ -87,7 +87,7 @@ const past = (at: number, step: number, states: readonly ScheduleOutcome["state"
 const at = (now: number, days: number, time: string, zone = "Asia/Shanghai") => toInstant(joinDateTime(addDays(todayIn(zone, now), days), time), zone);
 /** 假的回答：不管规则怎么写，都说接下来五天各跑一次。 */
 export const checkRule = (now: number) => (rule: ScheduleRule, zone: string): RuleCheck => {
-  if (rule.kind === "event" || rule.kind === "manual") return {};
+  if (rule.kind === "event" || rule.kind === "manual" || rule.kind === "other") return {};
   if ("weekdays" in rule && rule.weekdays?.length === 0 || rule.kind === "monthly" && !rule.days.length) return { error: "至少选一天" };
   if ("times" in rule && !rule.times.length) return { error: "至少要有一个时刻" };
   const time = "times" in rule ? rule.times[0]! : rule.kind === "interval" ? rule.from ?? "00:00" : rule.at.slice(11) || "09:00";

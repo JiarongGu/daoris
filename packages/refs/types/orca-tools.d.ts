@@ -49,4 +49,11 @@ export declare const KNOWN_EFFORT_LEVELS: readonly string[]
 /** One it does not know stays in its place among the others, and `default` goes last. */
 export declare function orderEffortLevels<Level extends { value: string }>(levels: readonly Level[]): Level[]
 
+/** Throws for what is neither five fields of cron nor a rule it knows. */
+export declare function parseSchedule(schedule: string):
+  | { kind: 'rrule'; freq: 'HOURLY' | 'DAILY' | 'WEEKLY'; byDay: string[]; byHour: number; byMinute: number }
+  | { kind: 'cron'; minutes: Set<number>; hours: Set<number>; daysOfMonth: Set<number>; months: Set<number>; daysOfWeek: Set<number>; dayOfMonthRestricted: boolean; dayOfWeekRestricted: boolean }
+/** Hours and days are those of `timezone`. Throws where there is none within a few years. */
+export declare function nextAutomationOccurrenceAfter(schedule: string, from: number, after: number, timezone?: string): number
+
 export declare function modelName(agent: string, model: string): string
