@@ -44,10 +44,11 @@ describe('accounts are signed in to, named, put in order and taken out', { concu
     assert.deepEqual(await accountsOf(second, agent), [['work', agent !== 'claude']])
     await add(second, at, agent, TWO, two)
     assert.deepEqual(await accountsOf(second, agent), [['work', true]])
+    // Orca asks for the limits by itself once somebody is signed in, and Codex's program has to be started for that first.
+    const reached = () => lines(at('watch.jsonl')).flatMap(({ refused }) => refused?.resource ?? [])
+    await until('the maker to be asked for the limits', () => reached().length)
     await second.close()
-
-    const reached = lines(at('watch.jsonl')).flatMap(({ refused }) => refused?.resource ?? [])
-    assert.deepEqual([...new Set(reached)], [{ claude: 'api.anthropic.com', codex: 'chatgpt.com' }[agent]], 'only the maker is asked, for its limits')
+    assert.deepEqual([...new Set(reached())], [{ claude: 'api.anthropic.com', codex: 'chatgpt.com' }[agent]], 'only the maker is asked, for its limits')
   })
 })
 

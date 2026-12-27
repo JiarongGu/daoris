@@ -1,6 +1,8 @@
 // Stands in for how a helper is started, for as long as it takes to ask whose agent it is to be. Everything else about helpers is Orca's.
 import { defineOrchestrationMethod, type OrchestrationMethodAccess } from '../../../refs/orca/src/main/runtime/rpc/methods/orchestration/access/orchestration-method-access'
 import * as theirs from '../../../refs/orca/src/main/runtime/rpc/methods/orchestration/worker/worker-start-method'
+import { getStructuredAgentSessionHost } from '../../../refs/orca/src/main/native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { setTimeout as delay } from 'node:timers/promises'
 import { arranging } from '../src/arranging'
 import { onceItBegins } from './helper-begins'
 
@@ -10,6 +12,15 @@ export * from '../../../refs/orca/src/main/runtime/rpc/methods/orchestration/wor
 let makers: () => readonly string[] = () => []
 export function setHelpers(who: typeof makers): void {
   makers = who
+}
+
+/** Whether the helper of a dispatch is there, once that is known. Orca takes a conversation for one at work as soon as words wait in it, and writes its
+ *  helper down as begun then, also while its agent is still starting. */
+async function isThere({ runtime }: Pick<Context, 'runtime'>, dispatchId: string): Promise<boolean> {
+  const session = runtime.getOrchestrationDb().dispatches.getDispatchContextById(dispatchId)?.assignee_orca_session_id, host = getStructuredAgentSessionHost()
+  if (!session || !host) return true
+  while (host.reads.agentStarting(session)) await delay(200, undefined, { ref: false })
+  return host.agentRunning(session)
 }
 
 type Asked = Parameters<typeof theirs.startWorker>[0]
@@ -22,9 +33,11 @@ async function arranged(asked: Asked, { orchestrationCaller: caller, runtime }: 
   const usual = agent ? [agent] : [], said = { kind: 'work' as const, place: from, from, text: spec ?? '', named: agent !== undefined, among: makers() }, [to] = arranging.choose(said, usual)
   const started = await start(to === agent || to === undefined ? asked : ({ ...asked, agent: to } as Asked))
   const { state, dispatchId } = started as { state?: string; dispatchId?: string }, tell = () => arranging.tell(said, to === undefined ? [] : [to])
+  const begun = () => void isThere({ runtime }, dispatchId!).then((is) => is && tell(), (error: unknown) => console.error('whether a helper began is not known', error))
+  if (state === 'ready') tell()
   // It can have begun while this was on its way back.
-  if (state === 'ready' || (dispatchId && runtime.getOrchestrationDb().workerDispatches.getWorkerDispatch(dispatchId)?.state === 'ready')) tell()
-  else if (state !== 'failed' && dispatchId) onceItBegins(dispatchId, tell)
+  else if (dispatchId && runtime.getOrchestrationDb().workerDispatches.getWorkerDispatch(dispatchId)?.state === 'ready') begun()
+  else if (state !== 'failed' && dispatchId) onceItBegins(dispatchId, begun)
   return started
 }
 

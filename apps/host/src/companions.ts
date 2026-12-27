@@ -68,7 +68,8 @@ export function openCompanions({ memories, settings, orca }: { memories: Memorie
   }
   let welcoming = Promise.resolve()
   /** Looking around by themselves spends what the person pays for, so nobody does until the person wants it, and what tools the person added is there
-   *  for all of them. Orca has both the other way round. It is said once of everybody, however they came to be here, and is the person's from then on. */
+   *  for all of them. Orca has both the other way round. It is said once of everybody, however they came to be here, and is the person's from then on.
+   *  Whoever makes somebody new waits for it: their tools change by it, and Orca starts whoever is in a conversation already once more for that. */
   const welcome = () => (welcoming = welcoming.then(async () => {
     for (const { id, lookAround } of bots()) {
       if (settings.now.welcomed.includes(id)) continue
@@ -85,6 +86,8 @@ export function openCompanions({ memories, settings, orca }: { memories: Memorie
       await welcome()
       return orca().follow('runtime.clientEvents.subscribe', {}, ({ type, kinds }) => { if (type === 'botsChanged' && (!kinds || kinds.includes('bot'))) void welcome() })
     },
+    /** Settles once whoever is there has been given what everybody begins with. */
+    welcomed: welcome,
     /** Everybody there is, as the person knows them. */
     list: () =>
       Promise.all(bots().map(async (bot) => {
@@ -102,6 +105,7 @@ export function openCompanions({ memories, settings, orca }: { memories: Memorie
       const launch = launchOf(model, effort)
       // Without the last, Orca has them say hello by themselves right away.
       const { bot } = await orca().call('bots.create', { name, ...(maker ? { agent: maker } : {}), ...(launch ? { launch } : {}), ...(permissions ? { permissionMode: permissions } : {}), takingOver: true })
+      await welcome()
       await shape(bot, more)
       return { id: bot.id as string }
     },

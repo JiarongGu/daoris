@@ -51,7 +51,11 @@ export function actionsOf({ orca, places, accounts, companions, projects, arrang
   let accountsFollowed = () => {}
   return {
     /** Something Orca's own window can ask, by the name it has there. */
-    'orca.call': ({ method, params }: { method: string; params?: unknown }): Promise<any> => orca.call(method, params),
+    async 'orca.call'({ method, params }: { method: string; params?: unknown }): Promise<any> {
+      const answer = await orca.call(method, params)
+      if (method === 'bots.create') await companions.welcomed()
+      return answer
+    },
     /** Something that changes a conversation. */
     'orca.act'({ method, sessionId, fields }: { method: string; sessionId: string; fields?: Record<string, unknown> }): Promise<any> {
       const said = method === 'agentSession.send' ? (fields?.body as { blocks: { text?: string }[] }).blocks.map(({ text }) => text ?? '').join('\n') : undefined

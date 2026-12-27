@@ -10,6 +10,8 @@ import { lines, openHost, place, textOf, until } from './host.ts'
 type Host = Awaited<ReturnType<typeof openHost>>
 const played = (at: (...path: string[]) => string, more: Record<string, string> = {}) => ({ STAND_IN_SCRIPT: join(import.meta.dirname, 'acts.mjs'), STAND_IN_LOG: at('acts.jsonl'), ...more })
 const answered = (host: Host, sessionId: string, text: string) => until(`"${text}"`, () => host.find('message', (item) => item.sessionId === sessionId && item.body.role === 'assistant' && textOf(item).includes(text)))
+/** An answer is there a moment before its turn is over, and until then a companion is busy. */
+const isDone = (host: Host, sessionId: string) => until('the turn to be over', () => host.statuses.get(sessionId)?.status === 'idle')
 const pageOf = (at: (...path: string[]) => string) => at('data', 'state', 'bots', 'ann', 'MEMORY.md')
 async function open(host: Host, botId: string): Promise<string> {
   const { sessionId } = await host.orca('bots.chat.open', { botId })
@@ -92,6 +94,7 @@ describe('a companion', { concurrency: true, timeout: 90_000 }, () => {
     const chat = await open(host, bot.id)
     await host.say(chat, 'We moved to Basel.')
     await answered(host, chat, 'claude heard: We moved to Basel.')
+    await isDone(host, chat)
     await host.orca('bots.tidyUp.now', { botId: bot.id })
     await until('the page to be put in order', () => readFileSync(page, 'utf8').includes('Basel'), 30_000)
     const { heard } = lines(at('acts.jsonl')).find((one) => one.heard.startsWith('It is night'))
