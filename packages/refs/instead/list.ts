@@ -47,6 +47,13 @@ export const INSTEAD: readonly Instead[] = [
     adds: ['setHelpers']
   },
   {
+    theirs: 'src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-outcome.ts',
+    ours: 'helper-begins.ts',
+    why: 'whoever listens is to hear of a helper once it is at work, and one that is slow to start is so only after Orca has answered',
+    only: /\/orchestration-db\.ts$/,
+    adds: ['onceItBegins']
+  },
+  {
     theirs: 'src/main/runtime/orchestration/turn-delivery/send-agent-turn.ts',
     ours: 'when-a-turn-begins.ts',
     why: 'the kernel says when a turn begins, and this is the one way in which any but the person begins one'

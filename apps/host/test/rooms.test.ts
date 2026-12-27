@@ -1,5 +1,6 @@
 // Several in a room: one hands work to the other and it comes back there, all of them stop, and the arrangement says who does it.
 import assert from 'node:assert/strict'
+import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -108,6 +109,31 @@ describe('a room', { concurrency: true, timeout: 90_000 }, () => {
     const { heard } = await until('Lou to be told', () => lines(at('acts.jsonl')).find((one) => one.heard?.endsWith('what did you hear?')))
     assert.match(heard, /Ann to Codex: The notice/)
     assert.doesNotMatch(heard, /Ann to Codex: The other notice/)
+    await host.close()
+  })
+
+  test('whoever listens hears of a helper once it has begun, however long it took to start, and not while it is starting', async (t) => {
+    const at = place('room-helper-late'), host = await openHost(t, at, { ...played(at), STAND_IN_HELD: at('held') })
+    await host.call('project.open', { path: at('workspace') })
+    for (const agent of ['claude', 'codex']) await addAccount(host, at, agent, 'one@example.invalid')
+    const add = async (name: string) => { const { id } = await host.call('companion.add', { name, maker: 'claude', nature: 'Calm.' }), { sessionId } = await host.orca('bots.chat.open', { botId: id }); await host.follow(sessionId); return { id, sessionId } }
+    const ann = await add('Ann'), lou = await add('Lou'), hears = async (words: string): Promise<string> => {
+      await host.say(lou.sessionId, words)
+      return (await until('Lou to be told', () => lines(at('acts.jsonl')).find((one) => one.heard?.endsWith(words)))).heard
+    }
+    await host.call('companion.listens', { companion: lou.id, to: 'all' })
+    await hears('hello')
+    await host.say(ann.sessionId, 'hello Ann')
+    await until('Ann to be there', () => lines(at('acts.jsonl')).find((one) => one.heard?.endsWith('hello Ann')))
+    writeFileSync(at('held'), '')
+    await host.say(ann.sessionId, 'RUN[orca orchestration worker-start --worktree name:workspace --agent codex --timeout-ms 1000 --task-title notice --spec "The late notice" --json]')
+    const { out } = await until('it to be starting', () => lines(at('acts.jsonl')).find(({ command }) => command?.includes('late notice')), 60_000)
+    assert.match(out, /"state": ?"(starting|outcome_unknown)"/)
+    assert.doesNotMatch(await hears('and now?'), /Ann to Codex: The late notice/)
+    rmSync(at('held'))
+    await until('the helper to be at it', () => lines(at('acts.jsonl')).find(({ cwd, heard }) => cwd === at('workspace') && heard?.includes('The late notice')), 30_000)
+    await delay(1_000)
+    assert.match(await hears('and then?'), /Ann to Codex: The late notice/)
     await host.close()
   })
 
