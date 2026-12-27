@@ -33,11 +33,16 @@ async function house(t: TestContext, name: string, isAsked = true) {
 
 type Host = Awaited<ReturnType<typeof openHost>>
 const seatOf = (seats: { id: number; name: string }[], name: string) => seats.find((seat) => seat.name === name)!.id
-const said = async (host: Host, room: number, text: RegExp) => {
-  for (;;) {
-    const found = (await host.call('room.read', { room })).said.find((one: any) => text.test(one.text))
+/** What was said in the room first that is like that. Where nothing is for so long, it fails with what there is in the room by then. */
+const said = async (host: Host, room: number, text: RegExp, ms = 30_000) => {
+  for (const deadline = Date.now() + ms; ; await new Promise((next) => setTimeout(next, 50))) {
+    const { said, seats } = await host.call('room.read', { room }), found = said.find((one: any) => text.test(one.text))
     if (found) return found
-    await new Promise((next) => setTimeout(next, 50))
+    if (Date.now() < deadline) continue
+    const nameOf = (id: number) => seats.find((seat: any) => seat.id === id)?.name ?? 'the person'
+    const there = said.map(({ from, text, stopped, failed, handed }: any) => `${nameOf(from)}: ${JSON.stringify(handed ?? text)}${stopped ? ' (stopped)' : failed ? ' (failed)' : ''}`)
+    const atWork = seats.filter(({ since }: any) => since).map(({ name, waits }: any) => `(${name} ${waits ? 'waits for an account' : 'is at work'})`)
+    throw new Error([`waited ${ms} ms for ${text}, and in the room there is`, ...there, ...atWork].join('\n  '))
   }
 }
 
@@ -785,7 +790,7 @@ describe('an account used up in the middle of a turn', { concurrency: true, time
     const second = await open()
     await until('it to be said again', () => waits(second)?.until === wanted.until)
     // Orca reads the limits once more before it goes on, up to half a minute after there is room.
-    await said(second, room, /Dinner on Saturday/)
+    await said(second, room, /Dinner on Saturday/, 60_000)
     assert.equal(log().filter(({ heard }) => /Write a notice/.test(heard)).length, 1, 'the agent is not told again')
     assert.ok(Date.now() >= free, 'not before there is room')
     assert.equal(waits(second), null)

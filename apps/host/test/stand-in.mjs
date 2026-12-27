@@ -144,6 +144,12 @@ const ask = (id, frame) =>
     send(frame)
   })
 let stop = () => {}
+/** What it is at. It drops that when it is stopped, or for words it is to hear at once. */
+let work = new AbortController()
+function drop() {
+  work.abort()
+  work = new AbortController()
+}
 
 const script = process.env.STAND_IN_SCRIPT && (await import(pathToFileURL(process.env.STAND_IN_SCRIPT).href)).default
 /** The MCP servers it was started with, by name: each an address and what to send along. */
@@ -159,22 +165,27 @@ async function callTool(name, input) {
   return (await response.json()).result.content[0].text
 }
 
-/** The one thing it does; `say` puts each step into the maker's words. */
-async function turn(heard, say) {
-  if (standing() === 'signed out') return say.signedOut()
+/** The one thing it does; `its` puts each step into the maker's words. Once it has dropped that, nothing more of it is written or asked,
+ *  and it is not what ends the turn: whatever it was dropped for does. */
+async function turn(heard, its) {
+  if (standing() === 'signed out') return its.signedOut()
+  const { signal } = work
+  const say = Object.fromEntries(Object.entries(its).map(([name, does]) => [name, (...what) => (signal.aborted ? new Promise(() => {}) : does.apply(its, what))]))
+  const stopped = new Promise((resolve) => (stop = () => (drop(), resolve({ isStopped: true }))))
   if (script) {
-    const stopped = new Promise((resolve) => (stop = () => resolve(false)))
     const text = heard.map((part) => part.text ?? '').join('')
-    if (tokensIn(say.all?.() ?? text) > holds()) return await delay(400), say.full()
     // It asks leave for each, as its maker does where nothing says that it need not.
-    const tool = (name, input, server = 'daoris') => say.use({ server, name, input }, () => (server === 'daoris' ? callTool(name, input) : 'looked up'))
+    const tool = (name, input, server = 'daoris') => say.use({ server, name, input }, () => (signal.aborted ? 'dropped' : server === 'daoris' ? callTool(name, input) : 'looked up'))
     // A picture is a part of its own, which each maker names in its own way.
     const pictures = heard.filter((part) => /image/i.test(part.type)).length
     const words = { agent, heard: text, pictures, model: report.model, effort: report.effort, mode: report.mode, folders: report.folders, leave: say.leave, plan: say.plan, look: say.look, piece: say.piece, whole: say.whole, tools: Object.keys(servers), usedUp: () => usedUpUntil() > Date.now(), write: say.write, mayRun: async (what) => (await say.ask({ command: what })) === 'allow', tool }
     words.mayWrite = async (...what) => (await say.askToWrite(...what)) === 'allow'
-    const how = await Promise.race([stopped, script(words).then((said) => (said?.failed || said?.usedUp ? said : true))])
-    if (how.usedUp) return say.usedUp(usedUpUntil())
-    return how.failed ? say.fail(how.failed) : say.end(how ? 'completed' : undefined)
+    const isTooLong = tokensIn(say.all?.() ?? text) > holds()
+    const { isStopped, isFull, usedUp, failed } = (await Promise.race([stopped, isTooLong ? delay(400, { isFull: true }) : script(words)])) ?? {}
+    if (isStopped) return its.end()
+    if (isFull) return say.full()
+    if (usedUp) return say.usedUp(usedUpUntil())
+    return failed ? say.fail(failed) : say.end('completed')
   }
   // As an agent leaves a server running.
   const own = process.env.STAND_IN_STAYS && spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' })
@@ -190,15 +201,17 @@ async function turn(heard, say) {
     if (begun) appendFileSync('job.txt', `finished ${begun}\n`)
     return say.end('completed')
   }
-  const stopped = new Promise((resolve) => (stop = resolve))
-  say.piece('First words')
-  while (process.env.STAND_IN_GO && !existsSync(process.env.STAND_IN_GO)) await delay(10)
-  say.piece(' and the rest.')
-  say.whole?.('First words and the rest.')
-  told({ answer: await (questions ? say.choose() : say.ask(order(heard))) })
-  await stopped
+  const goOn = async () => {
+    say.piece('First words')
+    while (process.env.STAND_IN_GO && !existsSync(process.env.STAND_IN_GO)) await delay(10)
+    say.piece(' and the rest.')
+    say.whole?.('First words and the rest.')
+    told({ answer: await (questions ? say.choose() : say.ask(order(heard))) })
+    return stopped
+  }
+  await Promise.race([stopped, goOn()])
   told({ stopped: true })
-  say.end()
+  its.end()
 }
 
 /** What it may do is an option of Copilot's conversation. The account here is one that has no `auto`. */
@@ -463,6 +476,7 @@ const codex = {
         }
       }
       readOn = () => {
+        if (steers.length) drop()
         for (const { clientUserMessageId, input } of steers.splice(0)) {
           read(`user-${randomUUID()}`, clientUserMessageId)
           void turn(input, say)
@@ -578,6 +592,7 @@ function claudeStandIn() {
   let line = Promise.resolve()
   const underWay = new Set()
   function cutOff() {
+    drop()
     line = Promise.resolve()
     for (const [at, end] of [...underWay].entries()) {
       end(at ? "The user doesn't want to take this action right now. STOP what you are doing and wait for the user to tell you how to proceed." : 'The tool call was interrupted before a result was received. It may or may not have completed on the server — verify before assuming it succeeded, and retry if needed.', true)

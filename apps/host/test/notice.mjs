@@ -8,13 +8,10 @@ const did = (what) => appendFileSync(process.env.STAND_IN_LOG, `${JSON.stringify
 
 const WHEN = { colleague: 'Kai', question: 'When do we eat?' }
 const FOR_TWELVE = { colleague: 'Kai', question: 'Is it enough for twelve?' }
-/** How often it was told something. It goes on with what it heard last. */
-let heardTimes = 0
 
 export default async function atWork(words) {
   const { agent, heard, model, effort, mode, folders, pictures, tools, usedUp, write, mayRun, tool } = words
   did({ agent, heard, model, effort, mode, folders, pictures, tools })
-  const time = ++heardTimes
   const cut = () => (did({ cut: heard }), write('Let me see.'), { usedUp: true })
   if (usedUp()) return cut()
   const last = heard.split('\n\n').at(-1)
@@ -71,8 +68,7 @@ export default async function atWork(words) {
     for (const _ of [1, 2]) await mayRun('taste --all')
     words.leave('oven --watch')
     did({ both: [await tool('ask_colleague', FOR_TWELVE)] })
-    if (time === heardTimes) return delay(60_000, undefined, { ref: false })
-    return
+    return delay(60_000, undefined, { ref: false })
   }
   if (/Where are you/.test(last)) return write('Half of it is there.')
   if (/Finish it/.test(last)) return write(/Is it enough for twelve\?/.test(heard) ? 'I go on as soon as Kai has answered.' : 'I have not asked anybody.')
@@ -107,7 +103,6 @@ export default async function atWork(words) {
     if (usedUp()) return cut()
     while (/still working/.test(asked)) {
       await delay(1000)
-      if (time !== heardTimes) return delay(60_000, undefined, { ref: false })
       asked = await tool('ask_colleague', WHEN)
     }
     return write(asked)
