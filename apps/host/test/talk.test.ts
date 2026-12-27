@@ -105,7 +105,7 @@ describe('a conversation begins at once, wherever it is to be', { concurrency: t
     assert.deepEqual([summary.status, summary.commitsAhead, entries.map(({ path }: any) => path)], ['ready', 1, ['b.txt']])
     await host.orca('worktree.rm', { worktree, force: true, waitForBackgroundRemoval: true })
     assert.deepEqual([existsSync(copy.folder), (await listed()).workspaces.length], [false, 1])
-    assert.ok(host.statuses.get(inside), 'the conversation is there still')
+    await until('the conversation to be there still, and nobody at work in it', () => host.statuses.get(inside)?.status === 'idle')
     assert.match(git(at('code'), 'branch', '--list'), /try-it/, 'and so is what was not taken in')
     await host.call('project.change', { project, base: null })
     assert.equal((await listed()).base, undefined)

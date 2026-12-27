@@ -6,7 +6,7 @@ import { ConfirmDialog, useWorkspace } from "@daoris/ui/navigation";
 import { outputOfCall, OutputTasks, useOutputs } from "@daoris/ui/outputs";
 import { PromptChip, RecipientPicker, type PromptDraft, type PromptEditorHandle, type QueuedPrompt } from "@daoris/ui/prompt";
 import { goOnFrom, hasUnsent, useUnsent } from "../core/before.ts";
-import { beginAnew, branch, callable, calling, commandsFor, filesFor, filesIn, goOn, isUnread, letAnswer, mark, optionsOf, pickedIn, remove, rename, roomDraft, setDraft, setPlace, speak, tellTalk, titleOf, useDesk, waitsIn } from "../core/desk.ts";
+import { beginAnew, branch, callable, calling, commandsFor, filesFor, filesIn, goOn, isUnread, keptFrom, letAnswer, mark, optionsOf, pickedIn, remove, rename, roomDraft, setDraft, setPlace, speak, tellTalk, titleOf, useDesk, waitsIn } from "../core/desk.ts";
 import { treeOf } from "../core/copies.ts";
 import { dropFiles, giveFiles } from "../core/files.ts";
 import { keep, kept, useKept } from "../core/kept.ts";
@@ -127,7 +127,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
           { id: "quiet", label: quiet ? say.talk.loud : say.talk.quiet, icon: quiet ? "bell" : "bellOff", onSelect: () => mark([id], { quiet: !quiet }) },
           { id: "unread", label: say.talk.unread, icon: "circleDot", disabled: !room.last, onSelect: () => { go({ to: "home" }); mark([id], { read: 0 }); } }, { type: "separator" },
           { id: "archive", label: archived ? say.talk.unarchive : say.talk.archive, icon: "archive", onSelect: () => { mark([id], { archived: !archived }); if (!archived) go({ to: "home" }); } },
-          { id: "remove", label: say.remove.talk, icon: "trash", danger: true, onSelect: () => ask("remove") },
+          { id: "remove", label: say.remove.talk, icon: "trash", danger: true, onSelect: () => { const cannot = keptFrom([room], say); if (cannot) toast.show({ title: cannot }); else ask("remove"); } },
         ]}>
         <Told />
         <span className="talk-ways">

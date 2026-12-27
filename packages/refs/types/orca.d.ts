@@ -229,7 +229,7 @@ export interface ConversationHost {
     journalDatabase: JournalDatabase
     agents: { capabilities(agent: string): { imagePrompts: boolean } | undefined }
     store: {
-      getConversation(sessionId: string): { provider: string; location: Location; currentFence: number } | null
+      getConversation(sessionId: string): (SavedConversation & { provider: string; location: Location; currentFence: number }) | null
       getRecord(sessionId: string): SessionRecord | null
       listConversations(): SavedConversation[]
       isSessionTabVisible(sessionId: string): boolean
@@ -237,8 +237,14 @@ export interface ConversationHost {
       cardsQueuedByAutomation(of: { automationId: string; reuseSendIds: readonly string[] }): Promise<{ sessionId: string; messageId: string; runId?: string }[]>
     }
   }
-  /** Tells whoever follows how conversations stood when they were last open. */
-  readonly clientDelivery: { publishSavedStatusGroup(visit: (publish: (one: SavedConversation) => void) => void): void }
+  readonly clientDelivery: {
+    /** Tells whoever follows how conversations stood when they were last open. One that is open is passed over. */
+    publishSavedStatusGroup(visit: (publish: (one: SavedConversation) => void) => void): void
+    /** `removed` is said of one that was deleted, and of one whose tab was closed. */
+    subscribeStatus(whoever: { id: string; emit(event: StatusEvent): void }): () => void
+  }
+  /** It is open: its agent is there, or is on its way out. */
+  hasSession(sessionId: string): boolean
   checkRewindCheckpoint(sessionId: string, itemId: string): Promise<{ canRestoreFiles: true } | { canRestoreFiles: false; reason: string }>
   /** Not `ok` when the caller's place in the conversation is gone; the page is the newest either way. */
   history(request: { sessionId: string; direction: 'tail'; limit?: number }): Promise<{ ok: boolean; page: HistoryPage }>

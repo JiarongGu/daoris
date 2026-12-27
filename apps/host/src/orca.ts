@@ -23,6 +23,7 @@ import {
 } from '@daoris/refs/orca'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
 const WINDOW = 'daoris'
@@ -61,9 +62,16 @@ export async function openOrca({ data, state, settle }: Options) {
   })
   const { runtime, store } = await made.promise
   await runtime.ensureStructuredAgentSessionHost()
-  // After a start Orca tells of the conversations that have a tab in its window. Those of set times and of helpers have none, and are here to be read as well.
-  const { clientDelivery, deps: { store: known } } = conversations()
+  // Orca tells of the conversations that have a tab in its window. Here none has one: those of set times and of helpers are to be read as well, and so is one
+  // whose tab Orca has closed, as it does with all in a copy that goes. Of that it says the same as of one that was deleted, which has no record any more.
+  const open = conversations(), { clientDelivery, deps: { store: known } } = open
   clientDelivery.publishSavedStatusGroup((publish) => { for (const one of known.listConversations()) if (!known.isSessionTabVisible(one.sessionId)) publish(one) })
+  const tellAgain = async (sessionId: string) => {
+    for (let left = 200; left && known.getRecord(sessionId) && open.hasSession(sessionId); left--) await delay(100, undefined, { ref: false })
+    const one = known.getConversation(sessionId)
+    if (one) clientDelivery.publishSavedStatusGroup((publish) => publish(one))
+  }
+  clientDelivery.subscribeStatus({ id: `${WINDOW}-closed`, emit: (event) => { if (event.type === 'removed') for (const one of event.sessionIds) setImmediate(() => void tellAgain(one)) } })
 
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   const closing = new AbortController()

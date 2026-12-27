@@ -139,6 +139,8 @@ export async function openHost(test: TestContext, at: (...path: string[]) => str
     else if (frame.method === 'accounts.event') accounts.push(frame.params.makers)
     else if (frame.method === 'orca.told' && frame.params.id === 'status') {
       const { event } = frame.params
+      // As a window does, which has nothing else to go by.
+      if (event.type === 'removed') for (const gone of event.sessionIds) statuses.delete(gone)
       for (const one of event.sessions ?? (event.session ? [event.session] : [])) statuses.set(one.sessionId, one)
       for (const { sessionId, conversationName } of [...(event.sessions ?? []), ...(event.conversationNames ?? []), ...(event.session ? [event.session] : [])]) if (conversationName) names.set(sessionId, conversationName)
     } else if (frame.method === 'orca.told' && frame.params.id.startsWith('talk/')) {

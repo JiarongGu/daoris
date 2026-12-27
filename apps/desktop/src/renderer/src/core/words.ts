@@ -121,7 +121,7 @@ const zh = {
   /** A turn that was cut off as Daoris was closed. */
   cut: {
     wants: { approval: "还没动手，等你点头", question: "问过你一件事，等你回答", work: "做到一半停着" }, titles: { approval: "上次关上时它正等你点头，还没有动手。接着做的话，它会再问你一次", question: "上次关上时它正等你回答。接着做的话，它会再问你一次", work: "上次关上时它做到一半。接着做吗？" },
-    said: (words: string) => `你说的是：“${words}”。`, failed: (why: string) => `刚才没有接上：${why}`, on: "接着做", drop: "不用了",
+    said: (words: string) => `你说的是：“${words}”`, failed: (why: string) => `刚才没有接上：${why}`, on: "接着做", drop: "不用了",
   },
   waiting: { title: "等你决定", none: "没有等你决定的事。", unsure: "说不准是哪一步，可能是下面这几件：", all: "内容", cut: (bytes: number) => `太长了，那一家只交来开头这一段，全的有 ${bytes} 字节。`,
     /** What the makers' programs call what they give a step. What is not here is shown as it came. */

@@ -71,7 +71,7 @@ export interface RowProps {
   naming: boolean;
   removing: boolean;
   /** What is asked then, where that is more than usual. */
-  removal?: string;
+  removal?: string | { cannot: string };
   carried: boolean;
   /** Where a carried conversation would land beside this one. */
   landing?: "before" | "after";
@@ -93,8 +93,9 @@ export const Row = memo(function Row({ item, project, apart, now, say: own, acti
   const live = state === "needs-you" || state === "running" || state === "failed" || state === "waiting" || state === "queued", doing = live && item.now ? previewText(item.now, 120) : undefined;
   useEffect(() => { if (removing) keep.current?.focus(); }, [removing]);
 
-  if (removing) return <li className="du-conversation-row" data-removing role="alertdialog" aria-label={removal ?? say.confirmRemove(1)} onKeyDown={event => { event.stopPropagation(); if (event.key === "Escape") { event.preventDefault(); actions.keep(id); } }}>
-    <p>{removal ?? say.confirmRemove(1)}</p><Problem>{remove.error}</Problem><div className="du-conversation-acts"><Button size="xs" tone="danger" busy={remove.busy} onClick={() => void remove.run(id)}>{say.remove}</Button><Button size="xs" variant="ghost" ref={keep} disabled={remove.busy} onClick={() => actions.keep(id)}>{words.cancel}</Button></div></li>;
+  const cannot = typeof removal === "object", asks = cannot ? removal.cannot : removal ?? say.confirmRemove(1);
+  if (removing) return <li className="du-conversation-row" data-removing role="alertdialog" aria-label={asks} onKeyDown={event => { event.stopPropagation(); if (event.key === "Escape") { event.preventDefault(); actions.keep(id); } }}>
+    <p>{asks}</p><Problem>{remove.error}</Problem><div className="du-conversation-acts">{!cannot && <Button size="xs" tone="danger" busy={remove.busy} onClick={() => void remove.run(id)}>{say.remove}</Button>}<Button size="xs" variant="ghost" ref={keep} disabled={remove.busy} onClick={() => actions.keep(id)}>{words.cancel}</Button></div></li>;
   if (naming && actions.rename) return <li className="du-conversation-row" data-naming><InlineField value={title} label={words.header.renameLabel} onCommit={next => actions.rename!(id, next)} onClose={byKey => actions.named(id, byKey)} /></li>;
 
   const said = item.preview ? query ? around(item.preview, query) : previewText(item.preview, 120) : undefined, draftText = draft && item.draftText ? previewText(item.draftText, 120) : undefined;

@@ -99,17 +99,26 @@ export function itemOf(room: Room, { waiting, companions, times, ran }: Pick<Sta
 
 export const rename = async (room: Room, name: string) => { const { id, group, thread } = room; await (thread ? orca("bots.groups.renameThread", { ...roomIn(room), title: name }) : group ? orca("bots.groups.update", { groupId: id, revision: group.revision, name }) : orca("agentSession.rename", { sessionId: id, name })); };
 
+/** Those that go by themselves: what was begun anew in a room goes with the room. */
+const ownOf = (rooms: readonly Room[]) => rooms.filter(({ group, thread }) => !thread || !rooms.some(room => !room.thread && room.group?.id === group!.id));
+/** Why one of these cannot go. What was begun anew in a room does not go without it, and a companion always has the one conversation. */
+export function keptFrom(rooms: readonly Room[], say: Say): string | undefined {
+  if (ownOf(rooms).some(({ thread }) => thread)) return say.remove.thread;
+  const always = rooms.find(({ isAlways }) => isAlways);
+  return always && say.remove.home(always.seats[0]?.name ?? "");
+}
 /** What is said before these go, where that is more than their number tells: a room goes with all that was begun anew in it. */
-export function removalOf(rooms: readonly Room[], all: readonly Room[], say: Say): string | undefined {
+export function removalOf(rooms: readonly Room[], all: readonly Room[], say: Say): string | { cannot: string } | undefined {
+  const cannot = keptFrom(rooms, say);
+  if (cannot) return { cannot };
   const whole = rooms.filter(({ group, thread }) => group && !thread), anew = all.filter(({ group, thread }) => thread && whole.some(room => room.group!.id === group!.id)).length;
-  if (rooms.length === 1 && rooms[0]!.thread) return say.remove.thread;
   return whole.length ? rooms.length === 1 ? say.remove.sureRoom(anew) : say.remove.sureRooms(rooms.length, whole.length) : undefined;
 }
 /** Several of them. Nothing goes where one of them cannot. */
 export async function removeAll(rooms: readonly Room[], say: Say, gone: (room: Room) => void) {
-  const own = rooms.filter(({ group, thread }) => !thread || !rooms.some(room => !room.thread && room.group?.id === group!.id));
-  if (own.some(({ thread }) => thread)) throw new Error(say.remove.thread);
-  for (const room of own) { await remove(room, say); gone(room); }
+  const cannot = keptFrom(rooms, say);
+  if (cannot) throw new Error(cannot);
+  for (const room of ownOf(rooms)) { await remove(room, say); gone(room); }
 }
 /** All that was said there is gone, with whatever goes on in it. A room goes with all that was begun anew in it. */
 export async function remove(room: Room, say: Say) {

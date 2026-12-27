@@ -457,9 +457,13 @@ test("a turn that waited for the person as Daoris was closed waits for them stil
 
 test("nothing of several is deleted where one of them cannot be, and a helper that did not stop is told of", async () => {
   const { removalOf, removeAll, stopHelper } = await load("desk"), group = { id: "g", revision: 1 }, room = { id: "g", group, seats: [] }, anew = { id: "t", thread: "t", group, seats: [] }, other = { id: "h/t", thread: "h/t", group: { id: "h", revision: 1 }, seats: [] }, alone = { id: "a", seats: [] }, done: string[] = [];
-  const words = { remove: { thread: "not alone", sureRoom: String, sureRooms: (n: number, rooms: number) => `${n}/${rooms}` }, overview: { unstopped: "still at it", unstoppedToo: (n: number) => `${n} too` } };
+  const words = { remove: { thread: "not alone", home: (name: string) => `${name} stays`, sureRoom: String, sureRooms: (n: number, rooms: number) => `${n}/${rooms}` }, overview: { unstopped: "still at it", unstoppedToo: (n: number) => `${n} too` } };
   host.call = async (_, params) => { done.push(params?.method); return params?.method === "agentSession.delete" ? { outcome: "deleted" } : { groups: [] }; };
+  const always = { id: "ann", isAlways: true, seats: [{ name: "Ann" }] };
   await assert.rejects(removeAll([alone, other], words, () => {}), /not alone/);
+  await assert.rejects(removeAll([alone, always], words, () => {}), /Ann stays/);
+  // Nor is that asked, as if it could be.
+  assert.deepEqual([removalOf([other], [], words), removalOf([alone, always], [], words)], [{ cannot: "not alone" }, { cannot: "Ann stays" }]);
   assert.deepEqual(done, []);
   const gone: string[] = [];
   await removeAll([room, anew, alone], words, ({ id }: { id: string }) => gone.push(id));
