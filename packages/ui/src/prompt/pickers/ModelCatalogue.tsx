@@ -4,6 +4,7 @@
   窄的时候厂商横着排，能调的另起一页，那一页有返回。
 */
 import { Badge } from "../../foundation/Status.tsx";
+import { Empty } from "../../foundation/Empty.tsx";
 import { memo, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { SearchField } from "../../forms/inputs/Text.tsx";
 import { Avatar } from "../../foundation/Avatar.tsx";
@@ -91,10 +92,11 @@ function Catalogue({
   const words = usePromptWords(), id = useId(), chosen = wanted ?? value;
   const search = useRef<HTMLInputElement>(null), list = useRef<HTMLDivElement>(null), side = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState(start), [maker, setMaker] = useState<string>();
-  const [picked, setPicked] = useState<CatalogueRow | undefined>(() => { const model = models.find(item => item.id === chosen.model); return model && { key: "", model }; });
+  // 单子可能打开以后才读到，所以现在的选择每次都从单子里认。
+  const now = models.find(item => item.id === chosen.model), [pointed, setPicked] = useState<CatalogueRow>(), picked = pointed ?? (now && { key: "", model: now });
   const [aimed, setAimed] = useState<{ query: string; key: string }>();
   // 要的力度和账号一直记着：看过一个调不了的模型，再看别的，还是原来要的那一档。各家记各家的，看别家时从那一家的默认开始。
-  const [wishes, setWishes] = useState<Readonly<Record<string, Pick<RunChoice, "effort" | "account">>>>(() => ({ [models.find(item => item.id === chosen.model)?.maker ?? ""]: chosen }));
+  const [wished, setWishes] = useState<Readonly<Record<string, Pick<RunChoice, "effort" | "account">>>>({}), wishes = { [now?.maker ?? ""]: chosen, ...wished };
   const [pace, setPace] = useState(chosen.tier), [stepped, setStepped] = useState(false);
   const [page, setPage] = useState<"models" | "setup" | "accounts">("models");
 
@@ -120,7 +122,7 @@ function Catalogue({
   const current = rows[at] ?? (typed ? undefined : picked?.own ? picked : held && { key: picked!.key, model: held });
   const model = current?.model, name = model?.name ?? current?.own?.name;
   const owner = (row: CatalogueRow | undefined) => row?.model?.maker ?? row?.own?.maker ?? "", wishOf = (row: CatalogueRow | undefined): Pick<RunChoice, "effort" | "account"> => ({ ...wishes[owner(row)], ...written !== undefined && { effort: written } }), wish = wishOf(current);
-  const hope = (change: Pick<RunChoice, "effort" | "account">) => { setWishes({ ...wishes, [owner(current)]: { ...wish, ...change } }); if ("effort" in change) setByHand(typed); };
+  const hope = (change: Pick<RunChoice, "effort" | "account">) => { setWishes({ ...wished, [owner(current)]: { ...wish, ...change } }); if ("effort" in change) setByHand(typed); };
   /** 按这一行理顺以后的选择。照着写的名字没有报告过什么，要的原样带上。 */
   const fitted = (row: CatalogueRow): RunChoice => {
     const { effort, account } = wishOf(row), asked = { model: row.model?.id ?? row.own!.name, ...(effort === undefined ? {} : { effort }), ...(account === undefined ? {} : { account }), ...(pace === undefined ? {} : { tier: pace }) };
@@ -133,7 +135,7 @@ function Catalogue({
     setPicked(row);
     setAimed({ query: typed, key: row.key });
     // 看中了它，写的那一档就算数，清掉搜索框也还在。
-    if (written !== undefined) setWishes({ ...wishes, [owner(row)]: wishOf(row) });
+    if (written !== undefined) setWishes({ ...wished, [owner(row)]: wishOf(row) });
   });
   const settle = useLatest((row: CatalogueRow | undefined) => {
     if (!row || refusal(row)) return;
@@ -186,10 +188,12 @@ function Catalogue({
   };
 
   const roving = useRoving({ selector: "[role=radio]", orientation: "both", onMove: node => setMaker(node.dataset.maker) });
+  /** 一个也没有列出来的几家：还在读，或者为什么没有。 */
+  const silent = makers.filter(one => one.note && (maker === undefined || one.name === maker) && !models.some(model => model.maker === one.name));
   const several = makers.length > 1, two = models.some(({ description, accepts, cost }) => description || accepts?.length || cost);
   const adjustable = !!levels || tiers.length > 0 || accounts.length > 0 || !!end, beside = adjustable || models.some(rich);
   const effort = draft?.effort === undefined ? undefined : effortName(words, efforts, draft.effort), tier = tiers.find(item => item.id === (draft?.tier ?? tiers[0]?.id)), account = accounts.find(item => item.id === draft?.account);
-  const chosenMaker = makers.find(({ name }) => name === maker), found = maker === undefined ? total : counts.get(maker) ?? 0;
+  const found = maker === undefined ? total : counts.get(maker) ?? 0;
   const canName = !!onName && (makers.length ? makers.some(one => one.named && (maker === undefined || one.name === maker)) : true);
   // 高矮由整份名单定，边搜边变的只有里面的行。
   const tall = Math.min(540, Math.max(beside ? 380 : several ? 220 : 120, models.length * (two ? 48 : 36) + (several ? makers.length * 32 : 0) + 16));
@@ -216,6 +220,8 @@ function Catalogue({
   let place = 0;
   const names = (
     <div className="du-prompt-model-names">
+      {silent.length > 0 && <div className="du-prompt-model-silence">{silent.map(({ name, note, reading, onRetry }) => <Empty key={name} layout="line" role="status" busy={reading} icon="warning" title={<><b>{name}</b> {note}</>}
+        actions={!reading && onRetry && <Button size="xs" onClick={() => { onRetry(); search.current?.focus(); }}>{words.retry}</Button>} />)}</div>}
       <div ref={list} id={id} role="listbox" aria-label={words.model.title} className="du-prompt-model-list" data-two={two || undefined}>
         {sections.map((section, i) => {
           const title = heading(section), mixed = several && (section.kind === "recent" || section.kind === "found" && maker === undefined || section.kind === "own");
@@ -227,8 +233,8 @@ function Catalogue({
             </div>
           );
         })}
-        {rows.length === 0 && <div className="du-prompt-model-none">
-          <p>{typed ? words.model.nowhere(typed) : chosenMaker?.note ?? (maker === undefined ? words.model.none : words.model.unlisted)}</p>
+        {rows.length === 0 && (typed || !silent.length || canName) && <div className="du-prompt-model-none">
+          {(typed || !silent.length) && <p>{typed ? words.model.nowhere(typed) : maker === undefined ? words.model.none : words.model.unlisted}</p>}
           {!typed && canName && <p>{words.model.nameIt}</p>}
         </div>}
       </div>
@@ -270,7 +276,7 @@ function Catalogue({
     <div className="du-prompt-catalogue-host" onKeyDown={outer}>
       <Dialog open={open} onOpenChange={(next, why) => { if (why === "escape" && (page === "accounts" || page === "setup" && paged())) back(); else onOpenChange(next); }} title={title ?? words.model.choose} width={beside ? "xl" : several ? "lg" : "md"} flush className="du-prompt-catalogue" initialFocus={search} {...returnFocus && { returnFocus }}
         footerStart={<div className="du-prompt-model-said">
-          <span>{name ? <><b>{name}</b>{[several && (model?.maker ?? current?.own?.maker), effort, tier !== tiers[0] && tier?.name, account?.name].filter(Boolean).map(word => ` · ${word}`)}</> : words.model.count(models.length)}</span>
+          <span>{name ? <><b>{name}</b>{[several && (model?.maker ?? current?.own?.maker), effort, tier !== tiers[0] && tier?.name, account?.name].filter(Boolean).map(word => ` · ${word}`)}</> : (models.length || !silent.length) && words.model.count(models.length)}</span>
           {current && (stop ?? moved ?? model?.caution) && <small role="status" data-tone={stop ? "warning" : undefined}>{stop ?? moved ?? model?.caution}</small>}
           {!stop && told && <small role="status" data-tone={told.tone}>{told.text}</small>}
         </div>}

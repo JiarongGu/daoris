@@ -1,6 +1,6 @@
 // One conversation, start to finish, with each maker's agent: the line everything else hangs on.
 import assert from 'node:assert/strict'
-import { writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
 import { describe, test } from 'node:test'
 import { AGENTS, lines, openHost, place, textOf, until } from './host.ts'
 
@@ -10,15 +10,23 @@ describe('a conversation answers as it writes, asks, stops, and goes on after a 
     const env = (run: string) => ({
       STAND_IN_REPORT: at(`${run}.json`),
       STAND_IN_GO: at('go'),
+      STAND_IN_BROKEN: at('broken'),
       // Where the person's own OpenCode would be. Nothing may be written there.
       XDG_DATA_HOME: at('..', 'elsewhere')
     })
     /** Waits for the agent to have been told what `check` looks for. */
     const told = (run: string, what: string, check: (told: any) => unknown) => until(what, () => lines(at(`${run}.json`)).find(check))
 
+    writeFileSync(at('broken'), '')
     const first = await openHost(t, at, env('first'))
     const model = ['codex', 'claude'].includes(agent) ? 'mini' : 'stand/mini'
-    assert.ok((await first.call('agentSession.modelCatalog', { agent })).models.some(({ id }: any) => id === model))
+    const models = (host: typeof first, how = {}) => host.call('agentSession.modelCatalog', { agent, ...how })
+    const read = async (how = {}) => { for (let now; ; how = {}) if (!(now = await models(first, { waitForListing: true, ...how })).listingInProgress) return now }
+    // Nobody waits for the program to be asked, and that it does not start is no list with nothing in it. Asked for, it is tried again at once.
+    assert.deepEqual(await models(first), { models: [], listingInProgress: true })
+    assert.deepEqual(await read(), { models: [] })
+    rmSync(at('broken'))
+    assert.ok((await read({ relist: true })).models.some(({ id }: any) => id === model))
     const { sessionId } = await first.call('agentSession.create', { agent, workspace: at('workspace'), model, permission: 'ask' })
     await first.call('agentSession.subscribe', { sessionId })
     await first.call('agentSession.send', { sessionId, text: 'hello' })
@@ -48,13 +56,18 @@ describe('a conversation answers as it writes, asks, stops, and goes on after a 
     await until('the turn to end', () => first.find('turn', (item) => item.body.state !== 'running'))
     await first.close()
 
-    const second = await openHost(t, at, env('second'))
+    const before = lines(at('watch.jsonl')).length, second = await openHost(t, at, env('second'))
     assert.deepEqual(await second.call('agentSession.list'), [{ sessionId, agent, workspace: at('workspace') }])
+    assert.ok((await models(second, { waitForListing: true })).models.some(({ id }: any) => id === model))
     const { items } = await second.call('agentSession.history', { sessionId })
     const said = items.filter((item: any) => item.body.kind === 'message').map(textOf)
     assert.deepEqual(said, ['hello', 'First words and the rest.'])
 
     await second.call('agentSession.subscribe', { sessionId })
+    // Nothing is started for somebody who only looks at it, but to read the models again.
+    await new Promise((next) => setTimeout(next, 500))
+    const started = lines(at('watch.jsonl')).slice(before).filter(({ started, args = [] }) => started && args.some((one: string) => one.includes('stand-in.mjs')) && !args.some((one: string) => one.includes('--version')))
+    assert.ok(started.length <= 1, JSON.stringify(started))
     await second.call('agentSession.send', { sessionId, text: 'and then?' })
     await until('a second question', () => second.find('approval', (item) => item.body.resolution.state === 'pending'))
     const { resumed, heard } = await told('second', 'the agent to hear more', ({ heard }) => heard.length)

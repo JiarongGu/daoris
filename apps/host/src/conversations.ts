@@ -10,7 +10,6 @@ import {
   createStructuredAgentSessionOperationId,
   deleteOrcaChat,
   ensureStructuredAgentSessionHost,
-  finishedListingIds,
   firstStartFellBackToAsk,
   getAgentSessionAttachmentStore,
   getDefaultNativeChatSettings,
@@ -215,11 +214,12 @@ export async function openConversations({ data, state, commands, computer }: Ope
     payloadFingerprint: computeAgentSessionPayloadFingerprint({ method, sessionId, fields })
   })
 
-  /** The models a maker offers in a folder, under the account its conversations use now. None where its agent does not say. */
-  async function models({ agent, workspace }: { agent: string; workspace?: string }) {
+  /** The models a maker offers in a folder, under the account its conversations use now, as far as they are known at once, and whether they
+   *  are being read. `waitForListing` and `relist` are Orca's. */
+  async function models({ agent, workspace, waitForListing = false, relist }: { agent: string; workspace?: string; waitForListing?: boolean; relist?: true }) {
     agentNamed(agent)
-    const list = await host.readModelCatalog({ agent: optionCatalogAgent(agent), waitForListing: true, progress: false, ...(workspace ? { workspacePath: workspace } : {}) })
-    return list.origin === 'unknown' || !finishedListingIds(list) ? [] : list.models.map((model) => offer(agent, model))
+    const { listingInProgress, unavailable, ...list } = await host.readModelCatalog({ agent: optionCatalogAgent(agent), waitForListing, ...(relist ? { relist } : {}), ...(workspace ? { workspacePath: workspace } : {}) })
+    return { models: list.origin === 'unknown' ? [] : list.models.map((model) => offer(agent, model)), listingInProgress, unavailable: unavailable?.reason }
   }
   const naming = structuredChatNamingDeps(() => accounts.store, {
     resolveWorkspace: async (path) => ({ path, executionHostId: LOCAL }),
@@ -425,7 +425,7 @@ export async function openConversations({ data, state, commands, computer }: Ope
      *  its own: Orca drops an earlier one of the same id. */
     subscribe(sessionId: string, emit: (event: ConversationEvent, asking: Asking) => void) {
       const follow = followQuestions()
-      return host.subscribe({ id: `daoris:${sessionId}:${randomUUID()}`, sessionId, emit: (event) => emit(event, follow(event)) })
+      return host.subscribe({ id: `daoris:${sessionId}:${randomUUID()}`, sessionId, commandsOnRequest: true, emit: (event) => emit(event, follow(event)) })
     },
     accounts,
     usage: usage.read,

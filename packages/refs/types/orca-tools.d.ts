@@ -31,4 +31,7 @@ export declare function normalizeToolInput(input: unknown): unknown
 export declare function toolFilePath(input: unknown): string | null
 export declare function toolInputCommand(input: unknown): string | null
 
+/** `onSettled` hears every answer, null where one failed, until one no longer has `listingInProgress`. Gives back how to leave. */
+export declare function joinHostModelListingWait<List extends { listingInProgress?: true | undefined }>(key: string, read: () => Promise<List>, onSettled: (list: List | null) => void): () => void
+
 export declare function modelName(agent: string, model: string): string

@@ -21,6 +21,7 @@
 
 /* ---- 名单 ---- */
 .du-prompt-model-names { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.du-prompt-model-silence { display: flex; flex: none; flex-direction: column; gap: var(--du-space-1); padding: var(--du-space-3) var(--du-space-4) var(--du-space-1); }
 .du-prompt-model-list { flex: 1; min-height: 0; padding: 0 var(--du-space-2) var(--du-space-2); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .du-prompt-model-head { position: sticky; z-index: 1; top: 0; display: flex; align-items: center; gap: var(--du-space-2); box-sizing: border-box; height: var(--du-row-md); padding: var(--du-space-1h) var(--du-space-2) 0; background-color: var(--du-raised); color: var(--du-subtle); font-size: var(--du-text-xs); font-weight: var(--du-weight-medium); }
 .du-prompt-model-head > small { color: var(--du-faint); font-size: inherit; font-weight: var(--du-weight-normal); font-variant-numeric: tabular-nums; }

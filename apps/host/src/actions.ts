@@ -69,7 +69,7 @@ export function actionsOf({ conversations, rooms, notify, file, commands, comput
     },
     'file.keep': conversations.keepFile,
     'agentSession.create': (input: Parameters<Conversations['create']>[0]) => conversations.create({ ...input, permission: input.permission ?? modeWith(input.agent, rooms.everybodyMay()) }),
-    'agentSession.modelCatalog': async (params: { agent: string; workspace?: string }) => ({ models: await conversations.models(params) }),
+    'agentSession.modelCatalog': conversations.models,
     async 'agentSession.send'(words: Parameters<Conversations['send']>[0]) {
       await conversations.ready(words.sessionId)
       return conversations.send(words)

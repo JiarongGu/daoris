@@ -21,8 +21,6 @@ export { firstStartFellBackToAsk, recordHandshakeAutoFallback } from '../../../r
 export { optionCatalogAgent } from '../../../refs/orca/src/shared/agent-session/options/option-catalog-agent'
 /** A model by the name people know it by, out of what its maker's program calls it. */
 export { unlistedModelLabel as modelName } from '../../../refs/orca/src/shared/agent-session/options/model-catalog/model-id-label'
-/** The models a list names, once it is whole. */
-export { finishedListingIds } from '../../../refs/orca/src/shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
 /** What each agent is called. */
 export { tuiAgentDisplayName } from '../../../refs/orca/src/shared/agent-launch/catalog/tui-agent-display-names'
 /** Which agents there are, and which variable names each one's account folder. */

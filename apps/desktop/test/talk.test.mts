@@ -136,6 +136,23 @@ test("what was chosen for new work stays until it has begun, whatever else is ch
   }
 });
 
+test("models that take long to be read are waited for, and where nothing came of it the person has them read again by looking for one", async () => {
+  const { readModels, now } = await load("store"), asked: object[] = [], model = { id: "mini", label: "Mini", isDefault: true }, long = { models: [], listingInProgress: true }, answers: object[] = [long, long, { models: [] }, long, { models: [model] }, { models: [model] }];
+  host.call = async (_, params) => { asked.push(params); return answers.shift()!; };
+  const settled = async () => { while (now().readings?.claude === "reading") await new Promise(next => setTimeout(next, 10)); return [now().models.claude, now().readings.claude]; };
+  readModels("claude");
+  readModels("claude", true);
+  assert.equal(now().readings.claude, "reading");
+  assert.deepEqual(await settled(), [[], "unread"]);
+  readModels("claude");
+  assert.equal(asked.length, 3, "nobody looks for one");
+  readModels("claude", true);
+  assert.deepEqual(await settled(), [[model], undefined]);
+  readModels("claude", true);
+  await settled();
+  assert.deepEqual(asked, [{ agent: "claude" }, ...Array(2).fill({ agent: "claude", waitForListing: true }), { agent: "claude", relist: true, waitForListing: true }, { agent: "claude", waitForListing: true }, { agent: "claude" }]);
+});
+
 test("steps are read whole, or one by one as Claude's newer programs tell them, and go when something else is asked", () => {
   const step = (name: string, input: object, head = "") => row("a", 120, { kind: "tool-call", name, input, output: { head }, state: "completed" } as unknown as ItemBody), asked = row("b", 200, { kind: "message", role: "user", blocks: [] } as unknown as ItemBody);
   const steps = (...rows: Item[]) => stepsIn(rows).map(({ title, state }: { title: string; state: string }) => [title, state]);

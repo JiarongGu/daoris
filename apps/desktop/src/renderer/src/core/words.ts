@@ -46,7 +46,7 @@ const zh = {
     answers: { Allow: "允许", "Allow for this session": "这段对话里都允许", Deny: "拒绝", Reject: "拒绝", Stop: "停下", "Approve plan": "照这份计划做", Accept: "同意", Decline: "不同意", Yes: "是", No: "不" } as Record<string, string>,
   },
   run: {
-    label: (who: string) => `${who}用的模型和力度`, title: (who: string) => `${who}用哪个模型`, usual: "默认模型", reading: "正在问有哪些模型，头一次要等一会儿", next: "手上这一轮做完再换，之后都用它。",
+    label: (who: string) => `${who}用的模型和力度`, title: (who: string) => `${who}用哪个模型`, usual: "默认模型", reading: "正在问有哪些模型，头一次要等一会儿", unread: { unread: "没有读到有哪些模型", notSignedIn: "登录以后才读得到有哪些模型", cliMissing: "没有找到它的程序", agentCommandNotRunnable: "它的程序运行不了" }, again: "重试", next: "手上这一轮做完再换，之后都用它。",
     efforts: { minimal: "最低", low: "低", medium: "中", high: "高", xhigh: "很高", max: "最高", none: "不想" } as Record<string, string>,
     /** What the makers call the parts of what a model holds. What is not here is shown as it came. */
     parts: { messages: "对话", "system prompt": "系统提示", "system tools": "自带工具", "mcp tools": "外接工具", "memory files": "说明文件", "custom agents": "下手", skills: "技能", "mcp tools (deferred)": "外接工具", "system tools (deferred)": "自带工具" } as Record<string, string>,
@@ -138,7 +138,7 @@ const en: typeof zh = {
     answers: {},
   },
   run: {
-    label: who => `The model and effort of ${who}`, title: who => `A model for ${who}`, usual: "Default model", reading: "Asking for its models. The first time takes a moment", next: "The turn under way ends first. From then on this holds.",
+    label: who => `The model and effort of ${who}`, title: who => `A model for ${who}`, usual: "Default model", reading: "Asking for its models. The first time takes a moment", unread: { unread: "Its models could not be read", notSignedIn: "Its models can be read once you sign in", cliMissing: "Its program was not found", agentCommandNotRunnable: "Its program cannot be run" }, again: "Try again", next: "The turn under way ends first. From then on this holds.",
     efforts: {}, parts: {}, blind: "This maker's agent is shown no pictures. It is told where the file is", tooLarge: most => `Over ${most} MB, too large to add`,
   },
   waiting: { title: "Waiting for you", none: "Nothing is waiting for you.", said: who => `What ${who} thinks`, unsure: "Which step this is about is not certain. It may be one of these:", all: "What it was given", cut: bytes => `Too long: only this beginning was handed over, of ${bytes} bytes.`, given: {} },

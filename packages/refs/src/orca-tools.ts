@@ -26,5 +26,7 @@ export { nativeChatEditFilePatchText } from '../../../refs/orca/src/shared/nativ
 export { nativeChatTaskListTool, normalizeNativeChatTaskList } from '../../../refs/orca/src/shared/native-chat/input/task-lists/native-chat-task-list'
 /** The file or the command a call is about, and what it was given out of the text some makers wrap it in. */
 export { normalizeToolInput, toolFilePath, toolInputCommand } from '../../../refs/orca/src/shared/native-chat/tools/native-chat-tool-summary'
+/** Waits for a list of models for as long as it is still being read, however many times it has to be asked for. One waits for all. */
+export { joinHostModelListingWait } from '../../../refs/orca/src/shared/agent-session/options/model-catalog/host-model-listing-waits'
 /** A model by the name people know it by, out of what its maker's program calls it. */
 export { unlistedModelLabel as modelName } from '../../../refs/orca/src/shared/agent-session/options/model-catalog/model-id-label'

@@ -4,7 +4,7 @@ import type { Filling, Item } from "@daoris/refs/orca";
 import type { ContextUsage } from "@daoris/ui/context";
 import type { EffortOption, ModelMaker, ModelOption } from "@daoris/ui/prompt";
 import { makerName, type Role } from "./people.ts";
-import { useStore, type Choice, type Maker, type Run, type Seat, type State } from "./store.ts";
+import { readModels, useStore, type Choice, type Maker, type Reading, type Run, type Seat, type State } from "./store.ts";
 import type { Say } from "./words.ts";
 
 /** What is known of it. What is missing nobody has said yet. */
@@ -36,9 +36,12 @@ export function nextAt({ maker, role: id, choice, session = "", stays }: Seat, r
 export const modelKey = (maker: string, model: string) => `${maker}/${model}`;
 export const fromKey = (key: string) => { const at = key.indexOf("/"); return { maker: key.slice(0, at), model: key.slice(at + 1) }; };
 
+/** What stands where a maker's models would as long as there are none. */
+export const noModels = (agent: string, how: Reading = "reading", say: Say) => how === "reading" ? { note: say.run.reading, reading: true } : { note: say.run.unread[how], onRetry: () => readModels(agent, true) };
+
 /** Every model there is to choose from, of the makers that are signed in, those already at work and those the person has a role with. */
 export function useModels(own: readonly string[], say: Say) {
-  const makers = useStore(state => state.makers), accounts = useStore(state => state.accounts), models = useStore(state => state.models), roles = useStore(state => state.cast?.roles), key = [...own, ...roles?.map(({ maker }) => maker) ?? []].join();
+  const makers = useStore(state => state.makers), accounts = useStore(state => state.accounts), models = useStore(state => state.models), readings = useStore(state => state.readings), roles = useStore(state => state.cast?.roles), key = [...own, ...roles?.map(({ maker }) => maker) ?? []].join();
   const offered = useMemo(() => [...new Set([...key.split(",").filter(Boolean), ...accounts.filter(({ accounts }) => accounts.some(({ needsSignIn }) => !needsSignIn)).map(({ agent }) => agent)])], [key, accounts]);
   return useMemo(() => {
     const efforts = new Map<string, EffortOption>();
@@ -46,12 +49,11 @@ export function useModels(own: readonly string[], say: Say) {
     return {
       offered, efforts: [...efforts.values()],
       models: offered.flatMap(agent => (models[agent] ?? []).map(({ id, label, description, efforts, defaultEffort }): ModelOption => ({ id: modelKey(agent, id), code: id, name: label, maker: makerName(makers, agent), description, efforts: efforts?.map(({ id }) => id), defaultEffort }))),
-      makers: offered.map((agent): ModelMaker => ({ name: makerName(makers, agent), note: models[agent] ? undefined : say.run.reading })),
+      makers: offered.map((agent): ModelMaker => ({ name: makerName(makers, agent), ...!models[agent]?.length && noModels(agent, readings?.[agent], say) })),
       /** What a maker takes where nobody names one. */
       usual: (agent: string) => models[agent]?.find(({ isDefault }) => isDefault)?.id,
-      reading: (agent: string) => !models[agent],
     };
-  }, [offered, models, makers, say]);
+  }, [offered, models, readings, makers, say]);
 }
 
 /** As the newest turn that was told of it says, or as it was when the conversation was opened. */

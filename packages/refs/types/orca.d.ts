@@ -163,7 +163,9 @@ export type SessionOptions = {
   contextUsage?: { current: Filling }
   current: { model?: string; fallbackModel?: string; effort?: string; permissionMode?: string }
 }
-export type ModelList = { origin: 'unknown' } | { origin: 'live-session' | 'probe'; models: readonly Model[] }
+/** `listingInProgress` is there as long as it is still being read, also beside what was read before. `unavailable` says why its agent cannot
+ *  work here at all, where that is known. */
+export type ModelList = ({ origin: 'unknown' } | { origin: 'live-session' | 'probe'; models: readonly Model[] }) & { listingInProgress?: true; unavailable?: { reason: 'notSignedIn' | 'cliMissing' | 'agentCommandNotRunnable' } }
 
 /** What is said in the middle of a turn joins it, or the agent takes it only once Orca has cancelled the turn. */
 type Steering = 'inject' | 'queue'
@@ -199,8 +201,10 @@ export interface ConversationHost {
     }
   }
   subscribeStatus(input: { id: string; emit(event: StatusEvent): void }): () => void
-  /** Starts the maker's agent for it where nothing is known, and waits up to half a minute. */
-  readModelCatalog(request: { agent: string; workspacePath?: string; waitForListing: true; progress: false }): Promise<ModelList>
+  /** Has the maker's program asked where nothing is known or that is old, and answers at once with what is. `waitForListing` answers when
+   *  more of it is known, or after half a minute. Where nothing could be read it holds back for a while, unless it is to
+   *  `relist`, which goes with waiting: without that the answer is as it was before. */
+  readModelCatalog(request: { agent: string; workspacePath?: string; waitForListing?: boolean; relist?: true }): Promise<ModelList>
   readonly usageLimitContinue: {
     /** Whether another account takes over a turn that a limit ended. Answers once that is decided, and null where none could. */
     awaitLimitSwitch(sessionId: string, turnItemId: string): Promise<'moved' | 'stays' | null>
@@ -247,6 +251,8 @@ export interface ConversationHost {
   subscribe(input: {
     id: string
     sessionId: string
+    /** Without it Orca starts the maker's program to list the commands it has, to be told with every event. */
+    commandsOnRequest: true
     emit(event: ConversationEvent): void
   }): Promise<() => void>
   journalReads(sessionId: string): Promise<ConversationJournal['reads']>
@@ -416,8 +422,6 @@ export declare class SessionMcpTools {
 
 export declare function optionCatalogAgent(agent: string): string
 export declare function modelName(agent: string, model: string): string
-/** Undefined for a list still being made, or that could not be. */
-export declare function finishedListingIds(list: ModelList): string[] | undefined
 
 export declare function toolCallHasSideEffects(name: string, input: unknown): boolean
 /** The object in a text that is JSON; anything else as it is. */

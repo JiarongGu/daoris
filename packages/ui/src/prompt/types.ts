@@ -168,8 +168,12 @@ export interface ModelMaker {
   name: string;
   /** 不写就用名字画一枚。 */
   icon?: IconSource;
-  /** 没有列出模型的原因。 */
+  /** 没有列出模型的原因，写在名单上面。 */
   note?: string;
+  /** 还在读它有哪些模型。 */
+  reading?: boolean;
+  /** 给了就能让它再读一次。 */
+  onRetry?: () => void;
   /** 没有列出来的模型，可以照着写它的名字。 */
   named?: boolean;
 }

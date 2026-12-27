@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 import type { Actions, Bridge, HostState, Notices, Params, Result } from "../../../bridge.ts";
 import type { Beside, Item } from "@daoris/refs/orca";
 import type { Coming } from "./files.ts";
+import { joinHostModelListingWait } from "@daoris/refs/orca-tools";
 
 declare global { interface Window { daoris: Bridge } }
 export const bridge = window.daoris;
@@ -21,7 +22,10 @@ export type Account = MakerAccounts["accounts"][number];
 export type Choice = NonNullable<Seat["choice"]>;
 export type Run = Result<"agentSession.options">;
 export type Spent = Result<"agentSession.spent">["replies"][number];
-export type Model = Result<"agentSession.modelCatalog">["models"][number];
+type Models = Result<"agentSession.modelCatalog">;
+export type Model = Models["models"][number];
+/** That a maker's models are being read, or why there are none. */
+export type Reading = "reading" | "unread" | NonNullable<Models["unavailable"]>;
 
 export interface State {
   host: HostState;
@@ -43,6 +47,8 @@ export interface State {
   spent: Readonly<Record<string, readonly Spent[]>>;
   /** The models of each maker that was asked for them. */
   models: Readonly<Record<string, readonly Model[]>>;
+  /** Where they are being read, or nothing came of it. */
+  readings?: Readonly<Record<string, Reading | undefined>>;
   /** The files on their way into a draft. */
   coming: Readonly<Record<string, readonly Coming[]>>;
   /** How far each one at work has got, by seat. */
@@ -81,12 +87,21 @@ export async function letAll(permissions: Cast["permissions"]) {
   await readCast();
 }
 
-const asking = new Set<string>();
-/** Asks a maker for its models, which can start its program and take a while. What is known already is there meanwhile. */
-export function readModels(agent: string) {
-  if (asking.has(agent) || state.models[agent]?.length) return;
-  asking.add(agent);
-  void call("agentSession.modelCatalog", { agent }).then(({ models }) => set({ models: { ...state.models, [agent]: models } }), () => {}).finally(() => asking.delete(agent));
+/** Asks a maker for its models, which can start its program and take a while. What is known already is there meanwhile. With `again` the
+ *  person is looking for one: they are asked for anew, and read anew where nothing came of it before. */
+export function readModels(agent: string, again = false) {
+  const was = state.readings?.[agent], says = (how: Reading | undefined) => ({ readings: { ...state.readings, [agent]: how } });
+  if (was === "reading" || !again && (was || state.models[agent]?.length)) return;
+  const hear = (answer: Models | null) => {
+    const { models = [], listingInProgress, unavailable } = answer ?? {}, now = models.length || answer && !listingInProgress ? models : state.models[agent] ?? [];
+    set({ models: { ...state.models, [agent]: now }, ...says(listingInProgress ? "reading" : now.length ? undefined : unavailable ?? "unread") });
+  };
+  set(says("reading"));
+  // What is read anew is waited for: without that the answer is as it was before.
+  void call("agentSession.modelCatalog", { agent, ...was && { relist: true, waitForListing: true } }).then(answer => {
+    hear(answer);
+    if (answer.listingInProgress) joinHostModelListingWait(agent, () => call("agentSession.modelCatalog", { agent, waitForListing: true }), hear);
+  }, () => hear(null));
 }
 
 /** How each conversation stood when it was last asked what it runs on. */
