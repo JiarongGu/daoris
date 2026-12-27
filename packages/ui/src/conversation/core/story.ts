@@ -170,7 +170,7 @@ function onTheWay(turn: FlowRow[], late: boolean): boolean[] {
       way[n] = way[n + 1] === true && !next!.head && outlived(said, later) && (entry.message.state ?? "done") === "done" && !carries(entry) && !(over && wonders(entry));
       later = Math.max(later, said);
     }
-    if (head || n === arrival || isSent(entry)) later = 0;
+    if (head || n === arrival || isSent(entry) || entry.kind === "step" && entry.wakes) later = 0;
   }
   // The line that ends a turn holds the acts of its answer, so the two stay together.
   turn.forEach(({ entry }, n) => {

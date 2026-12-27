@@ -43,6 +43,8 @@
 .du-forms-item-words { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; }
 .du-forms-item-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .du-forms-item-about { overflow: hidden; color: var(--du-subtle); font-size: var(--du-text-xs); line-height: var(--du-leading-dense); text-overflow: ellipsis; white-space: nowrap; }
+/* 说明写不下就换行，最多两行。很长的列表每行要一样高，照旧截断。 */
+.du-forms-list:not([data-even]) .du-forms-item-about { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
 .du-forms-item.is-disabled .du-forms-item-about { color: var(--du-faint); }
 .du-forms-item-end { flex: none; color: var(--du-faint); font-size: var(--du-text-xs); }
 .du-forms-item-check { flex: none; display: grid; place-items: center; width: 16px; color: var(--du-accent); }

@@ -41,7 +41,8 @@ function Signs({ workspace, onDone }: { workspace: string; onDone: () => Promise
   const say = useSay().changes, [name, call_] = useState(""), [email, reach] = useState(""), [busy, begin] = useState(false), [trouble, fail] = useState<string>();
   return <form className="signs" onSubmit={async event => { event.preventDefault(); begin(true); fail(undefined); try { await call("tree.sign", { workspace, name: name.trim(), email: email.trim() }); await onDone(); } catch (why) { fail((why as Error).message); } finally { begin(false); } }}>
     <Text size="sm">{say.nobodySigns}</Text>
-    <Row gap={2} align="end"><Field label={say.signName}><TextField size="sm" autoFocus value={name} onChange={call_} /></Field><Field label={say.signEmail}><TextField size="sm" type="email" value={email} onChange={reach} /></Field><Button size="sm" variant="solid" type="submit" busy={busy} disabled={!name.trim() || !email.trim()}>{say.signs}</Button></Row>
+    <Row gap={2} className="halves"><Field label={say.signName}><TextField size="sm" autoFocus value={name} onChange={call_} /></Field><Field label={say.signEmail}><TextField size="sm" type="email" value={email} onChange={reach} /></Field></Row>
+    <Row justify="end"><Button size="sm" variant="solid" type="submit" busy={busy} disabled={!name.trim() || !email.trim()}>{say.signs}</Button></Row>
     {trouble && <InlineMessage tone="danger">{trouble}</InlineMessage>}
   </form>;
 }

@@ -3,12 +3,12 @@
 import type { Item, ItemBody, RoomMessage, RoomTurn, Submission } from "@daoris/refs/orca";
 import { createElement } from "react";
 import { actWords, type ConversationEntry, type ConversationWords, type Participant } from "@daoris/ui/conversation";
-import { cutShort, isAskUserQuestionTool, isStructuredAgentSessionStopNote, quietBotAnswer, readAgentPermissionNextMessageFrame, readCodexAutoReviewDenialFrame, undelivered } from "@daoris/refs/orca-tools";
+import { cutShort, isAskUserQuestionTool, isStructuredAgentSessionStopNote, normalizeToolInput, quietBotAnswer, readAgentPermissionNextMessageFrame, readCodexAutoReviewDenialFrame, toolFilePath, undelivered } from "@daoris/refs/orca-tools";
 import { previewText } from "@daoris/documents";
 import { Offered } from "../parts/Offered.tsx";
 import { Refused } from "../parts/Refused.tsx";
 import { when } from "./accounts.ts";
-import { callOf, gistOf, heldBy, isCall, leaveIn, saidThere, type CallItem } from "./calls.ts";
+import { callOf, gistOf, heldBy, isCall, leaveIn, saidOnItems, saidThere, within, type CallItem } from "./calls.ts";
 import { attached } from "./files.ts";
 import type { People } from "./people.ts";
 import { keepsSteps } from "./steps.ts";
@@ -21,9 +21,11 @@ type Row<Kind extends ItemBody["kind"]> = Item & { body: Extract<ItemBody, { kin
 const is = <Kind extends ItemBody["kind"]>(item: Item, kind: Kind): item is Row<Kind> => item.body.kind === kind;
 interface Turn { id: string; row?: Row<"turn">; rows: Item[] }
 
+/** Claude writes a plan into a file of its own first, away from the work. */
+const isPlan = (path: string | null, folder: string) => !!path && /[\\/]plans[\\/][^\\/]+\.md$/i.test(path) && within(path, folder) === path;
 /** Looking for a tool of its own and writing its steps down is nothing anybody asked for, and a question stands for itself, as a plan does that waits for the
  *  person. */
-const aside = ({ body }: CallItem) => body.kind === "tool-call" && (body.name === "ToolSearch" || body.name === "ExitPlanMode" || keepsSteps(body.name) || isAskUserQuestionTool(body.name));
+const aside = ({ body }: CallItem, folder: string) => body.kind === "tool-call" && (body.name === "ToolSearch" || body.name === "ExitPlanMode" || keepsSteps(body.name) || isAskUserQuestionTool(body.name) || isPlan(toolFilePath(normalizeToolInput(body.input)), folder));
 const textOf = ({ body }: Row<"message">) => body.blocks.map(({ text }) => text ?? "").join("");
 /** A companion with nothing to say ends with a mark that Orca gave them for it. It is no word to anybody. */
 const saidBy = ({ id }: Participant, item: Row<"message">, streaming: boolean) => id.startsWith("companion/") ? quietBotAnswer(textOf(item), { botAnswer: true, streaming, inAutomationTurn: false, inActingTurn: false }).words : textOf(item);
@@ -64,7 +66,7 @@ export function entriesFrom(rows: readonly Item[], running: boolean, from: Parti
   };
   for (const [at, item] of rows.entries()) {
     if (other(item, put, close)) continue;
-    if (isCall(item)) { if (!aside(item)) calls.push(item); }
+    if (isCall(item)) { if (!aside(item, folder)) calls.push(item); }
     else if (speaks(item)) {
       const live = running && at === rows.length - 1, text = wordsOf(item.itemId, saidBy(from, item, live), live);
       if (!text.trim() && !piecesOf(item.itemId)) continue;
@@ -123,7 +125,8 @@ const othersOf = (from: Participant, { folder, people, say, stands }: Around, se
   const later = is(item, "status") ? readAgentPermissionNextMessageFrame(item.body.providerFrame) : null;
   if (later) return told(() => ({ kind: "step", id: item.itemId, at: item.observedAt, title: say.talk.fromNext(say.cast.permissions[later.mode]?.[0] ?? later.mode), from }));
   const stand = is(item, "agent-start") ? stands?.get(item.body.dispatchId ?? "") : undefined;
-  if (is(item, "agent-start")) { close(); put(item, once(item, [from, say, stand], () => ({ kind: "handoff", id: item.itemId, at: item.observedAt, handoff: { id: item.itemId, from, to: { id: item.itemId, name: item.body.worker.name ?? say.talk.helper }, title: previewText(item.body.task ?? "", 90) || say.talk.helper, note: item.body.task, state: stand ? handedOn[stand] : "accepted", actions: stand ? ["open"] : [] } }))); return true; }
+  if (is(item, "agent-start")) { close(); put(item, once(item, [from, say, stand], () => ({ kind: "handoff", id: item.itemId, at: item.observedAt, handoff: { id: item.itemId, from, // Orca names a helper by what it is to do.
+    to: { id: item.itemId, name: say.talk.helper }, title: item.body.worker.name || previewText(item.body.task ?? "", 90), note: item.body.task, state: stand ? handedOn[stand] : "accepted", actions: stand ? ["open"] : [] } }))); return true; }
   if (is(item, "approval")) {
     const { options, resolution: { state, selectedOptionId, feedback, resolvedAt } } = item.body, choice = options.find(({ id }) => id === selectedOptionId);
     // What still waits stands over the box. Nobody answered one that was withdrawn: where the agent was only cut off, it asks again.
@@ -198,7 +201,10 @@ function aloneIn(rows: readonly Item[], seat: Seat, spent: readonly Spent[], aro
       // Orca puts a long conversation in short by itself while nobody is there. What came of it is told, and nobody is said to have asked.
       if (command?.idle) continue;
       // Words that are not the person's own: another agent's, those of a time that was kept, or Orca's.
-      if (from || automationRun || origin || asks) found.push(once(item, [seat, say], () => ({ kind: "step", id: item.itemId, at: item.observedAt, title: asks || (automationRun ? say.talk.kept.due(automationRun.automation.name) : sender ? say.talk.cameFrom(sender) : say.talk.came), from: people.seat(seat) })));
+      if (from || automationRun || origin || asks) found.push(once(item, [seat, say], () => {
+        const answered = saidOnItems(text).map(({ title, said }) => say.talk.kept.said(true, title, previewText(said, 200))).join(say.talk.kept.and);
+        return { kind: "step", id: item.itemId, at: item.observedAt, title: asks || answered || (automationRun ? say.talk.kept.due(automationRun.automation.name) : sender ? say.talk.cameFrom(sender) : say.talk.came), from: people.seat(seat), wakes: true };
+      }));
       else found.push(personSays(item, item.itemId, item.observedAt, around.isBefore ? saidThere(text) : text, item.body.blocks.flatMap(({ path }) => path ?? []), people.me, undefined, unsent.has(item.itemId) ? whyNot(item.itemId) : undefined));
     } else if (is(item, "status") && item.body.harnessSwitch) {
       close();
@@ -262,7 +268,7 @@ export function entriesOf({ room, lines, sessions, turns, spent, sent, stands, p
 /** What one who is at work does right now, in a few words. `helper` is given for the rows of a helper alone. */
 export function doing(rows: readonly Item[] | undefined, folder: string, say: Say, words: ConversationWords, helper = false): string {
   const item = rows?.findLast(item => !!item.agentId === helper && (isCall(item) || speaks(item)));
-  if (item && isCall(item) && item.body.kind === "tool-call" && item.body.state === "running" && !aside(item)) {
+  if (item && isCall(item) && item.body.kind === "tool-call" && item.body.state === "running" && !aside(item, folder)) {
     const call = callOf(item, folder);
     return [actWords(call, words), call.target?.split("\n")[0]].filter(Boolean).join(" ");
   }

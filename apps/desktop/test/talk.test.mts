@@ -17,7 +17,7 @@ const { entriesOf } = await load("talk"), { madeIn } = await load("results"), { 
 
 const seat = { id: "w", session: "w", name: "Writer", maker: "one", folder: "D:/work" }, checker = { id: "c", session: "c", companion: "c", name: "Checker", maker: "two", folder: "D:/work" };
 const people = { me: { id: "me", name: "You", kind: "person" }, seat: ({ name, maker, companion }: { name: string; maker?: string; companion?: string }) => (known[`${name}/${maker}`] ??= { id: companion ? `companion/${companion}` : name, name, maker }) }, known: Record<string, object> = {};
-const kept = { closed: { quit: "Closed here" }, and: "; ", due: (name: string) => `Time for ${name}`, time: (name: string, isNew: boolean) => `${isNew ? "New" : "Changed"} time: ${name}`, came: (name: string, isDone: boolean, what: string) => `${name} ${isDone ? "done" : "not done"}: ${what}`, tool: (name: string) => `Tool ${name}`, stands: (title: string, to: string) => `${title}: ${to}`, took: (title: string) => `Takes on ${title}`, short: (before: number, after: number) => `Shorter: ${before} to ${after}` };
+const kept = { closed: { quit: "Closed here" }, and: "; ", due: (name: string) => `Time for ${name}`, time: (name: string, isNew: boolean) => `${isNew ? "New" : "Changed"} time: ${name}`, came: (name: string, isDone: boolean, what: string) => `${name} ${isDone ? "done" : "not done"}: ${what}`, tool: (name: string) => `Tool ${name}`, stands: (title: string, to: string) => `${title}: ${to}`, said: (_: boolean, title: string, text: string) => `You on ${title}: ${text}`, took: (title: string) => `Takes on ${title}`, short: (before: number, after: number) => `Shorter: ${before} to ${after}` };
 const say = { cast: { permissions: { ask: ["Asks every time"] } }, work: { states: { working: "Under way" } }, talk: { kept, commands: { compact: "Put it in short" }, notes: [], failed: "It came to nothing.", helper: "A helper", cameFrom: (who: string) => `From ${who}`, came: "By itself", inFolder: (path: string) => `In ${path}`, room: "A room", unchanged: (why: string) => `Nobody chosen: ${why}`, switched: (from: string, to: string) => `${from} -> ${to}`, facts: { input: "in", cached: "cached", output: "out" }, fromNext: (mode: string) => `From your next words: ${mode}`, noAuto: (maker: string) => `${maker} asks every time` }, run: { efforts: { high: "High" } }, leave: { line: { command: (what: string) => `Run ${what}`, edit: (what: string) => `Change ${what}`, read: (what: string) => `Read ${what}`, plan: (what: string) => `Go by ${what}`, page: (what: string) => `Open ${what}` }, answers: { Allow: "Yes" } } };
 
 let sequence = 0;
@@ -71,6 +71,22 @@ test("nothing that Orca wrote into a conversation is left out in silence, and wh
     turn("b", 300), row("b", 301, asked("/compact", { command: { name: "compact", idle: true } })), row("b", 302, is({ kind: "status", text: "Context compacted", presentation: "compaction", compaction: { tokensBefore: 9, tokensAfter: 2 } })),
     turn("c", 400), row("c", 401, asked("Water them.", { automationRun: { automation: { name: "Morning" } } })), row("c", 402, words("Done."))]);
   assert.deepEqual(told(entries), ["You: Every morning at nine.", "New time: Morning", "Book the hall: Under way; Takes on Bake", "Tool maps", "custom", "Something new of Orca's", "Writer: 1. Look\n2. Do", "Writer done", "Shorter: 9 to 2", "Time for Morning", "Writer: Done.", "Writer done"]);
+});
+
+test("what the person answered on something a companion has under way is told as their answer, and what stood above it stays an answer", async () => {
+  const { layOut } = await vite.ssrLoadModule(`/@fs/${import.meta.dirname.replaceAll("\\", "/")}/../../../packages/ui/src/conversation/core/story.ts`);
+  const mail = "──── From: ORCA:ITEMS (orca:items) (status) ────\nSubject: Your owner updated (item 1 \"Tea \"and\" cake\")\nYour owner changed item 1 \"Tea \"and\" cake\":\n- item 1 \"Tea \"and\" cake\": answered your question e2 (event e4):\nThe question:\n<<<\nWith wine?\n>>>\nThe answer:\n<<<\nNo, juice.\n>>>\n- item 1 \"Tea \"and\" cake\": moved it to In progress (event e5)\n\nCheck with `orca bot item show <n>`.";
+  const entries = read([turn("a", 110), row("a", 111, asked("Is all ready?")), row("a", 120, words("All but the drinks.")), turn("b", 300), row("b", 301, asked(mail, { from: { senders: [] } })), row("b", 310, words("Juice it is, and I have ordered it."))]);
+  assert.deepEqual(told(entries), ["You: Is all ready?", "Writer: All but the drinks.", "Writer done", "You on Tea \"and\" cake: No, juice.", "Writer: Juice it is, and I have ordered it.", "Writer done"]);
+  assert.ok(layOut(entries).every(({ trail }: { trail?: object }) => !trail), "nothing of it is folded away");
+  assert.deepEqual(told(read([turn("a", 110), row("a", 111, asked("From: ORCA:ITEMS\nSubject: Another agent commented", { from: { senders: [{ name: "Kai" }] } }))])), ["From Kai", "Writer done"]);
+});
+
+test("a plan that Claude writes for itself, and a file that is not written yet, are nothing that was made", () => {
+  const plan = { kind: "tool-call", name: "Write", input: { file_path: "C:\\data\\claude\\plans\\calm-red-fox.md", content: "# Plan" }, state: "completed" } as unknown as ItemBody, asks = { ...leave, title: "Allow Write?", detail: JSON.stringify({ file_path: "D:\\work\\notice.md", content: "Water off on Saturday." }), resolution: { state: "pending" } } as unknown as ItemBody;
+  const made = (rows: Item[], more = {}) => madeIn("w", read(rows, more)).items.map(({ place, title }: { place?: string; title: string }) => place ?? title);
+  assert.deepEqual(made([turn("a", 110), row("a", 120, plan), row("a", 130, words("Shall I?"))]), []);
+  assert.deepEqual(made([turn("a", 110, "running"), row("a", 120, asks), row("a", 130, write("running"))], { since: 110 }), []);
 });
 
 test("a page that an agent drew stands where its answer has it, and the line that stands for it is not told as words, nor while it is being written", async () => {

@@ -96,7 +96,7 @@ export const zh = {
   // Team
   team: {
     title: "谁在做", needs: "等你", busy: "正在做", held: "卡住了", finished: "做完了", idle: "空闲", none: "还没有人接手", say: (name: string) => `跟${name}说一句`, sayHint: "只有他会收到",
-    counts: (busy: number, needs: number) => needs ? `${busy} 个在做，${needs} 个等你` : `${busy} 个在做`, people: (n: number) => `${n} 位参与者`, unread: (n: number) => `${n} 条没看`,
+    counts: (busy: number, needs: number) => needs ? `${busy} 个在做，${needs} 个等你` : `${busy} 个在做`, people: (n: number) => `${n} 位参与者`, unread: (n: number) => `${n} 条没看过`,
   },
   exchange: { lines: (n: number) => `${n} 条往来`, settled: "谈定了", open: "还在谈", kinds: { ask: "问", answer: "答", finding: "指出", note: "说明" }, to: (name: string) => `对 ${name}` },
   review: {
@@ -127,7 +127,7 @@ export const zh = {
     archived: "归档", noProject: "没有归到项目", results: (n: number) => `找到 ${n} 个`, noResults: (query: string) => `没有找到「${query}」`, noResultsDetail: "换个说法，或者少写几个字。",
     empty: "还没有对话", failed: "对话列表没载入成", loading: "正在载入对话", rename: "改名", pin: "置顶", unpin: "取消置顶", archive: "归档", unarchive: "移出归档",
     remove: "删除", confirmRemove: (n: number) => n > 1 ? `删掉这 ${n} 个对话？找不回来` : "删掉这个对话？找不回来", archivedOne: (title: string) => `已归档「${title}」`, archivedMany: (n: number) => `已归档 ${n} 个对话`,
-    selected: (n: number) => `选了 ${n} 个`, draft: "草稿", unread: (n: number) => `${n} 条没看`, actions: (title: string) => `「${title}」的操作`, loadMore: "载入更多", untitled: "没有名字的对话",
+    selected: (n: number) => `选了 ${n} 个`, draft: "草稿", unread: (n: number) => `${n} 条没看过`, actions: (title: string) => `「${title}」的操作`, loadMore: "载入更多", untitled: "没有名字的对话",
   },
 };
 

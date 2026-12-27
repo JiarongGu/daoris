@@ -69,7 +69,7 @@ export async function edit(message: string, text: string) {
 | `review` | 审阅结论与问题。只有通过说明时收成一行，点开或搜索命中可看全文。需要修改时直接展示。`failed` 是没能查完，`stopped` 是被叫停，`superseded` 是要查的东西变了，后两种不算失败 | `onFinding` |
 | `compare` | 同一个问题的几份回答 | `onPickAnswer` |
 | `turn` | 一轮结束 | `onOpenChange`，`onRetry` 收到的是这一轮的编号 |
-| `step` | 一行说明，例如谁加入了。`error` 一直在下面，`facts` 点开才看。说的是智能体自己做的事（例如压缩会话）时写上 `from`，它接着说就不再署名 | 无 |
+| `step` | 一行说明，例如谁加入了。`error` 一直在下面，`facts` 点开才看。说的是智能体自己做的事（例如压缩会话）时写上 `from`，它接着说就不再署名；是别的事叫它接着做的写 `wakes`，上面那句回答就不收进过程里 | 无 |
 | `custom` | 自己画 | 无 |
 
 ## 会话流

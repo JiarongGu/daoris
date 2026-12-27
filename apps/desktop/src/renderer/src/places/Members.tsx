@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ConversationStateMark } from "@daoris/ui/conversation";
 import { SearchField } from "@daoris/ui/forms";
-import { Button, IconButton, Section, Stack, Text, Timestamp, useToast } from "@daoris/ui/foundation";
+import { Button, Empty, IconButton, Section, Stack, Text, Timestamp, useToast } from "@daoris/ui/foundation";
 import { List } from "@daoris/ui/navigation";
 import { CrewLine } from "@daoris/ui/operations";
 import { itemOf, startWith, titleOf, useDesk } from "../core/desk.ts";
@@ -40,7 +40,7 @@ export function Members() {
       {open === one.id && <Talks of={one} />}
     </div>;
   };
-  return <Section title={say.members.companions} actions={<Button size="sm" icon="plus" onClick={() => go({ to: "settings", section: "companions", id: "new" })}>{say.people.addCompanion}</Button>}>
-    {companions.length ? <div>{companions.map(line)}</div> : <Text tone="subtle">{say.members.none}</Text>}
-  </Section>;
+  const add = (variant: "outline" | "solid") => <Button size="sm" variant={variant} icon="plus" onClick={() => go({ to: "settings", section: "companions", id: "new" })}>{say.people.addCompanion}</Button>;
+  if (!companions.length) return <Empty art="chat" title={say.members.none} description={say.members.noneNote} actions={add("solid")} />;
+  return <Section title={say.members.companions} actions={add("outline")}><div>{companions.map(line)}</div></Section>;
 }

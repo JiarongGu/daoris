@@ -19,7 +19,7 @@ export function useSignIn(): { offers: ReactNode; ready: boolean; needs: string;
   // It is gone through where the account will be, so that nobody has to look for it afterwards.
   const begin = (agent: string) => { show(); void call("accounts.add", { agent }); };
   // A sign-in is gone through by its maker's program, so that has to be there first. Any other that is there can be put to work as it is.
-  const ready = accounts.filter(({ agent }) => isHere(agent)), away = accounts.filter(({ agent }) => !isHere(agent)), others = makers.filter(({ agent, accounts }) => !accounts && installed?.includes(agent)), mark = (agent: string) => <Avatar name={makerName(makers, agent)} size="xs" kind="agent" decorative />;
+  const ready = accounts.filter(({ agent }) => isHere(agent)), away = accounts.filter(({ agent }) => !isHere(agent)), others = makers.filter(({ agent, accounts }) => !accounts && installed?.includes(agent)), mark = (agent: string) => <Avatar name={makerName(makers, agent)} letters={makerName(makers, agent).slice(0, 2)} size="xs" kind="agent" decorative />;
   return { ready: isAny, ...needs, offers: <Stack gap={3} align="center">
     {ready.length > 0 && <Row justify="center" wrap><Text tone="subtle">{say.start.connect}</Text>
       {ready.map(({ agent, signIn }) => <Button key={agent} icon={mark(agent)} onClick={() => signIn ? show() : begin(agent)}>{makerName(makers, agent)}</Button>)}

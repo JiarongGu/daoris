@@ -7,7 +7,7 @@ import { join, relative } from 'node:path'
 import type { Accounts, placeAccounts } from './accounts.ts'
 import { agentNamed, commandFor, makers, models, onComputer } from './agents.ts'
 import type { Arranged } from './arranging.ts'
-import { changedIn, madeAtHome } from './changed.ts'
+import { changedIn, committedIn, madeAtHome } from './changed.ts'
 import { openCommits } from './commits.ts'
 import type { Companions } from './companions.ts'
 import { conversations, type Orca } from './orca.ts'
@@ -121,14 +121,14 @@ export function actionsOf({ orca, places, accounts, companions, projects, arrang
     'project.takeBack': projects.takeBack,
     'project.about': projects.about,
 
-    /** What has come into the folder of a conversation or changed there since then: its project's, and the homes of the companions in it. In a repository
-     *  only what is not committed. */
-    async 'talk.changed'({ project, companions: whose = [], since }: { project?: string | undefined; companions?: readonly string[]; since: number }): Promise<{ path: string; at: number }[]> {
-      const { path, kind } = (project !== undefined && orca.store.getRepo(project)) || {}
+    /** What has come into the folder of a conversation or changed there since then: its project's, or the copy of it that it works in, and the homes of the
+     *  companions in it. */
+    async 'talk.changed'({ project, workspace, companions: whose = [], since }: { project?: string | undefined; workspace?: string | undefined; companions?: readonly string[]; since: number }): Promise<{ path: string; at: number }[]> {
+      const { path: main, kind } = (project !== undefined && orca.store.getRepo(project)) || {}, path = main !== undefined && workspace?.startsWith(`${project}::`) ? workspace.slice(`${project}::`.length) : main
       const atHome = (await Promise.all(whose.map(async (one) => { const home = companions.homeOf(one); return (await madeAtHome(home, since)).map(({ path, at }) => ({ path: join(home, path), at })) }))).flat()
       if (path === undefined) return atHome
       const known = kind === 'folder' ? undefined : (await orca.call('git.status', { worktree: `id:${project}::${path}` })).entries.flatMap((one: { path: string; status: string }) => (one.status === 'deleted' ? [] : one.path))
-      return [...(await changedIn(path, since, known && [...new Set<string>(known)])), ...atHome]
+      return [...(await changedIn(path, since, known && [...new Set<string>([...known, ...(await committedIn(path, since))])])), ...atHome]
     },
 
     'time.stop': (which: Parameters<typeof stopRun>[1]) => stopRun(orca, which),

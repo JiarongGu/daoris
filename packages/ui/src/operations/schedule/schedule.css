@@ -53,5 +53,6 @@
 .du-operations-next ol { display: flex; flex-wrap: wrap; gap: var(--du-space-1) var(--du-space-5); font-variant-numeric: tabular-nums; }
 .du-operations-next li > small { margin-inline-start: var(--du-space-1h); color: var(--du-subtle); }
 .du-operations-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: var(--du-space-4); }
-.du-operations-editor-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--du-space-2); }
+/* 表单长过一屏时，保存也一直看得见。放在对话框里时连它底下的留白一起盖住，不漏出半行字。 */
+.du-operations-editor-foot { --_end: var(--du-nav-end, 0px); position: sticky; bottom: calc(-1 * var(--_end)); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--du-space-2); margin-block-end: calc(-1 * var(--_end)); padding-block: var(--du-space-3) max(var(--du-space-3), var(--_end)); border-block-start: 1px solid var(--du-line); background-color: var(--du-nav-ground, var(--du-bg)); }
 .du-operations-editor-foot > div:first-child { flex: 1; }

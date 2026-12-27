@@ -21,7 +21,7 @@
 .du-navigation-dialog-words { flex: 1; min-width: 0; min-height: var(--du-nav-row); align-content: center; }
 .du-navigation-dialog-title { margin: 0; font-size: var(--du-text-lg); font-weight: var(--du-weight-strong); line-height: var(--du-leading-dense); overflow-wrap: anywhere; }
 .du-navigation-dialog-detail { margin: var(--du-space-1) 0 0; color: var(--du-subtle); overflow-wrap: anywhere; }
-.du-navigation-dialog-body { flex: 1 1 auto; min-height: 0; padding: var(--du-space-1h) var(--du-nav-side, var(--du-space-4)) var(--du-space-5); border-block-start: 1px solid transparent; transition: border-color var(--du-fast); }
+.du-navigation-dialog-body { --du-nav-end: var(--du-space-5); flex: 1 1 auto; min-height: 0; padding: var(--du-space-1h) var(--du-nav-side, var(--du-space-4)) var(--du-nav-end); border-block-start: 1px solid transparent; transition: border-color var(--du-fast); }
 [data-flush] > .du-navigation-dialog-body { padding: 0; }
 [data-above] > .du-navigation-dialog-body { border-color: var(--du-line); }
 .du-navigation-dialog-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--du-space-3); flex: none; padding: var(--du-space-3) var(--du-nav-side, var(--du-space-4)) var(--du-space-4); border-block-start: 1px solid transparent; transition: border-color var(--du-fast); }

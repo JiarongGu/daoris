@@ -19,7 +19,7 @@ export function GoBack({ session, item, onClose, onBack }: { session: string; /*
     return () => { gone = true; };
   }, [session, item]);
   const files = at?.preview?.canRestoreFiles ? at.preview.files : [], seen = at?.preview?.canRestoreFiles ? at.preview.seen : undefined;
-  return <ConfirmDialog open={item !== undefined} onOpenChange={onClose} tone={withFiles ? "danger" : "accent"} title={say.ask} description={say.note} confirmLabel={say.action}
+  return <ConfirmDialog open={item !== undefined} onOpenChange={onClose} tone="danger" title={say.ask} description={say.note} confirmLabel={say.action}
     onConfirm={async () => { await call("talk.rewind", { sessionId: session, itemId: item!, ...withFiles && seen !== undefined && { restoreFiles: true, seen } }); onBack(); onClose(); }}>
     {files.length > 0 ? <Stack gap={2}>
       <Checkbox checked={withFiles} onChange={choose} label={say.files} description={say.filesNote} />

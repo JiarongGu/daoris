@@ -18,6 +18,8 @@ export interface AvatarProps extends HTMLAttributes<HTMLSpanElement>, Pick<RootP
   kind?: PersonKind | undefined;
   /** 是谁。没有图片时取其中的字，颜色也由它决定。 */
   name: string;
+  /** 自己定写哪一两个字，不从名字里取。 */
+  letters?: string | undefined;
   src?: string | undefined;
   /** 用图标代替文字，例如智能体、项目。 */
   icon?: IconSource;
@@ -35,11 +37,11 @@ export interface AvatarProps extends HTMLAttributes<HTMLSpanElement>, Pick<RootP
   decorative?: boolean;
 }
 
-export function Avatar({ name, src, icon, size = "md", kind, shape = kind === undefined || kind === "person" ? "circle" : "square", hue = kind === "team" ? "neutral" : undefined, presence, busy, badge, decorative, className, style, ref, ...rest }: AvatarProps) {
+export function Avatar({ name, letters: own, src, icon, size = "md", kind, shape = kind === undefined || kind === "person" ? "circle" : "square", hue = kind === "team" ? "neutral" : undefined, presence, busy, badge, decorative, className, style, ref, ...rest }: AvatarProps) {
   const words = useWords();
   const [broken, setBroken] = useState<string>();
   const tint = hue === "neutral" ? plain : [`var(--du-hue-${hue ?? hueOf(name)})`, `var(--du-hue-${hue ?? hueOf(name)}-soft)`];
-  const letters = initials(name, size === "lg" || size === "xl" ? 2 : 1);
+  const letters = own || initials(name, size === "lg" || size === "xl" ? 2 : 1);
   const spoken = presence ? `${name}，${words[presence]}` : name;
   return (
     <span ref={ref} {...(decorative ? { "aria-hidden": true } : { role: "img", "aria-label": spoken })} {...rest}

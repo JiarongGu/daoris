@@ -169,6 +169,7 @@ export function OptionList<V extends OptionValue>({ walk, source, query, picked,
         aria-label={label ?? words.choose}
         aria-multiselectable={multiple || undefined}
         aria-busy={source.state === "loading" || undefined}
+        data-even={tops ? "" : undefined}
         className={cx("du-forms-list du-forms-scroll", source.state === "loading" && rows.length > 0 && "is-stale")}
         onScroll={() => {
           if (tops) look();

@@ -9,11 +9,11 @@ export const listZh = {
   view: "整理列表", viewOn: "整理列表，正在筛选", groupings, groupBy: "分组", sort: "排序", sorts: { recent: "最近动过的在前", title: "按名称" }, shows, show: "只看", projects: "项目",
   everything: "全部对话", noRole: "没有指定角色", waitingGroup: "在等别的事", idleGroup: "没在做事", reset: "看全部", without: (name: string) => `不再只看「${name}」`, nothing: "这样筛选下没有对话", nothingDetail: "去掉一两个条件再看。",
   waiting: (n: number) => n > 1 ? `${n} 个对话在等你` : "有个对话在等你", goWaiting: "去看", locate: "回到当前对话",
-  glance: "眼下的对话", glances: { "needs-you": "等你", active: "在做", unread: "未读" }, onlyShow: (name: string) => `只看「${name}」`,
+  glance: "眼下的对话", glances: { "needs-you": "等你", active: "在做", unread: "没看过" }, onlyShow: (name: string) => `只看「${name}」`,
 
   // Reading
   minutes: (n: number) => `${n} 分`, showLess: "收起", foldAll: "收起全部分组", unfoldAll: "展开全部分组",
-  markRead: "标为已读", markUnread: "标为未读", readAll: "全部标为已读", archiveAll: "全部归档", background: (n: number) => `后台还有 ${n} 件在跑`, archivedTag: "已归档",
+  markRead: "标成看过", markUnread: "标成没看过", readAll: "全部标成看过", archiveAll: "全部归档", background: (n: number) => `后台还有 ${n} 件在跑`, archivedTag: "已归档",
 
   // Arranging
   openProject: "新建或打开项目", noProjects: "还没有项目", moreProjects: (n: number) => `还有 ${n} 个项目`, fewerProjects: "少显示几个项目", hollow: "还没有列在这里的对话", begin: "开始一个", newRoom: "新建房间", roomName: "房间的名字", removeRoom: "从列表拿掉",

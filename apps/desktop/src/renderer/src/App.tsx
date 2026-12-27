@@ -47,6 +47,7 @@ function Bar({ trail, step, help }: { trail: { stops: Stop[]; at: number }; step
     { id: "file", label: say.menu.file, entries: [{ id: "new", label: say.nav.start, shortcut: "Mod+N", onSelect: () => go({ to: "start" }) }, { id: "folder", label: say.menu.folder, shortcut: "Mod+O", onSelect: desk.openFolder }, { id: "fresh", label: say.fresh.menu, onSelect: () => go({ to: "settings", section: "projects", id: "new" }) }, { type: "separator" }, { id: "settings", label: say.nav.settings, shortcut: "Mod+,", onSelect: () => go({ to: "settings" }) }] },
     { id: "edit", label: say.menu.edit, entries: [...(["undo", "redo", "cut", "copy", "paste", "selectAll"] as const).map((id, at) => ({ id, label: say.menu[id], shortcut: ["Mod+Z", "Mod+Shift+Z", "Mod+X", "Mod+C", "Mod+V", "Mod+A"][at], onSelect: edits(id) })), { type: "separator" }, { id: "search", label: say.nav.search, shortcut: "Mod+K", onSelect: desk.search }] },
     { id: "view", label: say.menu.view, entries: [{ id: "back", label: say.menu.back, shortcut: "Alt+Left", disabled: !desk.back, onSelect: desk.back }, { id: "forward", label: say.menu.forward, shortcut: "Alt+Right", disabled: !desk.forward, onSelect: desk.forward }, { type: "separator" },
+      { id: "larger", label: say.menu.larger, shortcut: "Mod+Plus", onSelect: () => bridge.window.zoom(1) }, { id: "smaller", label: say.menu.smaller, shortcut: "Mod+-", onSelect: () => bridge.window.zoom(-1) }, { id: "usual", label: say.menu.usual, shortcut: "Mod+0", onSelect: () => bridge.window.zoom(0) }, { type: "separator" },
       { id: "list", label: say.menu.list, shortcut: "Mod+B", checked: sidebar.open, onSelect: sidebar.toggle }, { id: "beside", label: say.menu.beside, shortcut: "Mod+Shift+B", checked: inspector.open, disabled: at.to !== "room", onSelect: inspector.toggle }, { type: "separator" },
       { id: "home", label: say.nav.home, onSelect: () => go({ to: "home" }) }, { id: "inbox", label: say.nav.inbox, onSelect: () => go({ to: "inbox" }) }, { id: "times", label: say.nav.times, onSelect: () => go({ to: "times" }) }, { id: "members", label: say.nav.members, onSelect: () => go({ to: "members" }) }] },
     { id: "help", label: say.menu.help, entries: [{ id: "intro", label: say.menu.intro, onSelect: () => help("intro") }, { id: "keys", label: say.menu.keys, shortcut: "F1", onSelect: () => help("keys") }] },
@@ -86,14 +87,14 @@ const nothing: readonly Changed[] = [];
 /** What has changed since a conversation began, in the folder it is about and in the homes of the companions in it. It is looked at again whenever somebody
  *  is done there. */
 function useChanged(room: Room | undefined, entries: readonly ConversationEntry[]): readonly Changed[] {
-  const project = useStore(state => room?.project ?? (state.home?.workspaces.some(({ folder }) => folder === room?.folder) ? state.home.id : undefined)), since = Number(entries.find(({ at }) => at !== undefined)?.at), done = entries.findLast(({ kind }) => kind === "turn")?.id, id = room?.id, folder = room?.folder ?? "", whose = room?.seats.flatMap(({ companion }) => companion ?? []).join(), [found, find] = useState<{ id: string; changed: readonly Changed[] }>();
+  const project = useStore(state => room?.project ?? (state.home?.workspaces.some(({ folder }) => folder === room?.folder) ? state.home.id : undefined)), since = Number(entries.find(({ at }) => at !== undefined)?.at), done = entries.findLast(({ kind }) => kind === "turn")?.id, id = room?.id, folder = room?.folder ?? "", whose = room?.seats.flatMap(({ companion }) => companion ?? []).join(), workspace = useStore(state => room && treeOf(room, state, state.projects.find(({ id }) => id === project))?.id), [found, find] = useState<{ id: string; changed: readonly Changed[] }>();
   useEffect(() => {
     if (id === undefined || !project && !whose || done === undefined || Number.isNaN(since)) return;
     let gone = false;
     // What a program still writes as it ends is there then too.
-    const late = setTimeout(() => void call("talk.changed", { project, companions: whose?.split(",").filter(Boolean), since }).then(changed => { if (!gone) find({ id, changed: changed.map(one => ({ ...one, path: within(one.path, folder) })) }); }, () => {}), 300);
+    const late = setTimeout(() => void call("talk.changed", { project, workspace, companions: whose?.split(",").filter(Boolean), since }).then(changed => { if (!gone) find({ id, changed: changed.map(one => ({ ...one, path: within(one.path, folder) })) }); }, () => {}), 300);
     return () => { gone = true; clearTimeout(late); };
-  }, [id, project, whose, folder, since, done]);
+  }, [id, project, workspace, whose, folder, since, done]);
   return found && found.id === id ? found.changed : nothing;
 }
 

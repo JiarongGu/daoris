@@ -39,7 +39,7 @@ export const memory = {
   conflict: (count: number) => `与另外 ${count} 条说法不一致`,
   resolve: "去处理",
   empty: "还没有记忆",
-  emptyHint: "告诉智能体“记住……”，或者在这里直接写。它自己学到的也会先放进来等你看。",
+  emptyHint: "说一句“记住……”，或者在这里直接写。它自己学到的也直接记在这里，随时能改、能撤回。",
   withdrawSelected: (count: number) => `撤回 ${count} 条`,
   reasonOf: "原因",
 };
@@ -71,7 +71,7 @@ export const controls = {
   history: "查以前的对话",
   historyHint: "需要时去翻过去的对话，并告诉你出自哪一次。",
   share: "几家模型共用",
-  shareHint: "换别家的智能体接手时，它也知道这些。",
+  shareHint: "换另一家接手时，也知道这些。",
   exportIt: "导出",
   importIt: "导入",
   reset: "清空记忆",
@@ -150,13 +150,13 @@ export const methods = {
   notYet: (count: number) => `再有 ${count} 次才好判断`,
   weak: "效果不明显",
   empty: "没有试行中的做法",
-  emptyHint: "智能体发现更好的办法时，会先在这里试。",
+  emptyHint: "它发现更好的办法时，会先在这里试。",
   against: "和原来比",
 };
 
 export const rules = {
   title: "它给自己立的规矩",
-  hint: "这些不是你定的，是智能体自己总结的。太死板的话可以放宽或撤掉。",
+  hint: "这些不是你定的，是它自己总结的。太死板的话可以放宽或撤掉。",
   made: "由它自己定下",
   effects: { blocked: (count: number) => `因此没做 ${count} 件事`, asked: (count: number) => `因此问了你 ${count} 次`, slowed: (count: number) => `多花了 ${count} 步` },
   examples: "具体的几次",

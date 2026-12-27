@@ -21,7 +21,7 @@ export function Fresh({ done }: { done: () => void }) {
       go({ to: "start" });
     } catch (why) { fail((why as Error).message); work(false); }
   };
-  return <form onSubmit={event => { event.preventDefault(); if (ready && !busy) void begin(); }}><Stack gap={4}>
+  return <form className="fresh" onSubmit={event => { event.preventDefault(); if (ready && !busy) void begin(); }}><Stack gap={4}>
     <Segmented aria-label={say.title} value={way} onChange={choose} options={(["web", "new", "git"] as const).map(value => ({ value, label: say.ways[value] }))} />
     {way === "web" ? <Field label={say.url} description={say.urlNote}><TextField value={url} onChange={from} placeholder="https://…" /></Field> : <Field label={all.cast.name}><TextField value={name} onChange={call} /></Field>}
     <Field label={say.where} group><Row gap={2}><Button size="sm" variant="outline" icon="folderOpen" onClick={() => void bridge.chooseFolder().then(folder => { if (folder) put(folder); })}>{parent ? baseName(parent) : say.choose}</Button>{ready && <InlineMessage icon={false}>{say.there(`${parent.replace(/[\\/]+$/, "")}${bridge.platform === "win32" ? "\\" : "/"}${known}`)}</InlineMessage>}</Row></Field>

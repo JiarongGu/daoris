@@ -7,6 +7,8 @@
 .du-prompt-requests:not(:focus-within) > header small { visibility: hidden; }
 .du-prompt-requests > ol { display: flex; flex-direction: column; gap: var(--du-space-1h); margin: 0; padding: 0; list-style: none; }
 .du-prompt-requests > ol > li { min-width: 0; }
+/* 键盘不在卡片里时，提示按键的那一行不占地方。压在输入框上面的卡片照旧留着，免得正要按时选项挪动。 */
+.du-prompt-requests .du-prompt-request:not(:focus-within) > footer:has(> [data-keys]:only-child) { display: none; }
 
 .du-prompt-requests-line { display: flex; align-items: center; gap: var(--du-space-2h); width: 100%; min-height: var(--du-control-lg); margin: 0; padding: var(--du-space-2) var(--du-space-3h); border: 1px solid var(--du-line); border-radius: var(--du-radius-lg); outline: none; background-color: var(--du-surface); color: var(--du-ink); cursor: pointer; font: inherit; text-align: start; transition: background-color var(--du-fast), border-color var(--du-fast); }
 .du-prompt-requests-line:hover { background-color: var(--du-hover); }

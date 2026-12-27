@@ -10,6 +10,10 @@ import type { Say } from "./words.ts";
 /** Before Orca kept the rooms, an agent was told more ahead of what was said there. Nobody said that, and it is not shown as if somebody had. */
 export const saidThere = (text: string) => /(?:^|\n)the person: ([^]*)$/.exec(text)?.[1] ?? text;
 
+/** What the person answered or wrote on something that a companion has under way. Orca hands it on in a letter of its own, with their words between marks. */
+export const saidOnItems = (text: string) => !/^\W*From: ORCA:ITEMS[^\n]*\nSubject: Your owner /.test(text) ? [] :
+  [...text.matchAll(/^- item \d+ "(.*)": (?:answered your question|commented)[^\n]*:\n(?:The question:\n<{3,}\n[^]*?\n>{3,}\nThe answer:\n)?<{3,}\n([^]*?)\n>{3,}/gm)].map(([, title, said]) => ({ title: title!, said: said! }));
+
 /** What somebody asks leave for. */
 export interface Leave { tool?: string | undefined; command?: string | undefined; file?: string | undefined; plan?: string | undefined; page?: string | undefined }
 type Made = Extract<ItemBody, { kind: "tool-call" | "diff" }>;
@@ -114,7 +118,8 @@ export function givenTo(tool: string, input: unknown, folder: string) {
   if (fields.truncated === true && typeof fields.head === "string") { tell("", fields.head); return { kind: about.kind, target: about.kind === "tool" ? about.name : tool, changes: [], rest, cut: Number(fields.byteLength) }; }
   const changes = changesOf(tool, input, folder), file = toolFilePath(given), named = about.kind === "tool";
   if (about.kind === "command" && !isCommandToolName(tool) && tool !== about.target) tell("tool", tool);
-  for (const [name, value] of Object.entries(fields)) if (named || !(about.kind === "command" ? name === "command" || name === "cmd" : changes.length ? drawnOfEdit.has(name) : value === file || value === about.target)) tell(name, value);
+  // What a tool that is known here can be told, and was not, is nothing to decide on.
+  for (const [name, value] of Object.entries(fields)) if (!named && value === false) continue; else if (named || !(about.kind === "command" ? name === "command" || name === "cmd" : changes.length ? drawnOfEdit.has(name) : value === file || value === about.target)) tell(name, value);
   // What holds for one of several places in a file.
   if (changes.length && Array.isArray(fields.edits)) fields.edits.forEach((edit: Record<string, unknown>, at) => { for (const [name, value] of Object.entries(edit)) if (!place.has(name) && value !== false) tell(`${name} ${at + 1}`, value); });
   return { kind: about.kind, target: named ? about.name : about.target, changes, rest, cut: undefined };

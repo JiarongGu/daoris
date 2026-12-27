@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import type { Actions, Bridge, HostState, Notices, Params, Result } from "../../../bridge.ts";
 import type { Automation, AutomationRun, Beside, BotItem, BotWorker, ConversationEvent, ConversationStatus, HistoryPage, Item, LimitWait, Queued, Room as Group, RoomMessage, SessionOptions, SharedTool, SlashCommand, StatusEvent, Submission, Suggestion } from "@daoris/refs/orca";
+import { previewText } from "@daoris/documents";
 import { saidThere } from "./calls.ts";
 import type { Coming } from "./files.ts";
 import { joinHostModelListingWait, usesModelSpecificAcpEfforts, withoutNativeChatVisualDirectiveLines } from "@daoris/refs/orca-tools";
@@ -62,6 +63,8 @@ export interface State {
   makers: readonly Maker[];
   accounts: readonly MakerAccounts[];
   statuses: Readonly<Record<string, ConversationStatus>>;
+  /** The conversations there are were told of. Until then none being there says nothing. */
+  isListed?: boolean;
   groups: readonly Group[];
   /** What the companions have under way or had, also what only the person can decide, and whom they sent off to work. */
   items: readonly BotItem[];
@@ -351,7 +354,7 @@ export async function searchSaid(query: string, among?: readonly Room[]): Promis
   const found = new Map<string, Found>();
   for (const { session, said } of await call("talk.search", { query, ...among && { among: among.flatMap(({ seats, group }) => [...seats.map(({ session }) => session), ...group?.formerSessionIds ?? []]) } })) {
     const room = state.rooms.find(room => room.id === session || room.seats.some(one => one.session === session)) ?? state.rooms.find(({ group }) => group?.formerSessionIds?.includes(session));
-    if (room && !found.has(room.id)) found.set(room.id, { room, said });
+    if (room && !found.has(room.id)) found.set(room.id, { room, said: previewText(said) });
   }
   return [...found.values()];
 }
@@ -446,10 +449,10 @@ function hearStatus(event: StatusEvent) {
   const { sessionIds = [] } = event.type === "removed" ? event : {}, news = event.type === "snapshot" ? event.sessions : event.type === "status" ? [event.session] : [], names = event.type === "snapshot" ? event.conversationNames ?? [] : [];
   const statuses = { ...state.statuses };
   for (const id of sessionIds) delete statuses[id];
-  // The last that was said is told in lists, where no page can be drawn.
-  for (const one of news) statuses[one.sessionId] = one.lastAssistantMessage ? { ...one, lastAssistantMessage: withoutNativeChatVisualDirectiveLines(one.lastAssistantMessage) } : one;
+  // The last that was said is told in lists, on a line, without marks and pages.
+  for (const one of news) statuses[one.sessionId] = one.lastAssistantMessage ? { ...one, lastAssistantMessage: previewText(withoutNativeChatVisualDirectiveLines(one.lastAssistantMessage)) } : one;
   for (const { sessionId, conversationName } of names) { const one = statuses[sessionId]; if (one) statuses[sessionId] = { ...one, conversationName: conversationName ?? undefined }; }
-  set({ statuses });
+  set({ statuses, isListed: true });
   // One that a companion has begun meanwhile, by themselves or with somebody.
   if (news.some(({ sessionId, workspaceId }) => { const one = state.companions.find(({ workspace }) => workspace === workspaceId); return one && !one.chats.includes(sessionId); })) void readCompanions();
   if (state.cuts.some(({ sessionId }) => sessionIds.includes(sessionId) || news.some(one => one.sessionId === sessionId))) void readCuts();
@@ -477,7 +480,7 @@ export const onStatus = (hear: Heard) => { others.add(hear); return () => { othe
 
 async function begin() {
   for (const known of [followed, stood, counted]) known.clear();
-  set({ statuses: {} });
+  set({ statuses: {}, isListed: false });
   await Promise.all([readSettings(), readCompanions(), readProjects(), readGroups(), readTimes(), readMakers(), call("accounts.subscribe").then(accounts => hearAccounts(accounts, true))]);
   void Promise.all([readInstalled(), readTools()]).catch(() => {});
   await Promise.all([call("orca.follow", { id: "status", method: "agentSession.subscribeStatus" }), call("orca.follow", { id: "orca", method: "runtime.clientEvents.subscribe", params: {} })]);

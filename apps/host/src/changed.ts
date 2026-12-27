@@ -1,5 +1,6 @@
 // What has come into a folder or changed in it since a time, as its files say themselves, whoever did it and by whatever means. Orca knows that of
 // repositories only.
+import { runCheckpointGit } from '@daoris/refs/orca'
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 
@@ -27,8 +28,14 @@ async function filesIn(folder: string, but: readonly string[] = []): Promise<str
   return files
 }
 
-/** The latest first. Of a repository `known` are the files that Git says are not as they were. */
+/** The latest first. Of a repository `known` are the files that Git says are not as they were, or were committed since. */
 export const madeAtHome = async (home: string, since: number): Promise<Changed[]> => changedIn(home, since, await filesIn(home, OF_HOME))
+
+/** What was committed in a repository since then. It is as it is there, and Git says nothing more of it. */
+export async function committedIn(folder: string, since: number): Promise<string[]> {
+  const told = await runCheckpointGit({ cwd: folder }, ['log', `--since=${new Date(since).toISOString()}`, '--name-only', '--no-renames', '--format=', '-z', 'HEAD']).catch(() => undefined)
+  return (told?.stdout ?? '').split('\0').map((path) => path.replace(/^\n+/, '')).filter(Boolean)
+}
 
 export async function changedIn(folder: string, since: number, known?: readonly string[]): Promise<Changed[]> {
   const files = known ?? (await filesIn(folder)), found: Changed[] = []

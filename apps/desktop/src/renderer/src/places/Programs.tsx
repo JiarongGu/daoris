@@ -50,7 +50,7 @@ function Program({ of: maker, newer, checkAgain }: { of: Maker; newer: Newer | u
     const { ok, output } = await orca<{ ok: boolean; output?: string }>("agentCliUpdate.run", { agent });
     if (ok) checkAgain(); else fail(output || all.talk.failed);
   };
-  return <SettingsEntry title={name} mark={<Avatar name={name} size="md" kind="agent" decorative />} open={open} onOpenChange={show}
+  return <SettingsEntry title={name} mark={<Avatar name={name} letters={name.slice(0, 2)} size="md" kind="agent" decorative />} open={open} onOpenChange={show}
     summary={newer ? say.newer(newer.installedVersion, newer.latestVersion) : signIn?.usesComputer ? say.usesComputer : undefined}
     actions={newer && !newer.message && <Button size="sm" icon="download" action={update}>{say.update}</Button>}>
     {(newer?.message || !!newer?.models?.length) && <SettingsRow title={say.newer(newer.installedVersion, newer.latestVersion)} description={newer.message ?? say.brings(newer.models!.map(({ name }) => name).join(say.comma))} />}
@@ -61,7 +61,7 @@ function Program({ of: maker, newer, checkAgain }: { of: Maker; newer: Newer | u
     </>}
     {error && <InlineMessage tone="danger">{error}</InlineMessage>}
     <Path of={maker} isHere />
-    <Said title={say.args} note={`${say.argsNote}${say.readAgain}`} value={args} onKeep={args => change(agent, { args })} />
+    <Said title={say.args} note={`${say.argsNote}${say.readAgain}`} value={args} onKeep={args => change(agent, { args }).catch((why: Error) => { throw /unclosed quote/i.test(why.message) ? new Error(say.envTroubles["unclosed-quote"]) : why; })} />
     <Said title={say.env} note={`${say.envNote}${say.readAgain}`} value={stringifyAgentDefaultEnvDraft(env ?? {})} onKeep={async line => { const { env, invalidReason } = parseAgentDefaultEnvDraft(line); if (invalidReason) throw new Error(say.envTroubles[invalidReason]); await change(agent, { env }); return stringifyAgentDefaultEnvDraft(env); }} />
   </SettingsEntry>;
 }
@@ -69,7 +69,7 @@ function Program({ of: maker, newer, checkAgain }: { of: Maker; newer: Newer | u
 /** One that is not on this computer, or is and was not found. */
 function Away({ of: maker }: { of: Maker }) {
   const say = useSay().programs, runFor = useRunFor(), { agent, name, install, program } = maker, [open, show] = useState(false);
-  return <SettingsEntry title={name} mark={<Avatar name={name} size="md" kind="agent" decorative />} open={open} onOpenChange={show} summary={program && say.notThere} actions={install && <Button size="sm" variant="outline" icon="terminal" action={() => runFor(agent, "install")}>{say.install}</Button>}>
+  return <SettingsEntry title={name} mark={<Avatar name={name} letters={name.slice(0, 2)} size="md" kind="agent" decorative />} open={open} onOpenChange={show} summary={program && say.notThere} actions={install && <Button size="sm" variant="outline" icon="terminal" action={() => runFor(agent, "install")}>{say.install}</Button>}>
     {install && <SettingsRow title={say.copy} description={<Text size="sm" mono>{install}</Text>} control={<CopyButton value={install} label={say.copy} />} />}
     <Path of={maker} isHere={false} />
   </SettingsEntry>;

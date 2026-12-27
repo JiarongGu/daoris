@@ -100,4 +100,6 @@ export function checkRule(rule: ScheduleRule, zone: string, say: Say): RuleCheck
 
 const states: Record<AutomationRun["status"], ScheduleOutcome["state"]> = { pending: "running", dispatching: "running", dispatched: "running", completed: "done", skipped_precheck: "skipped", skipped_missed: "missed", skipped_unavailable: "skipped", skipped_needs_interactive_auth: "skipped", dispatch_failed: "failed" };
 export const isUnderWay = ({ status }: AutomationRun) => states[status] === "running";
-export const outcomeOf = (run: AutomationRun): ScheduleOutcome => ({ id: run.id, at: run.dispatchedAt ?? run.createdAt, state: states[run.status], ...run.chatSessionId && { run: run.chatSessionId }, text: (run.error ?? run.outputSnapshot?.content ?? "").trim().split("\n")[0]!.slice(0, 160) });
+/** Orca writes one that was stopped down as one that failed. */
+const isStopped = ({ error }: AutomationRun) => !!error && /^Cancelled/.test(error);
+export const outcomeOf = (run: AutomationRun): ScheduleOutcome => ({ id: run.id, at: run.dispatchedAt ?? run.createdAt, state: isStopped(run) ? "stopped" : states[run.status], ...run.chatSessionId && { run: run.chatSessionId }, text: isStopped(run) ? "" : (run.error ?? run.outputSnapshot?.content ?? "").trim().split("\n")[0]!.slice(0, 160) });

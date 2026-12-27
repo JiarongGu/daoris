@@ -1,7 +1,7 @@
 // The person's own window, and who works here on what. Their accounts have a page of their own in here.
 import { useEffect, useRef, useState } from "react";
 import { Field, Segmented, Select, Switch, TextArea, TextField } from "@daoris/ui/forms";
-import { Button, Empty, InlineMessage, Row, Stack, useTheme } from "@daoris/ui/foundation";
+import { Button, Empty, InlineMessage, Row, Stack, Text, useTheme } from "@daoris/ui/foundation";
 import { ParticipantMark } from "@daoris/ui/conversation";
 import { ConfirmDialog } from "@daoris/ui/navigation";
 import { SettingsDraft, SettingsEntry, SettingsPart, SettingsRow, SettingsRows, SettingsShell } from "@daoris/ui/preferences";
@@ -84,6 +84,7 @@ function CompanionForm({ was, done }: { was?: Companion | undefined; done: () =>
   useEffect(() => readModels(draft.maker, true), [draft.maker]);
   // One can have been installed meanwhile.
   useEffect(() => void readInstalled().catch(() => {}), []);
+  const talks = useStore(state => state.rooms.filter(({ group, last, helps, seats }) => !group && last && (helps === was?.id || seats.some(({ companion }) => companion === was?.id))).length), times = useStore(state => state.times.filter(({ bot }) => bot && bot.botId === was?.id).length);
   const installed = useStore(state => state.installed), isHere = ({ agent }: { agent: string }) => !installed || installed.includes(agent);
   const save = async () => {
     work(true);
@@ -107,6 +108,7 @@ function CompanionForm({ was, done }: { was?: Companion | undefined; done: () =>
       <Field label={say.maker}><Select value={draft.maker} onChange={maker => { if (maker) set({ maker, model: undefined, effort: undefined }); }} options={makers.toSorted((one, other) => Number(isHere(other)) - Number(isHere(one))).map(one => ({ value: one.agent, label: one.name, ...!isHere(one) && { description: say.notHere } }))} /></Field>
       <Field label={say.model} {...{ [read.reading ? "help" : "warning"]: read.note }} actions={<Button size="xs" variant="ghost" icon="refresh" busy={read.reading} onClick={read.onRetry}>{all.run.again}</Button>}><Select clearable placeholder={say.modelDefault} value={draft.model ?? null} onChange={model => set({ model: model ?? undefined })} options={choicesOf(draft.maker, models[draft.maker], draft.model, all).map(({ id, label, description }) => ({ value: id, label, description }))} /></Field>
       <Field label={say.permission} help={isNever ? say.never : undefined}><Select clearable={!isNever} disabled={isNever} placeholder={say.asEverybody(say.permissions[everybody]?.[0] ?? everybody)} value={isNever || draft.permissions !== undefined ? mayOf(maker, draft.permissions) : null} onChange={permissions => set({ permissions: permissions ?? undefined })} options={modesOf(maker).map(id => ({ value: id, label: say.permissions[id]?.[0] ?? id, description: say.permissions[id]?.[1] }))} /></Field>
+      {!was && <Text as="p" size="sm" tone="subtle">{all.habits.nightsFirst}</Text>}
       {error && <InlineMessage tone="danger">{error}</InlineMessage>}
     </Stack></SettingsDraft>
     {was && <Stack className="below" gap={5}>
@@ -118,7 +120,9 @@ function CompanionForm({ was, done }: { was?: Companion | undefined; done: () =>
       <Listens whose={was.id} />
       <Learned whose={{ is: "companion", id: was.id, name: was.name }} />
       <Row justify="end"><Button size="sm" variant="ghost" tone="danger" icon="trash" onClick={() => ask(true)}>{all.remove.action}</Button></Row>
-      <ConfirmDialog open={removing} onOpenChange={ask} tone="danger" title={all.remove.ask(was.name)} description={all.remove.note} confirmLabel={all.remove.action} onConfirm={async () => { await call("companion.remove", { companion: was.id }); await readCompanions(); done(); }} />
+      <ConfirmDialog open={removing} onOpenChange={ask} tone="danger" title={all.remove.ask(was.name)} description={all.remove.note(talks, times)} confirmLabel={all.remove.action} onConfirm={async () => { await call("companion.remove", { companion: was.id }); await readCompanions(); done(); }}>
+        {!was.rests && <Row gap={2}><Text size="sm" tone="subtle">{all.remove.orRest}</Text><Button size="sm" variant="outline" icon="moon" action={async () => { await letRest(was.id, true); ask(false); }}>{all.members.rest}</Button></Row>}
+      </ConfirmDialog>
     </Stack>}
   </Stack>;
 }
@@ -133,12 +137,12 @@ function Listens({ whose: companion }: { whose: string }) {
 }
 
 function Companions({ open }: { open: string | undefined }) {
-  const say = useSay().people, people = usePeople(), companions = useStore(state => state.companions), { at, go } = useDesk(), show = (id?: string) => { if (at.to === "settings") go({ ...at, id }); };
+  const { people: say, members } = useSay(), people = usePeople(), companions = useStore(state => state.companions), { at, go } = useDesk(), show = (id?: string) => { if (at.to === "settings") go({ ...at, id }); };
   return <Stack gap={4}>
     <Row justify="end"><Button size="sm" variant={companions.length ? "outline" : "solid"} icon="plus" onClick={() => show("new")}>{say.addCompanion}</Button></Row>
     {open === "new" && <SettingsRows label={say.addCompanion}><SettingsEntry title={say.addCompanion} open onOpenChange={() => show()}><CompanionForm done={() => show()} /></SettingsEntry></SettingsRows>}
     {companions.length > 0 && <SettingsRows label={say.addCompanion}>{companions.map(one => <SettingsEntry key={one.id} title={one.name} mark={<ParticipantMark who={people.companion(one)} size="md" />} summary={[one.nature.split("\n")[0], agentOf(people.companion(one))].filter(Boolean).join(" · ")} open={open === one.id} onOpenChange={on => show(on ? one.id : undefined)}><CompanionForm was={one} done={() => show()} /></SettingsEntry>)}</SettingsRows>}
-    {!companions.length && open !== "new" && <Empty title={say.addCompanion} art="folder" />}
+    {!companions.length && open !== "new" && <Empty title={members.none} description={members.noneNote} art="chat" />}
   </Stack>;
 }
 

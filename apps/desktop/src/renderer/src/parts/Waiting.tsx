@@ -1,9 +1,9 @@
 // What waits for the person, as a card they can answer where it stands: over the box of its conversation, or in the inbox.
-import { Fragment, useMemo, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import type { Approval, Choice, Item, Question } from "@daoris/refs/orca";
 import { MessageDiff, type PermissionData } from "@daoris/ui/conversation";
 import { Facts, Stack, Text } from "@daoris/ui/foundation";
-import { PermissionRequest, QuestionRequest, type QuestionAnswer } from "@daoris/ui/prompt";
+import { PermissionRequest, QuestionRequest, RequestCard, RequestChoices, useChoiceKeys, type QuestionAnswer } from "@daoris/ui/prompt";
 import { cutAt, givenTo, leaveIn, leaveOf } from "../core/calls.ts";
 import { keep, kept, useKept } from "../core/kept.ts";
 import { usePeople } from "../core/people.ts";
@@ -29,6 +29,9 @@ function Whole({ asked: { calls, certain }, shown, folder }: { asked: Asked; sho
   </Stack>;
 }
 
+/** Why it has to ask, in the person's language as far as that is known. */
+const whyOf = (text: string | undefined, say: Say) => text && (say.leave.reasons.find(([says]) => says.test(text))?.[1] ?? text);
+
 /** An answer that was begun is kept as a draft is, until nothing waits for it. */
 function useReply(id: string) {
   const [replies] = useKept("replies"), reply = (of: string) => replies[`${id}/${of}`];
@@ -40,10 +43,13 @@ interface CardProps { wait: Waiting; more?: number; about?: ReactNode; overCompo
 export const WaitingCard = (props: CardProps) => props.wait.cut ? <CutOff {...props} cut={props.wait.cut} /> : props.wait.item.body.kind === "question" ? <Asks {...props} body={props.wait.item.body} /> : <Leave {...props} item={props.wait.item as Item & { body: Approval }} />;
 
 /** A turn that ended as Daoris was closed. What it asked then is gone with it: told to go on, it asks again. */
-function CutOff({ wait: { id, seat }, cut, more, about, overComposer }: CardProps & { cut: Cut }) {
-  const say = useSay().cut, from = usePeople().seat(seat), { sessionId, latestPrompt, reason } = cut, said = latestPrompt.trim().split("\n")[0]!.slice(0, 120);
-  return <PermissionRequest waiting={more} about={about} overComposer={overComposer} permission={{ id, from, title: say.titles[cutAt(cut)], reason: [said && say.said(said), reason && say.failed(reason)].filter(Boolean).join(" "), state: "waiting", choices: [{ id: "on", label: say.on, effect: "allow" }, { id: "drop", label: say.drop, effect: "refuse" }] }}
-    onAnswer={async ({ choice }) => { await orca(choice === "on" ? "agentSession.restartContinue" : "agentSession.restartResumableDismiss", { sessionIds: [sessionId] }); await readCuts(); }} />;
+function CutOff({ wait: { id, seat }, cut, more, about }: CardProps & { cut: Cut }) {
+  const say = useSay().cut, from = usePeople().seat(seat), { sessionId, latestPrompt, reason } = cut, said = latestPrompt.trim().split("\n")[0]!.slice(0, 120), title = say.titles[cutAt(cut)], [busy, begin] = useState(false);
+  const answer = async (choice: string) => { begin(true); try { await orca(choice === "on" ? "agentSession.restartContinue" : "agentSession.restartResumableDismiss", { sessionIds: [sessionId] }); await readCuts(); } finally { begin(false); } };
+  return <RequestCard from={from} title={title} waiting={more} about={about} onKeyDown={useChoiceKeys(id)}>
+    {(said || reason) && <p>{[said && say.said(said), reason && say.failed(reason)].filter(Boolean).join(" ")}</p>}
+    <RequestChoices label={title} choices={[{ id: "on", label: say.on }, { id: "drop", label: say.drop }]} disabled={busy} onSelect={choice => void answer(choice)} />
+  </RequestCard>;
 }
 
 const answer = ({ item, seat }: Waiting, kind: "Approval" | "Question", fields: object) => act(`respondTo${kind}`, seat.session, { itemId: item.itemId, expectedRevision: item.revision, ...fields });
@@ -73,7 +79,7 @@ function Leave({ wait, more, about, overComposer, drafted, item }: CardProps & {
   const { subject } = body, [only] = asked.calls, one = !subject && only && asked.calls.length === 1 ? givenTo(only.name, only.input, folder) : undefined, leave = leaveOf({ ...leaveIn(body), ...asked.command !== undefined && { command: asked.command } }, folder);
   const opensPage = (id: string | undefined) => subject?.kind === "url" && id === "open";
   const permission: PermissionData = {
-    id: wait.id, from, title: one?.kind === "tool" ? say.leave.may.tool : leave ? say.leave.may[leave.kind] : body.title.split("\n")[0]!, reason: subject?.kind === "url" ? body.description : body.decisionReason, state: "waiting", call: subject?.kind === "url" ? { kind: "web", target: subject.url } : one ? { kind: one.kind, target: one.target } : asked.command ? { kind: "command", target: asked.command } : undefined,
+    id: wait.id, from, title: one?.kind === "tool" ? say.leave.may.tool : leave ? say.leave.may[leave.kind] : body.title.split("\n")[0]!, reason: subject?.kind === "url" ? body.description : whyOf(body.decisionReason, say), state: "waiting", call: subject?.kind === "url" ? { kind: "web", target: subject.url } : one ? { kind: one.kind, target: one.target } : asked.command ? { kind: "command", target: asked.command } : undefined,
     choices: body.options.map(({ id, label, intent }) => ({ id, label: say.leave.answers[label] ?? label, effect: intent?.startsWith("allow") || opensPage(id) ? "allow" : "refuse" })),
   };
   // All that is asked for stands on the card, but for what a file would hold and what is long. That is opened on it.

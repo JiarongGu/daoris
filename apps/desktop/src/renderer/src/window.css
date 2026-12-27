@@ -27,6 +27,7 @@ html, body, #root { height: 100%; overflow: hidden; }
 
 /* What stands under a form, within the same entry. */
 .below { padding: 0 var(--du-space-4) var(--du-space-2); }
+.fresh { padding: var(--du-space-4) var(--du-space-5) var(--du-space-1); }
 
 .home { display: flex; flex-direction: column; gap: var(--du-space-6); max-width: 760px; min-height: 100%; margin-inline: auto; padding: 5vh var(--du-space-6) var(--du-space-16); }
 .home[data-alone] { justify-content: center; padding-block: var(--du-space-6) 12vh; }

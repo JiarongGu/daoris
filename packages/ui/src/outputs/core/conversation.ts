@@ -25,6 +25,8 @@ const states: Record<ToolCallData["state"], OutputState> = {
 };
 const changing = new Set<ToolCallData["kind"]>(["edit", "create", "delete"]);
 const spoiled = new Set<ToolCallData["state"]>(["failed", "stopped", "refused"]);
+/** 还在等人点头的，一个字也没写，算不上做出了什么。 */
+const unmade = new Set<ToolCallData["state"]>(["queued", "needs-you"]);
 
 const outputsIn = ({ output }: ToolCallData): readonly ToolOutput[] => output === undefined ? [] : Array.isArray(output) ? output : [output];
 
@@ -117,6 +119,7 @@ export function outputsFromConversation(session: string, entries: readonly Conve
     if (entry.kind !== "work") continue;
     const at: Place = { session, turn: turn || entry.id, entry: entry.id };
     for (const call of entry.work.calls) {
+      if (changing.has(call.kind) && unmade.has(call.state)) continue;
       if (changing.has(call.kind) && !spoiled.has(call.state)) { edits.push({ call, at }); continue; }
       const behind = background?.(call) ?? false;
       const item = remember(keptCalls, call, [session, at.turn, at.entry, behind].join("\n"), [words, adjust], () => { const made = itemOfCall(call, at, words, behind); return adjust ? adjust(made, call) : made; });

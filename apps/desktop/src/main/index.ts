@@ -14,8 +14,16 @@ if (given) app.setPath("userData", resolve(given));
 else if (!app.isPackaged) app.setPath("userData", join(app.getPath("appData"), "Daoris Dev"));
 const kept = app.getPath("userData"), places = join(kept, "window.json");
 
-/** The height of the window's top line, less the rule under it. The system draws its buttons into that. */
+/** The height of the window's top line, less the rule under it. The system draws its buttons into that, and they grow with it. */
 const CAPTION = 43;
+const captionOf = ({ webContents }: BrowserWindow) => Math.round(CAPTION * webContents.getZoomFactor());
+/** The colour of those buttons, as the page said it last. */
+let buttons = "#808080";
+function zoom(own: BrowserWindow, by: number) {
+  own.webContents.setZoomLevel(by ? Math.max(-3, Math.min(5, own.webContents.getZoomLevel() + by / 2)) : 0);
+  if (process.platform !== "darwin") own.setTitleBarOverlay({ color: "#00000000", symbolColor: buttons, height: captionOf(own) });
+}
+const zooms: Readonly<Record<string, number>> = { "+": 1, "=": 1, "-": -1, "_": -1, "0": 0 };
 
 type Place = Partial<Rectangle> & { full?: boolean };
 /** Where the window was, if there is still a screen there. */
@@ -57,6 +65,13 @@ function openWindow() {
     return { action: "deny" };
   });
   own.webContents.on("will-navigate", (event, url) => { if (url !== own.webContents.getURL()) event.preventDefault(); });
+  // Without a menu of the system's nobody else hears these keys.
+  own.webContents.on("before-input-event", (event, { type, control, meta, alt, key }) => {
+    const by = type === "keyDown" && !alt && (process.platform === "darwin" ? meta : control) ? zooms[key] : undefined;
+    if (by === undefined) return;
+    event.preventDefault();
+    zoom(own, by);
+  });
   // A page that an agent drew has a frame of its own in ours, and is let have nothing that a page can ask leave for.
   registerHostFrameNavigationGuard(own.webContents);
   own.webContents.session.setPermissionRequestHandler((_, __, answer, { isMainFrame }) => answer(isMainFrame));
@@ -105,11 +120,13 @@ ipcMain.handle("host.restart", () => host!.restart());
 ipcMain.on("window.show", show);
 ipcMain.on("window.stands", (_, how: Standing) => stand(how));
 ipcMain.on("window.edit", ({ sender }, what: Edit) => sender[what]());
+ipcMain.on("window.zoom", ({ sender }, by: number) => { const own = BrowserWindow.fromWebContents(sender); if (own) zoom(own, by); });
 ipcMain.on("window.paint", ({ sender }: IpcMainEvent, { ground, ink }: { ground: string; ink: string }) => {
   const own = BrowserWindow.fromWebContents(sender);
   own?.setBackgroundColor(ground);
   // The page shows through behind the buttons, so they darken with it under a dialog.
-  if (process.platform !== "darwin") own?.setTitleBarOverlay({ color: "#00000000", symbolColor: ink, height: CAPTION });
+  buttons = ink;
+  if (process.platform !== "darwin") own?.setTitleBarOverlay({ color: "#00000000", symbolColor: ink, height: captionOf(own) });
 });
 ipcMain.handle("folder.choose", async () => (await dialog.showOpenDialog(window!, { properties: ["openDirectory", "createDirectory"] })).filePaths[0]);
 ipcMain.handle("path.open", async (_, path: string) => {

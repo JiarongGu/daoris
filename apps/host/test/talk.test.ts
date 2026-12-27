@@ -77,6 +77,10 @@ describe('a conversation begins at once, wherever it is to be', { concurrency: t
     assert.deepEqual([point.canRestoreFiles, point.files], [true, [{ path: 'a.txt', change: 'overwritten' }]])
     await host.call('talk.rewind', { sessionId, itemId, restoreFiles: true, seen: point.seen })
     assert.equal(readFileSync(at('code', 'a.txt'), 'utf8'), 'a\n')
+    // What was committed since was made here all the same, though Git has nothing more to say of it.
+    writeFileSync(at('code', 'a.txt'), 'c\n')
+    git(at('code'), 'commit', '-q', '-a', '-m', 'on')
+    assert.deepEqual((await host.call('talk.changed', { project, workspace, since })).map(({ path }: { path: string }) => path), ['a.txt'])
     await host.close()
   })
 

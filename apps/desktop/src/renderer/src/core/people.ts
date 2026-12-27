@@ -25,6 +25,8 @@ export function usePeople(): People {
       const key = [companion ?? "", name, maker, model].join("/"), face = companion === undefined ? undefined : faces.get(companion);
       if (!known.has(key)) known.set(key, {
         id: companion === undefined ? `agent/${maker}` : `companion/${companion}`, name: companion === undefined ? makerName(makers, maker) : name, maker: maker && makerName(makers, maker),
+        // Claude and Codex would both be a C.
+        ...companion === undefined && maker !== undefined && { letters: makerName(makers, maker).slice(0, 2) },
         model: maker && model && (models[maker]?.find(({ id }) => id === model)?.label ?? modelName(maker, model)), ...face && { face },
       });
       return known.get(key)!;

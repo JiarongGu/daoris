@@ -32,7 +32,7 @@ function AccountMenu() {
 export function Side({ list }: { list: RefObject<ConversationListHandle | null> }) {
   const say = useSay(), people = usePeople(), { at, go, search, openFolder } = useDesk(), { leave } = useWorkspace()!;
   const projects = useStore(state => state.projects), rooms = useStore(state => state.rooms), waiting = useStore(state => state.waiting), [marks] = useKept("marks"), [drafts] = useKept("drafts"), [view, setView] = useKept("list"), [folded, fold] = useKept("folded");
-  const companions = useStore(state => state.companions), times = useStore(state => state.times), ran = useStore(state => state.ran), items = useMemo(() => rooms.map(room => itemOf(room, { waiting, companions, times, ran }, marks, people, drafts, say)), [rooms, waiting, companions, times, ran, marks, people, drafts, say]);
+  const isListed = useStore(state => !!state.isListed), companions = useStore(state => state.companions), times = useStore(state => state.times), ran = useStore(state => state.ran), items = useMemo(() => rooms.map(room => itemOf(room, { waiting, companions, times, ran }, marks, people, drafts, say)), [rooms, waiting, companions, times, ran, marks, people, drafts, say]);
   const to = (stop: Stop) => { go(stop); leave(); }, here = (name: Stop["to"]) => at.to === name;
   const place = ({ project }: { project?: string }) => { startWith({ people: [], place: project ? { project } : undefined }); to({ to: "start" }); };
   return <div className="side">
@@ -46,7 +46,7 @@ export function Side({ list }: { list: RefObject<ConversationListHandle | null> 
         <SidebarItem icon="person" label={say.nav.members} current={here("members")} onSelect={() => go({ to: "members" })} />
       </ul>
     </Sidebar>
-    <ConversationList ref={list} className="side-talks" items={items} current={at.to === "room" ? at.room : undefined} preview="active" showCreateButton={false}
+    <ConversationList ref={list} className="side-talks" loading={!isListed} items={items} current={at.to === "room" ? at.room : undefined} preview="active" showCreateButton={false}
       projects={[...view.groupBy === "project" ? [{ id: "", title: say.find.talks, icon: "chat" as const }] : [], ...projects.map(({ id, name, folder }) => ({ id, title: name, description: folder }))]} onOpenProject={openFolder}
       view={view} onViewChange={setView} closed={folded} onClosedChange={fold} ordered={false} onOpen={(id, { entry }) => to({ to: "room", room: id, entry })} onCreate={place}
       menu={({ id }) => { const room = rooms.find(room => room.id === id), quiet = marks[id]?.quiet; return room ? [!!room.group && { id: "anew", label: say.talk.anew, icon: "edit", onSelect: () => void beginAnew(room).then(room => to({ to: "room", room })) }, { id: "quiet", label: quiet ? say.talk.loud : say.talk.quiet, icon: quiet ? "bell" : "bellOff", onSelect: () => mark([id], { quiet: !quiet }) }] : []; }}

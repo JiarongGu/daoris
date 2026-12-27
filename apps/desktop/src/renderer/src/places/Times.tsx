@@ -61,7 +61,7 @@ export function Times() {
 
   const canKeep = companions.length > 0 || ready, isSoon = schedules.some(({ on, next = [] }) => on && next[0] !== undefined && Number(next[0]) < Date.now() + 86_400_000), done = () => write(undefined);
   const editor = <Dialog open={!!writing} width="lg" title={writing === "new" ? words.add : words.edit} onOpenChange={done}>{writing && <Editing key={writing === "new" ? "new" : writing.id} one={writing === "new" ? undefined : writing} onDone={done} />}</Dialog>;
-  if (!schedules.length && !writing) return <Empty layout="page" art="inbox" title={words.none} description={words.note} actions={canKeep ? <Button variant="solid" icon="plus" onClick={() => write("new")}>{words.add}</Button> : <Button variant="solid" onClick={toNeeds}>{needs}</Button>} />;
+  if (!schedules.length && !writing) return <Empty art="inbox" title={words.none} description={words.note} actions={canKeep ? <Button variant="solid" icon="plus" onClick={() => write("new")}>{words.add}</Button> : <Button variant="solid" onClick={toNeeds}>{needs}</Button>} />;
   return <Stack gap={8}>
     {isSoon && <Section title={words.soon}><UpcomingRuns schedules={schedules} onOpen={id => void edit(id)} /></Section>}
     {schedules.length > 0 && <Section title={words.title} description={words.note} actions={canKeep && <Button size="sm" icon="plus" onClick={() => write("new")}>{words.add}</Button>}>

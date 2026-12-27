@@ -43,6 +43,8 @@ export interface Bridge {
     show(): void;
     /** What the system does about it all while the person looks elsewhere. */
     stands(how: Standing): void;
+    /** All of the page a step larger or smaller, or as it is by itself. The keys for it do the same without the page. */
+    zoom(by: 1 | -1 | 0): void;
     /** As the keys for it do, where the person is writing. */
     edit(what: Edit): void;
   };

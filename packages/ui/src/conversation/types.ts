@@ -21,6 +21,8 @@ export interface Participant {
   maker?: string;
   model?: string;
   avatar?: ReactNode;
+  /** 头像上写的一两个字，名字开头一样的几位靠它分开。不写就从名字里取。 */
+  letters?: string;
   /** 有自己样子的一位，例如有头像的伙伴。整张脸由 ConversationProvider 的 faces 来画，换了头像处处跟着换。 */
   face?: string;
   /** 不写就按名字算出来，同一位在各处颜色一致。 */
@@ -313,6 +315,8 @@ export interface StepData {
   title: string;
   /** 这一行说的是谁自己做的事。写了它，这一位接着说时不再署名，前后也算同一段过程。 */
   from?: Participant;
+  /** 从这一行起，是另一件事叫它接着做的。它上面那句已经答完了，不算后面的过程，不收起来。 */
+  wakes?: boolean;
   state?: RunState;
   error?: string;
   facts?: TurnData["facts"];
