@@ -45,7 +45,7 @@ test("a question is told once it is answered, and leave as it was given, each wh
   const entries = read([turn("a", 110, "interrupted"), row("a", 111, asked("Write a notice.")), row("a", 120, words("Let me see.")), row("a", 130, question("cancelled")), turn("b", 300), row("b", 310, question("resolved", "sat")), row("b", 390, leave), row("b", 400, write("completed")), row("b", 800, words("It is done."))]);
   assert.deepEqual(told(entries), ["You: Write a notice.", "Writer: Let me see.", "Writer stopped", "answered sat", "Allow Write?: Yes", "Writer edit notice.md", "Writer: It is done.", "Writer done"]);
   const { items } = madeIn("w", entries);
-  assert.deepEqual(items.filter(({ place }: { place?: string }) => place).map(({ kind, title }: { kind: string; title: string }) => [kind, title]), [["document", "notice.md"]]);
+  assert.deepEqual(items.filter(({ place }: { place?: string }) => place).map(({ kind, title, endedAt }: { kind: string; title: string; endedAt?: number }) => [kind, title, endedAt]), [["document", "notice.md", 400]]);
 });
 
 test("the person's words stand where they were said, and those of another agent are told as theirs", () => {

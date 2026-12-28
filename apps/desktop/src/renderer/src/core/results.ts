@@ -21,14 +21,16 @@ const closed = `<!doctype html><meta http-equiv="Content-Security-Policy" conten
 export const fileAt = (room: string, name: string, place: string): OutputItem => ({ id: `look/${name}`, session: room, turn: "", kind: kindOf(place), title: name.split("/").at(-1)!, state: "done", place });
 
 const known = new WeakMap<OutputItem, OutputItem[]>();
-/** The library puts all that a reply changed into one thing. Each file of it can also be opened by its name. */
-function filesOf(item: OutputItem): OutputItem[] {
+/** The library puts all that a reply changed into one thing. Each file of it can also be opened by its name. Of a step Orca keeps when it was taken, and a file is
+ *  from the last one that wrote it. */
+function filesOf(item: OutputItem, steps: ReadonlyMap<string, ToolCallData>): OutputItem[] {
   if (item.kind !== "change") return [];
   let files = known.get(item);
   if (!files) {
     const gone = new Set(item.content?.type === "changes" ? item.content.files.filter(({ status }) => status === "deleted").map(({ path }) => path) : []);
-    const { session, turn, entry, state, startedAt, endedAt, revision } = item;
-    files = item.changes?.filter(({ path }) => !gone.has(path)).map(({ path }): OutputItem => ({ id: `${turn}/${path}`, session, turn, entry, kind: kindOf(path), title: path.split(/[\\/]/).at(-1)!, state, place: path, startedAt, endedAt, revision, series: path })) ?? [];
+    const { session, turn, entry, state, startedAt, revision } = item, taken = [item.call ?? []].flat().flatMap(id => steps.get(id) ?? []), last = taken.at(-1)?.startedAt;
+    const written = new Map(taken.flatMap(({ output, target, startedAt }) => [target, ...[output ?? []].flat().map(one => one.type === "diff" ? one.path : undefined)].map(path => [path, startedAt] as const)));
+    files = item.changes?.filter(({ path }) => !gone.has(path)).map(({ path }): OutputItem => ({ id: `${turn}/${path}`, session, turn, entry, kind: kindOf(path), title: path.split(/[\\/]/).at(-1)!, state, place: path, ...state === "done" ? { startedAt: written.get(path) ?? last, endedAt: written.get(path) ?? last } : { startedAt }, revision, series: path })) ?? [];
     known.set(item, files);
   }
   return files;
@@ -70,7 +72,7 @@ const isOwn = ({ kind, target = "" }: ToolCallData) => (kind === "create" || kin
 
 export function madeIn(room: string, all: readonly ConversationEntry[], changed: readonly Came[] = []) {
   const entries = all.map(entry => entry.kind === "work" && entry.work.calls.some(isOwn) ? { ...entry, work: { ...entry.work, calls: entry.work.calls.filter(call => !isOwn(call)) } } : entry);
-  const { items, turns } = outputsFromConversation(room, entries, { adjust }), files = items.flatMap(filesOf);
+  const { items, turns } = outputsFromConversation(room, entries, { adjust }), steps = new Map(entries.flatMap(entry => entry.kind === "work" ? entry.work.calls.map(call => [call.id, call] as const) : [])), files = items.flatMap(item => filesOf(item, steps));
   return { turns, items: joinOutputs(items, files, cameIn(room, entries, turns, files, changed)) };
 }
 
