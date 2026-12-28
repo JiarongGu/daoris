@@ -12,7 +12,7 @@ let notify: (name: string, params: object) => void, stands: (state: object) => v
 const host = { onNotice(hear: typeof notify) { notify = hear; }, onState(hear: typeof stands) { stands = hear; }, state: () => new Promise(() => {}), call: async (_name: string, _params?: any): Promise<any> => ({}) }, stored: Record<string, string> = {};
 Object.assign(globalThis, { document: { documentElement: { lang: "en" } }, window: { daoris: { host, pages: { onChanged() {}, list: async () => [] } } }, localStorage: { getItem: (name: string) => stored[name] ?? null, setItem: (name: string, value: string) => { stored[name] = value; } } });
 const load = (name: string) => vite.ssrLoadModule(`/src/renderer/src/core/${name}.ts`);
-const { entriesOf } = await load("talk"), { madeIn } = await load("results"), { stepsIn } = await load("steps"), { givenTo } = await load("calls"), { levelOf, runsOf } = await load("running");
+const { entriesOf, retryIn } = await load("talk"), { madeIn } = await load("results"), { stepsIn } = await load("steps"), { givenTo } = await load("calls"), { levelOf, runsOf } = await load("running");
 
 
 const seat = { id: "w", session: "w", name: "Writer", maker: "one", folder: "D:/work" }, checker = { id: "c", session: "c", companion: "c", name: "Checker", maker: "two", folder: "D:/work" };
@@ -636,6 +636,14 @@ test("steps are read whole, or one by one as Claude's newer programs tell them, 
   assert.deepEqual(steps(...told), [["Bake", "done"], ["Eat", "queued"]]);
   assert.deepEqual(steps(...told, asked), [["Bake", "done"], ["Eat", "queued"]]);
   assert.deepEqual(steps(...told, step("TaskUpdate", { taskId: "2", status: "completed" }), asked), []);
+});
+
+test("that a maker cannot be reached is said while it is asked again, and no longer once anything came of that", () => {
+  const again = (attempt: number) => row("a", 120, { kind: "status", text: `One hit a temporary problem and is retrying. Retry ${attempt} of 10.`, failure: { kind: "providerRetrying", retry: { attempt, maxRetries: 10 } } } as unknown as ItemBody), rows = [turn("a", 110, "running"), row("a", 111, asked("Go on.")), again(4)];
+  assert.deepEqual(retryIn(rows, say), { said: "One hit a temporary problem and is retrying. Retry 4 of 10.", times: 4 });
+  assert.equal(retryIn([...rows, row("a", 130, words("One."))], say), undefined);
+  assert.equal(retryIn([turn("a", 110, "interrupted"), ...rows.slice(1), turn("a", 300, "running"), row("a", 301, asked("Again."))], say), undefined, "nor in the turn after that");
+  assert.deepEqual(told(read([turn("a", 110, "completed", { outcome: "failure" }), row("a", 111, asked("Go on.")), row("a", 115, { kind: "status", text: "Out of reach.", failure: { kind: "provider" } } as unknown as ItemBody), again(10)])).at(-1), "Writer failed: Out of reach.");
 });
 
 test("a turn that failed says why, once", () => {

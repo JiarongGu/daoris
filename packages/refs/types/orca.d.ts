@@ -132,7 +132,7 @@ export type ItemBody =
   | ({ kind: 'turn' } & TurnState)
   /** With several files `path` only says how many, and they are in `paths`. Codex names each by the whole of its path, in the patch too. */
   | { kind: 'diff'; path: string; paths?: readonly string[]; patch: Payload }
-  | { kind: 'status'; text: string; failure?: { kind: string }; providerFrame?: { provider: string; kind: string; payload: Payload }; /** The words are Orca's own of a change to another maker or model. */ harnessSwitch?: { fromAgent?: string; toAgent?: string }
+  | { kind: 'status'; text: string; failure?: { kind: string; /** Its maker could not be reached and is asked again, for the so-manieth time. */ retry?: { attempt?: number; maxRetries?: number } }; providerFrame?: { provider: string; kind: string; payload: Payload }; /** The words are Orca's own of a change to another maker or model. */ harnessSwitch?: { fromAgent?: string; toAgent?: string }
       /** What the words are about, where they are Orca's own of a bot. */
       presentation?: string; /** One bot asked another, or handed something on to them. Without `messageId` it was not sent. */ botRequest?: { toBotId: string; toBotName: string; subject: string; purpose: 'question' | 'handoff'; messageId?: string }
       /** Somebody new that a bot proposes. The second is there in place of the first where it says whose agent that is to be. */

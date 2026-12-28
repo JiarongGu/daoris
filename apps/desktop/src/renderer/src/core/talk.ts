@@ -179,7 +179,7 @@ const othersOf = (from: Participant, { folder, people, say, stands, rows = [] }:
 
 /** How a turn ended, with what it took. */
 function endOf(turn: Turn, from: Participant, replies: readonly Spent[], { say }: Around, resumable = false): ConversationEntry {
-  const { row, rows } = turn, { state, outcome, startedAt = row!.observedAt, completedAt = rows.at(-1)?.observedAt ?? row!.observedAt } = row!.body, took = spentIn(replies, startedAt, completedAt), why = rows.findLast((item): item is Row<"status"> => is(item, "status") && !!item.body.failure);
+  const { row, rows } = turn, { state, outcome, startedAt = row!.observedAt, completedAt = rows.at(-1)?.observedAt ?? row!.observedAt } = row!.body, took = spentIn(replies, startedAt, completedAt), why = rows.findLast((item): item is Row<"status"> => is(item, "status") && !!item.body.failure && item.body.failure.kind !== RETRYING);
   return once(row!, [from, say, why, resumable, rows.length, ...took], () => {
     const used = took.length ? tookOf(took, say) : undefined, isFailed = outcome === "failure", isWhole = state === "completed" && outcome !== "cancellation" && outcome !== "interruption";
     return { kind: "turn", id: `turn-${row!.itemId}`, at: completedAt, turn: { id: `turn-${row!.itemId}`, from, state: isFailed ? "failed" : isWhole ? "done" : "stopped", resumable, startedAt, endedAt: completedAt, ran: used?.runs ?? from.model, facts: used?.facts, error: isFailed ? noteOf(why?.body.text ?? "", say) || say.talk.failed : undefined } };
@@ -298,6 +298,12 @@ export function entriesOf({ room, lines, sessions, turns, spent, sent, stands, f
   return room.group ? amongIn(lines ?? [], room, { sessions, turns }, around) : seat ? aloneIn(sessions[seat.session] ?? [], seat, spent?.[seat.session] ?? [], around) : [];
 }
 
+const RETRYING = "providerRetrying";
+/** That its maker could not be reached and is asked again, and how often it was. It is over once anything comes behind it. */
+export function retryIn(rows: readonly Item[] | undefined, say: Say): { said: string; times: number } | undefined {
+  const turn = rows?.findLast((item): item is Row<"turn"> => is(item, "turn")), last = rows?.findLast(item => !item.agentId && !is(item, "turn") && !isTold(item));
+  return turn?.body.state === "running" && last && last.observedAt >= (turn.body.startedAt ?? turn.observedAt) && is(last, "status") && last.body.failure?.kind === RETRYING ? { said: noteOf(last.body.text, say), times: last.body.failure.retry?.attempt ?? 1 } : undefined;
+}
 /** What one who is at work does right now, in a few words. `helper` is given for the rows of a helper alone. */
 export function doing(rows: readonly Item[] | undefined, folder: string, say: Say, words: ConversationWords, helper = false): string {
   const item = rows?.findLast(item => !!item.agentId === helper && (isCall(item) || speaks(item)));
