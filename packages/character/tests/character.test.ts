@@ -302,17 +302,24 @@ test('a guess that the person says is wrong is known to be wrong: no later night
   assert.equal(await memories.restore(ANN, id), false, 'a night was dreamt since')
 }))
 
-test('what a night only guessed is marked so until the person says that it is right, and goes with its night all the same', () => opened('guesses', async (memories) => {
-  const dreams = async () => (await memories.history(ANN)).flatMap(({ is, text, isGuess }) => (is === 'dream' ? [[text, !!isGuess]] : [])), GUESS = '王先生周三总在家。'
+test('what a night only guessed is marked so until the person says that it is right, and goes with its night all the same', () => opened('guesses', async (memories, again) => {
+  const dreams = async () => (await memories.history(ANN)).flatMap(({ is, text, isGuess }) => (is === 'dream' ? [[text, !!isGuess]] : [])), GUESS = '王先生周三总在家。', OTHER = '信里的日期总要核过。'
   await memories.hears(ANN, DAY)
   const one = await memories.night(ANN, { check: true, by: 'opus' }), { question } = (await one.next())!, { rows } = JSON.parse(question.slice(question.lastIndexOf('\n\n'))), of = (text: string) => ({ source: rows.find((row: any) => row.text.includes(text)).source })
-  await one.next(JSON.stringify({ changes: [{ kind: 'topic', text: GUESS, evidence: [of('客户周三回信'), of('直接写在信里')] }] }))
-  await one.next('{"checks":[{"id":1,"support":[[]],"contradicts":false,"misattributed":false,"kept":[]}]}')
+  await one.next(JSON.stringify({ changes: [{ kind: 'topic', text: GUESS, evidence: [of('客户周三回信'), of('直接写在信里')] }, { kind: 'topic', text: OTHER, evidence: [of('先核一遍日历'), of('报价别用附件')] }] }))
+  await one.next(JSON.stringify({ checks: [1, 2].map((id) => ({ id, support: [[]], contradicts: false, misattributed: false, kept: [] })) }))
   await one.keep()
-  assert.deepEqual(await dreams(), [[GUESS, true]])
+  assert.deepEqual(await dreams(), [[GUESS, true], [OTHER, true]])
   assert.match((await memories.brings(ANN, '王先生周三在家吗', { page: [], talk: 'new' })).text, /\[intuition\] 王先生周三总在家/)
   await memories.confirm(ANN, (await memories.history(ANN)).find(({ is }) => is === 'dream')!.id)
-  assert.deepEqual(await dreams(), [[GUESS, false]])
+  assert.deepEqual(await dreams(), [[GUESS, false], [OTHER, true]])
+  // Noted in the very same words it is told as that, and all else of that night stands.
+  await memories.learn(ANN, { text: GUESS, by: SELF })
+  memories = await again()
+  await memories.ready(ANN)
+  const { text } = await memories.brings(ANN, '王先生周三在家吗，信里的日期核过没有', { page: [], talk: 'new' })
+  assert.match(text, /\n- 王先生周三总在家。 \(you, /)
+  assert.ok(text.includes(`[intuition] ${OTHER}`))
   // The night it is of is taken back with what was said of it.
   await memories.undoNight(ANN, (await memories.nights(ANN))[0]!.id)
   assert.deepEqual(await dreams(), [])

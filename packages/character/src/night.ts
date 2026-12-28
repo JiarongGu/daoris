@@ -34,9 +34,9 @@ export function openDreams(now: () => Date) {
     let snapshot = await journal.read(book)
     // Where none of the nights before it holds either there is nothing to go back to.
     if (snapshot.stale) { if (!(await journal.undo(book, snapshot.headId!, snapshot.revision))) await journal.clear(book, snapshot.revision); snapshot = await journal.read(book) }
-    const { active } = snapshot, outputs = active ? outputsOf(active) : [], made = outputs.filter(isMade), cited = new Set([...(active?.retained ?? []), ...(active?.changes ?? [])].flatMap(({ evidence }) => evidence.filter(({ quote }) => quote !== '').map(numberOf)))
+    const { active } = snapshot, outputs = active ? outputsOf(active) : [], made = outputs.filter(isMade), stop = new AbortController()
     let looked: Promise<MemoryEngine> | undefined
-    return { book, journal, snapshot, made, keys: new Set(made.map(keyOf)), /** What they remember together with that, once it is all in one graph. */ look: () => (looked ??= outputs.length ? together(its, entries.splice(0), { book, made, cited, isHeld: (key) => isHeld(its, key) }, now) : Promise.resolve(its.search)) }
+    return { book, journal, snapshot, made, keys: new Set(made.map(keyOf)), stop, /** What they remember together with that, once it is all in one graph. */ look: () => (looked ??= outputs.length ? together(its, entries.splice(0), { book, made, isHeld: (key) => isHeld(its, key) }, now, stop) : Promise.resolve(its.search)) }
   }
   type Read = Awaited<ReturnType<typeof read>>
   /** To read it takes a look at every word, so that is done once and again after a change. */
@@ -46,13 +46,15 @@ export function openDreams(now: () => Date) {
   /** What is at hand of each. To make it takes a while over some thousands of lines, so nobody waits for that: until the next is there it is the last, which tells nothing that does not stand any more. */
   const looks = new Map<string, MemoryEngine>()
   async function ready(its: Its): Promise<void> {
-    const reading = readOnce(its), look = await (await reading)?.look()
-    if (known.get(its.key) !== reading) return
+    const reading = readOnce(its), isLast = () => known.get(its.key) === reading
+    const look = await (await reading)?.look().catch((error) => { if (!isLast()) return undefined; known.delete(its.key); throw error })
+    // Something was changed meanwhile, and what is made of that is waited for.
+    if (!isLast()) return ready(its)
     if (look) looks.set(its.key, look)
     else looks.delete(its.key)
   }
-  /** Where it comes to nothing it is tried again as somebody speaks. */
-  const changed = (its: Its): Promise<void> => { known.delete(its.key); return ready(its).catch(() => {}) }
+  /** Nothing goes on being made of how it was before. Where it comes to nothing it is tried again as somebody speaks. */
+  const changed = (its: Its): Promise<void> => { known.get(its.key)?.then((was) => was?.stop.abort()).catch(() => {}); known.delete(its.key); return ready(its).catch(() => {}) }
   /** What somebody remembers, together with what was dreamt of it where that is at hand. */
   function atHand(its: Its): MemoryEngine {
     if (!known.has(its.key) || !looks.has(its.key)) ready(its).catch(() => {})

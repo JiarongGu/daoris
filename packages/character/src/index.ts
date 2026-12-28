@@ -191,7 +191,7 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
     ready: async (owner: Owner): Promise<void> => dreams.ready(of(owner)),
     /** What these words bring to mind, for whoever remembers it: where to begin from, as lyntai's wander has it, led by what a lookup finds first. It is without what is before them
      *  already: the page, what they know, and of the conversation itself, `talk`, what was said since `since`. `ids` are what was told. Where the words are the person's, said to them
-     *  alone, what is not settled comes as well once its day is there, as `due`. */
+     *  alone, what is not settled comes as well once its day is there, as `due`. Lyntai can put such a page together itself, by its `blend`, but would have what they were just asked lead it. */
     async brings(owner: Owner, words: string, { page: onPage, knows = new Set(), talk, since, isTheirs = true }: { page: readonly Fact[]; knows?: ReadonlySet<Id> | undefined; talk?: string | undefined; since?: Date | undefined; isTheirs?: boolean | undefined }): Promise<{ text: string; ids: Id[]; due: number[] }> {
       const its = of(owner), { book, task: taskKey } = its, there = new Set(onPage.map(({ text }) => text))
       const due = isTheirs ? (await book.toRaise({ taskKey, quiet: QUIET, limit: DUE })).filter(({ item }) => !knows.has(numberOf(item))) : [], isDue = new Set(due.map(({ item }) => numberOf(item)))

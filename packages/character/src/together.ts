@@ -1,7 +1,8 @@
-// What somebody remembers and what was dreamt of it, looked through as one. Lyntai's forerunner has both in one graph for that (samples/Lyntai.Dreaming/DreamGraph.cs), so that they stand in one order: a wander
-// brings what was dreamt ahead of the words it is of, and a lookup brings those words themselves. That graph is lyntai's. By itself it has nothing but what a night goes over, so here all that holds is put into
-// it, and what is found there is told as it stands in the memory, by the number it has there.
-import { burstDampened, emptyRecall, refKey, sqliteStores, type Detail, type GraphNode, type GraphStore, type MemoryEngine, type MemoryItem, type MemoryRecall } from 'lyntai'
+// What somebody remembers and what was dreamt of it, looked through as one, as lyntai's forerunner has it (samples/Lyntai.Dreaming/README.md): its journal is handed what is to be looked through and builds one graph
+// of that and of what was dreamt, in which they stand in one order. A wander brings what was dreamt ahead of the words it is of, and a lookup brings those words themselves. A night is handed only what was said: once
+// something that a night went by is put otherwise, lyntai has that night and all after it hold no more, and what is noted is put otherwise all the time. Here all that holds is handed over, for no night to go by.
+// What is found is told as it stands in the memory, by the number it has there.
+import { emptyRecall, refKey, sqliteStores, type Cancel, type Detail, type GraphNode, type GraphStore, type MemoryEngine, type MemoryItem, type MemoryRecall } from 'lyntai'
 import { displayText, dreamJournal, keyOf, type DreamChange, type DreamGraph, type DreamMessage } from 'lyntai/dreaming'
 import { holdsAt, SAID, whenOf, type Entry } from './entries.ts'
 import { SELF, type Its } from './places.ts'
@@ -10,8 +11,6 @@ import { SELF, type Its } from './places.ts'
 const DREAMT = 'dream'
 /** What fits into one passage is told whole, but for what somebody went through: the project it was in is in its headline alone. */
 const PASSAGE = 400
-/** So many go into a graph before whoever else is at work in this process gets their turn. */
-const AT_ONCE = 200
 
 /** What somebody went through has the project in its headline and not in its words, and is to be found by it. */
 const textOf = ({ headline, content }: Pick<GraphNode, 'headline' | 'content'>): string => (headline.length > content.length ? headline : content)
@@ -31,62 +30,22 @@ export async function enough<T extends { lost: number }>(limit: number, ask: (li
   }
 }
 
-type Put = { headline: string; content: string; metadata: Record<string, string> }
-/** Lyntai writes one entry after the other into such a graph, and over some thousands that takes seconds. So all of these are imported as the first is written, each as it would stand there then: of many
- *  writes in a row lyntai has each count for less than the one before, by the same measure as here. `ids` are theirs, and none is written again as long as they are in it. */
-function filled(store: GraphStore, entries: readonly Put[], ids: Map<string, number>): GraphStore {
-  const aging = burstDampened(), next = (engine: string) => aging.advance({ taskKey: '', scope: '', content: '' }, engine)
-  let usual: number | undefined
-  return {
-    ...store,
-    async upsert(write, cancel) {
-      const { engine, taskKey, scope, grade, provenanceRetrievability = 0, provenanceSalience = 0 } = write
-      if (usual === undefined) {
-        const whole = usual = write.initialStability
-        let at = 0
-        const ticks = entries.map(() => { const { position, encoding } = next(engine); return { at: (at += position), stability: whole * encoding } })
-        let volume = entries.reduce((sum, { content }) => sum + content.length, 0)
-        for (let from = 0; from < entries.length; from += AT_ONCE) {
-          const some = entries.slice(from, from + AT_ONCE), made = await store.importNodes!(engine, taskKey, some.map(({ headline, content, metadata }, nth) => {
-            volume -= content.length
-            return { scope, headline, content, grade, createdAt: new Date(0), recallCount: 0, stability: ticks[from + nth]!.stability, difficulty: 5, signals: {}, provenanceRetrievability, provenanceSalience, metadata, subjects: [], age: at - ticks[from + nth]!.at, ages: { ordinal: entries.length - from - nth - 1, volume, elapsedDays: 0 } }
-          }))
-          for (const [nth, { id }] of made.entries()) ids.set(some[nth]!.content, id)
-          await new Promise((next) => setImmediate(next))
-        }
-      }
-      const there = ids.get(write.content), { position: advance, encoding } = there === undefined ? next(engine) : { position: 0, encoding: 0 }
-      return there ?? store.upsert({ ...write, advance, initialStability: usual * encoding }, cancel)
-    }
-  }
+/** Lyntai writes one entry after the other into a graph, and over a year's worth that takes a while. Whoever else is at work in this process has their turn in between. */
+function unhurried(store: GraphStore): GraphStore {
+  let nth = 0
+  return { ...store, async upsert(write, cancel) { if (++nth % 10 === 0) await new Promise((next) => setImmediate(next)); return store.upsert(write, cancel) } }
 }
 
-type Dreams = {
-  book: number
-  /** All that was dreamt and stands. */
-  made: readonly DreamChange[]
-  /** The words that it goes back to. */
-  cited: ReadonlySet<number>
-  /** Whether it stands still, and the person has not taken it back. */
-  isHeld(key: string): Promise<boolean>
-}
-/** A graph has the same words only once, with all who have them as its `sources`. What was dreamt and is noted in the very same words by now is told as that, by `noted`. */
-async function graphOf({ curated, sideOf }: Its, entries: readonly Entry[], { book, made, cited }: Dreams, now: () => Date) {
-  const dreamt = new Set(made.map(displayText)), noted = new Map<string, [id: number]>()
-  const isNoted = (one: Pick<GraphNode, 'id' | 'headline' | 'content'>): boolean => { const text = textOf(one), isSame = dreamt.has(text); if (isSame) noted.set(text, [one.id]); return isSame }
-  const there = entries.filter((one) => holdsAt(one, now()) && !isNoted(one)), same = [...Map.groupBy(there, textOf)].map(([content, all]): Put => ({ content, headline: all[0]!.headline, metadata: { sources: JSON.stringify(all.map(({ id }) => `event/${id}`)) } }))
-  const words = there.filter(({ id }) => cited.has(id)).map((one) => messageOf({ sideOf }, one)), ids = new Map<string, number>(), last = entries.reduce((last, { id }) => Math.max(last, id), 0)
-  const graph = await (await dreamJournal({ notes: curated, now, conversations: () => words }).read(book)).build('both', filled(sqliteStores(':memory:', { now }).graph, same, ids))
-  // From here on words that are said again are the later ones. And of a year there are tens of thousands, which are kept no second time.
-  ids.clear()
-  same.length = 0
-  return { graph, noted, isNoted, last }
-}
-
+type Dreams = { book: number; /** All that was dreamt and stands. */ made: readonly DreamChange[]; /** Whether it stands still, and the person has not taken it back. */ isHeld(key: string): Promise<boolean> }
 /** Settles once all of it is in the graph. What is new is put into it from then on. It is made anew once something else was dreamt, or words are gone. */
-export async function together(its: Its, entries: readonly Entry[], dreams: Dreams, now: () => Date): Promise<MemoryEngine> {
-  const { engine, search, graph: store, task: taskKey } = its, texts = new Map(dreams.made.map((one) => [keyOf(one), displayText(one)])), { graph, noted, isNoted, ...begun } = await graphOf(its, entries, dreams, now)
-  let last = begun.last
+export async function together(its: Its, entries: readonly Entry[], { book, made, isHeld }: Dreams, now: () => Date, cancel: Cancel): Promise<MemoryEngine> {
+  const { engine, search, graph: store, curated, task: taskKey } = its, texts = new Map(made.map((one) => [keyOf(one), displayText(one)]))
+  /** What was dreamt and is noted in the very same words by now is told as that. Handed over as well, lyntai would have it stand for what was dreamt, and that night hold no more. */
+  const keys = new Map(made.flatMap((one) => [[one.text, keyOf(one)], [displayText(one), keyOf(one)]])), noted = new Map<string, [id: number]>()
+  const isNoted = (one: Pick<GraphNode, 'id' | 'headline' | 'content'>): boolean => { const key = keys.get(textOf(one)); if (key !== undefined) noted.set(key, [one.id]); return key !== undefined }
+  let last = entries.reduce((last, { id }) => Math.max(last, id), 0)
+  const read = (all: readonly DreamMessage[]) => dreamJournal({ notes: curated, now, conversations: () => all }).read(book, cancel)
+  const graph = await (await read(entries.filter((one) => holdsAt(one, now()) && !isNoted(one)).map((one) => messageOf(its, one)))).build('both', unhurried(sqliteStores(':memory:', { now }).graph), cancel)
   async function follow(): Promise<DreamGraph> {
     const come: GraphNode[] = []
     for (let one = store.preceding(engine.name, taskKey, { beforeId: Number.MAX_SAFE_INTEGER }); one && one.id > last; one = store.preceding(engine.name, taskKey, { beforeId: one.id })) come.unshift(one)
@@ -102,11 +61,11 @@ export async function together(its: Its, entries: readonly Entry[], dreams: Drea
   async function tell({ metadata = {}, score, span, reach, ...item }: MemoryItem, detail: Detail = 'headline'): Promise<MemoryItem | undefined> {
     const { 'dream.key': key, sources = '[]' } = metadata, text = texts.get(key ?? ''), found = { ...(score !== undefined && { score }), ...(span && { span }), ...(reach && { reach }) }
     // The same words can have been said more than once.
-    for (const id of key === undefined ? (JSON.parse(sources) as string[]).map((key) => numberOf({ key })).toReversed() : (noted.get(text ?? '') ?? [])) {
+    for (const id of key === undefined ? (JSON.parse(sources) as string[]).map((key) => numberOf({ key })).toReversed() : (noted.get(key) ?? [])) {
       const { items: [held] } = await engine.viewOf(taskKey).expand({ engine: engine.name, id: String(id) }, { hops: 0 }), { content = '', ...brief } = held?.item ?? {}
       if (held?.standing === 'current') return { ...held.item, ...brief, ...found, content: detail === 'full' || held.item.grade === 'authoritative' || (detail === 'matching' && content.length <= PASSAGE && held.item.metadata?.kind !== 'lived') ? content : undefined } as MemoryItem
     }
-    return key === undefined || text === undefined || !(await dreams.isHeld(key)) ? undefined : { ...item, ...found, reference: { engine: DREAMT, id: key }, metadata: { ...metadata, kind: 'dream' }, ...(detail !== 'headline' && { content: text }) }
+    return key === undefined || text === undefined || !(await isHeld(key)) ? undefined : { ...item, ...found, reference: { engine: DREAMT, id: key }, metadata: { ...metadata, kind: 'dream' }, ...(detail !== 'headline' && { content: text }) }
   }
   const tellAll = async (items: readonly MemoryItem[], detail?: Detail) => [...new Map((await Promise.all(items.map((one) => tell(one, detail)))).flatMap((one) => (one ? [[refKey(one.reference), one]] : []))).values()]
 
