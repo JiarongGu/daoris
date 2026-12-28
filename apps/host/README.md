@@ -33,7 +33,7 @@ Orca 有的，照它自己的窗口问它的名字和参数，原样转过去，
 | `makers.list`、`makers.models` | 无；`agent`，可省的 `model`、`waitForListing`、`relist` | 有哪几家；一家有哪些模型。单子怎么读、什么时候算没读到，都照 Orca：`listingInProgress` 是还在读，`unread` 是没读到，`unavailable` 是知道的原因 |
 | `file.read`、`file.readOn`、`file.keep` | 见类型 | 读一个文件，超过 50 MB 不读；接着读还在写的；存下要跟话一起给的附件 |
 | `talk.rewindCheckpoint`、`talk.rewind` | `sessionId`、`itemId` | 见[退回](#退回和删除) |
-| `talk.changed` | `since`，可省的 `project`、`workspace`、`companions` | 从那时起，项目的文件夹（在副本里做的是那份副本）和这几位伙伴家里多了、改了哪些文件。仓库里是还没提交的，和从那时起提交了的，家里不算它自己的那几份（性子、记忆、技能）。看的是文件自己的时间，所以命令生成的、复制来的也在里面，不说是谁做的 |
+| `talk.changed` | `since`，可省的 `project`、`workspace`、`companions`、`files` | 从那时起，项目的文件夹（在副本里做的是那份副本）和这几位伙伴家里多了、改了哪些文件。仓库里是还没提交的，和从那时起提交了的；副本里只算在这份副本里提交的，从主分支拿过来的是别处做的。`files` 是另外要看的几份，写完整路径，在哪都行。家里不算它自己的那几份（性子、记忆、技能）。看的是文件自己的时间，所以命令生成的、复制来的也在里面，不说是谁做的 |
 | `talk.spent` | `sessionId` | 每一次回答用了多少令牌，哪一家、哪个模型、多大力度。只有 Claude 和 Codex 有 |
 | `companion.list`、`add`、`change`、`remove` | 见类型 | 伙伴。拿掉一位，记得的一起没有，文件夹留着 |
 | `companion.remembers`、`keep`、`takeBack`、`restore`、`confirm` | `companion`；加 `text`，可省的 `why`、`replaces`；加 `id`，可省的 `why`；加 `id` | 记得的每一条，和不再算数的；让它记一条，或者改掉 `replaces` 那条；撤回一条；放回来；猜对了 |

@@ -88,12 +88,12 @@ function handsOf({ seats }: Pick<Room, "seats">): Record<"ours" | "own" | "other
 export async function changedSince({ seats, folder }: Pick<Room, "seats" | "folder">, { project, workspace, since }: { project?: string | undefined; workspace?: string | undefined; since: number }, say: Say): Promise<Came[]> {
   const { projects, home, helpers, companions } = now(), hands = handsOf({ seats }), ours = new Set(hands.ours.map(({ folder }) => folder));
   const look = (folder: string, what: Params<"talk.changed">[0]) => call("talk.changed", what).then(all => all.map(one => ({ ...one, path: whole(one.path, folder) })), () => []);
+  /** The projects and the copies of them, the innermost first where one is within another. */
+  const trees = [...projects, ...home ? [home] : []].flatMap(of => of.workspaces.map(tree => ({ of, tree }))).sort((one, other) => other.tree.folder.length - one.tree.folder.length);
   const theirs = [...Map.groupBy(helpers.filter(({ workspace: there }) => there !== workspace && ours.has(folderAt(there) ?? "")), ({ workspace }) => workspace!)].map(([workspace, there]) =>
     look(folderAt(workspace)!, { ...workspace.includes("::") ? { project: workspace.split("::")[0]!, workspace } : { companions: companions.flatMap(one => one.workspace === workspace ? one.id : []) }, since: Math.min(...there.map(({ startedAt }) => startedAt)) }));
   // What they named can be anywhere.
   const all = await Promise.all([...theirs, look(folderAt(workspace) ?? folder, { project, workspace, companions: seats.flatMap(({ companion }) => companion ?? []), files: hands.ours.flatMap(({ files }) => files), since })]), here = new Set(all.at(-1)!.map(({ path }) => path));
-  /** The projects and the copies of them, the innermost first where one is within another. */
-  const trees = [...projects, ...home ? [home] : []].flatMap(of => of.workspaces.map(tree => ({ of, tree }))).sort((one, other) => other.tree.folder.length - one.tree.folder.length);
   // What was found only where somebody was sent off to is nothing of this conversation unless it is theirs.
   return whoseFiles(all.flat(), hands).flatMap((one): Came[] => {
     if (!one.by && !here.has(one.path)) return [];

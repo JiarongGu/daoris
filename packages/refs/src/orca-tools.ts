@@ -82,7 +82,7 @@ export { answeredElsewhere } from './answered-by'
 /** What of a companion's home is theirs to go by, and nothing they made. */
 export { ownFile } from './own-files'
 /** Which words of the person's a conversation can go back to before. */
-export { backTo } from './back-to'
+export { agentSessionRewindContextFloor, agentSessionRewindTargetIds } from '../../../refs/orca/src/shared/agent-session/lifecycle/rewind/agent-session-rewind-targets'
 /** The variables of a program as one line that a person writes, and back. */
 export { parseAgentDefaultEnvDraft, stringifyAgentDefaultEnvDraft } from '../../../refs/orca/src/renderer/src/components/agent/launch-settings/agent-default-env-draft'
 /** A model by the name people know it by, out of what its maker's program calls it. */

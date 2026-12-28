@@ -18,7 +18,7 @@ import { act, bridge, helperStands, lookAtPages, orca, readCommands, readCompani
 import { doing, homeOf, retryIn } from "../core/talk.ts";
 import { useSay } from "../core/words.ts";
 import type { Result } from "../../../bridge.ts";
-import { backTo } from "@daoris/refs/orca-tools";
+import { agentSessionRewindContextFloor, agentSessionRewindTargetIds } from "@daoris/refs/orca-tools";
 import { stop } from "../parts/Beside.tsx";
 import { Box } from "../parts/Box.tsx";
 import { GoBack } from "../parts/GoBack.tsx";
@@ -94,11 +94,11 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
   };
   // What several in a room run on is said of each companion. With one it is said here.
   const alone = room.group ? undefined : room.seats[0], companion = alone?.companion === undefined ? undefined : alone.name, [nexts] = useKept("next"), next = alone && nexts[id], run = useStore(state => state.runs[alone?.session ?? ""]), rows = useStore(state => state.sessions[alone?.session ?? ""]), runs = alone && runsOf(alone, next, everybody, run), filling = useMemo(() => fillingOf(rows, run, say), [rows, run, say]), queued = useStore(state => state.queues[alone?.session ?? ""]);
-  /** The words it can go back to before, as Orca has it. Where another maker's agent took over, not every one can go back to before that. */
-  const sent = useStore(state => state.sent[alone?.session ?? ""]), goes = useMemo(() => backTo({ items: rows ?? [], submissions: sent ?? [] }, { maker: alone?.maker ?? "", portable: run?.rewind?.supported === true && !!run.rewind.portable, switchedAt: rows?.findLast(({ body }) => body.kind === "status" && !!body.harnessSwitch)?.sequence ?? -1 }), [rows, sent, alone?.maker, run?.rewind]);
+  /** The words it can go back to before, as Orca lists them. It can still refuse one, and says why then. All of the rows are here, so what cannot be gone behind stands among them. */
+  const sent = useStore(state => state.sent[alone?.session ?? ""]), targets = useMemo(() => { const items = rows ?? []; return agentSessionRewindTargetIds({ items, submissions: sent ?? [] }, agentSessionRewindContextFloor({ items, epoch: null }, undefined), run?.rewind?.supported === true && !!run.rewind.portable); }, [rows, sent, run?.rewind]);
   // Cut off in the middle of it, how far that came is found out by Orca as the conversation is opened, which it may have been since this was read.
   const never = run?.rewind?.supported === false && run.rewind.reason !== "outcome-unknown" ? run.rewind.reason : undefined;
-  const whyNotBack = (item: string) => goes.theirs.has(item) ? say.back.behindSwitch : working.length ? say.back.whyNot.busy : never !== undefined ? say.back.whyNot[never] ?? say.back.whyNot.unsupported : !goes.can.has(item) ? say.back.whyNot["invalid-target"] : undefined;
+  const whyNotBack = (item: string) => working.length ? say.back.whyNot.busy : never !== undefined ? say.back.whyNot[never] ?? say.back.whyNot.unsupported : !targets.has(item) ? say.back.whyNot["invalid-target"] : undefined;
   /** The conversation is back, and the files may not be. Orca tells of that once, and so it is told here: where some are and some are not, until the person has read it. */
   const wentBack = ({ filesRestored, filesPartlyRestored: left }: Result<"talk.rewind">) => {
     editor.current?.focus("end");

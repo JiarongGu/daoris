@@ -141,7 +141,7 @@ export function actionsOf({ orca, places, accounts, companions, projects, arrang
       const atHome = [...(await changedIn('', since, files)), ...(await Promise.all(whose.map(async (one) => { const home = companions.homeOf(one); return (await madeAtHome(home, since)).map(({ path, at }) => ({ path: join(home, path), at })) }))).flat()]
       if (path === undefined) return atHome
       const known = kind === 'folder' ? undefined : (await orca.call('git.status', { worktree: `id:${project}::${path}` })).entries.flatMap((one: { path: string; status: string }) => (one.status === 'deleted' ? [] : one.path))
-      return [...(await changedIn(path, since, known && [...new Set<string>([...known, ...(await committedIn(path, since))])])), ...atHome]
+      return [...(await changedIn(path, since, known && [...new Set<string>([...known, ...(await committedIn(path, since, folderKey(path) !== folderKey(main!)))])])), ...atHome]
     },
 
     'time.stop': (which: Parameters<typeof stopRun>[1]) => stopRun(orca, which),

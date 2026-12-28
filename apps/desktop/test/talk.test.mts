@@ -267,15 +267,6 @@ test("the words that a conversation goes back to before come behind what is bein
   keep("files", {});
 });
 
-test("a conversation goes back to before what Orca offers, and past another maker's agent only where the one that is there can", async () => {
-  const { backTo } = await vite.ssrLoadModule("@daoris/refs/orca-tools"), said = (id: string, provider: string, sequence: number) => [{ itemId: `orca:${id}`, sequence, observedAt: 1, revision: 1, body: asked(id) }, { clientMessageId: id, dispatchState: "accepted", providerItemId: provider }] as const;
-  const all = [said("one", "claude:s:1", 1), said("two", "codex:t:2:0", 3), said("three", "claude:s:3", 5)], kept = { items: all.map(([item]) => item), submissions: all.map(([, sent]) => sent) };
-  const at = (maker: string, portable: boolean) => { const { can, theirs } = backTo(kept, { maker, portable, switchedAt: 4 }); return [[...can], [...theirs]]; };
-  assert.deepEqual(at("pi", true), [["orca:one", "orca:two", "orca:three"], []]);
-  assert.deepEqual(at("claude", false), [["orca:one", "orca:three"], ["orca:two"]], "its own from before is there still");
-  assert.deepEqual(at("codex", false)[1], ["orca:one", "orca:two"]);
-});
-
 test("only what the person changed is saved, what they write meanwhile stays, and what somebody else changed as well is known", async () => {
   const { changeOf, changesOf, kept } = await load("kept"), id = "companion/ann", was = { name: "Ann", nature: "Calm.", model: undefined as string | undefined };
   const stands = (now: object) => { const { draft, mine, others } = changesOf(id, now); return [draft.name, draft.nature, mine, others]; };
@@ -869,8 +860,8 @@ test("a helper who waits for the person is heard whichever was told first, that 
 });
 
 test("a file is whose who named it, in the folder they were at work in, and what the person does there later is nobody's", async () => {
-  const day = 86_400_000, found: Record<string, object[]> = { "store::D:/copy": [{ path: "report.md", at: 7000 }], "store::D:/store": [{ path: "a/list.md", at: 7000 }, { path: "b/list.md", at: 7000 }, { path: "lent.csv", at: 9_000_000 }, { path: "mine.txt", at: day }] }, looked: object[] = [];
-  const its = await sending((name, params) => { if (name !== "talk.changed") return undefined; looked.push(params); return found[params.workspace] ?? []; }), { changedSince, placeOf } = await load("results"), { helper } = its;
+  const day = 86_400_000, found: Record<string, object[]> = { "store::D:/copy": [{ path: "report.md", at: 7000 }], "store::D:/store": [{ path: "a/list.md", at: 7000 }, { path: "b/list.md", at: 7000 }, { path: "lent.csv", at: 9_000_000 }, { path: "mine.txt", at: day }] };
+  const its = await sending((name, params) => { if (name !== "talk.changed") return undefined; return found[params.workspace] ?? []; }), { changedSince, placeOf } = await load("results"), { helper } = its;
   const done = (id: string, result: object, more: object = {}) => { its.tasks.push({ id, result: JSON.stringify({ outcome: "succeeded", ...result }) }); return helper({ dispatchId: id, taskId: id, chatSessionId: `lend-${id}`, state: "completed", settledAt: 8000, ...more }); };
   its.workers = {
     fair: [done("copy", { body: "Written.", filesModified: ["report.md"] }, { worktreeId: "store::D:/copy" }), done("a", { body: "Done.", filesModified: ["a/list.md"] }), done("noted", { body: `${"All of them are here. ".repeat(30)}Noted in D:\\store\\lent.csv.` }), helper({ dispatchId: "left", chatSessionId: "lend", state: "stopped" })],

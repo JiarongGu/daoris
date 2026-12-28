@@ -84,8 +84,9 @@ export declare function unwrapPowerShellCommand(command: string): string
 export declare function joinHostModelListingWait<List extends { listingInProgress?: true | undefined }>(key: string, read: () => Promise<List>, onSettled: (list: List | null) => void): () => void
 export declare function usesModelSpecificAcpEfforts(agent: string): boolean
 
-/** `theirs` were said to another maker's agent, and the one that is there now cannot go back to before them. */
-export declare function backTo(kept: { items: readonly Item[]; submissions: readonly Submission[] }, by: { maker: string; portable: boolean; switchedAt: number }): { can: ReadonlySet<string>; theirs: ReadonlySet<string> }
+/** Those behind `floor`. `portable` is said by the agent that is there now: it goes on in a conversation of its own, from any of the words. */
+export declare function agentSessionRewindTargetIds(kept: { items: readonly Item[]; submissions: readonly Submission[] }, floor: number, portable?: boolean): ReadonlySet<string>
+export declare function agentSessionRewindContextFloor(kept: { items: readonly Item[]; epoch: string | null }, contextFloor: undefined): number
 
 export declare function sessionWorkerIsRunning(worker: { state: string }): boolean
 /** Null for any other file. */

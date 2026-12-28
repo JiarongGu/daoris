@@ -28,9 +28,10 @@ async function filesIn(folder: string, but: (path: string) => boolean = () => fa
 /** What a companion made in their home, and not what is theirs to go by there. */
 export const madeAtHome = async (home: string, since: number): Promise<Changed[]> => changedIn(home, since, await filesIn(home, (path) => ownFile(path) !== undefined))
 
-/** What was committed in a repository since then. It is as it is there, and Git says nothing more of it. */
-export async function committedIn(folder: string, since: number): Promise<string[]> {
-  const told = await runCheckpointGit({ cwd: folder }, ['log', `--since=${new Date(since).toISOString()}`, '--name-only', '--no-renames', '--format=', '-z', 'HEAD']).catch(() => undefined)
+/** What was committed in a repository since then. It is as it is there, and Git says nothing more of it. Several work in copies of one, and each takes over what others
+ *  have made: of a copy it is only what was committed in it itself, which Git knows by its log of where that copy stood. */
+export async function committedIn(folder: string, since: number, isCopy: boolean): Promise<string[]> {
+  const told = await runCheckpointGit({ cwd: folder }, ['log', ...(isCopy ? ['--walk-reflogs', '--grep-reflog=^commit'] : []), `--since=${new Date(since).toISOString()}`, '--name-only', '--no-renames', '--format=', '-z', 'HEAD']).catch(() => undefined)
   return (told?.stdout ?? '').split('\0').map((path) => path.replace(/^\n+/, '')).filter(Boolean)
 }
 

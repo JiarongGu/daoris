@@ -35,10 +35,10 @@ function Changing({ files }: { files: Files }) {
   </Stack>;
 }
 /** Orca names what is in the way, and the host says it in a sentence of its own. */
-const whyNot = ({ message }: Error, { back: { whyNot } }: Say) => new Error(whyNot[/agent_session_rewind:([\w-]+)/.exec(message)?.[1] ?? (/not as they were/.test(message) ? "changed" : "")] ?? whyNot.other);
+const whyNot = ({ message }: Pick<Error, "message">, { back: { whyNot } }: Say) => new Error(whyNot[isUnknown({ message }) ? "outcome-unknown" : /agent_session_rewind:([\w-]+)/.exec(message)?.[1] ?? (/not as they were/.test(message) ? "changed" : "")] ?? whyNot.other);
 
 /** The host went in the middle of it, or Orca cannot tell. In every other case it says so where nothing has gone. */
-const isUnknown = ({ message }: Error) => /outcome-unknown|operation_unknown|^JSON-RPC/.test(message);
+const isUnknown = ({ message }: Pick<Error, "message">) => /outcome-unknown|operation_unknown|^JSON-RPC/.test(message);
 
 interface Props {
   session: string;

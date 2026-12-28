@@ -83,7 +83,7 @@ describe('going back to before a turn, and then deleting it all', { concurrency:
     await host.close()
   })
 
-  // What one maker's agent can go back to of what was said to another's is what the window offers: see backTo in packages/refs.
+  // Orca offers its window all of these, and the one that is there now says whether it can.
   for (const [last, earlier] of [['grok', 'gone'], ['claude', 'gone'], ['codex', 'refused']] as const) test(`${last}, to before words that were said to another maker's agent`, async (t) => {
     const at = place(`rewind-switched-${last}`), host = await openHost(t, at, { STAND_IN_REPORT: at('report.json'), STAND_IN_PERSON: at('person.txt') })
     for (const agent of ['claude', 'codex']) await host.call('accounts.select', { agent, accountId: await addAccount(host, at, agent, `${agent}@example.invalid`) })
