@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import type { Listed, Part } from '@daoris/plugins'
 import { AT_ONCE, lines, openHost, place, textOf, until, type Item } from './host.ts'
-import { APP, BOT, ME, openPhone, SAM, TOKEN, type Phone } from './phone.ts'
+import { APP, BOT, HANDLE, ME, openPhone, ROUND, SAM, SECRET, TOKEN, type Phone } from './phone.ts'
 
 type Host = Awaited<ReturnType<typeof openHost>>
 type At = (...path: string[]) => string
@@ -30,15 +30,17 @@ const partsOf = (parts: readonly Part[] = []): Part[] => parts.flatMap((part) =>
 const step = (host: Host, plugin: string, which: string) => comes(`the step ${which}`, async () => { const { sheet } = await stands(host, plugin); return sheet?.id === which && { ...sheet, all: partsOf(sheet.parts) } })
 const press = (host: Host, plugin: string, does: string, written: object = {}, on?: string) => host.call('plugin.press', { plugin, does, on, with: written })
 
-/** Ann, whom the person has on Telegram: with one companion there is nothing to choose, and the steps begin as the plugin is opened. */
-async function onTelegram(host: Host, phone: Phone, more: object = {}): Promise<string> {
-  const { id: botId } = await host.call('companion.add', { name: 'Ann', maker: 'claude', ...more })
+const copied = (parts: readonly Part[]) => parts.flatMap((part) => (part.is === 'copy' ? part.text : []))
+
+/** Ann, whom the person has on Telegram, or whoever is there already: with one companion there is nothing to choose, and the steps begin as the plugin is opened. */
+async function onTelegram(host: Host, phone: Phone, { id, ...more }: { id?: string; permissions?: string } = {}): Promise<string> {
+  const botId = id ?? (await host.call('companion.add', { name: 'Ann', maker: 'claude', ...more })).id
   await host.call('plugin.open', { plugin: 'telegram' })
   if ((await comes('the companions to be there', async () => { const { rows } = await stands(host, 'telegram'); return rows.length > 0 && rows })).length > 1) await press(host, 'telegram', 'join', {}, botId)
   await step(host, 'telegram', 'key')
   await press(host, 'telegram', 'next', { key: TOKEN })
   const { all } = await step(host, 'telegram', 'claim')
-  phone.telegram.say(all.flatMap((part) => (part.is === 'copy' ? part.text : []))[0]!)
+  phone.telegram.say(copied(all)[0]!)
   await step(host, 'telegram', 'there')
   await press(host, 'telegram', 'leave')
   return botId
@@ -151,21 +153,36 @@ describe('a companion on the phone', { concurrency: AT_ONCE, timeout: 120_000 },
     const kept = await comes('both to be remembered', async () => { const { memories } = await host.call('companion.remembers', { companion: botId }); return memories.length === 2 && memories })
     assert.deepEqual(kept.map(({ text, from }: { text: string; from?: string }) => [text, from]).sort(), [['Peanuts make Sam ill', `Telegram @ann_home_bot, ${SAM.name}`], ['The cake is ready at three', undefined]])
     assert.match(readFileSync(page, 'utf8'), /- 2026-12-28 The cake is ready at three\r?\n- 2026-12-28 Peanuts make Sam ill · from: Telegram @ann_home_bot, Sam/)
+    // What the person says as they answer somebody in a group is theirs as well.
+    const alex = { id: 5111, first_name: 'Alex', is_bot: false }, chat = { id: -1001, title: 'Round table', type: 'supergroup' }
+    phone.telegram.say(`@${HANDLE} NOTE[The rug stays here]`, ME, { group: chat.title, reply_to_message: { message_id: 300, from: alex, chat, date: Math.floor(Date.now() / 1000), text: 'Take the rug.' } })
+    assert.deepEqual(await comes('that to be remembered', async () => (await host.call('companion.remembers', { companion: botId })).memories.flatMap(({ text, from }: { text: string; from?: string }) => (text.includes('rug') ? [[text, from]] : []))[0]), ['The rug stays here', undefined])
     await host.close()
   })
 
   test('is asked for leave on either side, and what was answered on one counts on the other', async (t) => {
     const at = place('phone-leave'), phone = await openPhone(), host = await openHost(t, at, played(at, phone))
     t.after(phone.close)
-    await onTelegram(host, phone, { permissions: 'ask' })
+    const botId = await onTelegram(host, phone, { permissions: 'ask' }), allows = (from = ME) => phone.telegram.press(phone.telegram.calls().flatMap(({ body }) => body.reply_markup?.inline_keyboard.flat() ?? []).find(({ callback_data, text }) => callback_data?.startsWith('p:') && /allow|yes/i.test(text))!.text, from)
+    const answeredIn = (talk: string) => until('the answer in the window', () => host.find('approval', (item) => item.sessionId === talk && item.body.resolution.state === 'resolved')).then(({ body }) => body.resolution.resolvedBy)
     phone.telegram.say('ASK[node one.mjs]')
     await arrives(phone.telegram, 'node one.mjs')
     const talk = await talkOf(host), waits = () => host.find('approval', (item) => item.sessionId === talk && item.body.resolution.state === 'pending')
     await host.follow(talk)
     await until('her to wait in the window too', waits)
-    phone.telegram.press(phone.telegram.calls().flatMap(({ body }) => body.reply_markup?.inline_keyboard.flat() ?? []).find(({ callback_data, text }) => callback_data?.startsWith('p:') && /allow|yes/i.test(text))!.text)
+    allows()
     await arrives(phone.telegram, 'I may.')
     assert.equal(waits(), undefined)
+    assert.equal(await answeredIn(talk), `trusted-local:connector:${talk}`)
+
+    // Whoever was let in can allow it as well, and then it says who that was.
+    await letIn(host, botId)
+    phone.telegram.say('ASK[node three.mjs]', SAM)
+    await arrives(phone.telegram, 'node three.mjs')
+    const theirs = await talkOf(host, (id) => id !== talk)
+    await host.follow(theirs)
+    allows(SAM)
+    assert.equal(await answeredIn(theirs), `trusted-local:connector:${theirs}:by:${SAM.name}`)
 
     phone.telegram.say('ASK[node two.mjs]')
     await arrives(phone.telegram, 'node two.mjs')
@@ -176,22 +193,42 @@ describe('a companion on the phone', { concurrency: AT_ONCE, timeout: 120_000 },
     await host.close()
   })
 
-  test('puts what only the person can decide to them there too, once, and knows what is answered', async (t) => {
+  test('puts what only the person can decide to them there too, once, also what was asked before she was there, and takes for an answer only what is said to her alone', async (t) => {
     const at = place('phone-asks'), phone = await openPhone(), host = await openHost(t, at, played(at, phone))
     t.after(phone.close)
-    const botId = await onTelegram(host, phone), { sessionId } = await host.orca('bots.session.start', { botId })
-    await host.follow(sessionId)
-    await host.say(sessionId, 'RUN[orca bot item add --title "The hall" && orca bot item set 1 --status needs-you --ask "Which day?" --option Friday --option Monday]')
-    await until('it to be there', () => host.find('message', (item) => item.sessionId === sessionId && item.body.role === 'assistant' && textOf(item).startsWith('It ran:')))
-    await arrives(phone.telegram, /The hall[^]*Which day\?\n1\. Friday\n2\. Monday/)
-    phone.telegram.say('the second')
-    const { heard } = await heardWith(at, 'the second')
-    assert.match(heard, /Item 1: \*\*The hall\*\*\n\nWhich day\?\n1\. Friday\n2\. Monday/)
+    const { id: botId } = await host.call('companion.add', { name: 'Ann', maker: 'claude' }), { sessionId } = await host.orca('bots.session.start', { botId })
+    const tells = (needsPermission: boolean) => host.orca('bots.update', { botId, updates: { notifications: { needsPermission, taskComplete: true, couldNotFinish: true } } })
+    async function asks(n: number, title: string, more: string): Promise<void> {
+      await host.say(sessionId, `RUN[orca bot item add --title "${title}" && orca bot item set ${n} --status needs-you ${more}]`)
+      const { out } = await until('it to be there', () => lines(at('acts.jsonl')).find(({ command }) => command?.includes(title)))
+      assert.doesNotMatch(out, /exit \d/)
+      await until('her to be done', () => host.statuses.get(sessionId)?.status === 'idle')
+    }
+    const items = async () => (await host.orca('bots.items.owner.list', { botId })).items.map(({ title, status }: { title: string; status: string }) => [title, status])
+    await asks(1, 'The hall', '--comment "This cannot be undone." --ask "Which day?" --multi --option Friday --option Monday --recommended 2')
+    await onTelegram(host, phone, { id: botId })
+    await arrives(phone.telegram, /The hall[^]*This cannot be undone\.\n\nWhich day\? \(choose any\)\n1\. Friday\n2\. Monday \(recommended\)/)
+    // This one the person does not want to hear of outside the window.
+    await tells(false)
+    await asks(2, 'The cake', '--ask "Which one?" --option Plum --option Cherry')
+    phone.telegram.say(`@${HANDLE} the first, said to all`, ME, { group: 'Round table' })
+    assert.doesNotMatch((await heardWith(at, 'said to all')).heard, /Which/)
+    phone.telegram.say('Second one, please')
+    const { heard } = await heardWith(at, 'Second one, please'), [, version] = /Item 1, version (\d+): \*\*The hall\*\*\n\nThis cannot be undone\.\n\nWhich day\?/.exec(heard)!
+    assert.doesNotMatch(heard, /\*\*The cake/)
+    // She writes it down as she is told to.
+    const [, command] = /`(orca bot item set [^`]+)`/.exec(heard)!
+    phone.telegram.say(`RUN[${command!.replace('<n>', '1').replace('<its version>', version!).replace("'<what they chose>'", 'Monday')}]`)
+    await comes('it to be decided', async () => (await items()).find(([title, status]: string[]) => title === 'The hall' && status === 'working'))
+
+    await tells(true)
+    await arrives(phone.telegram, /The cake[^]*Which one\?\n1\. Plum\n2\. Cherry/)
     await host.close()
     const again = await openHost(t, at, played(at, phone))
     phone.telegram.say('still there?')
     await arrives(phone.telegram, 'claude heard: still there?')
-    assert.equal(phone.telegram.came().filter((one) => one.includes('Which day?')).length, 1)
+    assert.match((await heardWith(at, 'still there?')).heard, /Item 2, version \d+: \*\*The cake\*\*/)
+    assert.deepEqual(['Which day?', 'Which one?'].map((what) => phone.telegram.came().filter((one) => one.includes(what)).length), [1, 1])
     await again.close()
   })
 
@@ -250,6 +287,38 @@ describe('a companion on the phone', { concurrency: AT_ONCE, timeout: 120_000 },
     await arrives(phone.feishu, 'claude heard: again')
     await press(host, 'feishu', 'off', {}, APP)
     assert.deepEqual([(await told(host, 'bots.lark.state')).apps, (await stands(host, 'feishu')).rows.map(({ id }) => id === APP)], [[], [false]])
+    await host.close()
+  })
+
+  test('is not said to know the person on Feishu before she does, wherever they left that, and a group that was let in is heard in that group alone', async (t) => {
+    const at = place('phone-own'), phone = await openPhone(), host = await openHost(t, at, played(at, phone))
+    t.after(phone.close)
+    const { id: botId } = await host.call('companion.add', { name: 'Ann', maker: 'claude' })
+    await host.call('plugin.open', { plugin: 'feishu' })
+    await step(host, 'feishu', 'feishu/scan')
+    await press(host, 'feishu', 'own')
+    await press(host, 'feishu', 'next', { id: APP, secret: SECRET })
+    await step(host, 'feishu', 'feishu/rest')
+    await press(host, 'feishu', 'leave')
+    await press(host, 'feishu', 'join', {}, APP)
+    // It goes on with the words that are to be sent, and asks for no key once more.
+    const words = copied((await step(host, 'feishu', 'feishu/rest')).all).at(-1)!
+    assert.match(words, /^pair \d+$/)
+    await phone.feishu.server.waitForClient(APP)
+    await phone.feishu.say(words)
+    await step(host, 'feishu', 'there')
+    await press(host, 'feishu', 'leave')
+
+    await phone.feishu.call('before', SAM)
+    await press(host, 'feishu', 'who', {}, APP)
+    const { rows } = (await stands(host, 'feishu')).rows[0]!.below!, [found] = rows
+    assert.deepEqual(rows.map(({ name }) => name), ['Round table', SAM.name])
+    await press(host, 'feishu', 'let', {}, found!.presses![0]!.on)
+    assert.deepEqual((await host.orca('bots.list')).bots.find((one: { id: string }) => one.id === botId).members, [{ id: ROUND, name: 'Round table', source: 'lark', workspaceId: APP, kind: 'group' }])
+    await phone.feishu.say('alone', SAM)
+    await phone.feishu.call('SAY[Hello to all of you.]', SAM)
+    await arrives(phone.feishu, 'Hello to all of you.')
+    assert.ok(!lines(at('acts.jsonl')).some(({ heard = '' }) => /before|alone/.test(heard)))
     await host.close()
   })
 })

@@ -1,6 +1,6 @@
 // All a window can ask of the host, by name, and all the host says by itself. A window takes its types from here, so both sides have one way to say a
 // thing. What Orca has a name for goes through to it as it is: see orca.call, orca.act and orca.follow.
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES as READABLE, getAgentSessionAttachmentStore, inTalk, normalizeProxyUrl, openLocalRegularFile, readFileHandleRange, readLocalFileBounded, sendTo, structuredAgentConfiguredArgs, type PermissionMode, type Room } from '@daoris/refs/orca'
+import { AGENT_SESSION_ATTACHMENT_MAX_BYTES as READABLE, agentSessionAttachmentStoreRoot, getAgentSessionAttachmentStore, getProfileUserDataPath, inTalk, normalizeProxyUrl, openLocalRegularFile, readFileHandleRange, readLocalFileBounded, sendTo, structuredAgentConfiguredArgs, type PermissionMode, type Room } from '@daoris/refs/orca'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
@@ -101,7 +101,7 @@ export function actionsOf({ orca, places, accounts, companions, projects, arrang
         base: worktreeBaseRef,
         workspaces: (worktrees as { id: string; repoId: string; path: string; branch: string; displayName: string; isMainWorktree: boolean; baseRef?: string; createdAt?: number }[]).filter(({ repoId }) => repoId === id).map(({ id, path: folder, branch, displayName: name, isMainWorktree: isMain, baseRef: base, createdAt: at }) => ({ id, folder, branch, name, isMain, base, at }))
       }))
-      return { projects: all.filter(({ isHome }) => !isHome), home: all.find(({ isHome }) => isHome), /** Where the copies are. */ copies: orca.store.getSettings().workspaceDir }
+      return { projects: all.filter(({ isHome }) => !isHome), home: all.find(({ isHome }) => isHome), /** Where the copies are. */ copies: orca.store.getSettings().workspaceDir, /** Where the files are kept that come with words. */ files: agentSessionAttachmentStoreRoot(getProfileUserDataPath()) }
     },
     /** It is not listed any more. The folder and what is in it stay. */
     'project.remove': async ({ project }: { project: string }): Promise<void> => void (await orca.call('repo.rm', { repo: `id:${project}` })),

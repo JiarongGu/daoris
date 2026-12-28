@@ -71,6 +71,11 @@ export declare function setTelling(tells: () => readonly { text: string; chats?:
 export type PhoneAsker = { source: string; userId: string; name?: string; role: 'owner' | 'member'; place: { kind: string; id: string }; app?: true; via?: object }
 /** The words alone, as the one who wrote them reads them. */
 export declare function wordsByPhone(body: { role: string; blocks: readonly { type: string; text?: string }[]; origin?: string; asker?: PhoneAsker }): string
+/** With their own hands: neither an application nor another bot of theirs. */
+export declare function isThePersons(body: { asker: PhoneAsker }): boolean
+/** By what words from there are marked with, such as `telegram`. */
+export declare function botConnectedChatApps(bot: Bot): string[]
+export declare function aroundAsked(question: Pick<NonNullable<BotItem['question']>, 'text' | 'decisions'>): string
 /** What an agent has going beside its turn: a command left running, a helper it sent off. `providerId` is what stops it. */
 export type ChildWork = {
   id: string
@@ -439,6 +444,8 @@ export type BotItem = {
   othersLastEventId: string
   chat: { id: string }
   question: { eventId: string; text: string; decisions?: { question: string; replies: { label: string; detail?: string; recommended: boolean }[]; multi?: true }[] } | null
+  /** Another one with every change. */
+  version: number
   lastActivityAt: number
 }
 /** Something that came about with it. `data` is what each kind has: `text` of a comment, `to` and `note` of how it stands since. */
@@ -547,6 +554,8 @@ export declare function quietBotAnswer(words: string, row: { botAnswer: boolean;
 export declare function getProfileUserDataPath(): string
 /** Keeps the bytes under this name and says where. */
 export declare function getAgentSessionAttachmentStore(): { storeFile(name: string, bytes: Buffer): Promise<string> } | null
+/** Each file there is in a folder of its own. */
+export declare function agentSessionAttachmentStoreRoot(state: string): string
 export declare function modelName(agent: string, model: string): string
 /** One line. Null where its maker gives none for that system. */
 export declare function agentSessionInstallCommand(agent: string, platform: string): string | null

@@ -48,8 +48,12 @@ export { normalizeProxyUrl } from '../../../refs/orca/src/shared/network/network
 export { readNetworkProxySettings, setNetworkProxySettingsSource } from '../../../refs/orca/src/main/browser/network/execution-routes/browser-network-proxy-settings-source'
 /** With what it asks the web itself, also Telegram and Feishu. For a window that knows the proxy; without one it goes by the environment alone. */
 export { getMainHttpClient, setMainHttpClient } from '../../../refs/orca/src/main/network/http-client'
-/** What somebody wrote on their phone, without what Orca puts around it for an agent. */
-export { wordsByPhone } from './by-phone'
+/** What somebody wrote on their phone, without what Orca puts around it for an agent, and whether that was the person. */
+export { isThePersons, wordsByPhone } from './by-phone'
+/** The applications in which a bot can be spoken to, by what is kept of it. */
+export { botConnectedChatApps } from '../../../refs/orca/src/shared/connectors/chat-app-registry'
+/** What a bot says before what it wants decided. */
+export { aroundAsked } from './asked'
 /** What sleeps in it until somebody wants it, and what companions are told by whatever is open here. */
 export { forgetKept, wake } from './asleep'
 export { setTelling } from './told'
@@ -65,6 +69,7 @@ export { createStructuredAgentSessionOperationId } from '../../../refs/orca/src/
 export { journalDomainDatabasePath } from '../../../refs/orca/src/main/native-chat/agent-session-journal/database/journal-host-database'
 export { getProfileUserDataPath } from '../../../refs/orca/src/main/orca-profiles/profile-storage-paths'
 export { getAgentSessionAttachmentStore } from '../../../refs/orca/src/main/native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+export { agentSessionAttachmentStoreRoot } from '../../../refs/orca/src/main/native-chat/agent-session-attachments/agent-session-attachment-references'
 export { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../refs/orca/src/shared/agent-session/agent-session-attachments'
 /** What an agent has heard is known by this: another maker's agent, one that went back, and one whose conversation was cleared are each in another. */
 export { agentSessionInstructionsContext } from '../../../refs/orca/src/main/runtime/agent-session/records/agent-session-instructions-receipt'

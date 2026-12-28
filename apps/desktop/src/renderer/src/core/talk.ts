@@ -3,7 +3,7 @@
 import type { Item, ItemBody, RoomMessage, RoomTurn, Submission } from "@daoris/refs/orca";
 import { createElement } from "react";
 import { actWords, type ConversationEntry, type ConversationWords, type Participant } from "@daoris/ui/conversation";
-import { connectorMessageShownText, cutShort, isAskUserQuestionTool, isStructuredAgentSessionStopNote, normalizeToolInput, quietBotAnswer, readAgentPermissionNextMessageFrame, readCodexAutoReviewDenialFrame, toolFilePath, undelivered } from "@daoris/refs/orca-tools";
+import { answeredElsewhere, connectorMessageShownText, cutShort, isAskUserQuestionTool, isCommittedAgentSessionAttachmentPath, isStructuredAgentSessionStopNote, normalizeToolInput, quietBotAnswer, readAgentPermissionNextMessageFrame, readCodexAutoReviewDenialFrame, toolFilePath, undelivered } from "@daoris/refs/orca-tools";
 import { previewText } from "@daoris/documents";
 import { Offered } from "../parts/Offered.tsx";
 import { Refused } from "../parts/Refused.tsx";
@@ -44,14 +44,27 @@ function once(key: object, of: readonly unknown[], make: () => ConversationEntry
   return entry;
 }
 
-/** What goes with the words as a line of its own is a file that the agent cannot be shown. See desk.ts. Orca writes a line of its kind for all that came from
- *  elsewhere, also for what is shown to the agent as a picture. */
-const FILE = /\n*\[(?:A file that came with this: |(?:image|file): [^\n]+?, saved at )(.+?)\]/g;
+/** What goes with the words as a line of its own is a file that the agent cannot be shown. See desk.ts. */
+const FILE = /\n*\[A file that came with this: (.+?)\]/g;
 export const withFiles = (text: string, files: readonly string[]) => [text, ...files.map(path => `[A file that came with this: ${path}]`)].filter(Boolean).join("\n");
-const filesIn = (text: string) => [...text.matchAll(FILE)].map(([, path]) => path!);
+/** Where words came from that were not written here, and the folder in which all files are that came with any. */
+interface Elsewhere { via: string; files: string | undefined }
+const folderOf = (path: string) => path.split(/[\\/]/).slice(0, -2).join("/").toLowerCase();
+/** The words without the lines that stand for files, and those files. Orca writes a line for each that came from elsewhere, also for what is shown to the agent as a
+ *  picture. Whoever wrote there can write such a line too: only what is kept among those files is one, and all else stands as it was written. */
+function apart(text: string, elsewhere: Elsewhere | undefined): { text: string; files: readonly string[] } {
+  if (!elsewhere) return { text: text.replace(FILE, ""), files: [...text.matchAll(FILE)].map(([, path]) => path!) };
+  const files: string[] = [], rest = text.split("\n").filter(line => {
+    const path = /^\[(?:image|file): .+, saved at (.+)\]$/.exec(line)?.[1];
+    if (path === undefined || elsewhere.files === undefined || !isCommittedAgentSessionAttachmentPath(path) || folderOf(path) !== folderOf(`${elsewhere.files}/_/_`)) return true;
+    files.push(path);
+    return false;
+  });
+  return { text: files.length ? rest.join("\n").trimEnd() : text, files };
+}
 
-function personSays(key: object, id: string, at: number, text: string, pictures: readonly string[], me: Participant, to?: Participant, failed?: string, via?: string): ConversationEntry {
-  return once(key, [me.id, me.name, to, failed, via], () => { const files = [...new Set([...pictures, ...filesIn(text)])]; return { kind: "message", id, at, message: { id, from: me, text: text.replace(FILE, ""), at, ...via && { via }, ...to && { to }, ...failed !== undefined && { state: "failed", error: failed }, ...files.length && { attachments: files.map(attached) } } }; });
+function personSays(key: object, id: string, at: number, said: string, pictures: readonly string[], me: Participant, to?: Participant, failed?: string, elsewhere?: Elsewhere): ConversationEntry {
+  return once(key, [me.id, me.name, to, failed, elsewhere?.via, elsewhere?.files], () => { const { text, files: its } = apart(said, elsewhere), files = [...new Set([...pictures, ...its])]; return { kind: "message", id, at, message: { id, from: me, text, at, ...elsewhere && { via: elsewhere.via }, ...to && { to }, ...failed !== undefined && { state: "failed", error: failed }, ...files.length && { attachments: files.map(attached) } } }; });
 }
 
 /** What one did and said, row by row. `other` is asked first, for the rows that stand for something else, and says whether it took one. */
@@ -119,7 +132,7 @@ function lineOf({ itemId, body }: Item, say: Say): string {
 /** How each that was sent off stands, by the dispatch. */
 export type Stands = ReadonlyMap<string, ReturnType<typeof helperStands>>;
 const handedOn = { "needs-you": "needs-you", running: "working", waiting: "waiting", done: "returned", failed: "failed", stopped: "failed" } as const;
-interface Around { stands?: Stands | undefined; folder: string; people: People; say: Say; isBefore?: true | undefined; sent?: readonly Submission[] | undefined }
+interface Around { stands?: Stands | undefined; folder: string; files?: string | undefined; people: People; say: Say; isBefore?: true | undefined; sent?: readonly Submission[] | undefined }
 
 /** The rows that are more than words and steps: what was asked of the person and how they answered, and what somebody was sent off to do. */
 const othersOf = (from: Participant, { folder, people, say, stands }: Around, session = "") => (item: Item, put: (item: Item, entry: ConversationEntry) => void, close: () => void): boolean => {
@@ -130,11 +143,11 @@ const othersOf = (from: Participant, { folder, people, say, stands }: Around, se
   if (is(item, "agent-start")) { close(); put(item, once(item, [from, say, stand], () => ({ kind: "handoff", id: item.itemId, at: item.observedAt, handoff: { id: item.itemId, from, // Orca names a helper by what it is to do.
     to: { id: item.itemId, name: say.talk.helper }, title: item.body.worker.name || previewText(item.body.task ?? "", 90), note: item.body.task, state: stand ? handedOn[stand] : "accepted", actions: stand ? ["open"] : [] } }))); return true; }
   if (is(item, "approval")) {
-    const { options, resolution: { state, selectedOptionId, feedback, resolvedAt, resolvedBy = "" } } = item.body, choice = options.find(({ id }) => id === selectedOptionId);
+    const { options, resolution: { state, selectedOptionId, feedback, resolvedAt, resolvedBy } } = item.body, choice = options.find(({ id }) => id === selectedOptionId), there = answeredElsewhere(resolvedBy);
     // What still waits stands over the box. Nobody answered one that was withdrawn: where the agent was only cut off, it asks again.
     if (state === "pending" || !choice) return true;
     return told(() => ({ kind: "permission", id: item.itemId, at: item.observedAt, permission: { id: item.itemId, from, title: gistOf(item.body.title, leaveIn(item.body), folder, say),
-      state: choice.intent?.startsWith("allow") ? "allowed" : "refused", answer: { label: say.leave.answers[choice.label] ?? choice.label, by: resolvedBy.includes(":connector:") ? say.elsewhere.answered : people.me.name, at: resolvedAt ?? undefined, note: feedback } } }));
+      state: choice.intent?.startsWith("allow") ? "allowed" : "refused", answer: { label: say.leave.answers[choice.label] ?? choice.label, by: !there ? people.me.name : there === "phone" ? say.elsewhere.answered : say.elsewhere.answeredBy(there.name), at: resolvedAt ?? undefined, note: feedback } } }));
   }
   const refused = is(item, "status") && readCodexAutoReviewDenialFrame(item.body.providerFrame);
   if (refused) return told(() => ({ kind: "custom", id: item.itemId, at: item.observedAt, from, text: refused.summary, render: () => createElement(Refused, { session, item: item.itemId, ...refused }) }));
@@ -143,12 +156,12 @@ const othersOf = (from: Participant, { folder, people, say, stands }: Around, se
   const line = !(is(item, "status") && item.body.presentation === "plan-document") && lineOf(item, say);
   if (line) return told(() => ({ kind: "step", id: item.itemId, at: item.observedAt, title: line, from }));
   if (!is(item, "question")) return false;
-  const { question, questions, options, resolution: { answers, state } } = item.body;
+  const { question, questions, options, resolution: { answers, state, resolvedBy } } = item.body, there = answeredElsewhere(resolvedBy);
   if (state !== "pending") for (const one of questions ?? [{ id: "q1", question, options }]) {
     const given = answers?.find(({ questionId }) => questionId === one.id), id = `${item.itemId}/${one.id}`;
     if (!given) continue;
     close();
-    put(item, once(given, [from], () => ({ kind: "question", id, at: item.observedAt, question: { id, from, title: one.question, options: one.options.map(({ id, label }) => ({ id, label })), state: "answered", answer: { options: [...given.optionIds], text: given.other } } })));
+    put(item, once(given, [from], () => ({ kind: "question", id, at: item.observedAt, question: { id, from, title: one.question, options: one.options.map(({ id, label }) => ({ id, label })), state: "answered", answer: { options: [...given.optionIds], text: given.other, ...typeof there === "object" && { by: say.elsewhere.answeredBy(there.name) } } } })));
   }
   return true;
 };
@@ -205,7 +218,7 @@ function aloneIn(rows: readonly Item[], seat: Seat, spent: readonly Spent[], aro
       // Written in another application, by the person or by somebody they let in.
       if (asker) {
         const app = people.app(asker.source), who = asker.name ?? asker.userId;
-        found.push(personSays(item, item.itemId, item.observedAt, connectorMessageShownText(text) ?? text, item.body.blocks.flatMap(({ path }) => path ?? []), isMe(asker) ? people.me : { id: `guest/${asker.userId}`, name: who, kind: "person" }, undefined, undefined, isMe(asker) ? say.elsewhere.mine(app) : say.elsewhere.theirs(who, app)));
+        found.push(personSays(item, item.itemId, item.observedAt, connectorMessageShownText(text) ?? text, item.body.blocks.flatMap(({ path }) => path ?? []), isMe(asker) ? people.me : { id: `guest/${asker.userId}`, name: who, kind: "person" }, undefined, undefined, { via: isMe(asker) ? say.elsewhere.mine(app) : say.elsewhere.theirs(who, app), files: around.files }));
       // Words that are not the person's own: another agent's, those of a time that was kept, or Orca's.
       } else if (from || automationRun || origin || asks) found.push(once(item, [seat, say], () => {
         const answered = saidOnItems(text).map(({ title, said }) => say.talk.kept.said(true, title, previewText(said, 200))).join(say.talk.kept.and);
@@ -266,8 +279,8 @@ function amongIn(lines: readonly RoomMessage[], { seats }: Room, { sessions, tur
 }
 const isDone = ({ reply, error }: RoomTurn) => reply !== undefined || !!error;
 
-export function entriesOf({ room, lines, sessions, turns, spent, sent, stands, people, say }: Pick<State, "sessions" | "turns"> & { room: Room; stands?: Stands | undefined; lines?: readonly RoomMessage[] | undefined; spent?: State["spent"]; sent?: State["sent"]; people: People; say: Say }): ConversationEntry[] {
-  const [seat] = room.seats, around = { stands, folder: room.folder, people, say, isBefore: room.isBefore, sent: sent?.[seat?.session ?? ""] };
+export function entriesOf({ room, lines, sessions, turns, spent, sent, stands, files, people, say }: Pick<State, "sessions" | "turns" | "files"> & { room: Room; stands?: Stands | undefined; lines?: readonly RoomMessage[] | undefined; spent?: State["spent"]; sent?: State["sent"]; people: People; say: Say }): ConversationEntry[] {
+  const [seat] = room.seats, around = { stands, folder: room.folder, files, people, say, isBefore: room.isBefore, sent: sent?.[seat?.session ?? ""] };
   return room.group ? amongIn(lines ?? [], room, { sessions, turns }, around) : seat ? aloneIn(sessions[seat.session] ?? [], seat, spent?.[seat.session] ?? [], around) : [];
 }
 

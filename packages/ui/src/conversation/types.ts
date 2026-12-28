@@ -210,7 +210,8 @@ export interface QuestionData {
   /** 允许人交给智能体决定。 */
   delegable?: boolean;
   state: "waiting" | "answered" | "withdrawn";
-  answer?: { options: string[]; text?: string; delegated?: boolean; at?: Moment };
+  /** `by` 只在不是这个人自己答的时候写。 */
+  answer?: { options: string[]; text?: string; delegated?: boolean; by?: string; at?: Moment };
 }
 
 export interface QuestionAnswer {

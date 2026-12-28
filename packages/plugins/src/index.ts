@@ -96,18 +96,19 @@ export type Standing = {
   ends?: Said
 }
 
-/** Something that was said here, as the kernel has it. */
-export type Heard = { kind: string; id?: string | undefined; place: string; from: string; to: readonly string[]; text: string }
+/** Something that was said here, as the kernel has it. `reached` is the application in which another plugin has brought it to the person already. */
+export type Heard = { kind: string; id?: string | undefined; place: string; from: string; to: readonly string[]; text: string; reached?: string | undefined }
 
 /** What happens, one at a time as it does. */
 export type Event =
   /** The person opened it just now. After a start of Daoris it is only there again. */
   | { is: 'opened' }
   | { is: 'pressed'; does: string; on?: string | undefined; with: Readonly<Record<string, string>> }
+  /** Answered with the application in which it was brought to the person, by a plugin that does that. */
   | { is: 'said'; said: Heard }
   /** Something about the companions is another now, or about what it woke. */
   | { is: 'changed' }
-  /** The person closes it: all that it has set up is to go. Where that fails it stays open. */
+  /** The person closes it: all that it has set up is to go, with what is still on its way there. Where that fails it stays open. Nothing is pressed meanwhile. */
   | { is: 'closed' }
   /** It is about to end, and nothing it does is heard any more. */
   | { is: 'ends' }
@@ -118,7 +119,7 @@ export type Host = {
   ask<T = unknown>(method: string, params?: object): Promise<T>
   show(standing: Standing): void
 }
-export type Hears = (event: Event) => Promise<void> | void
+export type Hears = (event: Event) => Promise<string | void> | string | void
 export type Plugin = { manifest: Manifest; start(host: Host): Promise<Hears> | Hears }
 
 type Needs = {
@@ -134,9 +135,20 @@ type Needs = {
   changed(): void
   failed(error: unknown): void
 }
-type One = Plugin & { isOpen: boolean; hears?: Hears | undefined; standing?: Standing | undefined; error?: string | undefined; leave?: (() => void) | undefined; line: Promise<unknown> }
+type One = Plugin & {
+  isOpen: boolean
+  isClosing?: boolean
+  hears?: Hears | undefined
+  standing?: Standing | undefined
+  error?: string | undefined
+  /** Why something of what it kept is still there though it is closed. */
+  left?: string | undefined
+  leave?: (() => void) | undefined
+  line: Promise<unknown>
+}
 
 const isIn = (names: readonly string[], name: string) => names.some((one) => (one.endsWith('*') ? name.startsWith(one.slice(0, -1)) : one === name))
+const why = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /** None of them runs before `start`. One that fails is told of where the person sees to it, and holds up nobody. */
 export function openPlugins({ plugins, opened, keep, ask, wake, forget, changed, failed }: Needs) {
@@ -153,13 +165,17 @@ export function openPlugins({ plugins, opened, keep, ask, wake, forget, changed,
     one.line = done.catch(() => {})
     return done
   }
-  const saves = () => keep(open().map(({ manifest }) => manifest.id))
+  /** What is kept is said first. Where that fails nothing is another yet, and what is shown is so. */
+  function turn(one: One, isOpen: boolean): void {
+    keep([...all.values()].filter((other) => (other === one ? isOpen : other.isOpen)).map(({ manifest }) => manifest.id))
+    one.isOpen = isOpen
+  }
 
   async function begin(one: One): Promise<void> {
     const { id, asks = [], wakes = [] } = one.manifest
     let isOver = false
     one.leave = () => { isOver = true }
-    one.error = undefined
+    one.error = one.standing = undefined
     try {
       for (const name of wakes) wake(name, true)
       one.hears = await one.start({
@@ -175,8 +191,10 @@ export function openPlugins({ plugins, opened, keep, ask, wake, forget, changed,
         }
       })
     } catch (error) {
+      // It can be tried again, and what is left of this time has no say then.
+      isOver = true
       failed(error)
-      one.error = error instanceof Error ? error.message : String(error)
+      one.error = why(error)
     }
     changed()
   }
@@ -190,48 +208,86 @@ export function openPlugins({ plugins, opened, keep, ask, wake, forget, changed,
     one.leave?.()
     one.hears = one.standing = one.error = one.leave = undefined
   }
+  /** Has what a closed one had woken sleep, and all that this kept go. Where that fails it is said for as long as it is so, and can be tried again. */
+  async function clear(one: One): Promise<void> {
+    one.left = undefined
+    try {
+      for (const name of one.manifest.wakes ?? []) {
+        if (open().some(({ manifest }) => manifest.wakes?.includes(name))) continue
+        wake(name, false)
+        await forget(name)
+      }
+    } catch (error) {
+      one.left = why(error)
+      throw error
+    } finally {
+      changed()
+    }
+  }
   const hear = (one: One, event: Event) => void Promise.resolve().then(() => one.hears?.(event)).catch(failed)
 
   return {
-    /** Has those that the person has open begin. It does not wait for them. */
-    start: (): void => { for (const one of open()) void inLine(one, () => begin(one)) },
+    /** Has those that the person has open begin, and takes away what one that is closed could not be rid of last time. It does not wait for them. */
+    start: (): void => { for (const one of all.values()) void inLine(one, () => (one.isOpen ? begin(one) : clear(one))).catch(failed) },
     /** All there are, each as it says it is, and those that are open as they stand. */
     list: () =>
-      [...all.values()].map(({ manifest: { id, name, does, wants, icon, chats = [] }, isOpen, error, standing }) => ({ id, name, does, wants, icon, chats, isOpen, error, ...(isOpen ? (standing ?? { rows: [] }) : { rows: [] }) as Standing })),
+      [...all.values()].map(({ manifest: { id, name, does, wants, icon, chats = [] }, isOpen, isClosing = false, error, left, standing }) => ({ id, name, does, wants, icon, chats, isOpen, isClosing, error, left, ...(isOpen ? (standing ?? { rows: [] }) : { rows: [] }) as Standing })),
     async open({ plugin }: { plugin: string }): Promise<void> {
       const one = named(plugin)
       await inLine(one, async () => {
-        if (one.isOpen && !one.error) return
-        one.isOpen = true
-        saves()
+        if (one.isOpen && one.error === undefined) return
+        // It would go on with what is left there from before.
+        if (one.left !== undefined) await clear(one)
+        if (!one.isOpen) turn(one, true)
         await begin(one)
         hear(one, { is: 'opened' })
       })
     },
-    /** Nothing of it is left once this is done. Where it could not take back what it had set up, it stays open and that is said. */
+    /** Nothing of it is left once this is done. Where it could not take back what it had set up it stays open, and where something of what it kept is still there
+     *  that is said and this can be asked again. */
     async close({ plugin }: { plugin: string }): Promise<void> {
       const one = named(plugin)
       await inLine(one, async () => {
-        if (!one.isOpen) return
-        await one.hears?.({ is: 'closed' })
-        end(one)
-        one.isOpen = false
-        saves()
-        changed()
-        for (const name of one.manifest.wakes ?? []) {
-          if (open().some(({ manifest }) => manifest.wakes?.includes(name))) continue
-          wake(name, false)
-          await forget(name)
-        }
+        if (one.isOpen) {
+          one.isClosing = true
+          changed()
+          try {
+            await one.hears?.({ is: 'closed' })
+            turn(one, false)
+          } finally {
+            one.isClosing = false
+            changed()
+          }
+          end(one)
+        } else if (one.left === undefined) return
+        await clear(one)
       })
     },
     /** The person pressed something of it. What goes wrong with that is theirs to read. */
     async press({ plugin, does, on, with: written = {} }: { plugin: string; does: string; on?: string | undefined; with?: Readonly<Record<string, string>> }): Promise<void> {
-      await named(plugin).hears?.({ is: 'pressed', does, on, with: written })
+      const { isClosing, hears } = named(plugin)
+      if (!isClosing) await hears?.({ is: 'pressed', does, on, with: written })
     },
     /** Something happened that any of them may want to know. */
     changed: (): void => { for (const one of open()) hear(one, { is: 'changed' }) },
-    said: (said: Heard): void => { for (const one of open()) if (one.manifest.hears?.includes(said.kind)) hear(one, { is: 'said', said }) },
+    /** Tells it to those that want to hear of such, one after the other. Gives back in which application one of them brought it to the person, if one did, and throws
+     *  where none did because it failed. */
+    async said(said: Heard): Promise<string | undefined> {
+      let reached: string | undefined
+      const errors: unknown[] = []
+      for (const one of open()) {
+        if (!one.manifest.hears?.includes(said.kind)) continue
+        try {
+          const its = await one.hears?.({ is: 'said', said: { ...said, reached } })
+          reached ??= its || undefined
+        } catch (error) {
+          errors.push(error)
+        }
+      }
+      errors.forEach(failed)
+      if (reached === undefined && errors.length) throw errors[0]
+      return reached
+    },
     /** What companions are told by those that are open, and in which applications they have to be for that, where it is not for everybody. */
     tells: () => open().flatMap(({ manifest: { tells, chats } }) => (tells ? [{ text: tells, chats }] : [])),
     stop: (): void => { for (const one of open()) end(one) }

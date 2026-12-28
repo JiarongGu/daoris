@@ -29,7 +29,7 @@ async function main(): Promise<void> {
   const { openProjects } = await import('./projects.ts')
   const { openSettings } = await import('./settings.ts')
   const { openTools } = await import('./tools.ts')
-  const { getMainHttpClient, setMainHttpClient, setNetworkProxySettingsSource } = await import('@daoris/refs/orca')
+  const { aroundAsked, botConnectedChatApps, getMainHttpClient, setMainHttpClient, setNetworkProxySettingsSource } = await import('@daoris/refs/orca')
   const { startPlugins } = await import('./plugins.ts')
   const { openUsage } = await import('./usage.ts')
   const { actionsOf } = await import('./actions.ts')
@@ -94,7 +94,7 @@ async function main(): Promise<void> {
     ...places, orca: () => orca, projects, tools, begins: usage.begins,
     // A project's workspace has the project's id ahead of its folder.
     hasGit: (workspaceId) => (orca.store.getRepo(workspaceId.split('::')[0]!)?.kind ?? 'folder') === 'git',
-    brings: async (bot, words, isFromElsewhere) => [await companions.brings(bot, words), arranged.takeOverheard(bot.id), isFromElsewhere ? await asks.waits(bot) : undefined]
+    brings: async (bot, words, app) => [await companions.brings(bot, words), arranged.takeOverheard(bot.id), app === undefined ? undefined : await asks.waits(bot, app)]
   })
   orca = await openOrca({
     data: DATA, state: STATE,
@@ -136,10 +136,10 @@ async function main(): Promise<void> {
   const accounts = await openAccounts({ orca, programs: places.programs })
   open.push(accounts.close)
   arranged = openArranging({ orca, settings, makers: accounts.signedIn })
-  asks = openAsks({ orca, kernel: arranged.kernel })
+  asks = openAsks({ orca, kernel: arranged.kernel, settings, appsOf: botConnectedChatApps, around: aroundAsked })
   open.push(arranged.close, asks.close, tools.answerFor(orca), await companions.welcome())
   // What was written to a companion elsewhere meanwhile comes in as soon as a plugin has it come, and all that a turn asks for is there by now.
-  const plugins = startPlugins({ orca, kernel: arranged.kernel, settings, notify })
+  const plugins = startPlugins({ orca, kernel: arranged.kernel, asks, settings, notify })
   open.push(plugins.stop)
 
   const own = actionsOf({ orca, places, accounts, companions, projects, arranged, plugins, usage, settings, notify }), actions: Record<string, (params: any) => unknown> = own

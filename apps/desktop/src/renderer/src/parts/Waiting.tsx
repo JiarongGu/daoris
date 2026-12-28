@@ -9,7 +9,7 @@ import { keep, kept, useKept } from "../core/kept.ts";
 import { usePeople } from "../core/people.ts";
 import { askedAbout, type Asked } from "../core/questions.ts";
 import { act, orca, readCuts, readItems, useStore, type Cut, type Waiting } from "../core/store.ts";
-import { botItemAnswersText } from "@daoris/refs/orca-tools";
+import { aroundAsked, botItemAnswersText } from "@daoris/refs/orca-tools";
 import { useSay, type Say } from "../core/words.ts";
 
 /** What is longer is told by its beginning on the card, and whole below it. */
@@ -64,10 +64,7 @@ async function answerItem({ of }: Waiting, given: Readonly<Record<string, Questi
   await readItems();
 }
 /** What is said around the decisions, which stand on the card themselves. */
-function aroundIn({ title, question }: NonNullable<Waiting["of"]>) {
-  const { text, decisions = [] } = question!, [first] = decisions, at = first ? text.indexOf(decisions.length > 1 ? `1. ${first.question}` : first.question) : text.length;
-  return [title, (at < 0 ? text : text.slice(0, at)).trim()].filter(Boolean).join("\n\n");
-}
+const aroundIn = ({ title, question }: NonNullable<Waiting["of"]>) => [title, aroundAsked(question!)].filter(Boolean).join("\n\n");
 
 function Asks({ wait, overComposer, body: { question, questions, options, freeTextQuestionId } }: CardProps & { body: Question }) {
   const from = usePeople().seat(wait.seat), { reply, write } = useReply(wait.id), asked: readonly Choice[] = questions ?? [{ id: "q1", question, options, ...freeTextQuestionId && { freeTextQuestionId } }], { of } = wait, repliesOf = (at: number) => of?.question?.decisions?.[at];

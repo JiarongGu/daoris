@@ -62,6 +62,15 @@ export { connectorMessageShownText } from '../../../refs/orca/src/shared/connect
 export { isValidTelegramBotToken } from '../../../refs/orca/src/shared/connector-bot-telegram-contract'
 /** What an application of Feishu's that the person makes themselves has to be allowed, to be told of and to call back, and where that is set. */
 export { LARK_CALLBACKS, LARK_TENANT_EVENTS, larkEndpoints, larkPermissionsImportJson } from '../../../refs/orca/src/shared/connector-bot-lark-contract'
+/** Whom a companion was seen with there, as they are offered to be let in, and as Orca keeps one of them. */
+export { foundAsMember, larkPeopleFound, telegramPeopleFound } from '../../../refs/orca/src/shared/bots/access/bot-people-found'
+/** So many bots of Telegram's, or applications of Feishu's, one companion can have. */
+export { BOT_MAX_CONNECTOR_WORKSPACES } from '../../../refs/orca/src/shared/bots/core/bot-record-schemas'
+/** Whether a path can be that of a file which came with somebody's words. It says nothing of where that folder is. */
+export { isCommittedAgentSessionAttachmentPath } from '../../../refs/orca/src/shared/agent-session/agent-session-attachments'
+/** What a companion says before what it wants decided, and by whom something was answered that was not answered in the window. */
+export { aroundAsked } from './asked'
+export { answeredElsewhere } from './answered-by'
 /** The variables of a program as one line that a person writes, and back. */
 export { parseAgentDefaultEnvDraft, stringifyAgentDefaultEnvDraft } from '../../../refs/orca/src/renderer/src/components/agent/launch-settings/agent-default-env-draft'
 /** A model by the name people know it by, out of what its maker's program calls it. */

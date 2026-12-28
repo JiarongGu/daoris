@@ -24,5 +24,5 @@ export function QuestionCard({ question, onAnswer, onOpenLink, size, className, 
   </div>;
   const said = given && [...options.filter(option => given.options.includes(option.id)).map(option => option.label), ...given.text ? [given.text] : []];
   return <div style={style} ref={ref} className={cx("du-conversation du-conversation-settled", className)} data-size={scale}><StateMark state={state === "answered" ? "done" : "stopped"} size="md" />
-    <p><span>{state === "withdrawn" ? say.withdrawn : given?.delegated ? say.delegated : say.answered}</span><span data-part="title">{title}</span>{said && said.length > 0 && <b data-part="answer">{words.list(said)}</b>}</p></div>;
+    <p><span>{state === "withdrawn" ? say.withdrawn : given?.delegated ? say.delegated : given?.by ? say.answeredBy(given.by) : say.answered}</span><span data-part="title">{title}</span>{said && said.length > 0 && <b data-part="answer">{words.list(said)}</b>}</p></div>;
 }

@@ -69,7 +69,7 @@ export const zh = {
 
   // Questions
   question: {
-    waiting: "问你一件事", recommended: "建议", own: "我自己说", ownHint: "写下你的想法", delegate: "你来定", submit: "就这样", answered: "你的回答", delegated: "你让它自己定",
+    waiting: "问你一件事", recommended: "建议", own: "我自己说", ownHint: "写下你的想法", delegate: "你来定", submit: "就这样", answered: "你的回答", answeredBy: (who: string) => `${who}的回答`, delegated: "你让它自己定",
     withdrawn: "这个问题已经不用答了", need: "先选一个，或者写一句", many: "可以选多个",
   },
 
@@ -183,7 +183,7 @@ export const en: ConversationWords = {
   },
 
   question: {
-    waiting: "A question for you", recommended: "Suggested", own: "My own answer", ownHint: "Write what you think", delegate: "You decide", submit: "Answer", answered: "Your answer", delegated: "You left it to the agent",
+    waiting: "A question for you", recommended: "Suggested", own: "My own answer", ownHint: "Write what you think", delegate: "You decide", submit: "Answer", answered: "Your answer", answeredBy: (who) => `Answered by ${who}`, delegated: "You left it to the agent",
     withdrawn: "This no longer needs an answer", need: "Choose one, or write a line", many: "Choose any number",
   },
 

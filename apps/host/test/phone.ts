@@ -14,6 +14,8 @@ export const APP = 'cli_a1b2c3d4e5f60001', SECRET = 'stand-in-for-a-secret'
 export type Somebody = { id: number; name: string }
 export const ME: Somebody = { id: 4242, name: 'Robin' }, SAM: Somebody = { id: 5151, name: 'Sam' }
 const inFeishu = ({ id }: Somebody) => `ou_${id}`
+/** A group in Feishu that both of them and Ann are in. */
+export const ROUND = 'oc_round'
 
 let bundled: Promise<any> | undefined
 async function servers(): Promise<any> {
@@ -28,7 +30,7 @@ export async function openPhone() {
   const { FakeTelegramServer, FakeLarkServer } = await (bundled ??= servers()), telegram = new FakeTelegramServer(), feishu = new FakeLarkServer()
   await Promise.all([telegram.start(), feishu.start()])
   telegram.registerBot(TOKEN, { id: Number(BOT), is_bot: true, first_name: 'Ann', username: HANDLE, can_join_groups: true, can_read_all_group_messages: true })
-  feishu.registerApp({ appId: APP, appSecret: SECRET, botOpenId: 'ou_ann', botName: 'Ann' })
+  feishu.registerApp({ appId: APP, appSecret: SECRET, botOpenId: 'ou_ann', botName: 'Ann', chats: [{ chatId: ROUND, name: 'Round table', members: [ME, SAM].map((one) => ({ openId: inFeishu(one), name: one.name })) }] })
 
   // Scanning makes the application, on a server of its own that Orca has at a fixed address: see ./watch.mjs.
   let scanned: Somebody | undefined
@@ -69,6 +71,8 @@ export async function openPhone() {
       server: feishu,
       scan: (who = ME) => void (scanned = who),
       say: (text: string, from = ME, more: object = {}): Promise<unknown> => feishu.pushEvent(APP, 'im.message.receive_v1', { sender: { sender_id: { open_id: inFeishu(from) }, sender_type: 'user' }, message: { message_id: `om_in_${ids++}`, chat_id: `oc_${from.id}`, chat_type: 'p2p', message_type: 'text', content: JSON.stringify({ text }), create_time: String(Date.now()), ...more } }),
+      /** Said in that group, to Ann by her name. */
+      call(text: string, from = ME): Promise<unknown> { return this.say(`@_user_1 ${text}`, from, { chat_id: ROUND, chat_type: 'group', mentions: [{ key: '@_user_1', id: { open_id: 'ou_ann' }, name: 'Ann' }] }) },
       /** All that stands there, card or text, as it came. */
       came: (): string[] => cards().map(({ content }) => content),
       press(label: string, from = ME): Promise<unknown> {

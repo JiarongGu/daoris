@@ -63,7 +63,7 @@ export async function edit(message: string, text: string) {
 | `reasoning` | 推理。`withheld` 时只说明不公开 | `onOpenLink` |
 | `work` | 一段工作里的几次工具调用 | `onStopCall` `onRetryCall` `onOpenTarget`，审阅改动用 `onOpenChange`，会带上是哪一次调用 |
 | `permission` | 做之前先问能不能做 | `onPermission` |
-| `question` | 请人决定一件事 | `onAnswer` |
+| `question` | 请人决定一件事。不是这个人自己答的，`answer.by` 写明是谁 | `onAnswer` |
 | `handoff` | 交接，每一步都是同样高的一行，交回时后面的字不动；进行中有 `reason` 就用它说现在怎样，有人接手却停着等别的事时用 `waiting`，不走计时，没成的原因露在行下，其余点开看。`actions` 写明这一次能做什么，不写就按状态给出，空的就没有操作。只是问一句、等一个答复时写 `asks`，说法换成“问”“已答复”“没有答复”。同一位只换了背后的模型时写 `relay`，两边是同一个 `id`，行里写厂家和型号，不写“交给” | `onHandoff`，打开材料时用 `onOpenTarget` |
 | `exchange` | 智能体之间的往来 | `onOpenParticipant` |
 | `review` | 审阅结论与问题。只有通过说明时收成一行，点开或搜索命中可看全文。需要修改时直接展示。`failed` 是没能查完，`stopped` 是被叫停，`superseded` 是要查的东西变了，后两种不算失败 | `onFinding` |

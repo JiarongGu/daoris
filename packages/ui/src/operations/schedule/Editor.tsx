@@ -156,6 +156,8 @@ export function ScheduleEditor({ value, agents = [], places = [], tells, events,
   };
   const { rule, zone } = draft, { next = [], error: wrong, warning } = useMemo(() => check?.(rule, zone) ?? {}, [check, rule, zone]);
   const all = [...new Set([...(zones ?? usual), here, zone])], told = tells?.(draft.who) ?? [];
+  // 原来告诉的那一处现在选不了了，存下的就是写着的这一处。
+  const tell = told.some((one) => one.id === draft.tell) ? draft.tell : told[0]?.id;
   const send = (event: FormEvent) => {
     event.preventDefault();
     event.stopPropagation();
@@ -165,7 +167,7 @@ export function ScheduleEditor({ value, agents = [], places = [], tells, events,
       requestAnimationFrame(() => form.current?.querySelector<HTMLElement>("[aria-invalid='true'], [data-wrong] :is(input, button)")?.focus());
       return;
     }
-    act.run("save", () => onSave({ ...draft, title: draft.title.trim(), prompt: draft.prompt.trim() }), () => { setDirty(false); onDirtyChange?.(false); });
+    act.run("save", () => onSave({ ...draft, title: draft.title.trim(), prompt: draft.prompt.trim(), ...(tell === undefined ? {} : { tell }) }), () => { setDirty(false); onDirtyChange?.(false); });
   };
   return (
     <form style={style} ref={outer} className={cx("du-operations du-operations-editor", className)} onSubmit={send} noValidate aria-busy={!!act.busy || undefined}>
@@ -183,7 +185,7 @@ export function ScheduleEditor({ value, agents = [], places = [], tells, events,
       <div className="du-operations-pair">
         {agents.length > 0 && <Field label={w.who}><Select value={draft.who ?? null} onSelect={(one) => set({ who: one.value })} options={agents.map((one) => ({ value: one.id, label: one.name, ...(one.model ? { description: one.model } : {}) }))} /></Field>}
         {places.length > 0 && <Field label={w.where}><Select value={draft.place ?? null} onSelect={(one) => set({ place: one.value })} options={places.map((one) => ({ value: one.id, label: one.name, ...(one.blocked ? { disabled: one.blocked } : {}) }))} /></Field>}
-        {told.length > 1 && <Field label={w.tell}><Select value={told.some((one) => one.id === draft.tell) ? draft.tell! : told[0]!.id} onSelect={(one) => set({ tell: one.value })} options={told.map((one) => ({ value: one.id, label: one.label }))} /></Field>}
+        {told.length > 1 && <Field label={w.tell}><Select value={tell!} onSelect={(one) => set({ tell: one.value })} options={told.map((one) => ({ value: one.id, label: one.label }))} /></Field>}
         {overlaps.length > 0 && <Field label={w.overlap}><Select<Overlap> value={draft.overlap ?? overlaps[0]!} onSelect={(one) => set({ overlap: one.value })} options={overlaps.map((one) => ({ value: one, label: w.overlaps[one] }))} /></Field>}
         <Field label={w.missed}><Select<Missed> value={draft.missed} onSelect={(one) => set({ missed: one.value })} options={(["run-once", "skip"] as const).map((one) => ({ value: one, label: w.misses[one] }))} /></Field>
       </div>

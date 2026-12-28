@@ -1,6 +1,6 @@
 // The makers and their agents: which there are, what each is started with, what goes ahead of the words to it, and which models it offers.
 import {
-  agentChatPermissionModes, agentSessionInstallCommand, agentSessionInstructionsContext, agentSessionSetupFor, agentSessionSignInCommand, agentSessionSignInEnv, buildLaunchProxyEnv, inTalk, modelName, setHostNeeds, STRUCTURED_AGENT_RUNTIME_METADATA, structuredAgentRuntimeMetadata, tuiAgentDisplayName, wordsByPhone, IN_THEIR_WORDS, WITH_FILES,
+  agentChatPermissionModes, agentSessionInstallCommand, agentSessionInstructionsContext, agentSessionSetupFor, agentSessionSignInCommand, agentSessionSignInEnv, buildLaunchProxyEnv, inTalk, isThePersons, modelName, setHostNeeds, STRUCTURED_AGENT_RUNTIME_METADATA, structuredAgentRuntimeMetadata, tuiAgentDisplayName, wordsByPhone, IN_THEIR_WORDS, WITH_FILES,
   type HostNeeds, type Model, type SendBody
 } from '@daoris/refs/orca'
 import { createHash } from 'node:crypto'
@@ -36,8 +36,9 @@ type Ahead = {
   startedWith(agent: string, theirs: Readonly<Record<string, string>>): Record<string, string>
   /** An agent is about to get words. */
   begins(sessionId: string, agent: string, effort: string | null): void
-  /** What a companion is told with the person's words, and with those of others who can write to them. `isFromElsewhere` where the person wrote them there, and not in the window. */
-  brings(bot: Parameters<Companions['brings']>[0], words: string, isFromElsewhere: boolean): Promise<(string | undefined)[]>
+  /** What a companion is told with the person's words, and with those of others who can write to them. `app` is the application where the person wrote them to the
+   *  companion alone, and not in the window. */
+  brings(bot: Parameters<Companions['brings']>[0], words: string, app: string | undefined): Promise<(string | undefined)[]>
 }
 /** Has Orca start and tell every agent as it is to be here. Before Orca is started. */
 export function prepareAgents({ orca, projects, tools, hasGit, programs, startedWith, begins, brings }: Ahead): void {
@@ -75,8 +76,8 @@ export function prepareAgents({ orca, projects, tools, hasGit, programs, started
         plan: ahead('plan'),
         launchUpdate: ahead('launchUpdate'),
         async mentions(sessionId, message) {
-          const bot = companionIn(orca(), sessionId)
-          return [await theirs.turnContext.mentions?.(sessionId, message), ...(bot ? await brings(bot, wordsOf(message), message.asker?.role === 'owner') : [])].filter(Boolean).join('\n\n') || null
+          const bot = companionIn(orca(), sessionId), { asker } = message, app = asker && isThePersons({ asker }) && asker.place.kind === 'direct_message' ? asker.source : undefined
+          return [await theirs.turnContext.mentions?.(sessionId, message), ...(bot ? await brings(bot, wordsOf(message), app) : [])].filter(Boolean).join('\n\n') || null
         }
       }
     }

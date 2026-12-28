@@ -24,10 +24,12 @@ export type Settings = {
   welcomed: readonly string[]
   /** The plugins the person has open. */
   plugins: readonly string[]
+  /** What companions want decided that got to the person outside the window, by the question, and in which application. Only as long as it waits. */
+  brought: Readonly<Record<string, string>>
   /** How far a folder from before all of Orca ran here has been brought along, and what of it was not. */
   before: Before
 }
-const UNSAID: Settings = { commands: {}, args: {}, env: {}, computerSignIn: [], arrangement: 'usual', listens: {}, projects: {}, about: {}, welcomed: [], plugins: [], before: { companions: {}, projects: {} } }
+const UNSAID: Settings = { commands: {}, args: {}, env: {}, computerSignIn: [], arrangement: 'usual', listens: {}, projects: {}, about: {}, welcomed: [], plugins: [], brought: {}, before: { companions: {}, projects: {} } }
 
 export function openSettings(file: string) {
   const said = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}, unknown = Object.keys(said).filter((name) => !Object.hasOwn(UNSAID, name))
@@ -40,9 +42,11 @@ export function openSettings(file: string) {
       return now
     },
     change(what: Partial<Settings>): void {
-      now = { ...now, ...what }
-      writeFileSync(`${file}.new`, `${JSON.stringify(now, null, 2)}\n`)
+      const next = { ...now, ...what }
+      writeFileSync(`${file}.new`, `${JSON.stringify(next, null, 2)}\n`)
       renameSync(`${file}.new`, file)
+      // Where it could not be written down it is as it was, here too.
+      now = next
     }
   }
 }

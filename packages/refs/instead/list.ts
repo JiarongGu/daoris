@@ -144,6 +144,12 @@ export const INSTEAD: readonly Instead[] = [
     ours: 'folder-at-hand.ts',
     why: 'a companion works from their own home, and nobody tells Claude of the folder the person chose for the work: it would ask before it looks at each file there'
   },
+  {
+    theirs: 'src/main/external-conversations/external-conversation-chat-prompts.ts',
+    ours: 'who-answered.ts',
+    why: 'somebody else whom the person let in can give leave on their phone, and nothing is written down of who it was',
+    only: /\/external-conversation-answer\.ts$/
+  },
   // What sleeps until a plugin wants it.
   {
     theirs: 'src/main/telegram/telegram-switch.ts',

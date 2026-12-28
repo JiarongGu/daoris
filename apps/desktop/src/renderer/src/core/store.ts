@@ -62,6 +62,8 @@ export interface State {
   home?: Project | undefined;
   /** The folder that the copies of repositories are in. */
   copies?: string;
+  /** The folder in which files are kept that came with somebody's words. */
+  files?: string | undefined;
   makers: readonly Maker[];
   accounts: readonly MakerAccounts[];
   statuses: Readonly<Record<string, ConversationStatus>>;

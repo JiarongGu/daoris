@@ -1,5 +1,5 @@
 // What Daoris relies on in ../src/orca-tools.ts, written by hand so a type check never reads refs/.
-import type { Item, Submission } from './orca.js'
+import type { BotItem, Item, PhoneGuest, Submission } from './orca.js'
 
 /** Null for a tool nobody has sorted yet. */
 export declare function nativeChatToolCategory(name: string, server?: undefined, input?: unknown):
@@ -107,3 +107,15 @@ export declare const LARK_TENANT_EVENTS: readonly string[]
 export declare function larkEndpoints(region: 'feishu' | 'lark'): { consoleUrl: string }
 export declare function larkPermissionsImportJson(): string
 export declare function modelName(agent: string, model: string): string
+
+/** `handle` is a name of their own that nobody else has there. */
+export type PersonFound = { id: string; name: string; handle?: string; app?: true; role?: true; group?: true }
+export declare function telegramPeopleFound(found: { people: readonly { userId: string; name: string; username?: string }[] }): { members: PersonFound[] }
+/** Of two groups with one name each has a part of its id behind it. */
+export declare function larkPeopleFound(found: { people: readonly { openId: string; name: string; app?: true }[]; groups?: readonly { chatId: string; name: string; nameShared?: true }[] }): { members: PersonFound[] }
+export declare function foundAsMember(found: PersonFound, where: Pick<PhoneGuest, 'source' | 'workspaceId'>): PhoneGuest
+export declare const BOT_MAX_CONNECTOR_WORKSPACES: number
+export declare function isCommittedAgentSessionAttachmentPath(path: string): boolean
+export declare function aroundAsked(question: Pick<NonNullable<BotItem['question']>, 'text' | 'decisions'>): string
+/** `phone` is the person there. Nothing where it was answered in the window. */
+export declare function answeredElsewhere(resolvedBy: string | undefined): 'phone' | { name: string } | undefined
