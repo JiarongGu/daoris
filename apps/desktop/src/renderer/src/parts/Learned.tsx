@@ -38,7 +38,7 @@ function memoryOf(one: Kept, all: readonly Kept[], { is, id, name }: Whose, peop
   const at = (when: Date | string | undefined) => when === undefined ? undefined : new Date(when).getTime(), by = whoIs(one.by, people, say), why = one.why && (say.learn.by[one.why] ?? one.why);
   const revisions = (one: Kept): Revision[] => { const before = all.filter(({ replacedBy }) => replacedBy === one.id); return [{ id: String(one.id), text: one.text, action: before.length ? "corrected" : "created", at: at(one.since) ?? 0, by: whoIs(one.by, people, say), reason: before.find(({ why }) => why)?.why }, ...before.flatMap(revisions)]; };
   return {
-    id: String(one.id), text: one.text, kind: kindOf[one.is], scope: one.about?.project ? { kind: "project", label: one.about.project } : { kind: is === "companion" ? "everywhere" : "project", label: name }, by, origin: { id: "by", kind: by.kind, title: by.name, still: true }, ...is === "companion" && one.of.length > 0 && { trail: trailOf(one, id, people, say) },
+    id: String(one.id), text: one.isBare ? say.learn.worked(one.about?.project ?? "") : one.text, kind: kindOf[one.is], scope: one.about?.project ? { kind: "project", label: one.about.project } : { kind: is === "companion" ? "everywhere" : "project", label: name }, by, origin: { id: "by", kind: by.kind, title: by.name, still: true }, ...is === "companion" && one.of.length > 0 && { trail: trailOf(one, id, people, say) },
     updatedAt: at(one.until ?? (one.is === "lived" ? `${one.date}T12:00` : one.since)), dueAt: at(one.opens), raisedAt: at(one.raised), pinned: is === "companion" ? one.isOnPage : one.always, revisions: revisions(one), reason: one.isGuess && one.until === undefined ? say.learn.guess(why) : why, trust: one.by === PERSON ? "stated" : one.is === "dream" ? "inferred" : undefined,
     status: one.until === undefined ? one.isGuess ? "questioned" : "active" : one.replacedBy === undefined ? "withdrawn" : "superseded",
   };
@@ -62,9 +62,9 @@ export function Learned({ whose: { is, id, name } }: { whose: Whose }) {
   </>;
 }
 
-/** Of a piece of work: how it came out, who did it for them, and what was wanted. */
-function About({ of: { about: { outcome, with: whom, wanted } = {} } }: { of: Kept }) {
-  const say = useSay().learn, told = [outcome && (say.came[outcome] ?? outcome), whom && say.doneBy(whom), wanted && say.wanted(wanted)].filter(Boolean);
+/** Of a piece of work: how it came out, who did it for them, and what was wanted. And of anything, that it is not used now. */
+function About({ of: { about: { outcome, with: whom, wanted } = {}, isShut } }: { of: Kept }) {
+  const say = useSay().learn, told = [outcome && (say.came[outcome] ?? outcome), whom && say.doneBy(whom), wanted && say.wanted(wanted), isShut && say.shut].filter(Boolean);
   return told.length > 0 && <Text as="p" size="sm" tone="subtle">{told.join(" · ")}</Text>;
 }
 

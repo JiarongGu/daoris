@@ -71,15 +71,22 @@ export function Nights({ of }: { of: Companion }) {
 }
 
 /** Where their memory is. One that was there before they were goes on where it is, under the numbers it has. */
-export function MemoryFile({ of: { id, memory } }: { of: Companion }) {
-  const all = useSay(), say = all.habits, toast = useToast(), [found, find] = useState<{ file: string; names: Result<"companion.memoryNames">["names"] }>(), [chosen, choose] = useState<string>(), { error, done } = useDone(), key = ({ engine, task }: { engine: string; task: string }) => `${engine}/${task}`;
-  const look = (picked: File | undefined) => done(async () => { if (!picked) return; const file = bridge.pathOf(picked), { names } = await call("companion.memoryNames", { file }); if (!names.length) throw new Error(say.noMemory); choose(key(names[0]!)); find({ file, names }); })();
-  const have = async () => { const { file, names } = found!, { task, engine } = names.find(one => key(one) === chosen)!, { copy } = await call("companion.haveMemory", { companion: id, place: { file, task, engine } }); await readCompanions(); find(undefined); toast.show({ title: copy ? say.copied(copy) : say.moved }); };
+export function MemoryFile({ of: { id, name, memory, isMemoryGone, sharesMemoryWith } }: { of: Companion }) {
+  const all = useSay(), say = all.habits, toast = useToast(), [found, find] = useState<{ file: string; names: Result<"companion.memoryNames">["names"] }>(), [chosen, choose] = useState<string>(), [sides, side] = useState<{ person?: string | undefined; self?: string | undefined }>({}), { error, done } = useDone(), key = ({ engine, task }: { engine: string; task: string }) => `${engine}/${task}`;
+  // Named as we name the two, or as the companion is called, nobody has to say who is who.
+  const take = (one: Result<"companion.memoryNames">["names"][number]) => { const has = (known: readonly string[]) => one.by.find(({ name }) => known.includes(name))?.name; choose(key(one)); side({ person: has(["the person"]), self: has(["they themselves", name]) }); };
+  const look = (picked: File | undefined) => done(async () => { if (!picked) return; const file = bridge.pathOf(picked), { names } = await call("companion.memoryNames", { file }); if (!names.length) throw new Error(say.noMemory); take(names[0]!); find({ file, names }); })();
+  const have = async () => { const { file, names } = found!, { task, engine } = names.find(one => key(one) === chosen)!, { copy } = await call("companion.haveMemory", { companion: id, place: { file, task, engine, ...sides.person && { person: sides.person }, ...sides.self && { self: sides.self } } }); await readCompanions(); find(undefined); toast.show({ title: copy ? say.copied(copy) : say.moved }); };
+  const by = found?.names.find(one => key(one) === chosen)?.by ?? [], isSaid = !by.length || sides.person !== undefined && sides.self !== undefined;
+  /** The two cannot be one. That it says neither is an answer as well. */
+  const whoIs = (is: "person" | "self", label: string) => <Field label={label}><Select value={sides[is] ?? null} onChange={to => side({ ...sides, [is]: to ?? undefined })} options={[...by.filter(({ name }) => name !== sides[is === "person" ? "self" : "person"]).map(({ name, entries }) => ({ value: name, label: all.learn.by[name] ?? name, description: say.pieces(entries) })), { value: "", label: say.nobody }]} /></Field>;
   return <Field label={say.keptIn} description={memory ? `${memory.file} · ${memory.task}` : say.keptHere} group><Stack gap={2}>
     <Row gap={1}><FileButton size="sm" variant="outline" icon="database" accept=".db,.sqlite,.sqlite3" multiple={false} onFiles={([file]) => void look(file)}>{say.useFile}</FileButton>{memory && <Button size="sm" variant="ghost" icon="undo" action={done(async () => { await call("companion.haveMemory", { companion: id, place: null }); await readCompanions(); })}>{say.backHere}</Button>}</Row>
+    {isMemoryGone && <InlineMessage tone="warning">{say.fileGone}</InlineMessage>}
+    {sharesMemoryWith.length > 0 && <Text as="p" size="sm" tone="subtle">{say.sameFile(sharesMemoryWith.join(say.comma))}</Text>}
     {error}
-    <Dialog open={!!found} title={say.useFile} description={found?.file} onOpenChange={() => find(undefined)} footer={<><Button onClick={() => find(undefined)}>{all.fresh.leave}</Button><Button variant="solid" action={have}>{say.goOnWith}</Button></>}>
-      {found && <Stack gap={3}><Field label={say.whichIs}><Select value={chosen ?? null} onChange={to => choose(to ?? undefined)} options={found.names.map(one => ({ value: key(one), label: one.task, description: say.pieces(one.entries) }))} /></Field><Text as="p" size="sm" tone="subtle">{say.useFileNote}</Text></Stack>}
+    <Dialog open={!!found} title={say.useFile} description={found?.file} onOpenChange={() => find(undefined)} footer={<><Button onClick={() => find(undefined)}>{all.fresh.leave}</Button><Button variant="solid" disabled={!isSaid} action={have}>{say.goOnWith}</Button></>}>
+      {found && <Stack gap={3}><Field label={say.whichIs}><Select value={chosen ?? null} onChange={to => { const one = found.names.find(one => key(one) === to); if (one) take(one); }} options={found.names.map(one => ({ value: key(one), label: one.task, description: say.pieces(one.entries) }))} /></Field>{by.length > 0 && <>{whoIs("person", say.whoIsYou)}{whoIs("self", say.whoIsIt)}</>}<Text as="p" size="sm" tone="subtle">{say.useFileNote}</Text></Stack>}
     </Dialog>
   </Stack></Field>;
 }

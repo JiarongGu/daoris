@@ -123,7 +123,7 @@ function CompanionForm({ was, done }: { was?: Companion | undefined; done: () =>
       <Habits of={was} />
       <Listens whose={was.id} />
       <MemoryFile of={was} />
-      <Learned whose={{ is: "companion", id: was.id, name: was.name }} />
+      {!was.isMemoryGone && <Learned whose={{ is: "companion", id: was.id, name: was.name }} />}
       <Row justify="end"><Button size="sm" variant="ghost" tone="danger" icon="trash" onClick={() => ask(true)}>{all.remove.action}</Button></Row>
       <ConfirmDialog open={removing} onOpenChange={ask} tone="danger" title={all.remove.ask(was.name)} description={all.remove.note(talks, times)} confirmLabel={all.remove.action} onConfirm={async () => { await call("companion.remove", { companion: was.id }); await readCompanions(); done(); }}>
         {!was.rests && <Row gap={2}><Text size="sm" tone="subtle">{all.remove.orRest}</Text><Button size="sm" variant="outline" icon="moon" action={async () => { await letRest(was.id, true); ask(false); }}>{all.members.rest}</Button></Row>}
