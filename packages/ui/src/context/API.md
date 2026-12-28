@@ -153,7 +153,7 @@ const { MemoryLibrary } = Context;
 
 |组件|做什么|
 |---|---|
-|`MemoryLibrary` `MemoryCard`|记忆库：按范围、类别或时间分组，改正、撤回、恢复、改范围；一组先放五十条，其余的按一下再出来|
+|`MemoryLibrary` `MemoryCard`|记忆库：按范围、类别或时间分组，改正、撤回、恢复、改范围；一组先放五十条，其余的按一下再出来。外面已经写了标题的，`heading={false}`|
 |`MemoryReview`|新学到的逐条确认，会取代谁、与谁冲突都写在上面|
 |`MemoryNotice`|对话里的一行“已记住”，可以撤销|
 |`MemorySummary`|它对人的整体了解，直接说要改什么|

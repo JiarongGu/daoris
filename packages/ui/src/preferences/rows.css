@@ -6,7 +6,7 @@
 .du-preferences-acts { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--du-space-2); min-width: 0; }
 
 .du-preferences-rows { container: du-preferences-rows / inline-size; min-width: 0; border: 1px solid var(--du-line); border-radius: var(--du-radius-lg); background: var(--du-surface); }
-.du-preferences-rows > * + *, .du-preferences-entry-body > .du-preferences-item + .du-preferences-item { border-block-start: 1px solid var(--du-line); }
+.du-preferences-rows > * + *, .du-preferences-entry-body > * + .du-preferences-item { border-block-start: 1px solid var(--du-line); }
 .du-preferences-rows .du-preferences-rows { border: 0; border-radius: 0; background: transparent; }
 
 .du-preferences-item, .du-preferences-entry { min-width: 0; outline: none; }
@@ -40,6 +40,8 @@
 .du-preferences-entry-label, .du-preferences-entry-name > span { display: grid; flex: 1; min-width: 0; }
 .du-preferences-entry-summary { color: var(--du-subtle); font-size: var(--du-text-sm); overflow-wrap: anywhere; }
 .du-preferences-entry-body { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; padding-block-end: var(--du-space-3); border-block-start: 1px solid var(--du-line); background: color-mix(in srgb, var(--du-sunken) 45%, transparent); border-end-start-radius: inherit; border-end-end-radius: inherit; }
+/* 一项里的一项再展开，还是那一级灰，不越叠越深，往里缩一格就分得出是谁的 */
+.du-preferences-entry-body .du-preferences-entry-body { padding-inline-start: var(--du-space-4); background: transparent; }
 .du-preferences-entry-body > .du-preferences-block { padding: var(--du-space-5) var(--du-space-5) 0; }
 .du-preferences-entry-body > .du-preferences-block > .du-preferences-rows { margin-inline: calc(var(--du-space-5) * -1); }
 .du-preferences-entry-body > .du-preferences-block + .du-preferences-block { margin-block-start: var(--du-space-2); border-block-start: 1px solid var(--du-line); }

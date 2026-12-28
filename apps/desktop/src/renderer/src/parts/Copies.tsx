@@ -2,10 +2,9 @@
 // back in by themselves. Here it is told whether that was done, and what would go with a copy that is taken away.
 import { useEffect, useState } from "react";
 import type { Cleanup } from "@daoris/refs/orca";
-import { Field } from "@daoris/ui/forms";
 import { Button, Loading, Row, Stack, Text, Timestamp } from "@daoris/ui/foundation";
 import { ConfirmDialog, Dialog, MenuButton } from "@daoris/ui/navigation";
-import { SettingsRow, SettingsRows } from "@daoris/ui/preferences";
+import { SettingsRow } from "@daoris/ui/preferences";
 import { branchName, lossOf, removeCopy, useStands, type Loss, type Tree } from "../core/copies.ts";
 import { titleOf, useDesk } from "../core/desk.ts";
 import { orca, readProjects, useStore, type Project } from "../core/store.ts";
@@ -38,8 +37,8 @@ function Copy({ project, tree }: { project: Project; tree: Tree }) {
 export function Copies({ project }: { project: Project }) {
   const all = useSay(), say = all.copies, trees = project.workspaces.filter(({ isMain }) => !isMain), [gone, tell] = useState<{ at: number; names: string[] }>(), count = trees.length;
   useEffect(() => { void orca<Cleanup>("workspaceCleanup.report", {}).then(({ runs }) => tell(runs.flatMap(({ startedAt: at, rows }) => { const names = rows.flatMap(({ outcome, repoId, displayName }) => outcome === "removed" && repoId === project.id ? displayName ?? [] : []); return names.length ? [{ at, names }] : []; })[0]), () => {}); }, [project.id, count]);
-  return <Field label={say.title} description={say.note} group>
-    {trees.length ? <SettingsRows className="copies" label={say.title}>{trees.map(tree => <Copy key={tree.id} project={project} tree={tree} />)}</SettingsRows> : <Text as="p" tone="subtle">{say.none}</Text>}
-    {gone && <Text as="p" size="sm" tone="subtle"><Timestamp at={gone.at} /> {say.cleaned(gone.names.join(all.talk.kept.and))}</Text>}
-  </Field>;
+  return <>
+    {trees.map(tree => <Copy key={tree.id} project={project} tree={tree} />)}
+    {gone && <Text as="p" size="sm" tone="subtle" className="below"><Timestamp at={gone.at} /> {say.cleaned(gone.names.join(all.talk.kept.and))}</Text>}
+  </>;
 }

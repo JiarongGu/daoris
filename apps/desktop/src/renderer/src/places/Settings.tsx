@@ -12,6 +12,7 @@ import { agentOf, usePeople } from "../core/people.ts";
 import { choicesOf, mayOf, modesOf, readingOf } from "../core/running.ts";
 import { bridge, call, changeSettings, letRest, now, orca, readCompanions, readInstalled, readModels, readProjects, readSettings, setCompanion, useStore, type Companion, type Project, type State } from "../core/store.ts";
 import { useSay, type Say } from "../core/words.ts";
+import { useDone } from "../parts/Done.tsx";
 import { useUnsent } from "../core/before.ts";
 import { Before } from "../parts/Before.tsx";
 import { branchName } from "../core/copies.ts";
@@ -119,29 +120,37 @@ function CompanionForm({ was, part, done }: { was?: Companion | undefined; /** W
   </>;
 }
 
-/** What else is theirs. Few people ever come for it, so each part takes a line that says how it stands, and opens where it is. All of it holds as soon as it is changed. */
+/** What few people ever come for takes a line that says how it stands, and opens where it is. All that is in there holds as soon as it is changed. */
+function useFolds(first: readonly string[] = []) {
+  const [open, turn] = useState(first), show = (title: string) => turn(open => open.includes(title) ? open : [...open, title]);
+  return { show, fold: (title: string, summary: string, children: ReactNode) => <SettingsEntry title={title} summary={summary} open={open.includes(title)} onOpenChange={on => on ? show(title) : turn(open.filter(one => one !== title))}>{children}</SettingsEntry> };
+}
+
+/** The last line of one: how to have them here no more. */
+const Away = ({ title, note, onAsk }: { title: string; note: string; onAsk: () => void }) => <SettingsRow title={title} description={note} control={<Button size="sm" variant="ghost" tone="danger" onClick={onAsk}>{useSay().remove.action}</Button>} />;
+
+/** What else is theirs. */
 function Theirs({ of: was, part, done }: { of: Companion; part: string | undefined; done: () => void }) {
   const all = useSay(), say = all.cast, { id, name, rests, isQuiet, memory, isMemoryGone } = was, its = usePluginsOf(was), everybody = useStore(state => state.settings!.permissions), makers = useStore(state => state.makers), hears = useStore(state => state.settings!.listens[id]), [removing, ask] = useState(false);
   // What a plugin wants of the person is before them at once.
-  const [open, turn] = useState<readonly string[]>(() => [...part ? [part] : [], ...its.some(({ rows, sheet }) => sheet || rows.some(({ isWrong }) => isWrong)) ? [all.plugins.title] : []]);
-  useEffect(() => { if (part) turn(open => open.includes(part) ? open : [...open, part]); }, [part]);
+  const { fold, show } = useFolds([...part ? [part] : [], ...its.some(({ rows, sheet }) => sheet || rows.some(({ isWrong }) => isWrong)) ? [all.plugins.title] : []]);
+  useEffect(() => { if (part) show(part); }, [part]);
   const talks = useStore(state => state.rooms.filter(({ group, last, helps, seats }) => !group && last && (helps?.companion === id || seats.some(({ companion }) => companion === id))).length), times = useStore(state => state.times.filter(({ bot }) => bot && bot.botId === id).length);
   const maker = makers.find(({ agent }) => agent === was.maker), isNever = !!maker && !maker.permissions.length, called = (id: string) => say.permissions[id]?.[0] ?? id, asAll = say.asEverybody(called(everybody)), may = isNever || was.permissions !== undefined ? mayOf(maker, was.permissions) : null;
-  const piece = (title: string, summary: string, children: ReactNode) => <SettingsEntry title={title} summary={summary} open={open.includes(title)} onOpenChange={on => turn(on ? [...open, title] : open.filter(one => one !== title))}><Stack className="below" gap={5}>{children}</Stack></SettingsEntry>;
   return <>
     <SettingsRows label={name}>
-      {piece(say.remembers, isMemoryGone ? say.memoryGone : memory ? say.inFile : say.remembersNote, <>{!isMemoryGone && <Learned whose={{ is: "companion", id, name }} />}<MemoryFile of={was} /></>)}
-      {piece(say.unasked, say.does(!!was.lookAround?.on, was.dreams), <Unasked of={was} />)}
-      {piece(say.equipped, say.equippedNote, <Equipped of={was} />)}
-      {piece(say.leave, [may === null ? asAll : called(may), rests && say.rests, isQuiet && say.quiet, !!hears?.length && say.listens].filter(Boolean).join(" · "), <>
-        <Field label={say.permission} help={isNever ? say.never : undefined}><Select clearable={!isNever} disabled={isNever} placeholder={asAll} value={may} onChange={async permissions => { await call("companion.change", { id, permissions }); await readCompanions(); }} options={modesOf(maker).map(id => ({ value: id, label: called(id), description: say.permissions[id]?.[1] }))} /></Field>
-        <Switch side label={say.rests} description={say.restsHelp} checked={rests} onChange={on => letRest(id, on)} />
-        <Switch side label={say.quiet} description={say.quietHelp} checked={isQuiet} onChange={on => setCompanion(id, { notifications: { needsPermission: !on, taskComplete: !on, couldNotFinish: !on } })} />
+      {fold(say.remembers, isMemoryGone ? say.memoryGone : memory ? say.inFile : say.remembersNote, <>{!isMemoryGone && <div className="below"><Learned whose={{ is: "companion", id, name }} /></div>}<MemoryFile of={was} /></>)}
+      {fold(say.unasked, say.does(!!was.lookAround?.on, was.dreams), <Unasked of={was} />)}
+      {fold(say.equipped, say.equippedNote, <Equipped of={was} />)}
+      {fold(say.leave, [may === null ? asAll : called(may), rests && say.rests, isQuiet && say.quiet, !!hears?.length && say.listens].filter(Boolean).join(" · "), <>
+        <SettingsRow title={say.permission} description={isNever ? say.never : undefined} control={<Select aria-label={say.permission} size="sm" listWidth={260} clearable={!isNever} disabled={isNever} placeholder={asAll} value={may} onChange={async permissions => { await call("companion.change", { id, permissions }); await readCompanions(); }} options={modesOf(maker).map(id => ({ value: id, label: called(id), description: say.permissions[id]?.[1] }))} />} />
+        <SettingsRow title={say.rests} description={say.restsHelp} control={<Switch aria-label={say.rests} checked={rests} onChange={on => letRest(id, on)} />} />
+        <SettingsRow title={say.quiet} description={say.quietHelp} control={<Switch aria-label={say.quiet} checked={isQuiet} onChange={on => setCompanion(id, { notifications: { needsPermission: !on, taskComplete: !on, couldNotFinish: !on } })} />} />
         <Listens whose={id} />
       </>)}
-      {its.length > 0 && piece(all.plugins.title, its.map(({ name }) => all.said(name)).join(all.habits.comma), <PluginsOf its={its} />)}
+      {its.length > 0 && fold(all.plugins.title, its.map(({ name }) => all.said(name)).join(all.habits.comma), <Stack className="below" gap={5}><PluginsOf its={its} /></Stack>)}
+      <Away title={say.away} note={say.awayNote} onAsk={() => ask(true)} />
     </SettingsRows>
-    <Row justify="end" className="last"><Button size="sm" variant="ghost" tone="danger" icon="trash" onClick={() => ask(true)}>{all.remove.action}</Button></Row>
     <ConfirmDialog open={removing} onOpenChange={ask} tone="danger" title={all.remove.ask(name)} description={all.remove.note(talks, times)} confirmLabel={all.remove.action} onConfirm={async () => { await call("companion.remove", { companion: id }); await readCompanions(); done(); }}>
       {!rests && <Row gap={2}><Text size="sm" tone="subtle">{all.remove.orRest}</Text><Button size="sm" variant="outline" icon="moon" action={async () => { await letRest(id, true); ask(false); }}>{all.members.rest}</Button></Row>}
     </ConfirmDialog>
@@ -151,16 +160,15 @@ function Theirs({ of: was, part, done }: { of: Companion; part: string | undefin
 /** Whether they hear what is said where they are not: everywhere, or in some rooms. */
 function Listens({ whose: companion }: { whose: string }) {
   const say = useSay().cast, to = useStore(state => state.settings!.listens[companion]) ?? [], groups = useStore(state => state.groups).filter(({ members }) => !members.some(({ botId }) => botId === companion)), listen = async (to: "all" | string[]) => { await call("companion.listens", { companion, to }); await readSettings(); };
-  return <Field label={say.listens} description={say.listensHelp} group><Stack gap={2}>
+  return <SettingsRow title={say.listens} description={say.listensHelp}>
     <Switch side label={say.listensAll} checked={to === "all"} onChange={on => listen(on ? "all" : [])} />
     {to !== "all" && groups.map(({ id, name }) => <Switch key={id} side label={name} checked={to.includes(id)} onChange={on => listen(on ? [...to, id] : to.filter(one => one !== id))} />)}
-  </Stack></Field>;
+  </SettingsRow>;
 }
 
 function Companions({ open, part }: { open: string | undefined; part: string | undefined }) {
   const { people: say, members } = useSay(), people = usePeople(), companions = useStore(state => state.companions), { at, go } = useDesk(), show = (id?: string) => { if (at.to === "settings") go({ ...at, id }); };
   return <Stack gap={4}>
-    {!open && <Row justify="end"><Button size="sm" variant={companions.length ? "outline" : "solid"} icon="plus" onClick={() => show("new")}>{say.addCompanion}</Button></Row>}
     {open === "new" && <SettingsRows label={say.addCompanion}><SettingsEntry title={say.addCompanion} open onOpenChange={() => show()}><CompanionForm done={() => show()} /></SettingsEntry></SettingsRows>}
     {companions.length > 0 && <SettingsRows label={say.addCompanion}>{companions.map(one => <SettingsEntry key={one.id} title={one.name} mark={<ParticipantMark who={people.companion(one)} size="md" />} summary={[one.nature.split("\n")[0], agentOf(people.companion(one))].filter(Boolean).join(" · ")} open={open === one.id} onOpenChange={on => show(on ? one.id : undefined)}><CompanionForm was={one} part={part} done={() => show()} /></SettingsEntry>)}</SettingsRows>}
     {!companions.length && open !== "new" && <Empty title={members.none} description={members.noneNote} art="chat" />}
@@ -174,48 +182,56 @@ function useBases({ id, kind }: Project) {
   return found;
 }
 
-/** A project while it is written, saved whole. Where what is learned there is kept is the person's to say, and what is kept here stands below. */
+/** A project: what it is called and what is wanted of all work there is saved whole, as with a companion, and the rest takes a line each. */
 function ProjectForm({ was, done }: { was: Project; done: () => void }) {
-  const all = useSay(), say = all.cast, partOf = () => ({ name: was.name, rules: was.rules ?? "", memory: was.memory, base: was.base ?? null }), [before, begin] = useState(partOf), [draft, change] = useUnsaid(`project/${was.id}`, before), set = (next: Partial<typeof before>) => change({ ...draft, ...next }), [busy, work] = useState(false), [error, fail] = useState<string>(), [removing, ask] = useState(false), isGit = was.kind === "git", bases = useBases(was), dirty = JSON.stringify(draft) !== JSON.stringify(before);
+  const all = useSay(), say = all.cast, partOf = () => ({ name: was.name, rules: was.rules ?? "" }), [before, begin] = useState(partOf), [draft, change] = useUnsaid(`project/${was.id}`, before), set = (next: Partial<typeof before>) => change({ ...draft, ...next }), [busy, work] = useState(false), [error, fail] = useState<string>(), [removing, ask] = useState(false), { fold } = useFolds(), { error: trouble, done: doing } = useDone(), bases = useBases(was), copies = was.workspaces.filter(({ isMain }) => !isMain).length, dirty = JSON.stringify(draft) !== JSON.stringify(before);
   useLayoutEffect(() => { if (!dirty) begin(partOf()); }, [was, dirty]);
   const save = async () => {
     work(true);
     fail(undefined);
-    try { await call("project.change", { project: was.id, rules: draft.rules, memory: draft.memory, ...draft.base !== before.base && { base: draft.base }, ...draft.name !== before.name && { name: draft.name.trim() } }); await readProjects(); change(undefined); } catch (why) { fail((why as Error).message); } finally { work(false); }
+    try { await call("project.change", { project: was.id, rules: draft.rules, ...draft.name !== before.name && { name: draft.name.trim() } }); await readProjects(); change(undefined); } catch (why) { fail((why as Error).message); } finally { work(false); }
   };
+  const put = (what: { memory: Project["memory"] } | { base: string | null }) => doing(async () => { await call("project.change", { project: was.id, ...what }); await readProjects(); })();
   return <>
     <SettingsDraft standing dirty={dirty} busy={busy} blocked={!draft.name.trim() ? say.needsName : undefined} onSave={() => void save()} onDiscard={() => { change(undefined); if (!dirty) done(); }}><Stack gap={4}>
       <Field label={say.name}><TextField value={draft.name} onChange={name => set({ name })} /></Field>
       <Field label={say.rules} description={say.rulesHelp}><TextArea minRows={2} maxRows={20} value={draft.rules} onChange={rules => set({ rules })} /></Field>
-      <Field label={say.memory} help={say.memoryHelp[draft.memory]}><Segmented aria-label={say.memory} value={draft.memory} onChange={memory => set({ memory })} options={(["daoris", "documents", "none"] as const).map(value => ({ value, label: say.memories[value] }))} /></Field>
-      {isGit && <Field label={all.copies.base} description={all.copies.baseNote}><Select clearable placeholder={all.copies.usual(branchName(bases.usual))} value={draft.base} onChange={base => set({ base: base ?? null })} options={[...new Set([...draft.base ? [draft.base] : [], ...bases.refs])].map(value => ({ value, label: branchName(value) }))} /></Field>}
       {error && <InlineMessage tone="danger">{error}</InlineMessage>}
     </Stack></SettingsDraft>
-    <Stack className="below" gap={5}>
-      {isGit && <Copies project={was} />}
-      {was.memory === "daoris" && <Learned whose={{ is: "project", id: was.id, name: was.name }} />}
-      <Row justify="end"><Button size="sm" variant="ghost" icon="folderOpen" onClick={() => void bridge.open(was.folder)}>{all.talk.folder}</Button><Button size="sm" variant="ghost" tone="danger" icon="trash" onClick={() => ask(true)}>{all.remove.action}</Button></Row>
+    <SettingsRows label={was.name}>
+      {fold(say.memory, say.memories[was.memory], <Stack className="below" gap={5}>
+        <Stack gap={2}><Segmented aria-label={say.memory} value={was.memory} onChange={memory => put({ memory })} options={(["daoris", "documents", "none"] as const).map(value => ({ value, label: say.memories[value] }))} /><Text as="p" size="sm" tone="subtle">{say.memoryHelp[was.memory]}</Text>{trouble}</Stack>
+        {was.memory === "daoris" && <Learned whose={{ is: "project", id: was.id, name: was.name }} />}
+      </Stack>)}
+      {was.kind === "git" && fold(all.copies.title, copies ? all.copies.count(copies) : all.copies.none, <>
+        <Text as="p" size="sm" tone="subtle" className="below">{all.copies.note}</Text>
+        <SettingsRow title={all.copies.base} description={all.copies.baseNote} control={<Select aria-label={all.copies.base} size="sm" listWidth={260} clearable placeholder={all.copies.usual(branchName(bases.usual))} value={was.base ?? null} onChange={base => put({ base: base ?? null })} options={[...new Set([...was.base ? [was.base] : [], ...bases.refs])].map(value => ({ value, label: branchName(value) }))} />}>{trouble}</SettingsRow>
+        <Copies project={was} />
+      </>)}
+      <SettingsRow title={say.folder} control={<Button size="sm" variant="ghost" icon="folderOpen" onClick={() => void bridge.open(was.folder)}>{all.talk.folder}</Button>} />
+      <Away title={say.unlist} note={say.unlistNote} onAsk={() => ask(true)} />
       <ConfirmDialog open={removing} onOpenChange={ask} tone="danger" title={all.remove.ask(was.name)} description={all.remove.project} confirmLabel={all.remove.action} onConfirm={async () => { await call("project.remove", { project: was.id }); await readProjects(); done(); }} />
-    </Stack>
+    </SettingsRows>
   </>;
 }
 
 function Projects({ open }: { open: string | undefined }) {
-  const all = useSay(), { at, go, openFolder } = useDesk(), projects = useStore(state => state.projects), show = (id?: string) => { if (at.to === "settings") go({ ...at, id }); };
+  const all = useSay(), { at, go } = useDesk(), projects = useStore(state => state.projects), show = (id?: string) => { if (at.to === "settings") go({ ...at, id }); };
   return <Stack gap={4}>
-    {!open && <Row justify="end" gap={2}><Button size="sm" variant="ghost" icon="globe" onClick={() => show("new")}>{all.fresh.menu}</Button><Button size="sm" variant={projects.length ? "outline" : "solid"} icon="folderPlus" onClick={openFolder}>{all.menu.folder}</Button></Row>}
     {open === "new" && <SettingsRows label={all.fresh.title}><SettingsEntry title={all.fresh.title} open onOpenChange={() => show()}><Fresh done={() => show()} /></SettingsEntry></SettingsRows>}
     {projects.length ? <SettingsRows label={all.settings.projects}>{projects.map(one => <SettingsEntry key={one.id} title={one.name} summary={`${one.folder} · ${one.kind === "git" ? all.overview.git : all.overview.plain}`} open={open === one.id} onOpenChange={on => show(on ? one.id : undefined)}><ProjectForm was={one} done={() => show()} /></SettingsEntry>)}</SettingsRows> : open !== "new" && <Empty title={all.settings.noProjects} description={all.settings.projectsNote} art="folder" />}
   </Stack>;
 }
 
 export function Settings({ section = "general", id, account, setting }: { section?: string; id?: string; account?: string; setting?: string }) {
-  const say = useSay(), words = say.settings, { go, back } = useDesk(), accounts = useStore(state => state.accounts), lapsed = lapsedIn(accounts).length, unsent = useUnsent().length, broken = brokenIn(useStore(state => state.plugins)).length, hasBefore = useStore(state => !!state.settings?.left) || unsent > 0;
+  const say = useSay(), words = say.settings, { go, back, openFolder } = useDesk(), hasCompanions = useStore(state => state.companions.length > 0), hasProjects = useStore(state => state.projects.length > 0), accounts = useStore(state => state.accounts), lapsed = lapsedIn(accounts).length, unsent = useUnsent().length, broken = brokenIn(useStore(state => state.plugins)).length, hasBefore = useStore(state => !!state.settings?.left) || unsent > 0;
   const pages = [
     { id: "general", title: words.general, description: words.generalNote, icon: "sliders" as const }, { id: "accounts", title: words.accounts, description: words.accountsNote, icon: "key" as const, waiting: lapsed, waitingLabel: say.accounts.needsSignIn }, { id: "programs", title: say.programs.title, description: say.programs.note, icon: "terminal" as const }, { id: "usage", title: words.usage, description: words.usageNote, icon: "chart" as const },
     { id: "companions", title: words.companions, description: words.companionsNote, icon: "heart" as const, group: "cast" }, { id: "projects", title: words.projects, description: words.projectsNote, icon: "folder" as const, group: "cast" }, { id: "tools", title: say.tools.title, description: say.tools.note, icon: "plug" as const, group: "cast" }, { id: "plugins", title: say.plugins.title, description: say.plugins.note, icon: "puzzle" as const, group: "cast", waiting: broken, waitingLabel: say.nav.broken(broken) },
     ...hasBefore ? [{ id: "before", title: say.before.kind, description: say.before.pageNote, icon: "archive" as const, group: "cast", waiting: unsent, waitingLabel: say.before.unsent }] : [],
   ];
+  const add = () => go({ to: "settings", section, id: "new" }), adds = id !== "new" && (section === "companions" ? <Button size="sm" variant={hasCompanions ? "outline" : "solid"} icon="plus" onClick={add}>{say.people.addCompanion}</Button>
+    : section === "projects" && <><Button size="sm" variant="ghost" icon="globe" onClick={add}>{say.fresh.menu}</Button><Button size="sm" variant={hasProjects ? "outline" : "solid"} icon="folderPlus" onClick={openFolder}>{say.menu.folder}</Button></>);
   // The keys begin at the page that is open, and each is read from its top, unless the person came for something on it.
   const shell = useRef<HTMLDivElement>(null);
   useEffect(() => { if (!account && id !== "new" && !setting) (id && shell.current?.querySelector<HTMLElement>("section[data-open] button") || shell.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]"))?.focus({ preventScroll: !id }); }, []);
@@ -228,7 +244,7 @@ export function Settings({ section = "general", id, account, setting }: { sectio
     there.scrollIntoView({ block: there.offsetHeight > innerHeight / 2 ? "start" : "center" });
     there.querySelector<HTMLElement>("input:not([disabled]), button:not([disabled]), [role=combobox]")?.focus({ preventScroll: true });
   }, [section, id, setting]);
-  return <SettingsShell ref={shell} title={words.title} back={{ label: words.back, onBack: () => back ? back() : go({ to: "home" }), keys: "Escape" }} pages={pages} page={section} onPageChange={section => go({ to: "settings", section })}>
+  return <SettingsShell ref={shell} title={words.title} back={{ label: words.back, onBack: () => back ? back() : go({ to: "home" }), keys: "Escape" }} pages={pages} page={section} actions={adds && <Row justify="end" gap={2}>{adds}</Row>} onPageChange={section => go({ to: "settings", section })}>
     {section === "general" ? <General /> : section === "accounts" ? <Accounts account={account} /> : section === "programs" ? <Programs /> : section === "usage" ? <Usage /> : section === "companions" ? <Companions open={id} part={setting} /> : section === "tools" ? <Tools /> : section === "plugins" ? <Plugins open={id} /> : section === "before" ? <Before /> : <Projects open={id} />}
   </SettingsShell>;
 }

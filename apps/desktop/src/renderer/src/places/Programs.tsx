@@ -2,7 +2,7 @@
 // in a command line, and whether there is a newer one.
 import { useEffect, useState } from "react";
 import { Switch, TextField } from "@daoris/ui/forms";
-import { Avatar, Button, CopyButton, Disclosure, InlineMessage, Loading, Row, Stack, Text, useToast } from "@daoris/ui/foundation";
+import { Avatar, Button, CopyButton, InlineMessage, Loading, Row, Stack, Text, useToast } from "@daoris/ui/foundation";
 import { SettingsEntry, SettingsPart, SettingsRow, SettingsRows } from "@daoris/ui/preferences";
 import { useDesk } from "../core/desk.ts";
 import { readingOf } from "../core/running.ts";
@@ -76,13 +76,13 @@ function Away({ of: maker }: { of: Maker }) {
 }
 
 export function Programs() {
-  const all = useSay(), say = all.programs, makers = useStore(state => state.makers), installed = useInstalled(), isUnread = useStore(state => !!state.isInstalledUnread), [newer, tell] = useState<readonly Newer[] | "unread">(), [round, again] = useState(0), here = installed ? makers.filter(({ agent }) => installed.includes(agent)) : [], away = installed ? makers.filter(({ agent }) => !installed.includes(agent)) : [], others = away.filter(({ install }) => !install), asked = here.map(({ agent }) => agent).join();
+  const all = useSay(), say = all.programs, makers = useStore(state => state.makers), installed = useInstalled(), isUnread = useStore(state => !!state.isInstalledUnread), [newer, tell] = useState<readonly Newer[] | "unread">(), [round, again] = useState(0), [unfolded, unfold] = useState<boolean>(), here = installed ? makers.filter(({ agent }) => installed.includes(agent)) : [], away = installed ? makers.filter(({ agent }) => !installed.includes(agent)) : [], others = away.filter(({ install }) => !install), asked = here.map(({ agent }) => agent).join();
   useEffect(() => { let gone = false; if (asked) void orca<{ updates: Newer[] }>("agentCliUpdate.check", { agents: asked.split(",") }).then(({ updates }) => updates, () => "unread" as const).then(updates => { if (!gone) tell(updates); }); return () => { gone = true; }; }, [asked, round]);
   if (!installed) return isUnread ? <Row gap={3}><InlineMessage tone="danger">{say.unread}</InlineMessage><Button size="sm" icon="refresh" action={readInstalled}>{all.run.again}</Button></Row> : <Loading />;
   return <Stack gap={8}>
     {here.length ? <SettingsPart title={say.here} actions={<Button size="sm" variant="ghost" icon="refresh" busy={!newer} onClick={() => { tell(undefined); again(round + 1); }}>{say.look}</Button>}>{newer === "unread" && <InlineMessage tone="warning">{say.unlooked}</InlineMessage>}<SettingsRows label={say.here}>{here.map(one => <Program key={one.agent} of={one} newer={newer === "unread" ? undefined : newer?.find(({ agent }) => agent === one.agent)} checkAgain={() => again(round + 1)} />)}</SettingsRows></SettingsPart> : <InlineMessage tone="warning">{say.nothing}</InlineMessage>}
-    {away.length > 0 && <Disclosure title={say.away(away.length)} defaultOpen={!here.length} lazy><Stack gap={3}><SettingsRows label={say.away(away.length)}>
+    {away.length > 0 && <SettingsRows><SettingsEntry title={say.away(away.length)} open={unfolded ?? !here.length} onOpenChange={unfold}><SettingsRows label={say.away(away.length)}>
       {away.map(one => <Away key={one.agent} of={one} />)}
-    </SettingsRows>{others.length > 0 && <Text as="p" size="sm" tone="subtle">{say.noLine(others.map(({ name }) => name).join(say.comma))}</Text>}</Stack></Disclosure>}
+    </SettingsRows>{others.length > 0 && <Text as="p" size="sm" tone="subtle" className="below">{say.noLine(others.map(({ name }) => name).join(say.comma))}</Text>}</SettingsEntry></SettingsRows>}
   </Stack>;
 }

@@ -82,6 +82,7 @@
 
 /* ---------- 列表与折叠 ---------- */
 .du-context-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--du-space-2); }
+.du-context-toolbar-end { margin-inline-start: auto; }
 
 .du-context .du-foundation-pick { color: var(--du-subtle); }
 

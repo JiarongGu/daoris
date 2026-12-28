@@ -6,6 +6,7 @@ import { Field, FileButton, Select, Switch } from "@daoris/ui/forms";
 import { Button, InlineMessage, Row, Stack, Text, Timestamp, useToast } from "@daoris/ui/foundation";
 import { Dialog } from "@daoris/ui/navigation";
 import { useContextWords } from "@daoris/ui/context";
+import { SettingsRow } from "@daoris/ui/preferences";
 import { readyMakers } from "../core/people.ts";
 import { choicesOf } from "../core/running.ts";
 import { bridge, call, orca, readCompanions, readModels, setCompanion, useStore, type Companion } from "../core/store.ts";
@@ -56,8 +57,7 @@ export function Nights({ of }: { of: Companion }) {
   if (!now) return null;
   const { setting: { on, every, at } } = now, [last] = nights, doerIn = (to: Doer | string) => typeof to === "string" ? undefined : to;
   const undo = async ({ id: night }: Night) => { await call("companion.undoNight", { companion: id, night }); await again(); await readCompanions(); };
-  return <Stack gap={2}>
-    <Switch side label={say.nights} description={say.nightsNote} checked={on} onChange={on => set({ on })} />
+  return <SettingsRow title={say.nights} description={say.nightsNote} control={<Switch aria-label={say.nights} checked={on} onChange={on => set({ on })} />}>
     {on && <>
       <Row gap={2} className="halves"><Select size="sm" aria-label={say.when} value={every} options={[{ value: "night", label: say.nightly }, { value: "week", label: say.weekly }]} onChange={every => { if (every) void set({ every }); }} /><Select size="sm" aria-label={say.from} value={at} options={[...new Set([...halves, at])].sort().map(value => ({ value, label: say.fromAt(value) }))} onChange={at => { if (at) void set({ at }); }} /></Row>
       <Who label={say.nightBy} value={by ?? "own"} ways={{ own: say.themselves }} onChange={to => void have({ by: doerIn(to) })} />
@@ -68,7 +68,7 @@ export function Nights({ of }: { of: Companion }) {
     {now.turnedOff && <InlineMessage tone="warning">{say.turnedOff}</InlineMessage>}
     {error}
     <Dialog open={looking} width="lg" title={say.nightsMade} description={say.nightsMadeNote} onOpenChange={look}><Made nights={nights} busy={now.running} onUndo={undo} /></Dialog>
-  </Stack>;
+  </SettingsRow>;
 }
 
 /** Where their memory is. One that was there before they were goes on where it is, under the numbers it has. */
@@ -81,13 +81,12 @@ export function MemoryFile({ of: { id, name, memory, isMemoryGone, sharesMemoryW
   const by = found?.names.find(one => key(one) === chosen)?.by ?? [], isSaid = !by.length || sides.person !== undefined && sides.self !== undefined;
   /** The two cannot be one. That it says neither is an answer as well. */
   const whoIs = (is: "person" | "self", label: string) => <Field label={label}><Select value={sides[is] ?? null} onChange={to => side({ ...sides, [is]: to ?? undefined })} options={[...by.filter(({ name }) => name !== sides[is === "person" ? "self" : "person"]).map(({ name, entries }) => ({ value: name, label: all.learn.by[name] ?? name, description: say.pieces(entries) })), { value: "", label: say.nobody }]} /></Field>;
-  return <Field label={say.keptIn} description={memory ? `${memory.file} · ${memory.task}` : say.keptHere} group><Stack gap={2}>
-    <Row gap={1}><FileButton size="sm" variant="outline" icon="database" accept=".db,.sqlite,.sqlite3" multiple={false} onFiles={([file]) => void look(file)}>{say.useFile}</FileButton>{memory && <Button size="sm" variant="ghost" icon="undo" action={done(async () => { await call("companion.haveMemory", { companion: id, place: null }); await readCompanions(); })}>{say.backHere}</Button>}</Row>
+  return <SettingsRow title={say.keptIn} description={memory ? `${memory.file} · ${memory.task}` : say.keptHere} control={<><FileButton size="sm" variant="outline" icon="database" accept=".db,.sqlite,.sqlite3" multiple={false} onFiles={([file]) => void look(file)}>{say.useFile}</FileButton>{memory && <Button size="sm" variant="ghost" icon="undo" action={done(async () => { await call("companion.haveMemory", { companion: id, place: null }); await readCompanions(); })}>{say.backHere}</Button>}</>}>
     {isMemoryGone && <InlineMessage tone="warning">{say.fileGone}</InlineMessage>}
     {sharesMemoryWith.length > 0 && <Text as="p" size="sm" tone="subtle">{say.sameFile(sharesMemoryWith.join(say.comma))}</Text>}
     {error}
     <Dialog open={!!found} title={say.useFile} description={found?.file} onOpenChange={() => find(undefined)} footer={<><Button onClick={() => find(undefined)}>{all.fresh.leave}</Button><Button variant="solid" disabled={!isSaid} action={have}>{say.goOnWith}</Button></>}>
       {found && <Stack gap={3}><Field label={say.whichIs}><Select value={chosen ?? null} onChange={to => { const one = found.names.find(one => key(one) === to); if (one) take(one); }} options={found.names.map(one => ({ value: key(one), label: one.task, description: say.pieces(one.entries) }))} /></Field>{by.length > 0 && <>{whoIs("person", say.whoIsYou)}{whoIs("self", say.whoIsIt)}</>}<Text as="p" size="sm" tone="subtle">{say.useFileNote}</Text></Stack>}
     </Dialog>
-  </Stack></Field>;
+  </SettingsRow>;
 }

@@ -2,7 +2,7 @@
 
 SettingsDirectory 组织一组可搜索的设置，scopes 可以是用户、组织、项目或任意其他层级。每项 content 可以直接放已有表单。Preference 只按调用方提供的优先级呈现来源，override 为 undefined 时继承。恢复继承和手动把值调到与上层相同，是两件不同的事。它们画的都是 SettingsPart、SettingsRows 和 SettingsRow。
 
-要一整页的设置，用 SettingsShell：`pages` 是各个分区，窄了页签横到正文上面，`waiting` 标出哪一区有事等人。`back` 是回到打开设置之前那个地方的按钮，`label` 写清回到哪里，它一直在最上面，窄窗里往下读时也看得到。回到哪里、怎样回去由宿主决定。左边那一列多宽由 `--du-preferences-rail` 定，它顶替窗口的侧栏时写成和侧栏一样宽，进出设置就什么都不动。里面用 SettingsPart 分段，SettingsRows 放一组，每条是 SettingsRow，一项里有好几条就用 SettingsEntry 就地展开。按下就生效的用 SettingsChoice 或开关，方向键只移动焦点，不会一路存过去。要写字的放进 SettingsDraft：`blocked` 把不能保存的原因写在按钮旁边，`conflict` 把别处改成的值摆出来，动过之后 Esc 不会丢掉内容。打开一项就看得到的几格写 `standing`：不抢焦点，动过了才有保存那一排。一项里的设置多了，常用的几格放在最上面，其余再用 SettingsRows 和 SettingsEntry 收成几行，`summary` 写现在是什么情形，不用点开就知道。影响会留下的事用 SettingsConfirm 在原处再问一次。这些都不保存任何东西。
+要一整页的设置，用 SettingsShell：`pages` 是各个分区，窄了页签横到正文上面，`waiting` 标出哪一区有事等人。`back` 是回到打开设置之前那个地方的按钮，`label` 写清回到哪里，它一直在最上面，窄窗里往下读时也看得到。回到哪里、怎样回去由宿主决定。左边那一列多宽由 `--du-preferences-rail` 定，它顶替窗口的侧栏时写成和侧栏一样宽，进出设置就什么都不动。里面用 SettingsPart 分段，SettingsRows 放一组，每条是 SettingsRow，一项里有好几条就用 SettingsEntry 就地展开。按下就生效的用 SettingsChoice 或开关，方向键只移动焦点，不会一路存过去。要写字的放进 SettingsDraft：`blocked` 把不能保存的原因写在按钮旁边，`conflict` 把别处改成的值摆出来，动过之后 Esc 不会丢掉内容。打开一项就看得到的几格写 `standing`：不抢焦点，动过了才有保存那一排。一项里的设置多了，常用的几格放在最上面，其余再用 SettingsRows 和 SettingsEntry 收成几行，`summary` 写现在是什么情形，不用点开就知道。展开的那一行里面往里缩一格。往这一页里添一样的按钮放在 SettingsShell 的 `actions`，和页名一行。影响会留下的事用 SettingsConfirm 在原处再问一次。这些都不保存任何东西。
 
 ChangeBar 将待提交项交回调用方。真正保存发生在宿主，失败时保留草稿，错误通过 error 或 children 回送。
 

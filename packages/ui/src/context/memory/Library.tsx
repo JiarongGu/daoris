@@ -196,10 +196,12 @@ export interface MemoryLibraryProps extends RootProps, MemoryActions {
   notice?: ReactNode;
   renderDetails?: (memory: Memory) => ReactNode;
   defaultGroup?: "scope" | "kind" | "time";
+  /** 外面已经写了这是什么，就不再写一遍标题，添加的按钮跟着搜索那一行。 */
+  heading?: boolean;
 }
 
 /** 全部记忆。按范围、类别或时间分组；不再使用的收在最后，不会混进来。 */
-export function MemoryLibrary({ memories, scopes, loading, error, onRetry, onAdd, notice, renderDetails, defaultGroup = "scope", className, ...actions }: MemoryLibraryProps) {
+export function MemoryLibrary({ memories, scopes, loading, error, onRetry, onAdd, notice, renderDetails, defaultGroup = "scope", heading = true, className, ...actions }: MemoryLibraryProps) {
   const { memory: w, common } = useContextWords();
   const { locale } = useWords();
   const [query, setQuery] = useState("");
@@ -227,14 +229,16 @@ export function MemoryLibrary({ memories, scopes, loading, error, onRetry, onAdd
       {rest > 0 && <div><Button size="sm" variant="ghost" end="chevronDown" onClick={() => setMore({ ...more, [key]: shown.length + atOnce })}>{w.rest(rest)}</Button></div>}
     </>;
   };
+  const add = onAdd && <Button size={heading ? "sm" : "md"} icon="plus" onClick={onAdd}>{w.add}</Button>;
   return (
-    <Section className={className} title={w.title} description={w.hint} actions={onAdd && <Button size="sm" icon="plus" onClick={onAdd}>{w.add}</Button>}>
+    <Section className={className} {...heading ? { title: w.title, description: w.hint, actions: add } : { "aria-label": w.title }}>
       {notice}
       {memories.length > 0 && (
         <div className="du-context-toolbar">
           <SearchField label={w.search} value={query} onChange={setQuery} />
           <ChoiceMenu label={common.filter} size="md" value={kind} onChange={setKind} options={[{ value: "all", label: common.all }, ...kinds.map((value) => ({ value, label: w.kinds[value], icon: memoryIcon[value] }))]} />
           <ChoiceMenu label={w.group} size="md" align="end" value={group} onChange={setGroup} options={[{ value: "scope", label: w.byScope }, { value: "kind", label: w.byKind }, { value: "time", label: w.byTime }]} />
+          {!heading && add && <span className="du-context-toolbar-end">{add}</span>}
         </div>
       )}
       {chosen.length > 0 && (

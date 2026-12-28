@@ -29,7 +29,7 @@ export interface SettingsShellProps extends RootProps {
   onPageChange: (id: string) => void;
   /** 页签是 id-页名，内容是 id。同一窗口里有两份时才需要改。 */
   id?: string;
-  /** 页头右侧，例如搜索框。窄了会移到标题下面。 */
+  /** 页头右侧，例如搜索框，或者往这一页里添一样的按钮。窄了会移到标题下面。 */
   actions?: ReactNode;
   /** 不属于某一页、却要先看到的内容，例如正等着答复的请求。 */
   notice?: ReactNode;

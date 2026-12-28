@@ -33,11 +33,9 @@ html, body, #root { height: 100%; overflow: hidden; }
 /* The lines of a list begin where the heading above them does. What marks the one that is pointed at goes beyond that. */
 .flush { width: calc(100% + 2 * var(--du-space-2h)); margin-inline: calc(var(--du-space-2h) * -1); }
 
-/* What stands under a form, within the same entry. */
+/* What is no line of its own within an entry keeps the distance that the lines do. */
 .below { padding: var(--du-space-4) var(--du-space-5) var(--du-space-2); }
-.last { padding: var(--du-space-2) var(--du-space-3) 0; border-block-start: 1px solid var(--du-line); }
 .grows { flex: 1; min-width: 0; }
-.fresh { padding: var(--du-space-4) var(--du-space-5) var(--du-space-1); }
 
 .home { display: flex; flex-direction: column; gap: var(--du-space-6); max-width: 760px; min-height: 100%; margin-inline: auto; padding: 5vh var(--du-space-6) var(--du-space-16); }
 .home[data-alone] { justify-content: center; padding-block: var(--du-space-6) 12vh; }
@@ -61,10 +59,10 @@ html, body, #root { height: 100%; overflow: hidden; }
 .beside-team, .beside-plan { padding-inline: var(--du-space-2); }
 
 /* What stands folded away on a card keeps its distance from the line around it. */
-/* The conversations with one of them stand under their name. */
-.talks { margin: var(--du-space-1) var(--du-space-2h) var(--du-space-4) calc(var(--du-space-12) + var(--du-space-1)); }
 .folded { padding: var(--du-space-3); }
 
+/* The conversations with one of them stand under their name. */
+.talks { margin: var(--du-space-1) var(--du-space-2h) var(--du-space-4) calc(var(--du-space-12) + var(--du-space-1)); }
 /* What a companion does by themselves: a word that is written there takes the whole line, and a long address gives way to what can be done with it. */
 .written { display: block; }
 .halves > * { flex: 1; min-width: 0; }
@@ -73,7 +71,6 @@ html, body, #root { height: 100%; overflow: hidden; }
 
 /* What a plugin takes the person through, one after the other. Each has its button or its words to copy below it, and what is to be copied gives way where it is
    long. What belongs to something it has set up stands in below that. */
-.plugin { padding: var(--du-space-4); }
 .plugin-below { padding-inline-start: var(--du-space-4); border-inline-start: 1px solid var(--du-line); }
 .plugin-steps { margin: 0; padding-inline-start: var(--du-space-5); list-style: decimal; }
 .plugin-steps > li + li { margin-block-start: var(--du-space-4); }
@@ -94,8 +91,6 @@ html, body, #root { height: 100%; overflow: hidden; }
 .changes form.signs { flex-direction: column; align-items: stretch; }
 /* Names of files, a line each. However many there are, what stands below them stays in sight. */
 .rest { max-height: 160px; overflow: auto; }
-/* The copies stand under the name of their list, as all else in the entry does. */
-.copies { margin-inline: calc(var(--du-space-5) * -1); }
 .copy-read { height: min(72vh, 720px); }
 
 /* A page that was made is read on its own white ground, as in a browser. */

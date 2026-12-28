@@ -28,7 +28,7 @@
 .du-preferences-page-head > div:first-child { flex: 1 1 280px; min-width: 0; }
 .du-preferences-page-head h2 { margin: 0; font-size: var(--du-text-2xl); font-weight: var(--du-weight-strong); line-height: var(--du-leading-tight); }
 .du-preferences-page-head p { margin: var(--du-space-1) 0 0; max-width: 58ch; color: var(--du-subtle); text-wrap: pretty; }
-.du-preferences-page-actions { flex: 0 1 240px; min-width: 0; }
+.du-preferences-page-actions { flex: 0 1 auto; min-width: min(240px, 100%); }
 
 @container du-preferences-shell (min-width: 720px) {
   .du-preferences-shell-frame::before { content: ""; grid-area: 1 / 1; background: var(--du-sunken); box-shadow: 1px 0 0 var(--du-line); }

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { SharedTool, SignInAttempt } from "@daoris/refs/orca";
 import { Field, TextArea, TextField } from "@daoris/ui/forms";
-import { Button, Empty, InlineMessage, Row, Stack } from "@daoris/ui/foundation";
+import { Button, Empty, InlineMessage, Row, Stack, Surface } from "@daoris/ui/foundation";
 import { ConfirmDialog, Menu, MenuButton, type MenuEntryList } from "@daoris/ui/navigation";
 import { SettingsPart, SettingsRow, SettingsRows } from "@daoris/ui/preferences";
 import { orca, readTools, useStore } from "../core/store.ts";
@@ -54,11 +54,11 @@ export function Tools() {
   const add = async () => { work(true); fail(undefined); try { await orca("mcpServers.add", { source: source.trim(), ...name.trim() && { name: name.trim() } }); await readTools(); paste(""); call(""); } catch (why) { fail((why as Error).message); } finally { work(false); } };
   return <Stack gap={8}>
     {tools.length ? <SettingsPart title={say.here}><SettingsRows label={say.here}>{tools.map(one => <Tool key={one.id} of={one} />)}</SettingsRows></SettingsPart> : <Empty title={say.none} description={say.noneNote} art="plug" />}
-    <SettingsPart title={say.add} description={say.addNote}><form onSubmit={event => { event.preventDefault(); if (source.trim() && !busy) void add(); }}><Stack gap={4}>
+    <SettingsPart title={say.add} description={say.addNote}><Surface as="form" pad={5} onSubmit={event => { event.preventDefault(); if (source.trim() && !busy) void add(); }}><Stack gap={4}>
       <Field label={say.source}><TextArea minRows={2} maxRows={10} placeholder={say.sourceHint} value={source} onChange={paste} /></Field>
       <Field label={say.name} description={say.nameNote}><TextField value={name} onChange={call} /></Field>
       {error && <InlineMessage tone="danger">{error}</InlineMessage>}
       <Row justify="end"><Button size="sm" variant="solid" type="submit" disabled={!source.trim()} busy={busy}>{say.addIt}</Button></Row>
-    </Stack></form></SettingsPart>
+    </Stack></Surface></SettingsPart>
   </Stack>;
 }

@@ -12,7 +12,9 @@ import { useContextWords } from "../core/words.tsx";
 import "./parts.css";
 
 export interface SectionProps extends RootProps {
-  title: ReactNode;
+  title?: ReactNode;
+  /** 没有标题时，读屏靠它知道这一段是什么。 */
+  "aria-label"?: string;
   description?: ReactNode;
   actions?: ReactNode;
   /** 标题级别，默认 2。 */

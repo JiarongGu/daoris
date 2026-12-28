@@ -18,7 +18,7 @@ function One({ of: { id, name: named, does, wants, icon, isOpen, isClosing, erro
   const stop = async () => { if (ends === undefined || await ask({ tone: "danger", title: say.askClose(name), description: all.said(ends), confirmLabel: say.close })) await turn("plugin.close"); };
   return <><SettingsEntry title={name} mark={<Icon name={iconOf(icon) ?? "puzzle"} size="lg" />} open={open} onOpenChange={onOpen} actions={<Switch aria-label={say.turn(name)} checked={isOpen} disabled={isClosing} onChange={on => on ? start() : stop()} />}
     summary={isClosing ? say.closing : error !== undefined ? <Text tone="danger">{say.broken(error)}</Text> : left !== undefined ? <Text tone="danger">{say.left(left)}</Text> : broken[0] !== undefined ? <Text tone="warning">{all.said(broken[0])}</Text> : isOpen ? short === undefined ? undefined : all.said(short) : all.said(does)}>
-    <Stack className="plugin" gap={5}>
+    <Stack className="below" gap={5}>
       {failed && left === undefined && failed.wasOpen === isOpen && <InlineMessage tone="danger">{(isOpen ? say.stuck : say.shut)(failed.why)}</InlineMessage>}
       {left !== undefined && <Row gap={2}><InlineMessage tone="danger">{say.left(left)}</InlineMessage><Button size="sm" variant="outline" icon="trash" action={() => turn("plugin.close")}>{say.clear}</Button></Row>}
       {error !== undefined && <Row gap={2}><InlineMessage tone="danger">{say.broken(error)}</InlineMessage><Button size="sm" variant="outline" icon="refresh" action={start}>{say.again}</Button></Row>}
