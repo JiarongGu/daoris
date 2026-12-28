@@ -1,6 +1,6 @@
 // One thing an agent did, from the row its maker's program left. Which tool that was and what it changed is read by Orca.
 import { previewText } from "@daoris/documents";
-import { editFilesFromToolPair, isCommandToolName, nativeChatEditFilePatchText, nativeChatToolCategory, normalizeToolInput, ownFile, toolFilePath, toolInputCommand, type EditFile } from "@daoris/refs/orca-tools";
+import { editFilesFromToolPair, isCommandToolName, nativeChatEditFilePatchText, nativeChatToolCategory, normalizeToolInput, ownFile, toolFilePath, toolInputCommand, unwrapLoginShellCommand, unwrapPowerShellCommand, type EditFile } from "@daoris/refs/orca-tools";
 import type { Approval, Item, ItemBody } from "@daoris/refs/orca";
 import type { DiffText, ToolCallData, ToolKind } from "@daoris/ui/conversation";
 import { isCommand } from "./commands.ts";
@@ -35,9 +35,9 @@ function commandOf(given: unknown): string | null {
   return typeof cmd === "string" ? cmd : Array.isArray(cmd) ? cmd.join(" ") : toolInputCommand(given);
 }
 
-/** A command as one line tells it. Agents like to go first to the folder they are in already. */
-export function briefly(command: string, folder: string): string {
-  const [, double, single, bare, rest] = /^(?:cd|Set-Location)\s+(?:\/d\s+)?(?:"([^"]+)"|'([^']+)'|([^\s;&]+))\s*(?:&&|;)\s*([^]+)$/.exec(command.trim()) ?? [];
+/** A command as one line tells it. Codex tells it with the shell that it runs in around it, and agents like to go first to the folder they are in already. */
+export function briefly(whole: string, folder: string): string {
+  const command = unwrapPowerShellCommand(unwrapLoginShellCommand(whole)), [, double, single, bare, rest] = /^(?:cd|Set-Location)\s+(?:\/d\s+)?(?:"([^"]+)"|'([^']+)'|([^\s;&]+))\s*(?:&&|;)\s*([^]+)$/.exec(command.trim()) ?? [];
   const to = plain(double ?? single ?? bare ?? "").replace(/^\/([a-z])(?=\/)/i, "$1:");
   return rest && to.toLowerCase() === plain(folder).toLowerCase() ? rest : command;
 }
@@ -146,13 +146,15 @@ function toolSays(name: string, given: unknown, say: Say): string | undefined {
   return name === "Skill" && typeof skill === "string" ? say.own.skill!(skill.split(":").at(-1)!) : tool ? say.own[tool]?.(typeof matter === "string" ? previewText(matter, 60) : "") : undefined;
 }
 /** What a command does that is Orca's own, by what it is about. Agents keep what they have under way, their times and their helpers with it, and nobody who reads
- *  along knows it. Undefined where the line runs anything else as well. */
+ *  along knows it. Of several in one line the first that has words of its own is told. Undefined where the line runs anything else as well, but for what only
+ *  shows less of what came out. */
 function orcaSays(command: string, say: Say): string | undefined {
   // What is only told to it can have any sign in it.
-  const bare = command.replace(/(["'])[^"']*[\\/](orca)(?:\.\w+)?\1/gi, "$2").replace(/<<-?\s*(["']?)(\w+)\1[^\n]*\n[^]*?\n\s*\2(?=\s|$)/g, " ").replace(/'[^']*'|"(?:\\[^]|[^"\\])*"/g, "_");
+  const bare = command.replace(/(["'])[^"']*[\\/](orca)(?:\.\w+)?\1/gi, "$2").replace(/<<-?\s*(["']?)(\w+)\1[^\n]*\n[^]*?\n\s*\2(?=\s|$)/g, " ").replace(/'[^']*'|"(?:\\[^]|[^"\\])*"/g, "_")
+    .replace(/(?<!\|)\|\s*(?:Select-(?:String|Object)|ConvertFrom-Json|Out-String|findstr|grep|head|tail|jq)(?=\s|$)[^|;&\n]*/gi, " ");
   const runs = bare.split(/&&|\|\||[;|\n]/).map(one => /^\s*(?:&\s*)?(?:orca(?:\.\w+)?(?:\s+([a-z-]+))?(?:\s+([a-z-]+))?(?=\s|$)|$)/i.exec(one));
-  const [, what = "", more = ""] = runs.find(one => one?.[0].trim()) ?? [];
-  return runs.every(one => one) && runs.some(one => one![0].trim()) ? (say.own[`orca ${what} ${more}`] ?? say.own[`orca ${what}`] ?? say.own["orca"])?.("") : undefined;
+  const its = runs.flatMap(one => one?.[0].trim() ? [say.own[`orca ${one[1]} ${one[2]}`] ?? say.own[`orca ${one[1]}`]] : []);
+  return runs.every(one => one) && its.length ? (its.find(one => one) ?? say.own["orca"])?.("") : undefined;
 }
 /** What of a companion's own these files are, where all of them are in their home: what they remember, who they are. It is nothing that they hand to anybody. */
 function ownOf(paths: readonly string[], home: string | undefined) {

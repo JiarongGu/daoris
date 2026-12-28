@@ -156,7 +156,12 @@ test("what is done with Orca's own command is told by what it is about, unless s
   const says = (command: string) => read([turn("a", 110), row("a", 120, { kind: "tool-call", name: "Bash", input: { command }, state: "completed" } as unknown as ItemBody)]).flatMap(entry => entry.kind === "work" ? entry.work.calls.map(({ says, target }) => says ?? target) : [])[0];
   for (const command of ["orca bot item set 2 --status needs-you --comment 'Saturday; or | Sunday?'", "cd D:/work && orca bot item add --title \"A && B\"", "& 'C:\\Program Files\\orca.cmd' bot item list; orca bot item show 2", "orca bot item set 2 --comment-file - <<'EOF'\nrm -rf is only said\nEOF"]) assert.equal(says(command), "What is under way", command);
   assert.equal(says("orca status --json"), "In Daoris");
-  for (const command of ["orca bot item list && git push", "orca-like bot item", "echo orca bot item"]) assert.equal(says(command), command);
+  for (const command of ["orca bot item list && git push", "orca-like bot item", "echo orca bot item", "orca bot item list | Remove-Item a.txt"]) assert.equal(says(command), command);
+  // Codex tells it with the shell around it. Of several the one that says the most is told. Whoever has to allow it sees all of it.
+  const inShell = (script: string) => `"C:\\WINDOWS/System32/WindowsPowerShell/v1.0\\powershell.exe" -Command ${script}`;
+  assert.equal(says(inShell("\"orca worktree ps | Select-String 'fair ·'; orca bot item comment 1 --text 'done'\"")), "What is under way");
+  assert.equal(says(inShell("'Get-ChildItem -Name'")), "Get-ChildItem -Name");
+  assert.equal(givenTo("shell", { command: inShell("'Get-ChildItem -Name'") }, "D:/work").target, inShell("'Get-ChildItem -Name'"));
 });
 
 test("a conversation that went back to before its first words is there as long as those are in its box or its files did not come along, and says which", async () => {

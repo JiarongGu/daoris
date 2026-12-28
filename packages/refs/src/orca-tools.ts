@@ -34,6 +34,8 @@ export { toolCallHasSideEffects } from '../../../refs/orca/src/shared/agent-sess
 export { nativeChatTaskListTool, normalizeNativeChatTaskList } from '../../../refs/orca/src/shared/native-chat/input/task-lists/native-chat-task-list'
 /** The file or the command a call is about, and what it was given out of the text some makers wrap it in. */
 export { normalizeToolInput, toolFilePath, toolInputCommand } from '../../../refs/orca/src/shared/native-chat/tools/native-chat-tool-summary'
+/** The line that a shell was given to run, out of the call of that shell. Codex tells its commands so. */
+export { unwrapLoginShellCommand, unwrapPowerShellCommand } from '../../../refs/orca/src/shared/native-chat/tools/native-chat-tool-preview-prefix'
 /** Waits for a list of models for as long as it is still being read, however many times it has to be asked for. One waits for all. */
 export { joinHostModelListingWait } from '../../../refs/orca/src/shared/agent-session/options/model-catalog/host-model-listing-waits'
 /** Whether a maker says how hard a model can think only when it is asked about that one. */

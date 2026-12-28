@@ -75,6 +75,9 @@ export declare function toolCallHasSideEffects(name: string, input: unknown): bo
 export declare function normalizeToolInput(input: unknown): unknown
 export declare function toolFilePath(input: unknown): string | null
 export declare function toolInputCommand(input: unknown): string | null
+/** Each gives back the command as it was where it is no such call, or runs more than that line. */
+export declare function unwrapLoginShellCommand(command: string): string
+export declare function unwrapPowerShellCommand(command: string): string
 
 /** `onSettled` hears every answer, null where one failed, until one no longer has `listingInProgress`. Gives back how to leave: nothing is
  *  heard after that, also of what is on its way. Whoever joins under the same `key` meanwhile waits for that same one. */
