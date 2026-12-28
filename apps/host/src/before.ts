@@ -3,9 +3,9 @@
 // its files as it was, and what of it is not here is told. This can go once nobody has such a folder any more.
 import type { Memories, Owner } from '@daoris/character'
 import type { PermissionMode, Settings as OrcaSettings } from '@daoris/refs/orca'
-import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
-import { backup, DatabaseSync } from 'node:sqlite'
+import { DatabaseSync } from 'node:sqlite'
 import type { Actions } from './actions.ts'
 import type { Companions } from './companions.ts'
 import { folderKey, type Projects } from './projects.ts'
@@ -41,20 +41,6 @@ export function taskOf({ companions, projects }: Before, owner: Owner): string {
   const [, is, name] = /^(companion|project)\/([^]*)$/.exec(owner)!
   const [was] = is === 'companion' ? (Object.entries(companions).find(([, { id }]) => id === name) ?? []) : (Object.entries(projects).find(([, { folder }]) => folderKey(folder) === name) ?? [])
   return was === undefined ? owner : `${is}/${was}`
-}
-
-/** Lyntai brings its file up to date as it is opened, and no earlier version can open it then. So it is copied first, as it stands. */
-export async function copyMemory(data: string): Promise<void> {
-  const file = join(data, 'memory.db'), copy = `${file}.before`
-  if (!existsSync(join(data, 'daoris.db')) || !existsSync(file) || existsSync(copy)) return
-  rmSync(`${copy}.new`, { force: true })
-  const db = new DatabaseSync(file, { readOnly: true })
-  try {
-    await backup(db, `${copy}.new`)
-  } finally {
-    db.close()
-  }
-  renameSync(`${copy}.new`, copy)
 }
 
 /** The accounts as they were kept then. Their folders are where they were. */

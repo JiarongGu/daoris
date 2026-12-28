@@ -20,8 +20,8 @@ async function main(): Promise<void> {
   const { endPrograms, FolderInUse, holdFolder } = await import('./folder.ts')
   const { openOrca } = await import('./orca.ts')
   const { openAccounts, placeAccounts } = await import('./accounts.ts')
-  const { accountsBefore, bringAlong, copyMemory, taskOf } = await import('./before.ts')
-  const { openMemories } = await import('@daoris/character')
+  const { accountsBefore, bringAlong, taskOf } = await import('./before.ts')
+  const { keepBefore, openMemories } = await import('@daoris/character')
   const { agentNamed, onComputer, prepareAgents } = await import('./agents.ts')
   const { openArranging } = await import('./arranging.ts')
   const { openAsks } = await import('./asks.ts')
@@ -84,17 +84,18 @@ async function main(): Promise<void> {
   computerSignIn.forEach(onComputer)
   const places = placeAccounts({ data: DATA, computer: () => settings.now.computerSignIn, own: () => settings.now.env }), usage = openUsage(STATE)
   const { providerAccountOrder, ...before } = accountsBefore(DATA, STATE, settings.now.before)
-  let orca: Orca, arranged: Arranged, asks: Asks
-  await copyMemory(DATA)
-  const memories = openMemories(join(DATA, 'memory.db'), (owner) => taskOf(settings.now.before, owner))
+  let orca: Orca, arranged: Arranged
+  // Lyntai brings its file up to date as it is opened, and no earlier version can open it then.
+  await keepBefore(join(DATA, 'memory.db'))
+  const memories = openMemories(join(DATA, 'memory.db'), (owner) => settings.now.memories[owner.replace(/^companion\//, '')] ?? taskOf(settings.now.before, owner))
   open.push(memories.close)
-  const companions = openCompanions({ memories, settings, orca: () => orca }), projects = openProjects({ data: DATA, orca: () => orca, settings, memories }), tools = openTools(projects)
+  const projects = openProjects({ data: DATA, orca: () => orca, settings, memories }), companions = openCompanions({ memories, settings, orca: () => orca, workOf: projects.workOf }), tools = openTools((sessionId) => [...companions.toolsIn(sessionId), ...projects.toolsIn(sessionId)])
   open.push(tools.close)
   prepareAgents({
     ...places, orca: () => orca, projects, tools, begins: usage.begins,
     // A project's workspace has the project's id ahead of its folder.
     hasGit: (workspaceId) => (orca.store.getRepo(workspaceId.split('::')[0]!)?.kind ?? 'folder') === 'git',
-    brings: async (bot, words, app) => [await companions.brings(bot, words), arranged.takeOverheard(bot.id), app === undefined ? undefined : await asks.waits(bot, app)]
+    brings: async (bot, words, at) => [await companions.brings(bot, words, at), arranged.takeOverheard(bot.id)]
   })
   orca = await openOrca({
     data: DATA, state: STATE,

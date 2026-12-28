@@ -27,6 +27,10 @@ test('what a folder had before is brought along, once, and nobody may do more th
   await memories.changed('companion/8', { added: [{ text: 'Is the other Ann.' }], removed: [], by })
   await memories.learn('project/4', { text: 'No filters.', always: true, by })
   await memories.close()
+  // Whoever wrote it then noted nothing there of the version it was.
+  const old = new DatabaseSync(at('data', 'memory.db'))
+  old.exec('PRAGMA user_version = 0')
+  old.close()
 
   // What is there after the first start is there after the next, and no more of it. The third time it was cut off as Ann had just been made.
   for (const start of ['the first', 'the next', 'one after a cut']) {

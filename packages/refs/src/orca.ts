@@ -20,6 +20,8 @@ export { setHelpers } from '../instead/who-does-the-work'
 export { setMemoryHears } from '../instead/memory-record'
 export { setNight } from '../instead/tidy-up'
 export { setDay } from '../instead/tidy-up-day'
+/** What was said in a bot's conversations, by both sides. */
+export { isTheirRun, linesOf, talksOf } from './what-was-said'
 /** The room that a conversation is a member's of, and nothing for any other. */
 export { botGroupRoomOfSession } from '../../../refs/orca/src/main/bots/groups/bot-group-runtime'
 /** What every agent is told of the person's files where there is no git. */

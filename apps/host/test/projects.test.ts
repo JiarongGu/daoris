@@ -42,12 +42,23 @@ test('what one agent has kept in a project the next one is told there, a compani
   assert.match(hers, told)
   assert.ok(hers.includes(`in this folder, and not in your own: ${at('workspace').replaceAll('\\', '/')}`), 'she works from her own home')
   assert.ok(!heard.includes('not in your own'))
-  const { heard: alone, tools } = await tell(await open({ project, alone: true }), 'four')
+  const without = await open({ project, alone: true }), { heard: alone } = await tell(without, 'four')
   assert.match(alone, /Keep the negatives\./)
   assert.doesNotMatch(alone, told)
-  assert.deepEqual(tools, [])
+  // What is hers she has there too, and nothing of what is known in any project.
+  const uses = async (sessionId: string, order: string) => { await host.say(sessionId, order); return (await until('it to be used', () => lines(at('acts.jsonl')).findLast((one) => one.session === sessionId && one.used && order.includes(one.used)))).answer }
+  for (const name of ['project_lookup', 'projects_ask']) assert.match(await uses(without, `USE[${name} {"query":"dates"}]`), /there is no tool called/)
+  assert.match(await uses(without, 'USE[memory_lookup {"query":"negatives"}]'), /"items"/)
   assert.doesNotMatch((await tell(await open({}), 'five')).heard, /The project:/)
   assert.deepEqual((await host.call('companion.remembers', { companion: ann })).memories, [], 'it is not hers')
+  // Somebody at work elsewhere asks for it, and is told whose it is.
+  mkdirSync(at('studio'))
+  const { workspace: studio } = await host.call('project.open', { path: at('studio') }), elsewhere = await host.begin('codex', studio)
+  // That something is known there she is told by itself, and not what: that is for her to ask.
+  const { heard: near } = await tell(elsewhere, 'How are dates written here?')
+  assert.match(near, /settled in another project already: Kitchen\./)
+  assert.doesNotMatch(near, /day first/)
+  assert.match(await uses(elsewhere, 'USE[projects_ask {"query":"dates"}]'), /"project":"Kitchen","says":"Dates are written day first\.","by":"Claude","day":"[-\d]+","holds":true/)
 
   // Kept in the project's own documents, or nowhere, there is no more of it, and it is all there again once it is wanted here.
   await host.call('project.change', { project, memory: 'documents' })
@@ -59,7 +70,7 @@ test('what one agent has kept in a project the next one is told there, a compani
   await host.call('project.change', { project, memory: 'daoris' })
   await host.call('project.keep', { project, text: 'Dates are written with a dash.', replaces: 1, why: 'the printer wants it so' })
   // Whoever knew the one before is told what took its place, and why.
-  assert.match((await tell(second, 'eight')).heard, /- \[2\] the person, [-\d]+: Dates are written with a dash\. \(until [-\d]+ it was "Dates are written day first\.": the printer wants it so\)\n\nThis does not hold here any more: \[1\]/)
+  assert.match((await tell(second, 'eight')).heard, /- \[\d+\] the person, [-\d]+: Dates are written with a dash\. \(until [-\d]+ it was "Dates are written day first\.": the printer wants it so\)\n\nThis does not hold here any more: \[1\]/)
   await host.close()
 
   const again = await openHost(t, at, played(at)), { projects: [kitchen] } = await again.call('project.list')

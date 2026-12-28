@@ -36,18 +36,21 @@ type Ahead = {
   startedWith(agent: string, theirs: Readonly<Record<string, string>>): Record<string, string>
   /** An agent is about to get words. */
   begins(sessionId: string, agent: string, effort: string | null): void
-  /** What a companion is told with the person's words, and with those of others who can write to them. `app` is the application where the person wrote them to the
-   *  companion alone, and not in the window. */
-  brings(bot: Parameters<Companions['brings']>[0], words: string, app: string | undefined): Promise<(string | undefined)[]>
+  /** What a companion is told with the person's words, in that conversation and in the context they are in there. */
+  brings(...said: Parameters<Companions['brings']>): Promise<(string | undefined)[]>
 }
 /** Has Orca start and tell every agent as it is to be here. Before Orca is started. */
 export function prepareAgents({ orca, projects, tools, hasGit, programs, startedWith, begins, brings }: Ahead): void {
+  /** What came to a companion with the last words in each conversation. Orca asks for it twice where an agent is started for them, and it is told once. */
+  const brought = new Map<string, { message: SendBody; context: string; parts: ReturnType<typeof brings> }>()
   setHostNeeds((theirs) => {
+    // What an agent was told holds for as long as this is the same.
+    const contextOf = (sessionId: string) => `${agentSessionInstructionsContext(conversations().deps.store.getRecord(sessionId)!)} ${theirs.turnContext.compactionGeneration?.(sessionId) ?? 0}`
     const ahead = (which: 'plan' | 'launchUpdate'): HostNeeds['turnContext']['plan'] => async (sessionId, message, held, ...about) => {
       const recordOf = () => conversations().deps.store.getRecord(sessionId)!
-      // What an agent was told holds for as long as this is the same. It is asked before anything is waited for, as Orca asks it: a maker can make a summary
-      // while the words are on their way, and what comes with them is in the context before that then.
-      const context = `${agentSessionInstructionsContext(recordOf())} ${theirs.turnContext.compactionGeneration?.(sessionId) ?? 0}`
+      // It is asked before anything is waited for, as Orca asks it: a maker can make a summary while the words are on their way, and what comes with them is in
+      // the context before that then.
+      const context = contextOf(sessionId)
       const plan = await theirs.turnContext[which](sessionId, message, held, ...about), { provider, options, location, createdAt } = recordOf()
       begins(sessionId, provider, options?.effort ?? null)
       // Where there is no git, nobody but the person writes over a file.
@@ -76,8 +79,9 @@ export function prepareAgents({ orca, projects, tools, hasGit, programs, started
         plan: ahead('plan'),
         launchUpdate: ahead('launchUpdate'),
         async mentions(sessionId, message) {
-          const bot = companionIn(orca(), sessionId), { asker } = message, app = asker && isThePersons({ asker }) && asker.place.kind === 'direct_message' ? asker.source : undefined
-          return [await theirs.turnContext.mentions?.(sessionId, message), ...(bot ? await brings(bot, wordsOf(message), app) : [])].filter(Boolean).join('\n\n') || null
+          const bot = companionIn(orca(), sessionId), context = contextOf(sessionId), last = brought.get(sessionId)
+          if (bot && !(last?.message === message && last.context === context)) brought.set(sessionId, { message, context, parts: brings(bot, wordsOf(message), { sessionId, context }) })
+          return [await theirs.turnContext.mentions?.(sessionId, message), ...(bot ? await brought.get(sessionId)!.parts : [])].filter(Boolean).join('\n\n') || null
         }
       }
     }

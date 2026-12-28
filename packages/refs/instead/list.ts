@@ -117,14 +117,10 @@ export const INSTEAD: readonly Instead[] = [
     adds: ['setNight']
   },
   {
-    theirs: 'src/shared/bots/turns/bot-memory-source.ts',
-    ours: 'memory-source.ts',
-    why: 'what the person says on their phone is marked on the page as somebody else\'s, with their own name'
-  },
-  {
-    theirs: 'src/main/bots/soul-memory/bot-turn-end-memory.ts',
-    ours: 'whose-word.ts',
-    why: 'where somebody else speaks to a companion at the same time, what the person said is marked on the page as that one\'s'
+    theirs: 'src/main/bots/soul-memory/bot-memory-tidy-up-reply.ts',
+    ours: 'tidy-up-reply.ts',
+    why: 'a night is asked once, and of the bot itself. The person says who goes over it, and what was made of it is held against its sources in a question of its own',
+    adds: ['askOn', 'NOTHING_TO_ASK']
   },
   {
     theirs: 'src/main/bots/soul-memory/bot-memory-tidy-up.ts',

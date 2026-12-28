@@ -19,7 +19,7 @@
     "@daoris/refs": "file:../../packages/refs",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@types/node": "22.20.1",
-    "lyntai": "github:JiarongGu/lyntai#ce9edddd37d4f75158b95f4ae639bcde20d03670",
+    "lyntai": "github:JiarongGu/lyntai#00159742f433928f88f892f49059b27a4c65a8e0",
     "typescript": "5.9.2"
   }
 }

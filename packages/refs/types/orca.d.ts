@@ -405,18 +405,27 @@ export type LookAround = { on: boolean; every: 'every-4h' | 'every-2h' | 'twice-
 export type TidyUp = { on: boolean; every: 'night' | 'week'; at: string }
 export declare function botHomeFolder(bot: Pick<Bot, 'folder'>): string
 export declare function isStarterSoul(soul: string): boolean
-/** `source` is whom it came from, where that was not the person. */
-export declare function parseBotMemoryFacts(text: string): { line: number; text: string; date: string | null; source: string | null }[]
-/** Who changed what is remembered. */
-export type MemoryAuthor = { kind: 'chat' | 'kept' | 'owner' | 'bot' | 'undo' | 'tidy-up' }
+export declare function parseBotMemoryFacts(text: string): { line: number; text: string; date: string | null }[]
+/** Who changed what is remembered, and in which conversation where that was the bot itself. */
+export type MemoryAuthor = { kind: 'chat' | 'kept' | 'owner' | 'bot' | 'undo' | 'tidy-up'; sessionId?: string }
 export declare function setMemoryHears(hears: (botId: string, by: MemoryAuthor, change: MemoryChange) => void): void
 /** Lines of the page that came, and those that went. */
 export type MemoryChange = { added: readonly { line: string }[]; removed: readonly { line: string }[] }
-/** `memory` is the page as it was read before the night, `fresh` how much a night may put on it, and `leaves` how many of so many lines may only leave it. */
-export declare function setNight(night: {
-  ask(folder: string, given: { memory: string; chats: readonly { title: string | null; /** `who` is there where it was neither the person nor the bot. */ lines: { by: 'owner' | 'bot'; text: string; who?: string }[] }[]; today: string; fresh: number }): Promise<{ question: string; day: string }>
-  read(botId: string, reply: string, given: { memory: string; today: string; fresh: number; leaves(lines: number): number }): Promise<{ page: string; replaced: string[]; keep(made: MemoryChange): Promise<void> }>
-}): void
+/** Whose agent goes over a night, or over what was made of one, and with which model. */
+export type Doer = { agent: string; model?: string | undefined; effort?: string | undefined }
+/** `memory` is the page as it was read before the night, `fresh` how much a night may put on it, and `leaves` how many of so many lines may go off it. What is
+ *  asked goes out by `next` with the answer to the one before, until there is none left, and then `read` says what the page is to become. */
+export declare function setNight(begins: (folder: string, given: { memory: string; today: string; fresh: number; clean(text: string): Promise<string> }) => Promise<{
+  next(reply?: string): Promise<{ question: string; by?: Doer | undefined } | undefined>
+  read(leaves: (lines: number) => number): Promise<{ page: string; replaced: string[]; keep(made: MemoryChange): Promise<void> }>
+}>): void
+/** Those with somebody, the nights left out. `spokenAt` is up to when something may have been said there. */
+export declare function talksOf(runtime: OrcaRuntime, bot: Pick<Bot, 'folderWorkspaceId'>): { sessionId: string; title: string | null; createdAt: number; spokenAt: number }[]
+/** What the person said there since then, what the bot answered once each turn was over, and what others wrote to it. `to` is what it was in answer to, and
+ *  `isOver` that nobody is at it any more. */
+export declare function linesOf(runtime: OrcaRuntime, sessionId: string, since: number): Promise<{ lines: { id: string; at: number; by: 'person' | 'self' | { name: string }; text: string; to?: string }[]; isOver: boolean }>
+/** Whether that is a night, or a look around, and no conversation of theirs. */
+export declare function isTheirRun(runtime: OrcaRuntime, sessionId: string): boolean
 /** Which title a night is told of a conversation, or nothing where it is not to hear of it. */
 export declare function setDay(how: (sessionId: string, title: string | null) => string | null | undefined): void
 /** Null also for a member's of a room that is gone, or that they have left. */
@@ -447,6 +456,7 @@ export type BotItem = {
   /** Another one with every change. */
   version: number
   lastActivityAt: number
+  closedAt?: number | null
 }
 /** Something that came about with it. `data` is what each kind has: `text` of a comment, `to` and `note` of how it stands since. */
 export type BotItemEvent = { id: string; kind: string; actor: { kind: 'owner' | 'bot' | 'agent'; botId?: string }; data: { text?: string; to?: string; note?: string; title?: string; comment?: string }; at: number }

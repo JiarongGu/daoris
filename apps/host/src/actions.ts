@@ -195,6 +195,12 @@ export function actionsOf({ orca, places, accounts, companions, projects, arrang
     'companion.remembers': companions.remembers,
     'companion.keep': companions.keep,
     'companion.takeBack': companions.takeBack,
+    'companion.confirm': companions.confirm,
+    'companion.lines': companions.lines,
+    'companion.nights': companions.nights,
+    'companion.undoNight': companions.undoNight,
+    'companion.memoryNames': companions.memoryNames,
+    'companion.haveMemory': companions.haveMemory,
     'companion.listens': arranged.listen,
     /** Whoever is removed takes along what they remember. */
     async 'companion.remove'({ companion: botId }: { companion: string }) {
