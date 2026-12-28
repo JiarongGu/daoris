@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { describe, test } from 'node:test'
+import { describe, test as one, type TestContext } from 'node:test'
 import { openMemory } from 'lyntai'
 import { AT_ONCE, lines, openHost, place, textOf, until } from './host.ts'
 
@@ -30,7 +30,10 @@ async function open(host: Host, botId: string): Promise<string> {
   return sessionId
 }
 
-describe('a companion', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
+/** Each may take so long by itself, from when it is begun. A limit of the whole group would have those that had to wait for their turn stopped along with one that hangs. */
+const test = (name: string, run: (t: TestContext) => Promise<void>) => one(name, { timeout: 90_000 }, run)
+
+describe('a companion', { concurrency: AT_ONCE }, () => {
   test('still knows it after a start and with another maker\'s model, also what has left the page', async (t) => {
     const at = place('companion-knows'), host = await openHost(t, at, played(at))
     const { bot } = await host.orca('bots.create', { name: 'Ann', agent: 'claude', takingOver: true })
@@ -197,15 +200,18 @@ describe('a companion', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
     assert.match(prompt, /- \[\d+\] Wait for the letter, then change part three/)
     const matter = async (of: Host) => (await of.call('companion.remembers', { companion: bot.id })).memories.find(({ is }: any) => is === 'matter')
     assert.equal((await matter(again)).raised, undefined, 'that it is to be brought up is not that it was')
-    // Orca looks once a minute.
-    await again.orca('automation.runNow', { id: (await times())[0].id })
-    await until('her to say it', () => lines(at('acts.jsonl')).find((one) => one.heard?.includes('Today is the day')))
+    // Orca looks once a minute. What is begun by hand counts for nothing there and would be begun once more at its time, so it is taken away here, as Orca does by itself
+    // with one that it has begun. Else she can be at it again as the third one starts, and that she said it is found out only a minute later.
+    const [{ id }] = await times(), asked = () => lines(at('acts.jsonl')).filter((one) => one.heard?.includes('Today is the day')).length
     await again.follow(chat)
+    await again.orca('automation.runNow', { id })
+    await answered(again, chat, 'claude heard: ')
     await isDone(again, chat)
+    await again.orca('automation.delete', { id })
     await again.close()
     const third = await openHost(t, at, played(at))
     await eventually('it to count', third, async () => !!(await matter(third)).raised)
-    assert.ok((await third.orca('automation.list')).automations.length < 2, 'and it is not brought up twice')
+    assert.deepEqual([(await third.orca('automation.list')).automations, asked()], [[], 1], 'and it is not brought up twice')
     await third.close()
   })
 

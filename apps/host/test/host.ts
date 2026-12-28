@@ -10,6 +10,9 @@ import { pathToFileURL } from 'node:url'
 
 const ROOT = join(import.meta.dirname, '..', '..', '..')
 const HOST = join(import.meta.dirname, '..', 'dist', 'main.js')
+/** What Node has compiled of the host stays here from one start to the next. The bundle is some 100 MB, and to compile it anew is a good
+ *  part of a start, and more of it where the computer is busy. */
+const COMPILED = join(ROOT, '_fixtures', 'host-tests', 'compiled')
 
 /** Each played by ./stand-in.mjs. Grok and OpenCode speak ACP, in two of its dialects. */
 export const AGENTS = ['grok', 'opencode', 'codex', 'claude']
@@ -103,8 +106,8 @@ export async function until<T>(what: string, read: () => T | undefined | false |
 /** Whatever a test does, nothing that is the person's own may be changed by it once the host is gone. `test` stops the host if
  *  the test ends without closing it. */
 export async function openHost(test: TestContext, at: (...path: string[]) => string, env: Record<string, string> = {}, ...more: string[]) {
-  // No writing but in the test's folder. Its workers, and the programs it starts with Node, inherit this.
-  const limits = ['--permission', '--allow-fs-read=*', `--allow-fs-write=${at('*')}`]
+  // No writing but in the test's folder, and where Node keeps what it has compiled. Its workers, and the programs it starts with Node, inherit this.
+  const limits = ['--permission', '--allow-fs-read=*', `--allow-fs-write=${at('*')}`, `--allow-fs-write=${join(COMPILED, '*')}`]
   // Orca serves its command line on a pipe and the loopback address, and ./watch.mjs keeps it there.
   const allowed = ['--allow-child-process', '--allow-worker', '--allow-addons', '--allow-net']
   const watch = `--import=${pathToFileURL(join(import.meta.dirname, 'watch.mjs')).href}`
@@ -115,7 +118,7 @@ export async function openHost(test: TestContext, at: (...path: string[]) => str
     env: {
       ...kept, PATH: [at('programs'), ...PROGRAMS].join(delimiter), USERPROFILE: at('person'), HOME: at('person'), APPDATA: at('person'), LOCALAPPDATA: at('person'),
       // The workspace is no repository, and git is kept from finding the one that all of this is in.
-      ...env, GIT_CEILING_DIRECTORIES: at(), NODE_OPTIONS: watch, NODE_NO_WARNINGS: '1', WATCH: at('watch.jsonl')
+      ...env, GIT_CEILING_DIRECTORIES: at(), NODE_OPTIONS: watch, NODE_NO_WARNINGS: '1', NODE_COMPILE_CACHE: COMPILED, WATCH: at('watch.jsonl')
     },
     stdio: 'pipe',
     windowsHide: true
