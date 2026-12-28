@@ -4,7 +4,7 @@ import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
-import { addAccount, lines, openHost, place, until } from './host.ts'
+import { AT_ONCE, addAccount, lines, openHost, place, until } from './host.ts'
 
 type Host = Awaited<ReturnType<typeof openHost>>
 const played = (at: (...path: string[]) => string) => ({ STAND_IN_SCRIPT: join(import.meta.dirname, 'acts.mjs'), STAND_IN_LOG: at('acts.jsonl'), STAND_IN_PERSON: at('person.txt') })
@@ -29,7 +29,7 @@ async function openRoom(host: Host, ...who: [name: string, agent: string][]) {
   }
 }
 
-describe('a room', { concurrency: true, timeout: 90_000 }, () => {
+describe('a room', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
   test('one hands work to another maker\'s agent, and what came of it is in the room', async (t) => {
     const at = place('room-hands'), host = await openHost(t, at, played(at)), room = await openRoom(host, ['Ann', 'claude'], ['Kai', 'codex'])
     // Somebody who is not there listens in.

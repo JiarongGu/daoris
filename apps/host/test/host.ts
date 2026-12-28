@@ -16,6 +16,10 @@ export const AGENTS = ['grok', 'opencode', 'codex', 'claude']
 /** One that never asks leave, and one that speaks as the first two do, have nothing to show in most of the tests. */
 const ALL = [...AGENTS, 'copilot', 'pi']
 
+/** How many tests of one file run side by side. `npm test` runs six files at a time, so there are some 16 hosts at once at the most, each with its agents and
+ *  programs. With all of them begun together there were 40 and more, and a host took longer to be ready than it is waited for. */
+export const AT_ONCE = 3
+
 export type Item = { sessionId: string; itemId: string; revision: number; body: Record<string, any> & { kind: string } }
 
 type At = (...path: string[]) => string
@@ -166,8 +170,11 @@ export async function openHost(test: TestContext, at: (...path: string[]) => str
     if (frame.error) throw new Error(`${method}: ${frame.error.message}\n${log}`)
     return frame.result
   }
+  // Why it ended is the last that it says, and is heard only after it has.
+  let ended = false
+  void closed.then(() => (ended = true))
   await until('the host to be ready', () => {
-    if (child.exitCode !== null) throw new Error(`the host exited with ${child.exitCode}\n${log}`)
+    if (ended) throw new Error(`the host exited with ${child.exitCode}\n${log}`)
     return ready
   })
   await call('orca.follow', { id: 'status', method: 'agentSession.subscribeStatus' })

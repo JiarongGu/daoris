@@ -1,27 +1,15 @@
-// Several accounts with one maker: signing in, their order, and work that goes on when one of them is used up.
+// Several accounts with one maker: signing in, their order, and what is given to whom. What happens once one is used up is in ./accounts-used-up.test.ts.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test, type TestContext } from 'node:test'
-import { addAccount as add, AGENTS, alive, elsewhere, limit, lines, makerOf, openHost, place, saved, until } from './host.ts'
+import { accountsOf, env, HOUR, MAKERS, ONE, TWO, type At, type Host } from './accounts.ts'
+import { AGENTS, AT_ONCE, addAccount as add, alive, elsewhere, limit, lines, makerOf, openHost, place, until } from './host.ts'
 
-const MAKERS = ['claude', 'codex']
-const ONE = 'one@example.invalid'
-const TWO = 'two@example.invalid'
 const THREE = 'three@example.invalid'
-const HOUR = 3_600_000
 
-type Host = Awaited<ReturnType<typeof openHost>>
-type At = ReturnType<typeof place>
-
-const env = (at: At) => ({ STAND_IN_PERSON: at('person.txt'), STAND_IN_LIMITS: at('limits.json'), STAND_IN_REPORT: at('report.json') })
-/** What a conversation that a limit stopped waits for. */
-const waitsFor = (host: Host) => [...host.statuses.values()].findLast(({ usageLimitContinue }) => usageLimitContinue)?.usageLimitContinue
-const accountsOf = async (host: Host, agent: string) =>
-  (await host.call('accounts.list')).find((maker: any) => maker.agent === agent).accounts.map(({ email, name, selected }: any) => [name ?? email, selected])
-
-describe('accounts are signed in to, named, put in order and taken out', { concurrency: true, timeout: 90_000 }, () => {
+describe('accounts are signed in to, named, put in order and taken out', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
   for (const agent of MAKERS) test(agent, async (t) => {
     const at = place(`accounts-${agent}`)
     limit(at, {})
@@ -52,7 +40,7 @@ describe('accounts are signed in to, named, put in order and taken out', { concu
   })
 })
 
-describe('a sign-in is gone through in the window', { concurrency: true, timeout: 90_000 }, () => {
+describe('a sign-in is gone through in the window', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
   /** A host whose stand-ins give a page and wait. It may be on the network of this computer, where their pages come back to. */
   const waitingAt = (name: string) => {
     const at = place(name)
@@ -88,7 +76,8 @@ describe('a sign-in is gone through in the window', { concurrency: true, timeout
       const { url, until: ends, way } = await signIn(host, agent, 'waiting')
       assert.equal(way, 'page')
       const minutes = (ends - Date.now()) / 60_000
-      assert.ok(minutes > 5 && (agent === 'claude' || minutes <= 10), `${minutes} minutes`)
+      // Ten and not the fifteen there are for a code. On Windows each process goes by a clock of its own, which can be a second or two off once the time was set.
+      assert.ok(minutes > 5 && (agent === 'claude' || Math.round(minutes) <= 10), `${minutes} minutes`)
       return url
     }
     for (const email of [ONE, TWO]) {
@@ -203,175 +192,177 @@ describe('a sign-in is gone through in the window', { concurrency: true, timeout
   })
 })
 
-test('two accounts of one person, and one that somebody else has signed in to, are told apart', { timeout: 90_000 }, async (t) => {
-  const at = place('same-person')
-  limit(at, {})
-  const host = await openHost(t, at, env(at))
-  const listed = async (agent: string) => (await makerOf(host, agent)).accounts.map(({ email, sameAs, was }: any) => [email, sameAs, was])
-  // Orca takes neither from Claude.
-  const claude = await add(host, at, 'claude', ONE)
-  const refused = async (agent: string, email: string, accountId?: string) => {
-    await assert.rejects(add(host, at, agent, email, accountId))
-    return (await makerOf(host, agent)).signIn.problem
-  }
-  assert.equal((await refused('claude', ONE)).kind, 'here')
-  const { kind, who } = await refused('claude', TWO, claude)
-  assert.deepEqual([kind, who, await listed('claude')], ['other', TWO, [[ONE, undefined, undefined]]])
+describe('each account stands for itself, and each agent has what is meant for it', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
+  test('two accounts of one person, and one that somebody else has signed in to, are told apart', { timeout: 90_000 }, async (t) => {
+    const at = place('same-person')
+    limit(at, {})
+    const host = await openHost(t, at, env(at))
+    const listed = async (agent: string) => (await makerOf(host, agent)).accounts.map(({ email, sameAs, was }: any) => [email, sameAs, was])
+    // Orca takes neither from Claude.
+    const claude = await add(host, at, 'claude', ONE)
+    const refused = async (agent: string, email: string, accountId?: string) => {
+      await assert.rejects(add(host, at, agent, email, accountId))
+      return (await makerOf(host, agent)).signIn.problem
+    }
+    assert.equal((await refused('claude', ONE)).kind, 'here')
+    const { kind, who } = await refused('claude', TWO, claude)
+    assert.deepEqual([kind, who, await listed('claude')], ['other', TWO, [[ONE, undefined, undefined]]])
 
-  const one = await add(host, at, 'codex', ONE)
-  const two = await add(host, at, 'codex', ONE)
-  assert.deepEqual(await listed('codex'), [[ONE, undefined, undefined], [ONE, one, undefined]])
-  await add(host, at, 'codex', TWO, two)
-  assert.deepEqual(await listed('codex'), [[ONE, undefined, undefined], [TWO, undefined, ONE]])
-  await host.close()
-})
-
-for (const agent of MAKERS) test(`${agent}: one that is kept out or taken out makes way for the one said to be next, and is not gone over to`, { timeout: 90_000 }, async (t) => {
-  const at = place(`kept-out-${agent}`)
-  limit(at, {})
-  const host = await openHost(t, at, env(at))
-  const [one, two, three, four] = [await add(host, at, agent, ONE), await add(host, at, agent, TWO), await add(host, at, agent, THREE), await add(host, at, agent, 'four@example.invalid')]
-  const stand = async () => (await makerOf(host, agent)).accounts.map(({ selected, off, next, usedUp }: any) => [selected && 'in use', off && 'off', next && 'next', usedUp && 'used up'].filter(Boolean).join(', '))
-  await host.call('accounts.enable', { agent, accountId: two, on: false })
-  const sessionId = await host.begin(agent)
-  limit(at, { [ONE]: Date.now() + HOUR })
-  await host.say(sessionId, JSON.stringify({ job: 'report' }))
-  for (const deadline = Date.now() + 60_000; (await stand())[2] !== 'in use'; await new Promise((next) => setTimeout(next, 100))) assert.ok(Date.now() < deadline, 'it goes on past that one')
-  assert.deepEqual(await stand(), ['used up', 'off', 'in use', 'next'])
-  await host.call('accounts.enable', { agent, accountId: three, on: false })
-  assert.deepEqual(await stand(), ['used up', 'off', 'off', 'in use'], 'not the first, which has nothing left')
-  await host.call('accounts.enable', { agent, accountId: four, on: false })
-  assert.deepEqual(await stand(), ['in use, used up', 'off', 'off', 'off'], 'unless there is no other')
-  await assert.rejects(host.call('accounts.enable', { agent, accountId: one, on: false }), /can take over/)
-  await host.call('accounts.enable', { agent, accountId: three, on: true })
-  await host.call('accounts.remove', { agent, accountId: one })
-  assert.deepEqual(await stand(), ['off', 'in use', 'off'])
-  for (const accountId of [two, four]) await host.call('accounts.enable', { agent, accountId, on: true })
-  await Promise.all([three, four].map((accountId) => host.call('accounts.enable', { agent, accountId, on: false })))
-  assert.deepEqual(await stand(), ['in use', 'off', 'off'], 'nor to one that is kept out at the same moment')
-  await host.close()
-})
-
-test('only what was done in Daoris is counted, and each reply is told with what gave it', { timeout: 90_000 }, async (t) => {
-  const at = place('usage')
-  limit(at, {})
-  // As a power cut leaves a file that was being written.
-  mkdirSync(at('data', 'state'), { recursive: true })
-  writeFileSync(at('data', 'state', 'efforts.json'), Buffer.alloc(40))
-  const host = await openHost(t, at, { ...env(at), ...elsewhere(at) })
-  assert.deepEqual((await host.call('usage.read', { range: 'all' })).makers.map(({ days, models, error }: any) => [days, models, error]), [[[], [], null], [[], [], null]], "the person's own is not Daoris's")
-  const replies = [], conversations: Record<string, string> = {}
-  for (const agent of MAKERS) {
-    await add(host, at, agent, ONE)
-    const sessionId = (conversations[agent] = await host.begin(agent, undefined, { effort: 'high' }))
-    await host.say(sessionId, JSON.stringify({ job: 'report' }))
-    await until('the job to be done', () => existsSync(at('workspace', 'job.txt')) && readFileSync(at('workspace', 'job.txt'), 'utf8').includes('finished') && host.statuses.get(sessionId)?.status === 'idle')
-    rmSync(at('workspace', 'job.txt'))
-    replies.push(...(await host.call('talk.spent', { sessionId })).replies.map(({ at: _, ...reply }: any) => reply))
-  }
-  assert.deepEqual(replies, [{ agent: 'claude', model: 'stand-in', input: 1, cached: 0, output: 1, effort: 'high' }, { agent: 'codex', model: 'stand-in', input: 60, cached: 40, output: 20, effort: 'high' }])
-  const { makers } = await host.call('usage.read', { range: 'all', again: true })
-  assert.deepEqual(makers.map(({ models, cost, isPart }: any) => [models, cost, isPart]), [
-    [[{ model: 'stand-in', cost: null, input: 1, cached: 0, output: 1 }], null, true], [[{ model: 'stand-in', cost: null, input: 60, cached: 40, output: 20 }], null, true]
-  ], 'a model without a price has no cost, and not none')
-
-  // Also once the account is gone that a conversation was begun with.
-  for (const [agent, sessionId] of Object.entries(conversations)) {
-    const { accounts: [{ accountId }] } = await makerOf(host, agent)
-    await add(host, at, agent, TWO)
-    await host.call('accounts.remove', { agent, accountId })
-    assert.equal((await host.call('talk.spent', { sessionId })).replies.length, 1, agent)
-  }
-  await host.close()
-})
-
-// Claude's are read from its own server, which no test reaches.
-test('what is left of each account of Codex, and when it has room again, is said', { timeout: 60_000 }, async (t) => {
-  const at = place('limits')
-  limit(at, {})
-  const host = await openHost(t, at, env(at))
-  await add(host, at, 'codex', ONE)
-  await add(host, at, 'codex', TWO)
-  const until1 = Date.now() + 10_000
-  limit(at, { [TWO]: until1 })
-  await host.call('accounts.subscribe')
-  await host.call('accounts.refresh')
-  const said = await until('both to be read', () => {
-    const accounts = host.accounts.at(-1)?.find((maker: any) => maker.agent === 'codex').accounts
-    return accounts?.every(({ limits }: any) => limits?.status === 'ok') && accounts
+    const one = await add(host, at, 'codex', ONE)
+    const two = await add(host, at, 'codex', ONE)
+    assert.deepEqual(await listed('codex'), [[ONE, undefined, undefined], [ONE, one, undefined]])
+    await add(host, at, 'codex', TWO, two)
+    assert.deepEqual(await listed('codex'), [[ONE, undefined, undefined], [TWO, undefined, ONE]])
+    await host.close()
   })
-  assert.deepEqual(said.map(({ email, usedUp, limits }: any) => [email, limits.session.usedPercent, usedUp?.until ?? null]), [
-    [ONE, 20, null],
-    [TWO, 100, Math.ceil(until1 / 1000) * 1000]
-  ])
-  await until('it to be said once it has', () => !host.accounts.at(-1).find((maker: any) => maker.agent === 'codex').accounts[1].usedUp)
-  assert.ok(Date.now() >= until1)
-  await host.close()
+
+  for (const agent of MAKERS) test(`${agent}: one that is kept out or taken out makes way for the one said to be next, and is not gone over to`, { timeout: 90_000 }, async (t) => {
+    const at = place(`kept-out-${agent}`)
+    limit(at, {})
+    const host = await openHost(t, at, env(at))
+    const [one, two, three, four] = [await add(host, at, agent, ONE), await add(host, at, agent, TWO), await add(host, at, agent, THREE), await add(host, at, agent, 'four@example.invalid')]
+    const stand = async () => (await makerOf(host, agent)).accounts.map(({ selected, off, next, usedUp }: any) => [selected && 'in use', off && 'off', next && 'next', usedUp && 'used up'].filter(Boolean).join(', '))
+    await host.call('accounts.enable', { agent, accountId: two, on: false })
+    const sessionId = await host.begin(agent)
+    limit(at, { [ONE]: Date.now() + HOUR })
+    await host.say(sessionId, JSON.stringify({ job: 'report' }))
+    for (const deadline = Date.now() + 60_000; (await stand())[2] !== 'in use'; await new Promise((next) => setTimeout(next, 100))) assert.ok(Date.now() < deadline, 'it goes on past that one')
+    assert.deepEqual(await stand(), ['used up', 'off', 'in use', 'next'])
+    await host.call('accounts.enable', { agent, accountId: three, on: false })
+    assert.deepEqual(await stand(), ['used up', 'off', 'off', 'in use'], 'not the first, which has nothing left')
+    await host.call('accounts.enable', { agent, accountId: four, on: false })
+    assert.deepEqual(await stand(), ['in use, used up', 'off', 'off', 'off'], 'unless there is no other')
+    await assert.rejects(host.call('accounts.enable', { agent, accountId: one, on: false }), /can take over/)
+    await host.call('accounts.enable', { agent, accountId: three, on: true })
+    await host.call('accounts.remove', { agent, accountId: one })
+    assert.deepEqual(await stand(), ['off', 'in use', 'off'])
+    for (const accountId of [two, four]) await host.call('accounts.enable', { agent, accountId, on: true })
+    await Promise.all([three, four].map((accountId) => host.call('accounts.enable', { agent, accountId, on: false })))
+    assert.deepEqual(await stand(), ['in use', 'off', 'off'], 'nor to one that is kept out at the same moment')
+    await host.close()
+  })
+
+  test('only what was done in Daoris is counted, and each reply is told with what gave it', { timeout: 90_000 }, async (t) => {
+    const at = place('usage')
+    limit(at, {})
+    // As a power cut leaves a file that was being written.
+    mkdirSync(at('data', 'state'), { recursive: true })
+    writeFileSync(at('data', 'state', 'efforts.json'), Buffer.alloc(40))
+    const host = await openHost(t, at, { ...env(at), ...elsewhere(at) })
+    assert.deepEqual((await host.call('usage.read', { range: 'all' })).makers.map(({ days, models, error }: any) => [days, models, error]), [[[], [], null], [[], [], null]], "the person's own is not Daoris's")
+    const replies = [], conversations: Record<string, string> = {}
+    for (const agent of MAKERS) {
+      await add(host, at, agent, ONE)
+      const sessionId = (conversations[agent] = await host.begin(agent, undefined, { effort: 'high' }))
+      await host.say(sessionId, JSON.stringify({ job: 'report' }))
+      await until('the job to be done', () => existsSync(at('workspace', 'job.txt')) && readFileSync(at('workspace', 'job.txt'), 'utf8').includes('finished') && host.statuses.get(sessionId)?.status === 'idle')
+      rmSync(at('workspace', 'job.txt'))
+      replies.push(...(await host.call('talk.spent', { sessionId })).replies.map(({ at: _, ...reply }: any) => reply))
+    }
+    assert.deepEqual(replies, [{ agent: 'claude', model: 'stand-in', input: 1, cached: 0, output: 1, effort: 'high' }, { agent: 'codex', model: 'stand-in', input: 60, cached: 40, output: 20, effort: 'high' }])
+    const { makers } = await host.call('usage.read', { range: 'all', again: true })
+    assert.deepEqual(makers.map(({ models, cost, isPart }: any) => [models, cost, isPart]), [
+      [[{ model: 'stand-in', cost: null, input: 1, cached: 0, output: 1 }], null, true], [[{ model: 'stand-in', cost: null, input: 60, cached: 40, output: 20 }], null, true]
+    ], 'a model without a price has no cost, and not none')
+
+    // Also once the account is gone that a conversation was begun with.
+    for (const [agent, sessionId] of Object.entries(conversations)) {
+      const { accounts: [{ accountId }] } = await makerOf(host, agent)
+      await add(host, at, agent, TWO)
+      await host.call('accounts.remove', { agent, accountId })
+      assert.equal((await host.call('talk.spent', { sessionId })).replies.length, 1, agent)
+    }
+    await host.close()
+  })
+
+  // Claude's are read from its own server, which no test reaches.
+  test('what is left of each account of Codex, and when it has room again, is said', { timeout: 60_000 }, async (t) => {
+    const at = place('limits')
+    limit(at, {})
+    const host = await openHost(t, at, env(at))
+    await add(host, at, 'codex', ONE)
+    await add(host, at, 'codex', TWO)
+    const until1 = Date.now() + 10_000
+    limit(at, { [TWO]: until1 })
+    await host.call('accounts.subscribe')
+    await host.call('accounts.refresh')
+    const said = await until('both to be read', () => {
+      const accounts = host.accounts.at(-1)?.find((maker: any) => maker.agent === 'codex').accounts
+      return accounts?.every(({ limits }: any) => limits?.status === 'ok') && accounts
+    })
+    assert.deepEqual(said.map(({ email, usedUp, limits }: any) => [email, limits.session.usedPercent, usedUp?.until ?? null]), [
+      [ONE, 20, null],
+      [TWO, 100, Math.ceil(until1 / 1000) * 1000]
+    ])
+    await until('it to be said once it has', () => !host.accounts.at(-1).find((maker: any) => maker.agent === 'codex').accounts[1].usedUp)
+    assert.ok(Date.now() >= until1)
+    await host.close()
+  })
+
+  test('what is used up can be had back at once, as often as its maker gives it and by the account in use alone', { timeout: 60_000 }, async (t) => {
+    const at = place('reset'), one = { [ONE]: Date.now() + HOUR, [`${ONE} has`]: 1, [`${TWO} has`]: 1 }
+    limit(at, {})
+    const host = await openHost(t, at, env(at)), agent = 'codex'
+    const accountId = await add(host, at, agent, ONE)
+    await add(host, at, agent, TWO)
+    await host.call('accounts.enable', { agent, accountId: (await makerOf(host, agent)).accounts[1].accountId, on: false })
+    limit(at, one)
+    const { accounts } = (await host.call('accounts.refresh')).find((maker: any) => maker.agent === agent)
+    assert.deepEqual(accounts.map(({ resets, limits }: any) => [resets.map(({ left }: any) => left), limits.session.usedPercent]), [[[1], 100], [[], 20]])
+    assert.deepEqual(await host.call('accounts.reset', { agent, accountId, id: 'codex' }), { outcome: 'reset' })
+    const [now] = (await makerOf(host, agent)).accounts
+    assert.deepEqual([now.limits.session.usedPercent, now.resets, now.usedUp], [20, [], undefined])
+    assert.deepEqual(await host.call('accounts.reset', { agent, accountId, id: 'codex' }), { outcome: 'noCredit' })
+    await host.close()
+  })
+
+  test('a proxy is given to a sign-in and to every agent, and one that is none is not taken', { timeout: 60_000 }, async (t) => {
+    const at = place('proxy'), proxy = 'http://127.0.0.1:9'
+    const host = await openHost(t, at, { ...env(at), STAND_IN_LIMITS: '' })
+    await assert.rejects(host.call('settings.change', { proxy: 'nowhere' }), /valid proxy URL/)
+    await host.call('settings.change', { proxy })
+    assert.equal((await host.call('settings.read')).proxy, proxy)
+    for (const agent of MAKERS) await add(host, at, agent, ONE)
+    for (const agent of AGENTS) await host.say(await host.begin(agent), JSON.stringify({ writes: {} }))
+    const told = await until('all of them to be told', () => { const all = lines(at('report.json')), told = all.filter(({ heard }) => heard.length); return told.length >= AGENTS.length && all })
+    assert.deepEqual(told.filter((one) => one.proxy !== proxy), [])
+    // What is run in a command line of the person's has it as well.
+    for (const [agent, what] of [['claude', 'install'], ['grok', 'signIn']]) assert.equal((await host.call('makers.command', { agent, what })).env.HTTPS_PROXY, proxy, what)
+    await host.close()
+  })
+
+  test('a maker\'s program is started with what the person says besides, also after a start, and not with what cannot be read', { timeout: 60_000 }, async (t) => {
+    const at = place('started-with'), begun = async (host: Awaited<ReturnType<typeof openHost>>, agent: string) => {
+      const before = lines(at('report.json')).length
+      await host.say(await host.begin(agent), JSON.stringify({ writes: {} }))
+      return until(`${agent} to be told`, () => lines(at('report.json')).slice(before).find(({ heard }) => heard.length))
+    }
+    const host = await openHost(t, at, { ...env(at), XAI_API_KEY: 'the computer\'s', STAND_IN_LIMITS: '' }), of = async (one: typeof host, name: string) => (await one.call('makers.list')).find(({ agent }: { agent: string }) => agent === name)!
+    await add(host, at, 'claude', ONE)
+    await host.call('makers.change', { agent: 'claude', args: ' --add-dir "D:/our photos" ', env: { MY_NOTE: 'planted' } })
+    await assert.rejects(host.call('makers.change', { agent: 'claude', args: '--add-dir "D:/our' }), /invalid/)
+    const { args, planted, draws } = await begun(host, 'claude')
+    assert.ok(existsSync(draws), 'where it can put a page that stands in its answer')
+    assert.match(JSON.stringify(args), /--add-dir[^-]*D:\/our photos/)
+    assert.deepEqual(planted, ['MY_NOTE'])
+    assert.deepEqual((await begun(host, 'grok')).planted, [], 'it is no other maker\'s')
+    // A key that the person writes down is meant, whatever the computer has.
+    await host.call('makers.change', { agent: 'grok', env: { XAI_API_KEY: 'planted' } })
+    assert.deepEqual((await begun(host, 'grok')).planted, ['XAI_API_KEY'])
+    await host.close()
+
+    const again = await openHost(t, at, { ...env(at), STAND_IN_LIMITS: '' })
+    assert.deepEqual([(await of(again, 'claude')).args, (await begun(again, 'claude')).planted], ['--add-dir "D:/our photos"', ['MY_NOTE']])
+    await again.call('makers.change', { agent: 'claude', args: '', env: {} })
+    await again.call('settings.change', { visuals: false })
+    const { args: none, planted: nothing, draws: nowhere } = await begun(again, 'claude')
+    assert.equal(nowhere, undefined)
+    assert.deepEqual([JSON.stringify(none).includes('our photos'), nothing, (await of(again, 'claude')).args], [false, [], undefined])
+    await again.close()
+  })
 })
 
-test('what is used up can be had back at once, as often as its maker gives it and by the account in use alone', { timeout: 60_000 }, async (t) => {
-  const at = place('reset'), one = { [ONE]: Date.now() + HOUR, [`${ONE} has`]: 1, [`${TWO} has`]: 1 }
-  limit(at, {})
-  const host = await openHost(t, at, env(at)), agent = 'codex'
-  const accountId = await add(host, at, agent, ONE)
-  await add(host, at, agent, TWO)
-  await host.call('accounts.enable', { agent, accountId: (await makerOf(host, agent)).accounts[1].accountId, on: false })
-  limit(at, one)
-  const { accounts } = (await host.call('accounts.refresh')).find((maker: any) => maker.agent === agent)
-  assert.deepEqual(accounts.map(({ resets, limits }: any) => [resets.map(({ left }: any) => left), limits.session.usedPercent]), [[[1], 100], [[], 20]])
-  assert.deepEqual(await host.call('accounts.reset', { agent, accountId, id: 'codex' }), { outcome: 'reset' })
-  const [now] = (await makerOf(host, agent)).accounts
-  assert.deepEqual([now.limits.session.usedPercent, now.resets, now.usedUp], [20, [], undefined])
-  assert.deepEqual(await host.call('accounts.reset', { agent, accountId, id: 'codex' }), { outcome: 'noCredit' })
-  await host.close()
-})
-
-test('a proxy is given to a sign-in and to every agent, and one that is none is not taken', { timeout: 60_000 }, async (t) => {
-  const at = place('proxy'), proxy = 'http://127.0.0.1:9'
-  const host = await openHost(t, at, { ...env(at), STAND_IN_LIMITS: '' })
-  await assert.rejects(host.call('settings.change', { proxy: 'nowhere' }), /valid proxy URL/)
-  await host.call('settings.change', { proxy })
-  assert.equal((await host.call('settings.read')).proxy, proxy)
-  for (const agent of MAKERS) await add(host, at, agent, ONE)
-  for (const agent of AGENTS) await host.say(await host.begin(agent), JSON.stringify({ writes: {} }))
-  const told = await until('all of them to be told', () => { const all = lines(at('report.json')), told = all.filter(({ heard }) => heard.length); return told.length >= AGENTS.length && all })
-  assert.deepEqual(told.filter((one) => one.proxy !== proxy), [])
-  // What is run in a command line of the person's has it as well.
-  for (const [agent, what] of [['claude', 'install'], ['grok', 'signIn']]) assert.equal((await host.call('makers.command', { agent, what })).env.HTTPS_PROXY, proxy, what)
-  await host.close()
-})
-
-test('a maker\'s program is started with what the person says besides, also after a start, and not with what cannot be read', { timeout: 60_000 }, async (t) => {
-  const at = place('started-with'), begun = async (host: Awaited<ReturnType<typeof openHost>>, agent: string) => {
-    const before = lines(at('report.json')).length
-    await host.say(await host.begin(agent), JSON.stringify({ writes: {} }))
-    return until(`${agent} to be told`, () => lines(at('report.json')).slice(before).find(({ heard }) => heard.length))
-  }
-  const host = await openHost(t, at, { ...env(at), XAI_API_KEY: 'the computer\'s', STAND_IN_LIMITS: '' }), of = async (one: typeof host, name: string) => (await one.call('makers.list')).find(({ agent }: { agent: string }) => agent === name)!
-  await add(host, at, 'claude', ONE)
-  await host.call('makers.change', { agent: 'claude', args: ' --add-dir "D:/our photos" ', env: { MY_NOTE: 'planted' } })
-  await assert.rejects(host.call('makers.change', { agent: 'claude', args: '--add-dir "D:/our' }), /invalid/)
-  const { args, planted, draws } = await begun(host, 'claude')
-  assert.ok(existsSync(draws), 'where it can put a page that stands in its answer')
-  assert.match(JSON.stringify(args), /--add-dir[^-]*D:\/our photos/)
-  assert.deepEqual(planted, ['MY_NOTE'])
-  assert.deepEqual((await begun(host, 'grok')).planted, [], 'it is no other maker\'s')
-  // A key that the person writes down is meant, whatever the computer has.
-  await host.call('makers.change', { agent: 'grok', env: { XAI_API_KEY: 'planted' } })
-  assert.deepEqual((await begun(host, 'grok')).planted, ['XAI_API_KEY'])
-  await host.close()
-
-  const again = await openHost(t, at, { ...env(at), STAND_IN_LIMITS: '' })
-  assert.deepEqual([(await of(again, 'claude')).args, (await begun(again, 'claude')).planted], ['--add-dir "D:/our photos"', ['MY_NOTE']])
-  await again.call('makers.change', { agent: 'claude', args: '', env: {} })
-  await again.call('settings.change', { visuals: false })
-  const { args: none, planted: nothing, draws: nowhere } = await begun(again, 'claude')
-  assert.equal(nowhere, undefined)
-  assert.deepEqual([JSON.stringify(none).includes('our photos'), nothing, (await of(again, 'claude')).args], [false, [], undefined])
-  await again.close()
-})
-
-describe('nothing signs an agent in but what was chosen', { concurrency: true, timeout: 90_000 }, () => {
+describe('nothing signs an agent in but what was chosen', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
   const plant = (...names: string[]) => Object.fromEntries(names.map((name) => [name, 'planted']))
   const KEYS = plant('ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'XAI_API_KEY')
   /** Says something in a conversation and returns what the agent was then started as. */
@@ -436,90 +427,5 @@ describe('nothing signs an agent in but what was chosen', { concurrency: true, t
     await assert.rejects(openHost(t, at), /host\.json says command, which the host does not know/)
     say({ computerSignIn: ['grok', 'codex'] })
     await assert.rejects(openHost(t, at), /codex cannot use the sign-in this computer has[^]*accounts\.add/)
-  })
-})
-
-describe('work goes on when an account is used up', { concurrency: true, timeout: 120_000 }, () => {
-  /** A host with both accounts, and a conversation in it that was given a job. */
-  async function begin(t: TestContext, name: string, agent: string, limits: () => Record<string, number>) {
-    const at = place(`${name}-${agent}`)
-    limit(at, {})
-    const host = await openHost(t, at, env(at))
-    const one = await add(host, at, agent, ONE)
-    const two = await add(host, at, agent, TWO)
-    const sessionId = await host.begin(agent)
-    limit(at, limits())
-    await host.say(sessionId, JSON.stringify({ job: 'report' }))
-    return { at, host, one, two, sessionId }
-  }
-  const job = (at: At) => existsSync(at('workspace', 'job.txt')) && readFileSync(at('workspace', 'job.txt'), 'utf8')
-  const DONE = 'began report\nfinished report\n'
-  /** What the agent that finished the job was started as and told. */
-  function finishedBy(at: At) {
-    const { email, resumed, heard } = lines(at('report.json')).findLast(({ heard }) => heard.length)
-    assert.equal(resumed, true, 'the same conversation is taken up')
-    assert.ok(!JSON.stringify(heard).includes('report'), 'it is not told again what to do')
-    return email
-  }
-
-  for (const agent of MAKERS) test(`${agent}: on the next one, in the same conversation`, async (t) => {
-    const { at, host } = await begin(t, 'next-account', agent, () => ({ [ONE]: Date.now() + HOUR }))
-    await until('the job to be finished', () => job(at) === DONE, 60_000)
-    assert.equal(finishedBy(at), TWO)
-    assert.deepEqual(await accountsOf(host, agent), [[ONE, false], [TWO, true]])
-    await host.close()
-  })
-
-  for (const agent of MAKERS) test(`${agent}: on a new one, once the person signs in to it`, async (t) => {
-    const at = place(`new-account-${agent}`)
-    limit(at, {})
-    const host = await openHost(t, at, env(at))
-    await add(host, at, agent, ONE)
-    const sessionId = await host.begin(agent)
-    limit(at, { [ONE]: Date.now() + HOUR })
-    await host.say(sessionId, JSON.stringify({ job: 'report' }))
-    await until('it to wait', () => waitsFor(host), 30_000)
-    await add(host, at, agent, TWO)
-    await until('the job to be finished', () => job(at) === DONE, 40_000)
-    assert.equal(finishedBy(at), TWO)
-    await host.close()
-  })
-
-  for (const agent of MAKERS) test(`${agent}: on the one the person chooses`, async (t) => {
-    const { at, host, one } = await begin(t, 'chosen-account', agent, () => ({ [ONE]: Date.now() + HOUR, [TWO]: Date.now() + HOUR }))
-    await until('both to be used up', () => lines(at('report.json')).some(({ email }) => email === TWO) && waitsFor(host), 30_000)
-    // They bought more on the first, which nobody told Daoris.
-    limit(at, { [TWO]: Date.now() + HOUR })
-    await host.call('accounts.select', { agent, accountId: one })
-    await until('the job to be finished', () => job(at) === DONE, 40_000)
-    assert.equal(finishedBy(at), ONE)
-    await host.close()
-  })
-
-  for (const agent of MAKERS) test(`${agent}: when one has room again, though the host was killed meanwhile`, async (t) => {
-    let free = 0
-    const { at, host, sessionId } = await begin(t, 'no-account', agent, () => ({ [ONE]: (free = Date.now() + 30_000), [TWO]: free + HOUR }))
-    const waits = await until('it to be said what is waited for', () => waitsFor(host), 30_000)
-    assert.equal(waits.state, 'scheduled')
-    await saved()
-    await host.kill()
-    assert.equal(job(at), 'began report\n')
-
-    const second = await openHost(t, at, env(at))
-    const state = (wanted: string) =>
-      until(`it to be ${wanted}`, () => {
-        const now = second.statuses.get(sessionId)?.usageLimitContinue
-        return now?.state === wanted && now
-      })
-    const { turnItemId, resetsAt } = await state('scheduled')
-    await second.orca('agentSession.cancelUsageLimitContinue', { sessionId, turnItemId, resetsAt })
-    await state('cancelled')
-    await second.orca('agentSession.resumeUsageLimitContinue', { sessionId, turnItemId, resetsAt })
-    await state('scheduled')
-    // Up to 40 seconds after there is room.
-    await until('the job to be finished', () => job(at) === DONE, 75_000)
-    assert.ok(Date.now() >= free, 'not before there is room')
-    finishedBy(at)
-    await second.close()
   })
 })

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
-import { lines, openHost, place, until } from './host.ts'
+import { AT_ONCE, lines, openHost, place, until } from './host.ts'
 
 const played = (at: (...path: string[]) => string) => ({ STAND_IN_SCRIPT: join(import.meta.dirname, 'acts.mjs'), STAND_IN_LOG: at('acts.jsonl') })
 type Host = Awaited<ReturnType<typeof openHost>>
@@ -15,7 +15,7 @@ async function begun(host: Host, botId: string, prompt: string, runsIn: 'chat' |
   return { automation, run, last, stop: () => host.call('time.stop', { automation, run }) }
 }
 
-describe('what is done at its time', { concurrency: true, timeout: 90_000 }, () => {
+describe('what is done at its time', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
   test('one that waits behind the person\'s words is taken back, and one that has its turn is stopped, and nothing else there', async (t) => {
     const at = place('time-stop'), host = await openHost(t, at, played(at)), { id } = await host.call('companion.add', { name: 'Ann', maker: 'claude' }), { sessionId: chat } = await host.orca('bots.chat.open', { botId: id })
     const heard = (text: string) => lines(at('acts.jsonl')).some((one) => one.heard?.includes(text)), working = () => host.statuses.get(chat).status === 'working'

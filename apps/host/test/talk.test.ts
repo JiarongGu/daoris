@@ -5,13 +5,13 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
-import { alive, lines, openHost, place, textOf, until } from './host.ts'
+import { AT_ONCE, alive, lines, openHost, place, textOf, until } from './host.ts'
 
 const played = (at: (...path: string[]) => string) => ({ STAND_IN_SCRIPT: join(import.meta.dirname, 'acts.mjs'), STAND_IN_LOG: at('acts.jsonl') })
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=Somebody', '-c', 'user.email=somebody@example.invalid', ...args], { cwd, encoding: 'utf8', windowsHide: true })
 const said = (host: Awaited<ReturnType<typeof openHost>>, sessionId: string, text: string) => until(`"${text}"`, () => host.find('message', (item) => item.sessionId === sessionId && item.body.role === 'assistant' && textOf(item).includes(text)))
 
-describe('a conversation begins at once, wherever it is to be', { concurrency: true, timeout: 90_000 }, () => {
+describe('a conversation begins at once, wherever it is to be', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
   test('in a folder that is no repository, and it is told to write over nothing', async (t) => {
     const at = place('talk-folder')
     mkdirSync(at('pictures'))

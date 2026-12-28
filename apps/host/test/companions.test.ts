@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
-import { lines, openHost, place, textOf, until } from './host.ts'
+import { AT_ONCE, lines, openHost, place, textOf, until } from './host.ts'
 
 type Host = Awaited<ReturnType<typeof openHost>>
 const played = (at: (...path: string[]) => string, more: Record<string, string> = {}) => ({ STAND_IN_SCRIPT: join(import.meta.dirname, 'acts.mjs'), STAND_IN_LOG: at('acts.jsonl'), ...more })
@@ -19,7 +19,7 @@ async function open(host: Host, botId: string): Promise<string> {
   return sessionId
 }
 
-describe('a companion', { concurrency: true, timeout: 90_000 }, () => {
+describe('a companion', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
   test('still knows it after a start and with another maker\'s model, also what has left the page', async (t) => {
     const at = place('companion-knows'), host = await openHost(t, at, played(at))
     const { bot } = await host.orca('bots.create', { name: 'Ann', agent: 'claude', takingOver: true })

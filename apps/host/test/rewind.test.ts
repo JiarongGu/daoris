@@ -57,7 +57,7 @@ describe('going back to before a turn, and then deleting it all', { concurrency:
     assert.equal(read('notes.txt'), 'the person went on and on')
 
     const { seen } = await host.call('talk.rewindCheckpoint', { sessionId, itemId: second })
-    assert.equal((await host.call('talk.rewind', { sessionId, itemId: second, restoreFiles: true, seen })).filesRestored, true)
+    assert.equal((await host.call('talk.rewind', { sessionId, itemId: second, restoreFiles: true, seen })).filesRestored, true, host.log())
     assert.deepEqual([read('a.txt'), read('b.txt'), read('notes.txt')], ['one', false, 'the person wrote this'])
     await until('the later messages to be gone', () => said().length === 1)
     const points = () => git('for-each-ref', '--format=%(refname)', 'refs/orca').split('\n').filter(Boolean)

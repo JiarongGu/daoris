@@ -10,7 +10,7 @@
   "scripts": {
     "build": "node build.ts",
     "typecheck": "tsc",
-    "test": "npm run build && node --test \"test/*.test.ts\""
+    "test": "npm run build && node --test --test-concurrency=6 \"test/*.test.ts\""
   },
   "devDependencies": {
     "@daoris/character": "file:../../packages/character",

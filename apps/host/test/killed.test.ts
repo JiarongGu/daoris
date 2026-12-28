@@ -1,11 +1,20 @@
 // The host ended without warning, and one folder never served by two.
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { describe, test } from 'node:test'
+import { describe, test, type TestContext } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
-import { addAccount, AGENTS, alive, lines, openHost, place, textOf, until } from './host.ts'
+import { AGENTS, AT_ONCE, addAccount, alive, lines, openHost, place, textOf, until } from './host.ts'
 
-describe('a host killed while an agent waits for an answer', { concurrency: true, timeout: 60_000 }, () => {
+/** Says whether these are gone, and has none outlive the test. Each is struck off once it was seen to be gone: seconds later Windows gives its number to
+ *  whatever starts next, such as the host of another test, and that is not to be ended. */
+function goneBy(t: TestContext, ...pids: number[]): () => boolean {
+  let left = pids
+  const areGone = () => !(left = left.filter(alive)).length
+  t.after(() => areGone() || left.forEach((pid) => process.kill(pid)))
+  return areGone
+}
+
+describe('a host killed while an agent waits for an answer', { concurrency: AT_ONCE, timeout: 60_000 }, () => {
   for (const agent of AGENTS) test(`${agent}: leaves no program, and says where it stopped without doing it again`, async (t) => {
     const at = place(`killed-${agent}`)
     const env = (run: string) => ({ STAND_IN_REPORT: at(`${run}.json`), STAND_IN_STAYS: 'yes' })
@@ -15,10 +24,10 @@ describe('a host killed while an agent waits for an answer', { concurrency: true
     await first.say(sessionId, 'hello')
     await until('its question', () => first.find('approval'))
     const { pid, started } = lines(at('first.json')).at(-1)
-    t.after(() => [pid, started].filter(alive).forEach((left) => process.kill(left)))
     assert.deepEqual([pid, started].map(alive), [true, true])
+    const areGone = goneBy(t, pid, started)
     await first.kill()
-    await until('the agent and what it started to be gone', () => ![pid, started].some(alive), 5_000)
+    await until('the agent and what it started to be gone', areGone, 5_000)
 
     const second = await openHost(t, at, env('second'))
     await second.follow(sessionId)
@@ -66,9 +75,9 @@ test('a program that neither answers nor ends does not hold up the host', { time
   writeFileSync(at('programs', 'codex.cmd'), `@"${process.execPath}" -e "${code}"\r\n`)
   host.call('accounts.refresh').catch(() => {})
   const pid = await until('the limits to be asked for', () => existsSync(at('pid.txt')) && Number(readFileSync(at('pid.txt'), 'utf8')))
-  t.after(() => alive(pid) && process.kill(pid))
+  const isGone = goneBy(t, pid)
   assert.deepEqual(await host.close(), [])
-  assert.equal(alive(pid), false)
+  assert.ok(isGone())
 })
 
 test('a thread that does not end is not waited for once all is kept, and the host says which it was', { timeout: 60_000 }, async (t) => {
