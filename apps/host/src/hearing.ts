@@ -50,9 +50,10 @@ export function openHearing({ memories, orca, workOf, workAt, answered }: Parts)
       for (const { id, author, text, createdAt, turns, serves, automationRun, memorySource, command } of messages) {
         there.push(id)
         if (!command && text.trim() && !(author.kind === 'owner' && (automationRun || memorySource))) lines.push({ id, at: createdAt, by: author.kind === 'owner' ? 'person' : whoIs(author.id, author.name), text })
-        for (const { operationId, botId, botName, sessionId, reply, outcome = 'success', error, endedAt = createdAt } of turns) {
+        for (const { operationId, botId, botName, sessionId, reply, outcome = 'success', error, revoked, placed, endedAt = createdAt } of turns) {
           const line = `turn/${operationId}`
-          if (reply === undefined && !error && edgeOf(sessionId).startsWith('open')) open = Math.min(open ?? createdAt, createdAt)
+          // Orca saves how a turn ended a moment after the conversation is at rest, and until then it is not over. Of those from before it did, the conversation tells.
+          if (reply === undefined && !error && !revoked && (placed || edgeOf(sessionId).startsWith('open'))) open = Math.min(open ?? createdAt, createdAt)
           // One that was broken off was not said to its end.
           if (!reply || error || outcome !== 'success') continue
           there.push(line)

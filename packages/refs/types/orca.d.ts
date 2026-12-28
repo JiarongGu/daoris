@@ -568,7 +568,7 @@ export type Review = { provider: string; number: number; title: string; url: str
 export type Cleanup = { runs: { startedAt: number; rows: { outcome: string; displayName?: string; repoId?: string }[] }[] }
 
 /** One turn that somebody took in a room. Without `reply` it is still at it, and with null it ended without a word. */
-export type RoomTurn = { operationId: string; botId: string; botName: string; agent: string; sessionId: string; error?: string; reply?: string | null; outcome?: string; durationMs?: number; endedAt?: number; answer?: string; continuedBy?: string; openerKeepsTurn?: true; mailbox?: true; placed?: true; workerDispatchIds?: string[] }
+export type RoomTurn = { operationId: string; botId: string; botName: string; agent: string; sessionId: string; error?: string; reply?: string | null; outcome?: string; durationMs?: number; endedAt?: number; answer?: string; continuedBy?: string; openerKeepsTurn?: true; mailbox?: true; placed?: true; revoked?: true; workerDispatchIds?: string[] }
 /** One line in a room: the person's, or a member's that woke others. */
 export type RoomMessage = { id: string; groupId: string; sequence: number; author: { kind: 'owner' } | { kind: 'bot'; id: string; name: string }; text: string; images?: { path: string; name: string }[]; createdAt: number; /** Each of these is there where the words are not the person's own, or are none to anybody. */ automationRun?: object; memorySource?: string; command?: object; mentioned?: true; requester?: { id: string; name: string; told?: true }; answeredBy?: { id: string; name: string }; turns: RoomTurn[]
   /** A late answer can stand on its own line, with a reference to the request. */
