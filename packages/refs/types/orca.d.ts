@@ -413,19 +413,16 @@ export declare function parseBotMemoryFacts(text: string): { line: number; text:
 export declare function botMemoryChange(before: string, after: string): MemoryChange
 /** Who changed what is remembered, and in which conversation where that was the bot itself. That is empty where Orca cannot tell which one it was. `source` is who had
  *  a part in it beside the person, in any conversation that was at work just then. */
-export type MemoryAuthor = { kind: 'chat' | 'kept' | 'owner' | 'bot' | 'undo' | 'tidy-up'; sessionId?: string; source?: string | null }
+export type MemoryAuthor = { kind: 'chat' | 'kept' | 'owner' | 'bot' | 'undo'; sessionId?: string; source?: string | null }
 export declare function setMemoryHears(hears: (botId: string, by: MemoryAuthor, change: MemoryChange) => void): void
 /** Lines of the page that came, and those that went, each with the one it stood after. */
 export type MemoryChange = { added: PageLine[]; removed: PageLine[] }
 export type PageLine = { line: string; after: string | null }
 /** Whose agent goes over a night, or over what was made of one, and with which model. */
 export type Doer = { agent: string; model?: string | undefined; effort?: string | undefined }
-/** `memory` is the page as it was read before the night, `notes` what the bot has written down in files beside it, `fresh` by how much a night may make the page
- *  longer, and `leaves` how many of so many lines may go off it. What is asked goes out by `next` with the answer to the one before, until there is none left, and then `read` says what the page is to become. */
-export declare function setNight(begins: (folder: string, given: { memory: string; today: string; fresh: number; notes: string; clean(text: string): Promise<string> }) => Promise<{
-  next(reply?: string): Promise<{ question: string; by?: Doer | undefined } | undefined>
-  read(leaves: (lines: number) => number): Promise<{ page: string; replaced: string[]; keep(made: MemoryChange): Promise<void> }>
-}>): void
+/** How a night begins of whoever has their home in that folder. What is asked goes out by `next` with the answer to the one before, until there is none left, and then `keep` has
+ *  what came of it hold and says how much that is. */
+export declare function setNight(begins: (folder: string) => Promise<{ next(reply?: string): Promise<{ question: string; by?: Doer | undefined } | undefined>; keep(): Promise<number> }>): void
 /** Those with somebody, the nights left out, also where nothing is said any more. */
 export declare function talksOf(runtime: OrcaRuntime, bot: Pick<Bot, 'folderWorkspaceId'>): { sessionId: string; title: string | null }[]
 /** How the last turn of each of these stands: another one after any that began, ended or was taken back, and none where there is no turn. */
@@ -449,8 +446,8 @@ export declare function cameOf(runtime: OrcaRuntime, sessionId: string, automati
 export declare function sentOff(runtime: OrcaRuntime, sessionIds: readonly string[], since: number, also: readonly string[]): Promise<{ worker: BotWorker; from: string | undefined }[]>
 /** Whether that is a night, or a look around, and no conversation of theirs. */
 export declare function isTheirRun(runtime: OrcaRuntime, sessionId: string): boolean
-/** Which title a night is told of a conversation, or nothing where it is not to hear of it. */
-export declare function setDay(how: (sessionId: string, title: string | null) => string | null | undefined): void
+/** Whether a night is to hear of a conversation. Where it hears of none in which something was said, there is none. */
+export declare function setDay(how: (sessionId: string) => boolean): void
 /** Null also for a member's of a room that is gone, or that they have left. */
 export declare function botGroupRoomOfSession(runtime: OrcaRuntime, sessionId: string): { group: { id: string } } | null
 export declare const WITH_FILES: string

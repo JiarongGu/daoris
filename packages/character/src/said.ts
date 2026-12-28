@@ -1,9 +1,7 @@
 // What was said, in its own words: how it is kept, how it goes once it is said nowhere any more, and what became since of what was kept of it.
 import { whenOf, type Changes, type MemoryItem } from 'lyntai'
-import { dreamOf } from 'lyntai/dreaming'
 import { isOf } from './index.ts'
-import { NIGHTS } from './night.ts'
-import { NIGHT, PERSON, SELF, type Its } from './places.ts'
+import { PERSON, SELF, type Its } from './places.ts'
 import { alike } from './sure.ts'
 
 /** The project something came up at work in, by the name the person knows it by and the one its folder is kept under. */
@@ -28,7 +26,7 @@ export const othersIn = (its: Pick<Its, 'sideOf'>, all: readonly (Spoken | undef
 
 /** Keeps each line once, and what is there already stays as it is. Gives back the name it goes under. */
 export function hear(change: Changes, { taskKey, nameOf, otherOf }: Its, { id: talk, title, story, project, folder, lines }: Talk): string | undefined {
-  // It goes on under the name it had first. What a night made of its words would be out of date with another.
+  // It goes on under the name it had first. What a dream made of its words would be out of date with another.
   if (!story && title?.trim()) {
     const all = change.entries({ taskKey, metadata: { talk } })
     story = all.find((one) => one.story)?.story ?? title.trim()
@@ -47,30 +45,12 @@ export function hear(change: Changes, { taskKey, nameOf, otherOf }: Its, { id: t
   return story
 }
 
-/** Lets go of what was said in a conversation and is not there any more: all of it, but for the rows that `stay` and what has the words of one of them. What was kept of it
- *  stays, as a page does. Lyntai would have it go with the words it is made of, so it is put down once more by itself. */
-export function unhear(change: Changes, { taskKey, nameOf }: Its, talk: string, stay: readonly Line[] = []): void {
+/** Lets go of what was said in a conversation and is not there any more: all of it, but for the rows that `stay` and what has the words of one of them. What they noted of it
+ *  stays, as a page does, and what a dream made of it goes along. */
+export function unhear(change: Changes, { taskKey }: Its, talk: string, stay: readonly Line[] = []): void {
   const rows = new Set(stay.map(({ id }) => keyOf(talk, id))), words = new Set(stay.map(({ text }) => wordsOf(text)))
   const said = change.entries({ taskKey, kind: 'said', metadata: { talk } }).filter(({ occurrence = '', content = '' }) => occurrence.startsWith(`${talk}/`) && !rows.has(occurrence) && !words.has(content))
-  if (!said.length) return
-  const out = new Set(said.map(({ id }) => id)), made: MemoryItem[] = []
-  for (let next = [...out]; next.length; ) {
-    const ids = change.derivedFrom(next).filter((id) => !out.has(id)), here = ids.length ? change.entries({ taskKey, ids }) : []
-    for (const one of here) out.add(one.id), made.push(one)
-    next = ids
-  }
-  const holds = made.filter(({ validity }) => !validity?.end).sort((one, other) => one.id - other.id), over = holds.length ? change.entries({ taskKey }).filter(({ id, validity }) => validity?.supersededBy !== undefined && !out.has(id)) : [], before = new Map(holds.map(({ id }) => [id, over.flatMap((one) => (one.validity!.supersededBy === id ? one.id : []))]))
-  change.forget(taskKey, [...out])
-  const now = new Map<number, number>()
-  for (const { id, scope, content = '', metadata = {}, grade, story, foundBy, from = [], validity, ...one } of holds) {
-    const own = Object.fromEntries(Object.entries(metadata).filter(([key]) => !key.startsWith('dream.'))), rest = from.flatMap((id) => now.get(id) ?? (out.has(id) ? [] : id)), replaced = before.get(id)!
-    now.set(id, change.remember({
-      taskKey, scope, content, kind: 'note', by: nameOf(NIGHT), at: whenOf(one), grade, metadata: { ...own, ...(dreamOf({ metadata })?.hunch && { guess: 'true' }) }, ...(validity?.from && { validFrom: validity.from }), ...(rest.length && { from: rest }),
-      ...(story && { story }), ...(foundBy?.length && { foundBy }), ...(replaced.length && { supersedes: replaced })
-    }))
-  }
-  // Whoever takes back the night that made them has these go.
-  if (now.size) for (const { name, value } of change.notes<{ wrote: number[] }>(taskKey, NIGHTS)) if (value.wrote.some((id) => now.has(id))) change.note(taskKey, name, { ...value, wrote: value.wrote.map((id) => now.get(id) ?? id) })
+  if (said.length) change.forget(taskKey, said.map(({ id }) => id))
 }
 
 /** What was kept of the same words since and holds no more, for each of these that has any: the words themselves are as they were said, and what they say is not so any

@@ -89,7 +89,7 @@ export function openProjects({ data, orca, settings, memories }: Parts) {
     return folder === undefined || isHome(folder) ? undefined : workIn({ project, folder })
   }
   // Where nothing was said but in work of which nothing is to be kept, there is nothing for a night to go over.
-  setDay((sessionId, title) => (workOf(sessionId)?.isKept ? title : undefined))
+  setDay((sessionId) => !!workOf(sessionId)?.isKept)
 
   // What the person has turned off for a project is off for whoever works on it, though a companion works from their own home.
   setProjectOf((sessionId) => aboutOf(sessionId)?.project)

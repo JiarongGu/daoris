@@ -1,7 +1,7 @@
 // The companions, whom Orca calls bots, and what they remember. Who they are, what they say and when they tidy up is Orca's. The page they have with
 // them is Orca's too, and every change of it is told here, to be kept in full. What was said in their conversations is heard in ./hearing.ts, whenever they are to
 // know of it next.
-import { keepBefore, NIGHT, PERSON, SELF, type Fact, type Is, type Known, type Memories, type Place, type Tool } from '@daoris/character'
+import { keepBefore, PERSON, SELF, type Fact, type Is, type Known, type Memories, type Place, type Tool } from '@daoris/character'
 import { atWork, botHomeFolder, botMemoryChange, cameOf, EVENT_ONLY_SCHEDULE, isStarterSoul, isTheirRun, parseBotMemoryFacts, setMemoryHears, setNight, talksOf, tuiAgentDisplayName, type Automation, type Bot, type Doer, type MemoryAuthor, type MemoryChange, type PageLine } from '@daoris/refs/orca'
 import { existsSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
@@ -16,7 +16,7 @@ export type Said = { name?: string; nature?: string; maker?: string; model?: str
 export type Nights = { by?: Doer | undefined; check?: false | Doer | undefined }
 
 /** Whose doing a change of the page was, as it is kept with it. */
-const BY: Record<MemoryAuthor['kind'], string> = { chat: SELF, kept: SELF, bot: SELF, owner: PERSON, undo: 'taken back', 'tidy-up': NIGHT }
+const BY: Record<MemoryAuthor['kind'], string> = { chat: SELF, kept: SELF, bot: SELF, owner: PERSON, undo: 'taken back' }
 const factsOf = (page: string): Fact[] => parseBotMemoryFacts(page).map(({ text, date, source: from }) => ({ text, date, from }))
 const factsIn = (lines: readonly { line: string }[]): Fact[] => lines.flatMap(({ line }) => factsOf(line))
 /** As Orca writes one, with whose word it is where that is not the person's. */
@@ -25,6 +25,11 @@ const lineOf = ({ text, date, from }: Fact): string => `- ${date ? `${date} ` : 
 const linesIn = (page: string): string[] => { const all = page.split(/\r?\n/); return parseBotMemoryFacts(page).map(({ line }) => all[line]!) }
 /** As Orca puts words on a page. */
 const onOneLine = (text: string): string => text.trim().replace(/\s*[\r\n]\s*/g, ' ')
+/** What comes and what goes where the lines that say these things go off a page. */
+function without(page: string, isGone: (text: string) => boolean): MemoryChange {
+  const gone = new Set(parseBotMemoryFacts(page).flatMap(({ line, text }) => (isGone(text) ? line : [])))
+  return botMemoryChange(page, page.split(/\r?\n/).filter((_, at) => !gone.has(at)).join('\n'))
+}
 /** What has no place on a page. */
 const isApart = (is: Is) => is === 'matter' || is === 'feeling' || is === 'lived'
 /** Much of a page is left for what comes, where one is written for somebody who remembers more than fits. */
@@ -85,6 +90,11 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
     const facts = new Set(parseBotMemoryFacts(page).map(({ line }) => line)), rest = page.split(/\r?\n/).filter((_, at) => !facts.has(at)).join('\n').trimEnd()
     return botMemoryChange(page, `${rest || '# Memory'}\n\n${lines.join('\n')}\n`)
   })
+  /** Has the oldest go off a page that is too full. They hold as before, and nobody is asked about it. */
+  async function makeRoom(bot: Bot): Promise<void> {
+    const off = new Set(await memories.crowded(ownerOf(bot.id), await pageOf(bot)))
+    if (off.size) await changePage(bot, (page) => without(page, (text) => off.has(text)))
+  }
   /** What the person changes on the page is kept in the memory as well, or neither: `page` changes the one and `keep` the other. */
   const caught = new Map<string, MemoryChange[]>(), inHand = new Map<string, Promise<unknown>>()
   function both(bot: Bot, page: () => Promise<unknown>, keep: (made: { added: Fact[]; removed: Fact[] }) => Promise<unknown>): Promise<void> {
@@ -99,6 +109,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
         for (const { added, removed } of made.toReversed()) await changePage(bot, () => ({ added: removed, removed: added }))
         throw new Error(`it could not be kept, and all is as it was: ${error instanceof Error ? error.message : error}`, { cause: error })
       }
+      await makeRoom(bot).catch(failed)
     })
     inHand.set(bot.id, done.catch(() => {}))
     return done
@@ -115,8 +126,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
     if (own) caught.get(bot.id)?.push(own)
   }
   setMemoryHears((id, by, change) => {
-    // A night says itself what became of each, and that something only left the page.
-    if (by.kind === 'tidy-up' || ours.has(by)) return
+    if (ours.has(by)) return
     const mine = by.kind === 'owner' ? caught.get(id) : undefined, bot = bots().find((one) => one.id === id)
     if (mine) mine.push(change)
     else if (bot) void heed(bot, by, change).catch(failed)
@@ -129,32 +139,22 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
     // What was said as it was changed says where it is from, so that comes first.
     if (talk) await listen(bot)
     await memories.changed(ownerOf(bot.id), { added: factsIn(added), removed: factsIn(removed), by: BY[by.kind], source: by.source ?? undefined, talk, folder: work?.folder })
+    await makeRoom(bot)
   }
-  setNight(async (folder, { memory, today, fresh, notes, clean }) => {
+  setNight(async (folder) => {
     const bot = bots().find((one) => botHomeFolder(one) === folder)
     if (!bot) throw new Error('a night was due for somebody who is not there')
-    const place = keyOf(settings.now.memories[bot.id]), mustBeThere = () => { if (keyOf(settings.now.memories[bot.id]) !== place) throw new Error('they remember in another file by now, and this night was for the one before') }
+    const place = keyOf(settings.now.memories[bot.id]), { by, check } = settings.now.nights[bot.id] ?? {}, own: Doer = { agent: bot.agent, model: bot.launch?.model, effort: bot.launch?.options?.effort }
     await listen(bot)
-    const { by, check } = settings.now.nights[bot.id] ?? {}, own: Doer = { agent: bot.agent, model: bot.launch?.model, effort: bot.launch?.options?.effort }, checker = check || by, page = factsOf(memory)
-    const night = await memories.night(ownerOf(bot.id), { page, today, fresh, notes, check: check !== false, by: namesOf(by ?? own) })
+    const night = await memories.night(ownerOf(bot.id), { check: check !== false, by: namesOf(by ?? own) })
     return {
       async next(reply) {
         const next = await night.next(reply)
-        return next && { question: await clean(next.question), by: next.by === 'doer' ? by : checker }
+        return next && { question: next.question, by: next.by === 'doer' ? by : check || by }
       },
-      async read(leaves) {
-        mustBeThere()
-        const { comes, gone, replaced, keep } = await night.read(leaves(page.length))
-        // All else on the page stays as it stands there, and what is new comes first.
-        const lines = memory.split(/\r?\n/), said = new Map(parseBotMemoryFacts(memory).map(({ line, text }) => [line, text])), [first = lines.length] = said.keys()
-        const stays = (from: number, to?: number) => lines.slice(from, to).filter((_, at) => !gone.has(said.get(from + at) ?? ''))
-        return {
-          page: [...stays(0, first), ...comes.map(lineOf), ...stays(first)].join('\n'), replaced: lines.filter((_, at) => replaced.has(said.get(at) ?? '')),
-          async keep({ added, removed }) {
-            mustBeThere()
-            await keep({ added: factsIn(added), removed: factsIn(removed) })
-          }
-        }
+      async keep() {
+        if (keyOf(settings.now.memories[bot.id]) !== place) throw new Error('they remember in another file by now, and this night was for the one before')
+        return night.keep()
       }
     }
   })
@@ -188,11 +188,13 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
     if (!(await pageOf(bot)).length) await setPage(bot, await pageFrom(companion))
   }
   let welcoming = Promise.resolve()
-  /** Looking around by themselves spends what the person pays for, so nobody does until the person wants it, and what tools the person added is there
-   *  for all of them. Orca has both the other way round. It is said once of everybody, however they came to be here, and is the person's from then on.
+  /** Looking around by themselves and dreaming at night spend what the person pays for, so nobody does until the person wants it, and what tools the person added is there
+   *  for all of them. Orca has all of it the other way round. It is said once of everybody, however they came to be here, and is the person's from then on.
    *  Whoever makes somebody new waits for it: their tools change by it, and Orca starts whoever is in a conversation already once more for that. */
   const welcome = () => (welcoming = welcoming.then(async () => {
-    for (const { id, lookAround } of bots()) {
+    for (const { id, lookAround, tidyUp } of bots()) {
+      // Orca has it on wherever nobody has said anything of it, also of those who were here before it was off.
+      if (!tidyUp) await orca().call('bots.update', { botId: id, updates: { tidyUp: { on: false } } })
       if (settings.now.welcomed.includes(id)) continue
       if (!lookAround) await orca().call('bots.update', { botId: id, updates: { lookAround: { on: false } } })
       await orca().call('bots.tools.setHostMcpServers', { botId: id, enabled: true })
@@ -231,7 +233,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
     if (isShut) {
       const { texts, days } = await memories.ofWork(owner, folder)
       await memories.worked(owner, { project, folder }, days)
-      const { removed } = await changePage(bot, (page) => { const gone = parseBotMemoryFacts(page).filter(({ text }) => texts.includes(text)).map(({ line }) => line); return botMemoryChange(page, page.split(/\r?\n/).filter((_, at) => !gone.includes(at)).join('\n')) })
+      const { removed } = await changePage(bot, (page) => without(page, (text) => texts.includes(text)))
       if (removed.length) await memories.note(owner, name, [...aside, ...removed])
     } else if (aside.length) {
       const holds = new Set((await memories.history(owner)).flatMap(({ text, until }) => (until ? [] : text)))
@@ -284,7 +286,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
       Promise.all(bots().map(async (bot, _, all) => {
         const soul = await readFile(soulOf(bot), 'utf8').catch(() => ''), { chats } = await orca().call('bots.chats', { botId: bot.id, all: true }), elsewhere = await begunIn(bot), { id, name, agent: maker, launch, permissionMode: permissions, avatar, lookAround, notifications } = bot, memory = settings.now.memories[id]
         return {
-          /** Nothing is begun by them while they rest: they look around at nothing, tidy nothing up and keep no times. */
+          /** Nothing is begun by them while they rest: they look around at nothing, do not dream and keep no times. */
           rests: !!bot.paused, tools: !!bot.hostMcpServers, skills: bot.skillProjects ?? [], isQuiet: !!notifications && !Object.values(notifications).some(Boolean), lookAround, made: bot.acceptedOffers ?? [],
           id, name, maker, model: launch?.model, effort: launch?.options?.effort, permissions, nature: isStarterSoul(soul) ? '' : soul.replace(/^# .*\n+/, '').trim(),
           face: avatar?.startsWith('data:') || (avatar && isAbsolute(avatar)) ? avatar : undefined, workspace: workspaceOf(bot), folder: botHomeFolder(bot), chat: bot.chatSessionId ?? undefined,
@@ -297,12 +299,10 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
           memory, isMemoryGone: isGone(id), sharesMemoryWith: memory ? all.flatMap((other) => (other.id !== id && keyOf(settings.now.memories[other.id]) === keyOf(memory) ? other.name : [])) : []
         }
       })),
-    /** Without `nights` nobody goes over what they remember until the person has them do it. */
-    async add({ name, maker, model, effort, permissions, nights = true, ...more }: Said & { name: string; nights?: boolean | undefined }) {
+    async add({ name, maker, model, effort, permissions, ...more }: Said & { name: string }) {
       const launch = launchOf(model, effort)
       // Without the last, Orca has them say hello by themselves right away.
       const { bot } = await orca().call('bots.create', { name, ...(maker ? { agent: maker } : {}), ...(launch ? { launch } : {}), ...(permissions ? { permissionMode: permissions } : {}), takingOver: true })
-      if (!nights) await orca().call('bots.update', { botId: bot.id, updates: { tidyUp: { on: false } } })
       await welcome()
       await shape(bot, more)
       return { id: bot.id as string }
@@ -372,17 +372,9 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
 
     /** The nights there were, the latest first, with what each made. */
     nights: async ({ companion }: { companion: string }) => ({ nights: isGone(companion) ? [] : (await memories.nights(ownerOf(companion))).slice(0, 30) }),
-    /** Takes a night back: what it made is gone, what it had put to an end holds again, and its lines go off the page. `isPageBack` is not so where the page was
-     *  changed there since. */
-    async undoNight({ companion, night }: { companion: string; night: number }): Promise<{ isPageBack: boolean }> {
-      const owner = ownerOf(companion), one = (await memories.nights(owner)).find(({ id }) => id === night)
-      if (!one || !(await memories.undoNight(owner, night))) throw new Error('that night was taken back already')
-      if (!one.paged) return { isPageBack: true }
-      const { rows } = (await orca().call('bots.memory.history', { botId: companion })) as { rows: { id: string; at: number; by: MemoryAuthor }[] }
-      // The page is written a moment before the night is.
-      const row = rows.filter(({ at, by }) => by.kind === 'tidy-up' && at <= one.at + 1000 && at > one.at - 120_000).sort((one, other) => other.at - one.at)[0]
-      if (!row) return { isPageBack: true }
-      return { isPageBack: await orca().call('bots.memory.undo', { botId: companion, id: row.id }).then(({ undone }: { undone: unknown }) => !!undone, () => false) }
+    /** Takes a night back: what it made is gone, and what it had put to an end holds again. */
+    async undoNight({ companion, night }: { companion: string; night: number }): Promise<void> {
+      if (!(await memories.undoNight(ownerOf(companion), night))) throw new Error('that night was taken back already')
     },
 
     /** Whose memories a file has, for the person to say which one is this companion's, and who it has said what. Nothing is written to it. */

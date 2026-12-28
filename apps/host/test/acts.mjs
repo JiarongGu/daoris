@@ -1,10 +1,9 @@
 // What a stand-in does in ./talk.test.ts, ./rooms.test.ts, ./companions.test.ts and ./phones.test.ts, whichever maker's it is. It goes by the last line it is
 // told, and writes down all that it hears: RUN[a command], WRITE[a file: a text], HAND[somebody: what they are to do], ASK[a command], KEEP[what is to be known in
-// the project], USE[a tool of Daoris's, and what it is given], SAY[an answer], NOTE[what is new on its page], SLOWLY. At night it says what is in STAND_IN_NIGHT,
-// where `@some words` stands for the number of the record that has them, finds nothing wrong with what was made of a night, and with STAND_IN_AWAY its page is gone
-// by then.
+// the project], USE[a tool of Daoris's, and what it is given], SAY[an answer], NOTE[what is new on its page], SLOWLY. Asked to dream it says what is in STAND_IN_NIGHT,
+// where `@some words` stands for the number of the record that has them, and it finds nothing wrong with what was made of a night.
 import { execFile } from 'node:child_process'
-import { appendFileSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -19,10 +18,7 @@ const audit = (heard) => JSON.stringify({ checks: JSON.parse(heard.slice(heard.l
 /** `told` is what it was started with, where its maker takes that apart from the words, and `folders` those that it may look in beside its own. */
 export default async function act({ agent, heard, told, tools, folders, write, edit, mayRun, tool }) {
   did({ agent, pid: process.pid, session: process.env.ORCA_AGENT_SESSION_ID, cwd: process.cwd(), heard, told, tools, folders })
-  if (heard.includes('It is night, ')) {
-    if (process.env.STAND_IN_AWAY) renameSync('MEMORY.md', 'MEMORY.away')
-    return write(night(heard))
-  }
+  if (heard.startsWith('Refine memory')) return write(night(heard))
   if (heard.startsWith('Independently audit')) return write(audit(heard))
   // Around words from a phone Orca says who wrote them.
   const last = (/\[Orca: their message\]\n<{3,}\n([^]*?)\n>{3,}/.exec(heard)?.[1] ?? heard).split(/\r?\n/).filter((line) => line.trim()).at(-1) ?? '', order = (name) => new RegExp(`${name}\\[(.*?)\\]`).exec(last)?.[1]

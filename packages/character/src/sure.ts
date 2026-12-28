@@ -23,12 +23,23 @@ export function alike(one: string, other: string): boolean {
   return shared(mine, theirs).length >= Math.max(1, Math.min(mine.size, theirs.size) * 0.4)
 }
 
+/** Whether a line says nearly all that this does. */
+export function says(line: string, text: string): boolean {
+  const mine = termsOf(text)
+  return mine.size > 0 && shared(mine, termsOf(line)).length >= mine.size * 0.6
+}
+
+/** What the words have in common with one of them. Of the other wordings it can be found by there may be many, and two characters that stand together in one by chance are nothing:
+ *  it takes more of the same one, or all of it. */
+const inBoth = (asked: ReadonlySet<string>, { content = '', foundBy = [] }: Pick<MemoryItem, 'content' | 'foundBy'>): string[] =>
+  [...new Set([...shared(asked, termsOf(content)), ...foundBy.flatMap((text) => { const its = termsOf(text), both = shared(asked, its); return both.length > 1 || both.length === its.size ? both : [] })])]
+
 /** So much the words have to have in common with one, where they are few and where they are many: in a long message there is a word for everything. */
 const LEAST = { few: 0.3, many: 1.6, at: 60 }
 /** Those of what was found that have to do with these words, the surest first: what somebody keeps ahead of what was only said, and each held against its own sort
  *  alone. A word counts for more the fewer of its sort hold it. */
 export function sureOf<Item extends Pick<MemoryItem, 'content' | 'foundBy' | 'kind'>>(words: string, found: readonly Item[]): Item[] {
-  const asked = termsOf(words), all = found.map((one) => ({ one, both: shared(asked, termsOf([one.content, ...(one.foundBy ?? [])].join('\n'))) }))
+  const asked = termsOf(words), all = found.map((one) => ({ one, both: inBoth(asked, one) }))
   const holders = new Map<string, number>(), sortOf = ({ kind }: Item, term: string) => `${kind === 'said'} ${term}`
   for (const { one, both } of all) for (const term of both) holders.set(sortOf(one, term), (holders.get(sortOf(one, term)) ?? 0) + 1)
   const least = LEAST.few + (LEAST.many - LEAST.few) * Math.min(1, asked.size / LEAST.at)

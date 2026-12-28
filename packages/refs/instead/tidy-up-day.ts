@@ -5,16 +5,13 @@ import { isByPhone } from '../src/by-phone'
 
 export * from '../../../refs/orca/src/main/bots/soul-memory/bot-memory-tidy-up'
 
-/** The title a night is told of a conversation, or nothing where it is not to hear of that one. */
-type Day = (sessionId: string, title: string | null) => string | null | undefined
-let day: Day = (_, title) => title
+/** Whether a night is to hear of that conversation. */
+type Day = (sessionId: string) => boolean
+let hears: Day = () => true
 export function setDay(how: Day): void {
-  day = how
+  hears = how
 }
 
 export const chatsSpokenInSince: typeof theirs.chatsSpokenInSince = (records, since) =>
-  theirs.chatsSpokenInSince(records, since).flatMap((record) => {
-    const { sessionId, conversationName = null } = record as unknown as { sessionId: string; conversationName?: string | null }, title = day(sessionId, conversationName)
-    return title === undefined ? [] : [{ ...record, conversationName: title }]
-  })
+  theirs.chatsSpokenInSince(records, since).filter((record) => hears((record as unknown as { sessionId: string }).sessionId))
 export const ownerChatLines: typeof theirs.ownerChatLines = (journal, since) => theirs.ownerChatLines({ ...journal, items: journal.items.map((row) => (isByPhone(row.body) ? { ...row, body: { ...row.body, origin: undefined, asker: undefined } } : row)) }, since)

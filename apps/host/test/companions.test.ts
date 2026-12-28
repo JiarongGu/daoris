@@ -1,5 +1,5 @@
-// A companion: what they are told goes on being remembered after a start and with another maker's model, comes back once it has left the page, and a night
-// puts it in order.
+// A companion: what they are told goes on being remembered after a start and with another maker's model, and comes back once it has left the page. Where the person
+// wants it, they dream over it at night.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
@@ -57,18 +57,18 @@ describe('a companion', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
     assert.doesNotMatch(told, /--offer (<slack|github|google)/, 'nothing can be connected here, so she is not told to offer it')
     await again.close()
 
-    // A page is not all there is. What a night noted comes back once it is spoken of, once, and what is on the page is not said twice.
-    const night = JSON.stringify({ changes: [], own: [{ what: 'fact', text: 'The cat eats only fish', source: '@nothing but fish', quote: 'nothing but fish' }] }), third = await openHost(t, at, played(at, { STAND_IN_NIGHT: night }))
+    // A page is not all there is. What was dreamt comes back once it is spoken of, once, and what is on the page is not said twice.
+    const night = JSON.stringify({ changes: [{ kind: 'topic', text: 'The cat Miso eats only fish', evidence: ['@takes nothing but fish', '@who is Miso'] }] }), third = await openHost(t, at, played(at, { STAND_IN_NIGHT: night }))
     const last = await open(third, bot.id)
     await third.say(last, 'That cat takes nothing but fish.')
     await answered(third, last, 'nothing but fish')
     await isDone(third, last)
     await third.orca('bots.tidyUp.now', { botId: bot.id })
-    const noted = async () => (await third.call('companion.remembers', { companion: bot.id })).memories.some(({ is }: any) => is === 'note')
+    const noted = async () => (await third.call('companion.remembers', { companion: bot.id })).memories.some(({ is }: any) => is === 'dream')
     for (const deadline = Date.now() + 30_000; !(await noted()); await new Promise((next) => setTimeout(next, 100))) assert.ok(Date.now() < deadline, third.log())
     const { sessionId: anew } = await third.orca('bots.session.start', { botId: bot.id }), hears = async (words: string) => { await third.say(anew, words); return (await until('her to be told', () => lines(at('acts.jsonl')).find((one) => one.session === anew && one.heard?.endsWith(words)))).heard }
     await third.follow(anew)
-    assert.match(await hears('what does the cat eat?'), /You also remember this, which is not in MEMORY\.md, each by its number:\n- \[\d+\] [-\d]+: The cat eats only fish \(made of \[\d+\]/)
+    assert.match(await hears('what does the cat eat?'), /You also remember this, which is not in MEMORY\.md, each by its number:\n- \[\d+\] [-\d]+: The cat Miso eats only fish \(made of \[\d+\]/)
     await isDone(third, anew)
     assert.doesNotMatch(await hears('and the cat, does it eat fish?'), /You also remember/, 'she was told already')
     await isDone(third, anew)
@@ -112,15 +112,18 @@ describe('a companion', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
     await host.close()
   })
 
-  test('looks around only once the person wants it, has the tools there are for everybody, and stays as the person has it', async (t) => {
-    const at = place('companion-begins'), host = await openHost(t, at, played(at)), { id } = await host.call('companion.add', { name: 'Ann', maker: 'claude' });
-    const begins = async (of: Host) => (await of.call('companion.list')).map(({ lookAround, tools }: any) => [lookAround?.on, tools])
-    for (const deadline = Date.now() + 10_000; JSON.stringify(await begins(host)) !== '[[false,true]]'; await new Promise((next) => setTimeout(next, 50))) assert.ok(Date.now() < deadline, host.log())
-    await host.orca('bots.update', { botId: id, updates: { lookAround: { on: true } } })
+  test('looks around and dreams only once the person wants it, has the tools there are for everybody, and stays as the person has it', async (t) => {
+    const at = place('companion-begins'), host = await openHost(t, at, played(at)), { id } = await host.call('companion.add', { name: 'Ann', maker: 'claude' })
+    // Another way in, as one that another of them proposed.
+    const { bot: kai } = await host.orca('bots.create', { name: 'Kai', agent: 'codex', takingOver: true })
+    const begins = async (of: Host) => Promise.all((await of.call('companion.list')).map(async ({ id, lookAround, tools }: any) => [lookAround?.on, tools, (await of.orca('bots.tidyUp.get', { botId: id })).tidyUp.setting.on]))
+    for (const deadline = Date.now() + 10_000; JSON.stringify(await begins(host)) !== '[[false,true,false],[false,true,false]]'; await new Promise((next) => setTimeout(next, 50))) assert.ok(Date.now() < deadline, host.log())
+    await host.orca('bots.update', { botId: id, updates: { lookAround: { on: true }, tidyUp: { on: true } } })
+    await host.orca('bots.update', { botId: kai.id, updates: { tidyUp: { every: 'week' } } })
     await host.orca('bots.tools.setHostMcpServers', { botId: id, enabled: false })
     await host.close()
     const again = await openHost(t, at, played(at))
-    assert.deepEqual(await begins(again), [[true, false]])
+    assert.deepEqual(await begins(again), [[true, false, true], [false, true, false]])
     await again.close()
   })
 
@@ -147,15 +150,8 @@ describe('a companion', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
     await host.close()
   })
 
-  test('goes over nothing at night where the person had it turned off as she came', async (t) => {
-    const at = place('companion-no-nights'), host = await openHost(t, at, played(at)), nights = async (more: object) => { const { id } = await host.call('companion.add', { name: 'Ann', maker: 'claude', ...more }); return (await host.orca('bots.tidyUp.get', { botId: id })).tidyUp.setting.on }
-    assert.deepEqual([await nights({ nights: false }), await nights({ name: 'Kai' })], [false, true])
-    await host.close()
-  })
-
-  test('goes over the day at night by whom the person has do it, leaves what they wrote, and it can be taken back', async (t) => {
-    const at = place('companion-night'), night = { changes: [{ kind: 'rule', text: 'Letters go to the new address in Basel', evidence: ['@We moved to Basel', '@Letters are for'], page: true }], own: [{ what: 'fact', text: 'Lives in Basel', source: '@We moved to Basel', quote: 'moved to Basel', page: true }], over: [{ source: '@Lives in Bern', because: '@We moved to Basel', why: '' }, { source: '@Likes short answers', because: '@We moved to Basel', why: '' }] }
-    const host = await openHost(t, at, played(at, { STAND_IN_NIGHT: JSON.stringify(night) }))
+  test('dreams by whom the person has do it, leaves her page and what she noted as they were, and it can be taken back', async (t) => {
+    const at = place('companion-night'), host = await openHost(t, at, played(at, { STAND_IN_NIGHT: JSON.stringify({ changes: [{ kind: 'rule', text: 'Letters go to the new address in Basel', evidence: ['@We moved to Basel', '@Letters are for'] }, { kind: 'link', text: 'Both are of the move', evidence: ['@We moved to Basel', '@Lives in Bern'] }] }) }))
     const { bot } = await host.orca('bots.create', { name: 'Ann', agent: 'claude', takingOver: true }), page = pageOf(at), chat = await open(host, bot.id)
     await host.orca('bots.memory.edit', { botId: bot.id, text: 'Likes short answers' })
     await host.say(chat, `RUN["${process.execPath}" -e "require('fs').appendFileSync('MEMORY.md','- 2026-12-20: Lives in Bern\\n')"]`)
@@ -166,20 +162,18 @@ describe('a companion', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
     const was = readFileSync(page, 'utf8'), stands = async () => (await host.call('companion.remembers', { companion: bot.id })).memories.filter(({ until }: any) => !until).map(({ is, text, isOnPage }: any) => [is, text, isOnPage])
     const before = await stands()
     await host.orca('bots.tidyUp.now', { botId: bot.id })
-    await until('the page to be put in order', () => readFileSync(page, 'utf8').includes('Basel'), 30_000)
-    const asked = lines(at('acts.jsonl')).filter((one) => one.heard?.includes('It is night') || one.heard?.startsWith('Independently'))
+    await eventually('the night to be over', host, async () => (await stands()).length > before.length, 30)
+    const asked = lines(at('acts.jsonl')).filter((one) => /^(Refine memory|Independently)/.test(one.heard))
     assert.deepEqual(asked.map(({ agent, tools }) => [agent, tools]), [['codex', []], ['claude', []]])
     assert.match(asked[0].heard, /"by":"the person"[^\n]*"text":"We moved to Basel\."/)
-    assert.match(readFileSync(page, 'utf8'), /Letters go to the new address in Basel[^]*Lives in Basel[^]*Likes short answers/)
-    assert.ok(!readFileSync(page, 'utf8').includes('Bern'))
-    // The page is written a moment before the memory is.
-    for (const deadline = Date.now() + 10_000; (await stands()).length < 3; await new Promise((next) => setTimeout(next, 50))) assert.ok(Date.now() < deadline, host.log())
-    assert.deepEqual((await stands()).toSorted(), [['dream', 'Letters go to the new address in Basel', true], ['fact', 'Likes short answers', true], ['note', 'Lives in Basel', true]])
+    assert.deepEqual([await stands(), readFileSync(page, 'utf8')], [[...before, ['dream', 'Letters go to the new address in Basel', false]], was])
     const { nights: [last] } = await host.call('companion.nights', { companion: bot.id })
-    assert.deepEqual([last.by, last.made.length, last.over.map(({ text }: any) => text)], ['Codex', 2, ['Lives in Bern']])
-    assert.deepEqual(await host.call('companion.undoNight', { companion: bot.id, night: last.id }), { isPageBack: true })
-    assert.equal(readFileSync(page, 'utf8'), was)
-    assert.deepEqual(await stands(), before)
+    assert.deepEqual([last.by, last.made.length, last.links], ['Codex', 1, [{ text: 'Both are of the move', between: ['We moved to Basel.', 'Lives in Bern'] }]])
+    // It says so in the conversation they always have, and how much it was.
+    await until('it to be said', () => host.find('status', (item) => item.sessionId === chat && item.body.tidyUp?.changes === 2))
+    await host.call('companion.undoNight', { companion: bot.id, night: last.id })
+    assert.deepEqual([await stands(), readFileSync(page, 'utf8')], [before, was])
+    await assert.rejects(host.call('companion.undoNight', { companion: bot.id, night: last.id }), /taken back already/)
 
     // The person puts one right, and says why.
     const { memories } = await host.call('companion.remembers', { companion: bot.id }), { id } = memories.find(({ text }: any) => text === 'Likes short answers')
@@ -259,7 +253,7 @@ describe('a companion', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
     await again.close()
   })
 
-  test('of the work in a project a night is told whose that is, and where nothing is to be kept she knows that she worked there and nothing of it', async (t) => {
+  test('dreams of the work in a project, and of one where nothing is to be kept she knows that she worked there and nothing else', async (t) => {
     const at = place('companion-night-project'), host = await openHost(t, at, played(at, { STAND_IN_NIGHT: '{"changes":[]}' }))
     const { bot } = await host.orca('bots.create', { name: 'Ann', agent: 'claude', takingOver: true }), { bot: kai } = await host.orca('bots.create', { name: 'Kai', agent: 'codex', takingOver: true })
     const about: Record<string, string> = {}
@@ -282,35 +276,53 @@ describe('a companion', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
     await until('her to have it', () => lines(at('acts.jsonl')).find((one) => one.heard?.includes('blue box')))
     await until('everybody to be done', () => ![...host.statuses.values()].some(({ status }) => status === 'working'))
     await host.orca('bots.tidyUp.now', { botId: bot.id })
-    const { heard } = await until('the night', () => lines(at('acts.jsonl')).find((one) => one.heard?.includes('It is night')), 30_000)
+    const { heard } = await until('the night', () => lines(at('acts.jsonl')).find((one) => one.heard?.startsWith('Refine memory')), 30_000)
     assert.match(heard, /"text":"We moved to Basel\."/)
-    assert.match(heard, /"text":"Dates go day first\."[^\n]*"project":"kitchen"/)
+    assert.match(heard, /"text":"Dates go day first\."/)
     assert.doesNotMatch(heard, /Friday|blue box/)
     const { memories } = await host.call('companion.remembers', { companion: bot.id })
     assert.deepEqual(memories.map(({ is, text, about, isBare }: any) => [is, text, about, isBare]), [['lived', 'Worked on the project ledger', { project: 'ledger' }, true]], 'that she was at it that day, alone and in a room, and nothing else')
     await host.close()
   })
 
-  test('two whose night is due at once and who are asked the very same are each asked by whom the person chose, with what they wrote down in files', async (t) => {
-    const night = { changes: [], own: [{ what: 'fact', text: 'The harbour house is ours', source: '@The harbour house', quote: 'harbour house is ours' }] }, at = place('companion-two-nights'), host = await openHost(t, at, played(at, { STAND_IN_NIGHT: JSON.stringify(night) })), both: string[] = []
+  test('two whose night is due at once and who are asked the very same are each asked by whom the person chose', async (t) => {
+    const night = { changes: [{ kind: 'topic', text: 'The harbour house is ours and has a red door', evidence: ['@SAY[It is ours', '@SAY[It has a red door'] }] }, at = place('companion-two-nights'), host = await openHost(t, at, played(at, { STAND_IN_NIGHT: JSON.stringify(night) })), both: string[] = []
     for (const [name, agent, by] of [['Ann', 'claude', 'codex'], ['Kai', 'codex', 'claude']] as const) {
-      const { id } = await host.call('companion.add', { name, maker: agent }), { folder } = (await host.call('companion.list')).find((one: any) => one.id === id), chat = await open(host, id)
+      const { id } = await host.call('companion.add', { name, maker: agent }), chat = await open(host, id)
       await host.call('companion.change', { id, nights: { by: { agent: by }, check: false } })
-      mkdirSync(join(folder, 'memory'), { recursive: true })
-      writeFileSync(join(folder, 'memory', 'letters.md'), '# Letters\nThey end without a greeting.\n')
-      await host.say(chat, 'SAY[The harbour house is ours, then.]')
-      await answered(host, chat, 'The harbour house is ours, then.')
-      await isDone(host, chat)
+      for (const words of ['It is ours, the harbour house.', 'It has a red door.']) { await host.say(chat, `SAY[${words}]`); await answered(host, chat, words); await isDone(host, chat) }
       both.push(id)
     }
     await Promise.all(both.map((botId) => host.orca('bots.tidyUp.now', { botId })))
     const noted = async () => (await Promise.all(both.map((companion) => host.call('companion.remembers', { companion })))).map(({ memories }) => memories.map(({ text }: any) => text))
     await eventually('both nights to be over', host, async () => (await noted()).every((texts) => texts.length === 1), 30)
-    assert.deepEqual(await noted(), [['The harbour house is ours'], ['The harbour house is ours']])
-    const asked = lines(at('acts.jsonl')).filter((one) => one.heard?.includes('It is night'))
+    const asked = lines(at('acts.jsonl')).filter((one) => one.heard?.startsWith('Refine memory'))
     assert.deepEqual([asked.map(({ agent }) => agent).toSorted(), asked[0].heard === asked[1].heard], [['claude', 'codex'], true])
-    assert.match(asked[0].heard, /They end without a greeting/)
     assert.deepEqual((await Promise.all(both.map((companion) => host.call('companion.nights', { companion })))).map(({ nights }) => nights.map(({ by }: any) => by)), [['Codex'], ['Claude']])
+    await host.close()
+  })
+
+  test('notes for herself as it comes up how something was, with no night at all, and a page that is too full lets go of its oldest, which she still knows', async (t) => {
+    const at = place('companion-by-day'), host = await openHost(t, at, played(at)), { bot } = await host.orca('bots.create', { name: 'Ann', agent: 'claude', takingOver: true }), chat = await open(host, bot.id), page = () => readFileSync(pageOf(at), 'utf8')
+    await host.say(chat, 'You had the wrong day on the notice.')
+    await answered(host, chat, 'claude heard: You had the wrong day')
+    await isDone(host, chat)
+    const felt = JSON.parse(await finds(host, at, chat, 'USE[memory_feeling {"felt":"I am sorry for that notice"}]'))
+    assert.match(felt.about, /memory_feeling/, 'it is about what the person said just then')
+    await host.orca('bots.memory.edit', { botId: bot.id, text: 'Likes short answers' })
+    writeFileSync(at('more.cjs'), "require('fs').appendFileSync('MEMORY.md', Array.from({ length: 62 }, (_, n) => '- 2026-11-' + String(10 + Math.floor(n / 4)) + ' The locker number ' + (100 + n) + ' is ours').join('\\n') + '\\n')")
+    await host.say(chat, `RUN["${process.execPath}" "${at('more.cjs')}"]`)
+    await answered(host, chat, 'It ran:')
+    await isDone(host, chat)
+    await eventually('the oldest to go', host, async () => (page().match(/^- /gm) ?? []).length === 60)
+    assert.ok(page().includes('Likes short answers') && !/number 10[0-2] /.test(page()) && page().includes('number 103 '), page())
+    const { memories } = await host.call('companion.remembers', { companion: bot.id }), holds = memories.filter(({ until }: any) => !until)
+    assert.deepEqual([holds.filter(({ is }: any) => is === 'fact').length, holds.find(({ is }: any) => is === 'feeling').text], [63, 'I am sorry for that notice'])
+    const { sessionId } = await host.orca('bots.session.start', { botId: bot.id })
+    await host.follow(sessionId)
+    await host.say(sessionId, 'Whose is locker number 101?')
+    assert.match((await until('her to be told', () => lines(at('acts.jsonl')).find((one) => one.heard?.endsWith('Whose is locker number 101?')))).heard, /which is not in MEMORY\.md[^]*The locker number 101 is ours/)
+    assert.ok(!lines(at('acts.jsonl')).some((one) => /^(Refine memory|Independently)/.test(one.heard)), 'and nobody was asked to dream')
     await host.close()
   })
 
@@ -409,26 +421,6 @@ describe('a companion', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
     await run('orca bot item done 1 --note "Sent on Friday"')
     const { memories } = await host.call('companion.remembers', { companion: bot.id })
     assert.deepEqual(memories.map(({ is, text, about }: any) => [is, text, about]), [['lived', 'Notice — Sent on Friday', { outcome: 'done', wanted: 'Sent' }]])
-    await host.close()
-  })
-
-  test('a night that cannot put it on the page changes nothing of what is remembered', async (t) => {
-    const at = place('companion-page-away')
-    const host = await openHost(t, at, played(at, { STAND_IN_AWAY: '1', STAND_IN_NIGHT: JSON.stringify({ changes: [], own: [{ what: 'fact', text: 'Lives in Basel', source: '@We moved', quote: 'moved to Basel', page: true }], over: [{ source: '@Lives in Bern', because: '@We moved', why: '' }] }) }))
-    const { bot } = await host.orca('bots.create', { name: 'Ann', agent: 'claude', takingOver: true }), page = pageOf(at)
-    const chat = await open(host, bot.id)
-    await host.say(chat, `RUN["${process.execPath}" -e "require('fs').appendFileSync('MEMORY.md','- 2026-12-20: Lives in Bern\\n')"]`)
-    await answered(host, chat, 'It ran:')
-    await isDone(host, chat)
-    await host.say(chat, 'We moved to Basel.')
-    await answered(host, chat, 'claude heard: We moved to Basel.')
-    await isDone(host, chat)
-    await host.orca('bots.tidyUp.now', { botId: bot.id })
-    const failure = async () => (await host.orca('bots.tidyUp.get', { botId: bot.id })).tidyUp
-    for (const deadline = Date.now() + 30_000; !(await failure()).error; await new Promise((next) => setTimeout(next, 100))) assert.ok(Date.now() < deadline, host.log())
-    renameSync(page.replace(/md$/, 'away'), page)
-    const { memories } = await host.call('companion.remembers', { companion: bot.id })
-    assert.deepEqual(memories.map(({ text, until, isOnPage }: any) => [text, until, isOnPage]), [['Lives in Bern', undefined, true]])
     await host.close()
   })
 })

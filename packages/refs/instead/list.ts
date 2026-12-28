@@ -113,7 +113,7 @@ export const INSTEAD: readonly Instead[] = [
   {
     theirs: 'src/main/bots/soul-memory/bot-memory-tidy-up-format.ts',
     ours: 'tidy-up.ts',
-    why: 'what a night makes of what is remembered is lyntai\'s to say',
+    why: 'a night has the bot write its page anew, for that is all it remembers. Here all of it is kept as it comes up, and a night is lyntai\'s dream over it',
     adds: ['setNight']
   },
   {

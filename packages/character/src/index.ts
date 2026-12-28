@@ -2,8 +2,9 @@
 // never worked in a project has nothing of it. All of it is in lyntai, with what took the place of what and why.
 //
 // A companion has a page with them everywhere, which has room for so much. What has left it is told to them again when somebody speaks of it. What was said to
-// them and by them is kept in its own words, with what they went through, how that was for them, and what is not settled yet: see ./said.ts. At night a model goes
-// over what is new: see ./night.ts. What an agent has to look through all of this by itself is in ./tools.ts, and which file it is in in ./places.ts.
+// them and by them is kept in its own words, and what they went through: see ./said.ts. What matters of it, what is not settled and how something was for them they note
+// as it comes up. With what they do that, and look through all of this by themselves, is in ./tools.ts, and which file it is in in ./places.ts. Where the person wants it,
+// a model dreams over it at night: see ./night.ts.
 //
 // Of a project where the person wants nothing kept, nothing is told that came up at work in it, whatever it was kept as. It stays where it is, and is there again
 // once the person wants it kept.
@@ -17,21 +18,20 @@ import { tellItems } from 'lyntai/telling'
 import { readingTools, writingTools } from 'lyntai/tools'
 import { nightsOf, openNight, undoNight, type Given } from './night.ts'
 import { namesIn, NIGHT, openPlaces, PERSON, SELF, type Its, type Owner, type Place } from './places.ts'
-import { hear, laterOf, otherIn, unhear, type Line, type Talk, type Work } from './said.ts'
-import { alike, sureOf } from './sure.ts'
+import { hear, laterOf, otherIn, othersIn, unhear, type Line, type Talk, type Work } from './said.ts'
+import { alike, says, sureOf } from './sure.ts'
 import { asksOthers, ownTools, type Known } from './tools.ts'
 
 export type { Tool }
-export type { Asked, Given, Going, Night } from './night.ts'
+export type { Asked, Given, Night } from './night.ts'
 export { keepBefore, NIGHT, PERSON, SELF } from './places.ts'
 export type { Named, Owner, Place } from './places.ts'
 export type { Line, Talk, Work } from './said.ts'
 export type { Known, Paper } from './tools.ts'
 /** One thing remembered, in one sentence. `date` is when it was said, as `YYYY-MM-DD`, and `from` who said it, where that was not the person themself. */
 export type Fact = { text: string; date?: string | null | undefined; from?: string | null | undefined }
-/** What one is: something kept as it was told, what a night noted of one thing that was said or made out of several, what is not settled yet, how something was for
- *  them, or what they went through. */
-export type Is = 'fact' | 'note' | 'dream' | 'matter' | 'feeling' | 'lived'
+/** What one is: something kept as it was told, what a dream made out of several, what is not settled yet, how something was for them, or what they went through. */
+export type Is = 'fact' | 'dream' | 'matter' | 'feeling' | 'lived'
 /** Something remembered, with all that is known of it. `always` is told every time, and not only when it comes up. `why` is why it was kept, or holds no
  *  longer, where that was said. */
 export type Remembered = {
@@ -59,6 +59,8 @@ type New = Fact & { by: string; always?: boolean | undefined; why?: string | und
 /** As many of what is not on the page come with somebody's words, and as much of what is known in a project. */
 const BROUGHT = { limit: 3, among: 24, characters: 1500 }
 const COMES = { limit: 20, charBudget: 6000 }
+/** So much is on a page. Over that the oldest make way. */
+const PAGE = { lines: 60, characters: 8000 }
 /** The most characters that are told every time in a project. More is refused when it is to be kept, and nothing that was kept is ever left out. */
 const ALWAYS = 8000
 /** What was said so lately is not looked up in the conversation it was said in. */
@@ -74,12 +76,11 @@ export const SCOPE = 'kept'
 const isAlways = ({ grade }: Pick<MemoryItem, 'grade'>) => grade === 'authoritative'
 /** With the day it was said. Where nobody says, that is the day it was written down. */
 const dated = <Item extends MemoryItem>(one: Item) => ({ ...one, at: whenOf(one) })
-const KINDS: Record<string, Is> = { dream: 'dream', feeling: 'feeling', lived: 'lived', note: 'note' }
+const KINDS: Record<string, Is> = { dream: 'dream', feeling: 'feeling', lived: 'lived' }
 /** What was said is none of what is remembered of it. Something that is not settled is known by what lyntai notes for it, also once it is over. */
-export const isOf = ({ kind = '', derived, recheck }: Pick<MemoryItem, 'kind' | 'derived' | 'recheck'>): Is | undefined => (kind === 'said' ? undefined : recheck?.startsWith('open-matter') ? 'matter' : (KINDS[kind] ?? (derived ? 'note' : 'fact')))
-/** The projects something came up in. What is made of several has all of theirs. */
+export const isOf = ({ kind = '', derived, recheck }: Pick<MemoryItem, 'kind' | 'derived' | 'recheck'>): Is | undefined => (kind === 'said' ? undefined : recheck?.startsWith('open-matter') ? 'matter' : (KINDS[kind] ?? (derived ? 'dream' : 'fact')))
+/** The projects something came up in. What took the place of several has all of theirs. */
 const foldersOf = ({ metadata }: Pick<MemoryItem, 'metadata'>): string[] => metadata?.folder?.split('\n') ?? []
-export const folderOf = (...all: readonly (Pick<MemoryItem, 'metadata'> | undefined)[]): string | undefined => [...new Set(all.flatMap((one) => (one ? foldersOf(one) : [])))].join('\n') || undefined
 
 export type Options = {
   /** The name lyntai has for whose it is, in the file of all. */
@@ -100,33 +101,37 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
     return done
   }
   const inTurn = async <T,>(owner: Owner, step: (its: Its) => Promise<T>): Promise<T> => after(of(owner), step)
-  /** Whether something is told to nobody now. */
-  function shutter(): (one: Pick<MemoryEntry, 'metadata'>) => boolean {
+  /** Whether something is told to nobody now: what came up in a project where nothing is to be kept, and what a dream made of that. */
+  async function shutter({ memory, taskKey }: Its): Promise<(one: Pick<MemoryEntry, 'id' | 'metadata'>) => boolean> {
     const folders = new Set(shut())
-    return folders.size ? (one) => foldersOf(one).some((folder) => folders.has(folder)) : () => false
+    if (!folders.size) return () => false
+    const isIn = (one: Pick<MemoryEntry, 'metadata'>) => foldersOf(one).some((folder) => folders.has(folder)), dreams = await memory.entries({ taskKey, kind: 'dream' }), sources = new Set(dreams.flatMap(({ from = [] }) => from))
+    const under = new Set((sources.size ? await memory.entries({ taskKey, ids: [...sources] }) : []).flatMap((one) => (isIn(one) ? one.id : []))), made = new Set(dreams.flatMap(({ id, from = [] }) => (from.some((one) => under.has(one)) ? id : [])))
+    return (one) => isIn(one) || made.has(one.id)
   }
 
   const entries = ({ memory, taskKey }: Its, validity: 'current' | 'history') => memory.entries({ taskKey, validity, where: (one) => isOf(one) !== undefined })
-  function remembered({ sideOf }: Its, one: MemoryItem, isShut = false): Remembered {
+  /** `whose` is somebody else's whose word it is made of. */
+  function remembered({ sideOf }: Its, one: MemoryItem, isShut = false, whose?: string): Remembered {
     const { id, content = '', note, written, validity, metadata = {}, from = [] } = one, is = isOf(one)!, matter = is === 'matter' ? matterOf(one, now()) : undefined, { project, outcome, wanted, with: whom } = metadata, dream = dreamOf(one)
     const about = Object.fromEntries(Object.entries({ project, outcome, wanted, with: whom }).filter(([, one]) => one)) as Record<string, string>
     return {
-      id, is, text: content, date: dayOf(whenOf(one)), always: isAlways(one), by: is === 'dream' ? NIGHT : sideOf(one.by), from: metadata.from, since: validity?.from ?? written, until: validity?.end, replacedBy: validity?.supersededBy, why: validity?.endedReason ?? note ?? dream?.reason, of: from,
-      ...((dream?.hunch || metadata.guess) && { isGuess: true }), ...(matter && { opens: matter.opens, raised: matter.raised }), ...(Object.keys(about).length > 0 && { about }), ...(metadata.worked && { isBare: true }), ...(isShut && { isShut })
+      id, is, text: content, date: dayOf(whenOf(one)), always: isAlways(one), by: is === 'dream' ? NIGHT : sideOf(one.by), from: metadata.from ?? whose, since: validity?.from ?? written, until: validity?.end, replacedBy: validity?.supersededBy, why: validity?.endedReason ?? note ?? dream?.reason, of: from,
+      ...(dream?.hunch && { isGuess: true }), ...(matter && { opens: matter.opens, raised: matter.raised }), ...(Object.keys(about).length > 0 && { about }), ...(metadata.worked && { isBare: true }), ...(isShut && { isShut })
     }
   }
   /** Without `where`, or lyntai would leave out what each came from where that is not of these. */
   async function all(its: Its, validity: 'current' | 'history'): Promise<Remembered[]> {
-    const isShut = shutter()
-    return (await its.memory.entries({ taskKey: its.taskKey, validity })).flatMap((one) => (isOf(one) ? remembered(its, one, isShut(one)) : []))
+    const isShut = await shutter(its), entries = await its.memory.entries({ taskKey: its.taskKey, validity }), byId = new Map(entries.map((one) => [one.id, one]))
+    return entries.flatMap((one) => (isOf(one) ? remembered(its, one, isShut(one), one.derived && othersIn(its, (one.from ?? []).map((id) => byId.get(id)))) : []))
   }
   /** What a line on a page, or something that was learned, can be the same as, or take the place of. */
-  const known = async (its: Its): Promise<Remembered[]> => (await all(its, 'current')).filter(({ is }) => is === 'fact' || is === 'note' || is === 'dream')
+  const known = async (its: Its): Promise<Remembered[]> => (await all(its, 'current')).filter(({ is }) => is === 'fact' || is === 'dream')
 
   /** The same words are one thing remembered, whoever says them. `held` is what holds until then. */
   function put(change: Changes, { taskKey, nameOf }: Its, held: readonly Remembered[], { text, date, by, from, always, why, replaces = [], sources, folder }: New): void {
     const today = now(), said = new Date(`${date}T12:00`), same = held.find((one) => one.text === text)
-    // Said by the person as well it is their word from then on, and takes the place of what a night had made in the same words.
+    // Said by the person as well it is their word from then on, and takes the place of what a dream had made in the same words.
     const there = same && by === PERSON && same.is !== 'fact' ? undefined : same, replaced = same && !there ? [...replaces.filter((id) => id !== same.id), same.id] : [...replaces]
     if (there) {
       const { folder: was, from: who, ...rest } = change.entry(there.id)!.metadata ?? {}, isTheirs = by === PERSON && there.by !== PERSON
@@ -137,7 +142,7 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
       return
     }
     // Put right by the person outside of any work, it is about the same as before.
-    const about = folder ?? (by === PERSON ? folderOf(...replaced.map((id) => change.entry(id))) : undefined)
+    const was = by === PERSON && replaced.length ? change.entries({ taskKey, ids: replaced }) : [], about = folder ?? ([...new Set(was.flatMap((one) => (one.derived && one.from ? change.entries({ taskKey, ids: one.from }) : [one])).flatMap(foldersOf))].join('\n') || undefined)
     // It holds from now on, whatever day it is said to be of: the same words can have held until a moment ago.
     change.remember({
       taskKey, scope: SCOPE, content: text, by: nameOf(by), grade: always ? 'authoritative' : 'associative', validFrom: today, ...(sources?.length && { from: [...sources] }), ...((about || from) && { metadata: { ...(about && { folder: about }), ...(from && { from }) } }), ...(date === dayOf(today) || Number.isNaN(said.getTime()) ? {} : { at: said }),
@@ -149,7 +154,7 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
     const others = held.filter((one) => one.always && one.text !== text && !replaces.includes(one.id))
     if (others.reduce((sum, one) => sum + one.text.length, text.length) > ALWAYS) throw new Error(`There is no room left for what is told every time, and ${others.length} are already. Put several into one that takes their place, or keep this one to be found when it comes up.`)
   }
-  /** What a night made and was wrong is not made again in the same words, and what it was made of is gone over once more. */
+  /** What a dream made and was wrong is not made again in the same words, and what it was made of is gone over once more. */
   async function over({ memory, taskKey }: Its, id: number, why: string): Promise<boolean> {
     const [one] = await memory.entries({ taskKey, ids: [id], validity: 'current' })
     if (!one) return false
@@ -158,8 +163,8 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
     return true
   }
   /** What was kept of something like these words and holds no more. */
-  async function ended({ memory, taskKey }: Its, words: string): Promise<MemoryItem[]> {
-    const isShut = shutter(), today = now(), { items } = await memory.recall({ taskKey, query: words, lens: 'lookup', derived: 'itself', limit: BROUGHT.among, validity: 'history', where: (one) => one.kind !== 'said' && !!one.validity?.end && one.validity.end <= today && !isShut(one) })
+  async function ended(its: Its, words: string): Promise<MemoryItem[]> {
+    const { memory, taskKey } = its, isShut = await shutter(its), today = now(), { items } = await memory.recall({ taskKey, query: words, lens: 'lookup', derived: 'itself', limit: BROUGHT.among, validity: 'history', where: (one) => one.kind !== 'said' && !!one.validity?.end && one.validity.end <= today && !isShut(one) })
     // Looked for by themselves they do not tell what took their place.
     return items.length ? memory.entries({ taskKey, ids: items.map(({ id }) => id) }) : []
   }
@@ -179,7 +184,7 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
         const cameOf = (from: string | null | undefined) => (from ? (others.findLast((one) => one.by === otherOf(from)) ?? (isOne ? others.at(-1) : undefined)) : heard.findLast((one) => sideOf(one.by) === PERSON))
         for (const [at, { text, date, from }] of added.entries()) {
           const said = at === 0 && held.some(({ id }) => id === corrects?.id) ? corrects : undefined
-          // Only the likeliest: a few words in common are enough to be named there. What a night made is not named there at all.
+          // Only the likeliest: a few words in common are enough to be named there. What a dream made is not named there at all.
           const likely = said || !gone.size || isIn(held, text) ? [] : [...(await memory.findUpdates({ taskKey, scope: SCOPE, content: text }, 5)).flatMap(({ item: { id } }) => (gone.has(id) ? id : [])), ...[...gone.values()].filter((one) => one.is !== 'fact' && alike(one.text, text)).map(({ id }) => id)]
           const [id = said?.id] = likely
           if (id !== undefined) gone.delete(id)
@@ -190,6 +195,23 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
           for (const one of news) put(change, its, held, one)
           for (const id of gone.keys()) change.end(id, { taskKey, reason: by })
         })
+      }),
+
+    /** What is to go off a page that is too full: the oldest of it, and nothing the person wrote, by whom it is said or that has no day. It holds as before, and is told again when
+     *  somebody speaks of it. So what is not known here stays. */
+    crowded: (owner: Owner, page: readonly Fact[]): Promise<string[]> =>
+      inTurn(owner, async (its) => {
+        let lines = page.length, characters = page.reduce((sum, { text }) => sum + text.length, 0)
+        const isFull = () => lines > PAGE.lines || characters > PAGE.characters
+        if (!isFull()) return []
+        const theirs = new Set((await known(its)).flatMap(({ text, by }) => (by === PERSON ? [] : text))), off: string[] = []
+        for (const { text, date } of page.toSorted((one, other) => (one.date ?? '').localeCompare(other.date ?? ''))) {
+          if (!isFull()) break
+          if (!date || !theirs.has(text)) continue
+          off.push(text)
+          lines--, characters -= text.length
+        }
+        return off
       }),
 
     /** Keeps what was said in a conversation, in its own words, once each, and gives back the name that goes under. What is there already stays as it is. */
@@ -234,24 +256,26 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
      *  words of the person, nor how something was: what that one said before does, and what was kept. */
     brings: (owner: Owner, words: string, { page, knows = new Set(), talk, since, isTheirs = true, asker }: { page: readonly Fact[]; knows?: ReadonlySet<number> | undefined; talk?: string | undefined; since?: Date | undefined; isTheirs?: boolean | undefined; asker?: string | undefined }): Promise<{ text: string; ids: number[]; due: number[] }> =>
       inTurn(owner, async (its) => {
-        const { memory, book, taskKey, sideOf, otherOf } = its, isShut = shutter(), who = asker && otherOf(asker), there = new Set(page.map(({ text }) => text)), open = (await book.due({ taskKey, quietDays: QUIET, where: (one) => !isShut(one) })).filter(({ id }) => !knows.has(id)), spokenOf = sureOf(words, open)
+        const { memory, book, taskKey, sideOf, otherOf } = its, isShut = await shutter(its), who = asker && otherOf(asker), there = new Set(page.map(({ text }) => text)), open = (await book.due({ taskKey, quietDays: QUIET, where: (one) => !isShut(one) })).filter(({ id }) => !knows.has(id)), spokenOf = sureOf(words, open)
         // What has its day comes back then, whatever is spoken of. What has none comes when it is spoken of, or once nobody has for long.
         const due = isTheirs ? open.filter((one) => one.opens || spokenOf.includes(one) || (one.raised ?? one.written).getTime() < now().getTime() - LONG) : spokenOf
         // What she keeps and what was said are looked for apart: a day of talk has the same words many times over, and would leave no room for what came of it.
-        const isNews = (one: MemoryEntry) => !there.has(one.content) && !knows.has(one.id) && !isShut(one) && isOf(one) !== 'matter' && isOf(one) !== 'feeling' && (!who || one.kind !== 'said' || otherIn(its, one) === who) && (talk === undefined || one.metadata?.talk !== talk || (!!since && whenOf(one) < since))
+        // What was dreamt is often what a line on the page says already, in other words.
+        const isNews = (one: MemoryEntry) => !there.has(one.content) && !(one.derived && page.some(({ text }) => says(text, one.content))) && !knows.has(one.id) && !isShut(one) && isOf(one) !== 'matter' && isOf(one) !== 'feeling' && (!who || one.kind !== 'said' || otherIn(its, one) === who) && (talk === undefined || one.metadata?.talk !== talk || (!!since && whenOf(one) < since))
         const items = (await Promise.all([true, false].map((isSaid) => memory.recall({ taskKey, query: words, lens: 'lookup', derived: 'itself', detail: 'full', limit: BROUGHT.among, where: (one) => (one.kind === 'said') === isSaid && isNews(one) })))).flatMap(({ items }) => items)
         // Looked for by themselves they do not tell what they came of.
         const found = sureOf(words, items), whole = new Map((found.length ? await memory.entries({ taskKey, ids: found.map(({ id }) => id) }) : []).map((one) => [one.id, one])), sure = found.map((one) => ({ ...one, from: whole.get(one.id)?.from }))
-        // What a night made of some words says it all in fewer, so none of those come as well. Nor do words that something else has come of since: they were so then.
+        // What a dream made of some words says it all in fewer, so none of those come as well. Nor do words that something else has come of since: they were so then.
         const made = new Set(sure.flatMap(({ derived, from = [] }) => (derived ? from : []))), later = await laterOf(its, sure, sure.some(({ kind }) => kind === 'said') ? await ended(its, words) : []), few = sure.filter(({ id }) => !made.has(id) && !later.has(id)).slice(0, BROUGHT.limit)
         const felt = few.length && !who ? await feelings(memory).beside({ taskKey, items: [...few, ...few.flatMap(({ from = [] }) => from.map((id) => ({ id })))], limit: 1, where: (one) => !isShut(one) }) : []
-        const told = tellItems([...few, ...felt].map((one) => { const by = sideOf(one.by); return { ...dated(one), by: by === PERSON || !isOf(one) ? (by === SELF ? 'you' : by) : undefined, grade: 'associative' as const } }), { characters: BROUGHT.characters, headings: { recalled: 'You also remember this, which is not in MEMORY.md, each by its number:' }, remark: (one) => remarkOf(one) }).text
+        const under = few.flatMap(({ derived, from = [] }) => (derived ? from : [])), madeOf = new Map((under.length ? await memory.entries({ taskKey, ids: under }) : []).map((one) => [one.id, one]))
+        const told = tellItems([...few, ...felt].map((one) => { const by = sideOf(one.by); return { ...dated(one), by: by === PERSON || !isOf(one) ? (by === SELF ? 'you' : by) : undefined, grade: 'associative' as const } }), { characters: BROUGHT.characters, headings: { recalled: 'You also remember this, which is not in MEMORY.md, each by its number:' }, remark: (one) => remarkOf(one, one.derived && othersIn(its, (one.from ?? []).map((id) => madeOf.get(id)))) }).text
         return { text: [told, tellMatters(due, isTheirs ? 'Not settled yet. Bring up now what it is time for, by yourself and in a few words, and leave the rest:' : 'Not settled yet, and it may have to do with this:')].filter(Boolean).join('\n\n'), ids: [...few, ...felt, ...due].map(({ id }) => id), due: isTheirs ? due.map(({ id }) => id) : [] }
       }),
     /** What is to be brought up since the morning of its day, and has not been since that day came, with nobody speaking to them. */
     dueToday: (owner: Owner): Promise<{ id: number; text: string }[]> =>
-      inTurn(owner, async ({ book, taskKey }) => {
-        const isShut = shutter()
+      inTurn(owner, async (its) => {
+        const { book, taskKey } = its, isShut = await shutter(its)
         return (await book.all({ taskKey, where: (one) => !isShut(one) })).filter(({ opens, raised }) => opens && opens.getTime() + MORNING <= now().getTime() && (!raised || raised < opens)).map(({ id, content = '' }) => ({ id, text: content }))
       }),
     /** These were brought up with the person, who heard it. They are quiet for a while then. */
@@ -297,13 +321,14 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
         ...others
       ].map((tool) => ({ ...tool, run: (given) => inTurn(owner, () => tool.run(given)) }))
     },
-    /** With which a companion goes through all that they remember, notes what is not settled, and says what is. What is on their page they change there. `talk`
+    /** With which a companion goes through all that they remember, notes what is not settled and how something was for them, and says what does not hold any more. What is on their page they change there. `talk`
      *  is the conversation they are in: what was only just said there they know, and it would come first of all they look up. `work` is what that is about, and
      *  nothing is noted there where nothing is to be kept. `asker` is who speaks to them there just then, where that is not the person. */
     ownTools(owner: Owner, page: () => Promise<readonly Fact[]>, { talk, work = {}, isKept = true, asker = () => undefined }: { talk?: string | undefined; work?: Work | undefined; isKept?: boolean | undefined; asker?: (() => string | undefined) | undefined } = {}): Tool[] {
       const its = of(owner)
-      const isTold = (one: MemoryEntry) => !shutter()(one) && (talk === undefined || one.kind !== 'said' || one.metadata?.talk !== talk || whenOf(one).getTime() < now().getTime() - JUST)
-      return ownTools(its, { page, where: isTold, about: { ...(talk && { talk }), ...(work.project && { project: work.project }), ...(work.folder && { folder: work.folder }) }, isKept, asker, ended: (words) => ended(its, words) }).map((tool) => ({ ...tool, run: (given) => inTurn(owner, () => tool.run(given)) }))
+      let isShut: Awaited<ReturnType<typeof shutter>> = () => false
+      const isTold = (one: MemoryEntry) => !isShut(one) && (talk === undefined || one.kind !== 'said' || one.metadata?.talk !== talk || whenOf(one).getTime() < now().getTime() - JUST)
+      return ownTools(its, { page, where: isTold, about: { ...(talk && { talk }), ...(work.project && { project: work.project }), ...(work.folder && { folder: work.folder }) }, talk, isKept, asker, ended: (words) => ended(its, words) }).map((tool) => ({ ...tool, run: (given) => inTurn(owner, async () => { isShut = await shutter(its); return tool.run(given) }) }))
     },
     /** Whether something is known there that surely has to do with these words. */
     knowsOf: (owner: Owner, words: string): Promise<boolean> => inTurn(owner, async ({ memory, taskKey }) => sureOf(words, (await memory.recall({ taskKey, query: words, lens: 'lookup', detail: 'full', limit: BROUGHT.among })).items).length > 0),
@@ -333,8 +358,7 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
     /** It was only a guess, and is right. */
     confirm: (owner: Owner, id: number): Promise<void> =>
       inTurn(owner, async ({ memory, taskKey }) => {
-        const [one] = await memory.entries({ taskKey, ids: [id] }), { guess, ...rest } = one?.metadata ?? {}
-        await (guess ? memory.amend(id, { taskKey, metadata: rest }) : dreaming(memory, { ask: async () => '' }).judge(id, { taskKey, outcome: 'confirmed' }))
+        await dreaming(memory, { ask: async () => '' }).judge(id, { taskKey, outcome: 'confirmed' })
       }),
     /** Everything there ever was, the newest last. */
     history: (owner: Owner): Promise<Remembered[]> => inTurn(owner, (its) => all(its, 'history')),
@@ -362,16 +386,18 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
         await its.memory.change((change) => { for (const { id, metadata = {}, written } of held) change.amend(id, { taskKey: its.taskKey, ...say(metadata, written) }) })
       }),
 
-    /** Begins to go over what is new since the last night. What is on the page and not known here yet is taken down first. Nothing is changed by it until it is
-     *  told what became of the page. */
-    night: (owner: Owner, given: Given) =>
+    /** Begins to dream over what is new since the last night. Nothing is changed by it until it is kept. */
+    night: (owner: Owner, given: Given) => inTurn(owner, async (its) => openNight(its, given, { now, isShut: await shutter(its), step: (work) => after(its, work) })),
+    /** The nights there were, the latest first, each with what it made, which two it tied and why, and whether it was taken back. */
+    nights: (owner: Owner) =>
       inTurn(owner, async (its) => {
-        const held = await known(its)
-        await its.memory.change((change) => { for (const fact of given.page) if (!held.some(({ text }) => text === fact.text)) put(change, its, held, { ...fact, by: 'the page' }) })
-        return openNight(its, given, { now, isShut: shutter(), step: (work) => after(its, work) })
+        const { memory, taskKey } = its, nights = await nightsOf(its), made = nights.length ? await memory.entries({ taskKey, kind: 'dream' }) : [], tied = [...new Set(nights.flatMap(({ links }) => links.flat()))]
+        const texts = new Map((tied.length ? await memory.entries({ taskKey, ids: tied }) : []).map(({ id, content = '' }) => [id, content])), ties = tied.length ? await memory.ties(tied, ['reminds-of']) : []
+        return nights.map(({ links, ...one }) => ({
+          ...one, made: made.filter((dream) => dreamOf(dream)?.id === one.id).map((dream) => remembered(its, dream)),
+          links: links.flatMap(([from, to]) => { const { note } = ties.find((tie) => tie.from === from && tie.to === to) ?? {}; return note === undefined || one.undone ? [] : [{ text: note, between: [texts.get(from!) ?? '', texts.get(to!) ?? ''] }] })
+        }))
       }),
-    /** The nights there were, the latest first, each with what it made and whether that was taken back. */
-    nights: (owner: Owner) => inTurn(owner, async (its) => { const made = await all(its, 'history'); return (await nightsOf(its)).map(({ wrote, ended, settled, ...one }) => ({ ...one, made: made.filter(({ id }) => wrote.includes(id)), over: made.filter(({ id }) => ended.includes(id) || settled.includes(id)) })) }),
     /** Takes a whole night back, and all that was made of it since. What it had put to an end holds again. */
     undoNight: (owner: Owner, night: number): Promise<boolean> => inTurn(owner, (its) => undoNight(its, night)),
 
@@ -387,8 +413,8 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
 export type Memories = ReturnType<typeof openMemories>
 
 /** What has to be known of one beside its words, or it would be taken for more than it is. */
-export const remarkOf = (one: MemoryItem): string | undefined => {
-  const { from, told, guess } = one.metadata ?? {}
-  return [from && `${from} said so, and not the person`, dreamOf(one)?.hunch || guess ? 'only a guess of yours' : one.kind === 'feeling' ? 'how it was for you' : one.kind === 'said' && `in these very words${told ? `, to ${told}` : ''}`].filter(Boolean).join('; ') || undefined
+const remarkOf = (one: MemoryItem, whose?: string): string | undefined => {
+  const { from = whose, told } = one.metadata ?? {}
+  return [from && `${from} said so, and not the person`, dreamOf(one)?.hunch ? 'only a guess of yours' : one.kind === 'feeling' ? 'how it was for you' : one.kind === 'said' && `in these very words${told ? `, to ${told}` : ''}`].filter(Boolean).join('; ') || undefined
 }
 export const record = (value: unknown) => (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>

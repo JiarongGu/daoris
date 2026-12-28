@@ -17,7 +17,7 @@ import { Before } from "../parts/Before.tsx";
 import { branchName } from "../core/copies.ts";
 import { Copies } from "../parts/Copies.tsx";
 import { Fresh } from "../parts/Fresh.tsx";
-import { Habits, NightsFirst } from "../parts/Habits.tsx";
+import { Habits } from "../parts/Habits.tsx";
 import { Learned } from "../parts/Learned.tsx";
 import { MemoryFile } from "../parts/Nights.tsx";
 import { PluginsOf } from "../parts/Plugin.tsx";
@@ -77,12 +77,12 @@ export function settingsIn(say: Say, plugins: State["plugins"]): readonly { sect
   ];
 }
 
-type Draft = Pick<Companion, "name" | "nature" | "maker" | "model" | "effort" | "permissions" | "face"> & { /** Of somebody new. */ nights?: boolean };
-const partOf = ({ name, nature, maker, model, effort, permissions, face }: Omit<Draft, "nights">): Draft => ({ name, nature, maker, model, effort, permissions, face });
+type Draft = Pick<Companion, "name" | "nature" | "maker" | "model" | "effort" | "permissions" | "face">;
+const partOf = ({ name, nature, maker, model, effort, permissions, face }: Draft): Draft => ({ name, nature, maker, model, effort, permissions, face });
 
 /** One of them while it is written, saved whole. Beside that stands what is theirs already. */
 function CompanionForm({ was, done }: { was?: Companion | undefined; done: () => void }) {
-  const all = useSay(), say = all.cast, { go } = useDesk(), everybody = useStore(state => state.settings!.permissions), makers = useStore(state => state.makers), models = useStore(state => state.models), readings = useStore(state => state.readings), [before] = useState<Draft>(() => was ? partOf(was) : { name: "", nature: "", maker: usualMaker(), model: undefined, effort: undefined, permissions: undefined, face: undefined, nights: true });
+  const all = useSay(), say = all.cast, { go } = useDesk(), everybody = useStore(state => state.settings!.permissions), makers = useStore(state => state.makers), models = useStore(state => state.models), readings = useStore(state => state.readings), [before] = useState<Draft>(() => was ? partOf(was) : { name: "", nature: "", maker: usualMaker(), model: undefined, effort: undefined, permissions: undefined, face: undefined });
   const [draft, change] = useUnsaid(`companion/${was?.id ?? "new"}`, before), set = (next: Partial<Draft>) => change({ ...draft, ...next }), [busy, work] = useState(false), [error, fail] = useState<string>(), [removing, ask] = useState(false);
   const dirty = JSON.stringify(draft) !== JSON.stringify(before), maker = makers.find(({ agent }) => agent === draft.maker), isNever = !!maker && !maker.permissions.length, read = readingOf(draft.maker, { models, readings }, all);
   useEffect(() => readModels(draft.maker, true), [draft.maker]);
@@ -96,7 +96,7 @@ function CompanionForm({ was, done }: { was?: Companion | undefined; done: () =>
     const { name, nature, maker, model = null, effort = null, permissions = null, face } = draft, said = { nature, maker, model, effort, permissions, ...face !== before.face && face !== undefined && { face } };
     try {
       if (was) await call("companion.change", { id: was.id, ...said, ...name !== before.name && { name: name.trim() } });
-      const added = was ? undefined : await call("companion.add", { ...said, name: name.trim(), nights: draft.nights }), isFirst = !!added && !now().companions.length;
+      const added = was ? undefined : await call("companion.add", { ...said, name: name.trim() }), isFirst = !!added && !now().companions.length;
       await readCompanions();
       change(undefined);
       done();
@@ -112,7 +112,6 @@ function CompanionForm({ was, done }: { was?: Companion | undefined; done: () =>
       <Field label={say.maker}><Select value={draft.maker} onChange={maker => { if (maker) set({ maker, model: undefined, effort: undefined }); }} options={makers.toSorted((one, other) => Number(isHere(other)) - Number(isHere(one))).map(one => ({ value: one.agent, label: one.name, ...!isHere(one) && { description: say.notHere } }))} /></Field>
       <Field label={say.model} {...{ [read.reading ? "help" : "warning"]: read.note }} actions={<Button size="xs" variant="ghost" icon="refresh" busy={read.reading} onClick={read.onRetry}>{all.run.again}</Button>}><Select clearable placeholder={say.modelDefault} value={draft.model ?? null} onChange={model => set({ model: model ?? undefined })} options={choicesOf(draft.maker, models[draft.maker], draft.model, all).map(({ id, label, description }) => ({ value: id, label, description }))} /></Field>
       <Field label={say.permission} help={isNever ? say.never : undefined}><Select clearable={!isNever} disabled={isNever} placeholder={say.asEverybody(say.permissions[everybody]?.[0] ?? everybody)} value={isNever || draft.permissions !== undefined ? mayOf(maker, draft.permissions) : null} onChange={permissions => set({ permissions: permissions ?? undefined })} options={modesOf(maker).map(id => ({ value: id, label: say.permissions[id]?.[0] ?? id, description: say.permissions[id]?.[1] }))} /></Field>
-      {!was && <NightsFirst on={draft.nights ?? true} onChange={nights => set({ nights })} />}
       {error && <InlineMessage tone="danger">{error}</InlineMessage>}
     </Stack></SettingsDraft>
     {was && <Stack className="below" gap={5}>

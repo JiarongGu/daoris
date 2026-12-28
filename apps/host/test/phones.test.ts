@@ -92,7 +92,7 @@ describe('a companion on the phone', { concurrency: AT_ONCE, timeout: 120_000 },
   })
 
   test('answers there, keeps what the person says as theirs and what others say as theirs, and is found in the window', async (t) => {
-    const at = place('phone-telegram'), phone = await openPhone(), host = await openHost(t, at, played(at, phone, { STAND_IN_NIGHT: JSON.stringify({ changes: [], own: [{ what: 'fact', text: 'Sam is away on Friday', source: '@I am away on Friday', quote: 'away on Friday', page: true }] }) }))
+    const at = place('phone-telegram'), phone = await openPhone(), host = await openHost(t, at, played(at, phone, { STAND_IN_NIGHT: JSON.stringify({ changes: [{ kind: 'topic', text: 'Sam is away on Friday and has dinner at eight', evidence: ['@I am away on Friday', '@Dinner is at eight'] }] }) }))
     t.after(phone.close)
     const botId = await onTelegram(host, phone), page = at('data', 'state', 'bots', 'ann', 'MEMORY.md')
     const writes = (line: string) => `RUN["${process.execPath}" -e "require('fs').appendFileSync('MEMORY.md','- 2026-12-28 ${line}\\n')"]`
@@ -129,11 +129,10 @@ describe('a companion on the phone', { concurrency: AT_ONCE, timeout: 120_000 },
     await arrives(phone.telegram, 'claude heard: I am away on Friday')
     await until('everybody to be done', () => [mine, theirs, sessionId].every((id) => host.statuses.get(id)?.status === 'idle'))
     await host.orca('bots.tidyUp.now', { botId })
-    const { heard } = await heardWith(at, 'It is night')
+    const { heard } = await heardWith(at, 'Refine memory')
     assert.match(heard, /"by":"the person"[^\n]*"text":"Marmalade for the hall"/)
     assert.match(heard, /"by":"Telegram @ann_home_bot, Sam"[^\n]*"text":"I am away on Friday"/)
-    await until('the page to be put in order', () => /Sam is away on Friday · from: Telegram @ann_home_bot, Sam/.test(readFileSync(page, 'utf8')), 30_000)
-    await comes('the night to be kept', async () => (await remembers()).some(([text, from]: string[]) => text === 'Sam is away on Friday' && from?.endsWith('Sam')))
+    await comes('the night to be kept', async () => (await remembers()).some(([text, from]: string[]) => text === 'Sam is away on Friday and has dinner at eight' && from?.endsWith('Sam')))
     await host.close()
   })
 

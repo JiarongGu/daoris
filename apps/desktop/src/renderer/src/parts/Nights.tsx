@@ -1,4 +1,4 @@
-// What a companion does with what they remember while nobody is there: when they go over it, whose agent does that and whose holds it against the words it came of,
+// What a companion dreams of what they remember while nobody is there, where the person wants that: when, whose agent does it and whose holds it against the words it came of,
 // what each night made, and how to take one back. And where their memory is, which can be a file that was there before they were.
 import { useCallback, useEffect, useState } from "react";
 import type { TidyUp } from "@daoris/refs/orca";
@@ -29,14 +29,15 @@ function Who({ label, value, ways, onChange }: { label: string; value: Doer | st
   </Row></Field>;
 }
 
+const brief = (text: string) => text.length > 40 ? `${text.slice(0, 40)}…` : text;
 /** What the nights made, each of them whole, and with it the way to take it back. */
 function Made({ nights, busy, onUndo }: { nights: readonly Night[]; busy: boolean; onUndo: (night: Night) => Promise<unknown> }) {
   const say = useSay().habits, { memory: words } = useContextWords();
   return <Stack gap={5}>{nights.map(night => <Stack key={night.id} gap={2}>
     <Row gap={3} justify="between"><Text weight="medium"><Timestamp at={night.at} format="date" /> · {night.by}</Text>{night.undone ? <Text size="sm" tone="subtle">{say.undone}</Text> : <Button size="sm" variant="ghost" icon="undo" disabled={busy} action={() => onUndo(night)}>{say.undo}</Button>}</Row>
     {night.made.map(one => <Text key={one.id} as="p" size="sm"><Text tone="subtle">{words.kinds[kindOf[one.is]]}{say.colon}</Text>{one.text}{one.until !== undefined && <Text tone="subtle">{say.since}</Text>}</Text>)}
-    {night.over.map(one => <Text key={one.id} as="p" size="sm" tone="subtle">{say.over}{say.colon}{one.text}{one.why && ` (${one.why})`}</Text>)}
-    {!night.undone && !night.made.length && !night.over.length && <Text as="p" size="sm" tone="subtle">{say.quietNight}</Text>}
+    {night.links.map(({ text, between: [one, other] }) => <Text key={`${one} ${other} ${text}`} as="p" size="sm"><Text tone="subtle">{say.tied}{say.colon}</Text>{text}<Text tone="subtle">{say.both(brief(one!), brief(other!))}</Text></Text>)}
+    {!night.undone && !night.made.length && !night.links.length && <Text as="p" size="sm" tone="subtle">{say.quietNight}</Text>}
   </Stack>)}</Stack>;
 }
 
@@ -44,7 +45,7 @@ function Made({ nights, busy, onUndo }: { nights: readonly Night[]; busy: boolea
 const BEGINS = 15_000;
 export function Nights({ of }: { of: Companion }) {
   const { id, rests, nights: { by, check } } = of, [asked, ask] = useState(0);
-  const say = useSay().habits, [now, tell] = useState<{ setting: TidyUp; running: boolean; turnedOff: string | null; error: string | null }>(), [nights, count] = useState<readonly Night[]>([]), [looking, look] = useState(false), [isPageLeft, leave] = useState(false), { error, done } = useDone();
+  const say = useSay().habits, [now, tell] = useState<{ setting: TidyUp; running: boolean; turnedOff: string | null; error: string | null }>(), [nights, count] = useState<readonly Night[]>([]), [looking, look] = useState(false), { error, done } = useDone();
   const again = useCallback(async () => { const [{ tidyUp }, { nights }] = await Promise.all([orca<{ tidyUp: NonNullable<typeof now> }>("bots.tidyUp.get", { botId: id }), call("companion.nights", { companion: id })]); tell(tidyUp); count(nights); return tidyUp; }, [id]), set = async (tidyUp: Partial<TidyUp>) => { await setCompanion(id, { tidyUp }); await again(); };
   const have = (change: Companion["nights"]) => done(async () => { await call("companion.change", { id, nights: { by, check, ...change } }); await readCompanions(); })();
   // What is known of them comes anew with every change of theirs, and a night can be one.
@@ -54,7 +55,7 @@ export function Nights({ of }: { of: Companion }) {
   useEffect(() => { if (!goesOn) return; const was = now?.running, later = setTimeout(() => void again().then(({ running }) => { if (!was || running) return; ask(0); return readCompanions(); }).catch(() => {}), 1500); return () => clearTimeout(later); }, [now, again, goesOn]);
   if (!now) return null;
   const { setting: { on, every, at } } = now, [last] = nights, doerIn = (to: Doer | string) => typeof to === "string" ? undefined : to;
-  const undo = async ({ id: night }: Night) => { const { isPageBack } = await call("companion.undoNight", { companion: id, night }); leave(!isPageBack); await again(); await readCompanions(); };
+  const undo = async ({ id: night }: Night) => { await call("companion.undoNight", { companion: id, night }); await again(); await readCompanions(); };
   return <Stack gap={2}>
     <Switch side label={say.nights} description={say.nightsNote} checked={on} onChange={on => set({ on })} />
     {on && <>
@@ -62,11 +63,11 @@ export function Nights({ of }: { of: Companion }) {
       <Who label={say.nightBy} value={by ?? "own"} ways={{ own: say.themselves }} onChange={to => void have({ by: doerIn(to) })} />
       <Who label={say.nightCheck} value={check === false ? "none" : check ?? "same"} ways={{ same: say.sameChecks, none: say.nobodyChecks }} onChange={to => void have({ check: to === "none" ? false : doerIn(to) })} />
     </>}
-    <Row gap={3} justify="between"><Text size="sm" tone="subtle">{now.running ? say.tidying : last ? <><Timestamp at={last.at} /> {last.undone ? say.undone : say.tidied(last.made.length + last.over.length)}</> : say.neverTidied}</Text>
+    <Row gap={3} justify="between"><Text size="sm" tone="subtle">{now.running ? say.tidying : last ? <><Timestamp at={last.at} /> {last.undone ? say.undone : say.tidied(last.made.length + last.links.length)}</> : say.neverTidied}</Text>
       <Row gap={1}>{nights.length > 0 && <Button size="sm" variant="ghost" icon="history" onClick={() => look(true)}>{say.lookNights}</Button>}<Button size="sm" variant="outline" icon="moon" busy={now.running} disabled={rests} action={done(async () => { await orca("bots.tidyUp.now", { botId: id }); ask(Date.now()); await again(); })}>{say.tidyNow}</Button></Row></Row>
     {now.turnedOff && <InlineMessage tone="warning">{say.turnedOff}</InlineMessage>}
     {error}
-    <Dialog open={looking} width="lg" title={say.nightsMade} description={say.nightsMadeNote} onOpenChange={on => { look(on); leave(false); }}><Stack gap={4}>{isPageLeft && <InlineMessage tone="warning">{say.pageLeft}</InlineMessage>}<Made nights={nights} busy={now.running} onUndo={undo} /></Stack></Dialog>
+    <Dialog open={looking} width="lg" title={say.nightsMade} description={say.nightsMadeNote} onOpenChange={look}><Made nights={nights} busy={now.running} onUndo={undo} /></Dialog>
   </Stack>;
 }
 

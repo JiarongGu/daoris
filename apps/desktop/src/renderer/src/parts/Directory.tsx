@@ -10,7 +10,6 @@ import { agentOf, makerName, readyMakers, usePeople } from "../core/people.ts";
 import { call, readCompanions, useStore } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
 import { useInstalled, useRunFor } from "../places/Programs.tsx";
-import { NightsFirst } from "./Habits.tsx";
 
 /** What stands under the box until there is an account, whether anybody can be given anything, and what is to be done first where nobody can. */
 export function useSignIn(): { offers: ReactNode; ready: boolean; needs: string; toNeeds: () => void } {
@@ -34,19 +33,19 @@ export function useSignIn(): { offers: ReactNode; ready: boolean; needs: string;
 }
 
 export function Directory({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const say = useSay().people, people = usePeople(), { start, go } = useDesk(), companions = useStore(state => state.companions), [query, seek] = useState(""), [nights, let_] = useState(true);
+  const say = useSay().people, people = usePeople(), { start, go } = useDesk(), companions = useStore(state => state.companions), [query, seek] = useState("");
   const all = companions.map((one): Recipient & { companion: string } => ({ who: people.companion(one), duty: one.nature.split("\n")[0], note: agentOf(people.companion(one)), companion: one.id })), wanted = query.trim();
   const shown = all.filter(({ who, duty, note }) => [who.name, duty, note].join("\n").toLowerCase().includes(wanted.toLowerCase())), chosen = start.people.flatMap(id => all.find(({ companion }) => companion === id)?.who.id ?? []), isNew = !!wanted && !all.some(({ who }) => who.name.toLowerCase() === wanted.toLowerCase());
   const choose = (ids: string[]) => startWith({ people: ids.flatMap(id => all.find(({ who }) => who.id === id)?.companion ?? []) }), manage = (id?: string) => { onClose(); go({ to: "settings", section: "companions", id }); };
   /** Written on the spot, there is one more, and it is with them. */
-  const create = async () => { const { id } = await call("companion.add", { name: wanted, maker: usualMaker(), nights }); await readCompanions(); startWith({ people: [...start.people, id] }); seek(""); };
+  const create = async () => { const { id } = await call("companion.add", { name: wanted, maker: usualMaker() }); await readCompanions(); startWith({ people: [...start.people, id] }); seek(""); };
   const keyed = (event: KeyboardEvent) => { if (event.key !== "Enter" || event.nativeEvent.isComposing) return; if (shown[0]) { event.preventDefault(); if (chosen.length) onClose(); else choose([shown[0].who.id]); } else if (isNew) { event.preventDefault(); void create(); } };
   return <Dialog open={open} width="lg" title={say.title} onOpenChange={onClose} footerStart={<TextButton tone="neutral" onClick={() => { startWith({ people: [] }); onClose(); }}>{say.alone}</TextButton>}
     footer={<Button variant="solid" onClick={onClose}>{say.done}</Button>}>
     <Stack gap={4}>
       <SearchField block autoFocus label={say.search} value={query} onChange={seek} onKeyDown={keyed} />
       {shown.length ? <RecipientSeats grid label={say.title} people={shown} value={chosen} onChange={choose} /> : <Text tone="subtle">{all.length ? say.none : say.nobodyYet}</Text>}
-      {isNew && <><Row><Button size="sm" icon="heart" action={create}>{say.create(wanted)}</Button></Row><NightsFirst on={nights} onChange={let_} /></>}
+      {isNew && <Row><Button size="sm" icon="heart" action={create}>{say.create(wanted)}</Button></Row>}
       <Row><TextButton icon="plus" onClick={() => manage("new")}>{say.addCompanion}</TextButton><TextButton icon="sliders" onClick={() => manage()}>{say.manage}</TextButton></Row>
     </Stack>
   </Dialog>;

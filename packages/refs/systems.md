@@ -17,7 +17,7 @@ Orca 的后台整个打包进来，用它自己的 `backend/core-runtime.ts` 起
 | 整个后台 | `backend/core-runtime.ts` | Orca 的桌面版自己也是这样：后台单独一个进程，窗口按名字问它。约 1.8 万个源文件，打出来 105 MB，一秒内起好。DeepSeek harness 的 Host 架在 Cordis 上 | 在用 |
 | 会议室 | `bots/groups/` | 它的群聊：几位各有自己的对话，答复里 `@名字` 叫醒那一位，按停，在座的都停，它们请来的帮手接着做完。谁接话先问内核。DeepSeek harness 没有 | 在用 |
 | 派活、问话、请帮手 | `runtime/orchestration/`，agent 用 `orca` 命令 | 每句话都写进它的留言表，帮手干完叫醒派它的那一位。交给谁、什么时候开始先问内核。DeepSeek harness 的只管它自己的 agent | 在用 |
-| 伙伴 | `bots/` | 它的 bot：家、性子、随身的一页、几段对话、夜里整理、手上的事和要人决定的问题。开头那段话前面加几句，夜里问的换成灵台的做梦、由谁来做能选，核对页面和写页面还是它的；两边说过的话和经历存在灵台 | 在用 |
+| 伙伴 | `bots/` | 它的 bot：家、性子、随身的一页、几段对话、夜里什么时候开始、手上的事和要人决定的问题。开头那段话前面加几句，夜里问的换成灵台的做梦、默认关、由谁来做能选，写页面还是它的；两边说过的话和经历存在灵台 | 在用 |
 | 接各家 agent | `runtime/agent-session/installation/structured-agent-session-runtime.ts` | 26 种 agent 同一套动作，能边写边出、能问人、能停、能接着聊。DeepSeek harness 也有 ACP、Claude、Codex 三个客户端，但只跑一次就结束，许可由写死的规则回答，不问人 | 在用 |
 | 会话和历史 | 同上 | 随会话主机一起来，存在 SQLite 里。DeepSeek harness 的存法绑在它自己的事件格式上 | 在用 |
 | 许可和问话 | 随会话主机；各家的模式在 `../shared/agent-launch/permissions/` | 每家 agent 自己的许可模式都对上了。人没有选过时用哪一档，也读它的设置 `../shared/settings/default-native-chat-settings.ts`。DeepSeek harness 的许可服务只认它自己的会话；它的预设（`packages/interaction/permission-presets`）把“在哪能动”和“问不问”配成一档，人只看见一个选择，道衍各档的说明照这个写法 | 在用 |
@@ -41,7 +41,7 @@ Orca 的后台整个打包进来，用它自己的 `backend/core-runtime.ts` 起
 | 技能 | `skills/discovery/skill-native-discovery.ts` | 认得各家的技能目录 | 能打包 |
 | 外接工具 | `mcp-servers/`、`bots/tools/` | 一份单子大家共用，`mcpServers.*` 加、去、登录、试连、定给哪几家和哪几个项目；伙伴自己的在 `bots.tools.*`。写进别家配置文件的那条路（`agentFiles`）不用，那是人自己的文件 | 在用 |
 | 技能 | `bots/skills/` | `bots.skillProjects.scan` 看伙伴自己写的和项目自带的，`skillProjects` 定带上哪几个项目的 | 在用 |
-| 四处看看、夜里整理 | `bots/look-around/`、`bots/soul-memory/` | `bots.update` 的 `lookAround`、`tidyUp`，想到的在 `bots.activity` 的 `upNext` | 在用 |
+| 四处看看、夜里做梦 | `bots/look-around/`、`bots/soul-memory/` | `bots.update` 的 `lookAround`、`tidyUp`，想到的在 `bots.activity` 的 `upNext` | 在用 |
 | 搜说过的话 | 不用它的 `ai-vault-search/` | 按空格切词，认不出中文；备索引时扫主目录里各家的全部对话。改在它的账本里直接找（`apps/host/src/search.ts`） | 在用 |
 | 让 agent 点别的软件 | `computer/` | 命令在，伙伴一调就答“这里用不了”：我们的包没有带 `computer-use-windows/runtime.ps1`。实测过 | 没有接 |
 | 定时 | `automations/automation-service.ts` | 随后台一起来，伙伴用 `orca` 命令能给自己约时间，窗口的“定时”一页看、停、改、删、现在就跑。下一次在几点也问它的 `nextAutomationOccurrenceAfter`，不另算。停一次没有现成的：`automation.cancelRun` 只把记录写成结束，`agentSession.cancel` 停的是整段对话，道衍认出那一次是哪一轮，再停那一轮（`apps/host/src/times.ts`）。它认 cron 和几种重复规则，一天几个时刻的分钟得一样。DeepSeek harness 的要先备好四个 Cordis 服务 | 在用 |

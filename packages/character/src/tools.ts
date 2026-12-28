@@ -1,7 +1,8 @@
 // What an agent goes through a memory with by itself. The tools are lyntai's: to look something up, to come upon what has to do with it, to read one thing in full,
 // to go back over how something was from its beginning to its end, to note what is not settled, and to say that something does not hold any more. Ours is only what
-// became since of words that are found, and the one that asks other projects.
+// became since of words that are found, the one that notes how something was for them, and the one that asks other projects.
 import { dayOf, inPieces, openMemory, whenOf, type Memory, type MemoryItem, type Tool, type Where } from 'lyntai'
+import { feelings } from 'lyntai/feelings'
 import { matterTool } from 'lyntai/matters'
 import { retraceTool } from 'lyntai/retrace'
 import { readingTools, writingTools } from 'lyntai/tools'
@@ -9,10 +10,10 @@ import { isOf, record, SCOPE, type Fact } from './index.ts'
 import { PERSON, SELF, type Its, type Owner } from './places.ts'
 import { laterOf, otherIn } from './said.ts'
 
-/** `about` is what goes with something that is noted, and without `isKept` nothing is. `asker` is who speaks just then, where that is not the person. `ended` finds what was kept of something like these words and holds no more. */
-type Given = { page(): Promise<readonly Fact[]>; where: Where; about: Record<string, string>; isKept: boolean; asker(): string | undefined; ended(words: string): Promise<MemoryItem[]> }
+/** `about` is what goes with something that is noted, and without `isKept` nothing is. `talk` is the conversation they are in, and `asker` who speaks there just then, where that is not the person. `ended` finds what was kept of something like these words and holds no more. */
+type Given = { page(): Promise<readonly Fact[]>; where: Where; about: Record<string, string>; talk: string | undefined; isKept: boolean; asker(): string | undefined; ended(words: string): Promise<MemoryItem[]> }
 
-export function ownTools(its: Its, { page, where, about, isKept, asker, ended }: Given): Tool[] {
+export function ownTools(its: Its, { page, where, about, talk, isKept, asker, ended }: Given): Tool[] {
   const { memory, book, taskKey, sideOf, nameOf } = its
   const whose = { taskKey, scope: SCOPE, prefix: 'memory', where }
   const [, end] = writingTools(memory, {
@@ -43,10 +44,25 @@ export function ownTools(its: Its, { page, where, about, isKept, asker, ended }:
     }
   })
   const unsettled = (from?: string) => { const metadata = { ...about, ...(from && { from }) }; return matterTool(book, { taskKey, scope: SCOPE, name: 'memory_unsettled', stamp: { by: nameOf(SELF), ...(Object.keys(metadata).length > 0 && { metadata }) }, where }) }
+  /** It goes with what brought it about, and comes up beside that. */
+  const feeling: Tool = {
+    name: 'memory_feeling',
+    description: 'Note how something was for you, right when it is: a mistake that weighs on you, something that came out well, a choice you are uneasy about. Only your own, in the words you would say it in, never what you think the other one feels, and never to please. '
+      + 'It is told to you again beside what it was about, so that you know it when that comes round. Where a thing was nothing to you there is nothing to note.',
+    parameters: { type: 'object', required: ['felt'], properties: { felt: { type: 'string', description: 'One short sentence of your own, in the language you speak there, such as “日期又写错了，我心里过意不去”.' }, about: { type: 'integer', description: 'The \'id\' of what it is about, where that is something you looked up. Left out, it is what was last said to you here.' } } },
+    async run(given) {
+      const { felt, about: id } = record(given), content = typeof felt === 'string' ? felt.trim() : ''
+      if (!content) return JSON.stringify({ error: 'say in \'felt\' how it was for you' })
+      const [one] = id !== undefined ? await memory.entries({ taskKey, ids: [Number(id)], where }) : talk === undefined ? [] : (await memory.entries({ taskKey, kind: 'said', metadata: { talk } })).filter((one) => sideOf(one.by) !== SELF).slice(-1)
+      if (!one) return JSON.stringify({ error: 'nothing is there that it could be about: give the \'id\' of one that you were told of' })
+      const { id: own } = await feelings(memory).keep({ taskKey, scope: 'lived', content, by: nameOf(SELF), from: [one.id], metadata: about, ...(one.story && { story: one.story }) })
+      return JSON.stringify({ id: own, felt: content, about: one.headline })
+    }
+  }
   return [
     ...reading.map(withLater),
     { ...back, description: `${back.description} This is how you know why you once decided or promised something, and what was said to it. Where nothing is found you have not kept it: say so, and make up nothing.` },
-    ...(isKept ? [{ ...unsettled(), run: async (given: unknown) => unsettled(asker()).run(given) }] : []),
+    ...(isKept ? [{ ...unsettled(), run: async (given: unknown) => unsettled(asker()).run(given) }, feeling] : []),
     end!
   ].map((tool) => ({ ...tool, run: async (given) => ([[SELF, 'you'], [PERSON, PERSON]] as const).reduce((told, [side, called]) => told.replaceAll(`"by":${JSON.stringify(nameOf(side))}`, `"by":"${called}"`).replaceAll(`${nameOf(side)}: `, `${called}: `), await tool.run(given)) }))
 }

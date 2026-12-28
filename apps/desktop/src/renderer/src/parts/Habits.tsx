@@ -1,5 +1,5 @@
-// What a companion does by themselves, and what they have to do it with: looking around for what waits for the person, going over what they remember at
-// night (see ./Nights.tsx), the skills they wrote for themselves or have from a project, and tools from elsewhere. All of it holds as soon as it is changed.
+// What a companion does by themselves, and what they have to do it with: looking around for what waits for the person, dreaming over what they
+// remember (see ./Nights.tsx), the skills they wrote for themselves or have from a project, and tools from elsewhere. All of it holds as soon as it is changed.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { LookAround, OwnTool, Skill } from "@daoris/refs/orca";
 import { Field, Select, Switch, TextField } from "@daoris/ui/forms";
@@ -67,12 +67,6 @@ function Tools({ of: { id, tools } }: { of: Companion }) {
     {asking}
     <Row><Button size="sm" variant="ghost" icon="plug" onClick={() => go({ to: "settings", section: "tools" })}>{say.tools.manage}</Button></Row>
   </Stack></Field>;
-}
-
-/** As somebody new comes: what they are going to do by themselves at night, which takes a little of what the person pays for. */
-export function NightsFirst({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
-  const say = useSay().habits;
-  return <Switch side label={say.atNight} description={say.nightsFirst} checked={on} onChange={onChange} />;
 }
 
 export const Habits = ({ of }: { of: Companion }) => <><Looks of={of} /><Nights of={of} /><Skills of={of} /><Tools of={of} /></>;
