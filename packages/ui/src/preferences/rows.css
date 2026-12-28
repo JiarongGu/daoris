@@ -36,7 +36,7 @@
 .du-preferences-entry-name > button:focus-visible { outline: 2px solid var(--du-accent); }
 .du-preferences-entry-name > button > svg:last-child { flex: none; color: var(--du-faint); transition: rotate var(--du-normal) var(--du-ease); }
 .du-preferences-entry-name > button:hover > svg:last-child { color: var(--du-ink); }
-.du-preferences-entry[data-open] .du-preferences-entry-name > button > svg:last-child { rotate: 90deg; }
+.du-preferences-entry[data-open] > .du-preferences-entry-head > .du-preferences-entry-name > button > svg:last-child { rotate: 90deg; }
 .du-preferences-entry-label, .du-preferences-entry-name > span { display: grid; flex: 1; min-width: 0; }
 .du-preferences-entry-summary { color: var(--du-subtle); font-size: var(--du-text-sm); overflow-wrap: anywhere; }
 .du-preferences-entry-body { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; padding-block-end: var(--du-space-3); border-block-start: 1px solid var(--du-line); background: color-mix(in srgb, var(--du-sunken) 45%, transparent); border-end-start-radius: inherit; border-end-end-radius: inherit; }

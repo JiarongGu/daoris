@@ -121,7 +121,7 @@ describe('a companion', { concurrency: AT_ONCE }, () => {
     const at = place('companion-begins'), host = await openHost(t, at, played(at)), { id } = await host.call('companion.add', { name: 'Ann', maker: 'claude' })
     // Another way in, as one that another of them proposed.
     const { bot: kai } = await host.orca('bots.create', { name: 'Kai', agent: 'codex', takingOver: true })
-    const begins = async (of: Host) => Promise.all((await of.call('companion.list')).map(async ({ id, lookAround, tools }: any) => [lookAround?.on, tools, (await of.orca('bots.tidyUp.get', { botId: id })).tidyUp.setting.on]))
+    const begins = async (of: Host) => Promise.all((await of.call('companion.list')).map(async ({ id, lookAround, tools, dreams }: any) => [lookAround?.on, tools, dreams && (await of.orca('bots.tidyUp.get', { botId: id })).tidyUp.setting.on]))
     for (const deadline = Date.now() + 10_000; JSON.stringify(await begins(host)) !== '[[false,true,false],[false,true,false]]'; await new Promise((next) => setTimeout(next, 50))) assert.ok(Date.now() < deadline, host.log())
     await host.orca('bots.update', { botId: id, updates: { lookAround: { on: true }, tidyUp: { on: true } } })
     await host.orca('bots.update', { botId: kai.id, updates: { tidyUp: { every: 'week' } } })

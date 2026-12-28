@@ -26,21 +26,28 @@ export interface SettingsDraftProps extends Omit<ComponentPropsWithRef<"div">, "
   blocked?: string;
   /** 已经动过。没动过时按 Esc 直接收起，动过就不让一个键丢掉内容。 */
   dirty?: boolean;
+  /** 一直摆在那里的几项，不是人按了“改”才出来的：不抢焦点，不另外描边，动过了才有保存那一排。 */
+  standing?: boolean;
   conflict?: SettingsConflict;
 }
 
 /** 正在写的一条设置。打开时焦点进来，收起后焦点回到它所在的那一行。Ctrl 或 ⌘ 加回车保存。 */
-export function SettingsDraft({ children, onSave, onDiscard, busy, blocked, dirty, conflict, className, onKeyDown, ...rest }: SettingsDraftProps) {
-  const box = useRef<HTMLDivElement>(null), words = usePreferenceWords();
+export function SettingsDraft({ children, onSave, onDiscard, busy, blocked, dirty, standing, conflict, className, onKeyDown, ...rest }: SettingsDraftProps) {
+  const box = useRef<HTMLDivElement>(null), words = usePreferenceWords(), hasFoot = !standing || !!dirty || !!busy, had = useRef(hasFoot);
   useLayoutEffect(() => {
     const own = box.current!, origin = own.parentElement?.closest<HTMLElement>("[tabindex='-1']");
     // 用方向键走页签的人还没有说要进来。
-    if (!document.activeElement?.closest("[role=tablist]")) own.querySelector<HTMLElement>("textarea, input, [role=combobox], button")?.focus();
+    if (!standing && !document.activeElement?.closest("[role=tablist]")) own.querySelector<HTMLElement>("textarea, input, [role=combobox], button")?.focus();
     return () => {
       const at = document.activeElement;
       if (!at || at === document.body || own.contains(at)) origin?.focus({ preventScroll: true });
     };
   }, []);
+  // 按下的那颗按钮跟着那一排一起没有了，焦点留在这一项上。
+  useLayoutEffect(() => {
+    if (had.current && !hasFoot && (!document.activeElement || document.activeElement === document.body)) box.current!.parentElement?.closest<HTMLElement>("[tabindex='-1']")?.focus({ preventScroll: true });
+    had.current = hasFoot;
+  }, [hasFoot]);
   const press = (event: KeyboardEvent<HTMLDivElement>) => {
     onKeyDown?.(event);
     if (event.defaultPrevented || isComposing(event)) return;
@@ -53,17 +60,17 @@ export function SettingsDraft({ children, onSave, onDiscard, busy, blocked, dirt
       onDiscard();
     }
   };
-  return <div {...rest} ref={box} aria-busy={busy || undefined} className={cx("du-preferences-draft", className)} onKeyDown={press}>
+  return <div {...rest} ref={box} aria-busy={busy || undefined} data-standing={standing || undefined} className={cx("du-preferences-draft", className)} onKeyDown={press}>
     {children}
     {conflict && <Callout live tone="warning" title={conflict.title} actions={conflict.onKeep && <Button size="sm" onClick={conflict.onKeep}>{words.keep}</Button>}>
       <span className="du-preferences-draft-label">{words.now}</span>
       <div className="du-preferences-draft-now">{conflict.now}</div>
     </Callout>}
-    <div className="du-preferences-draft-foot">
+    {hasFoot && <div className="du-preferences-draft-foot">
       <span role="status" className="du-preferences-draft-why">{!busy && blocked && <><Icon name="info" size="sm" /> {blocked}</>}</span>
       <Button size="sm" variant="ghost" disabled={busy} onClick={onDiscard}>{words.discard}</Button>
       <Button size="sm" variant="solid" busy={busy} disabledReason={busy ? undefined : blocked} onClick={onSave}>{busy ? words.saving : words.save}</Button>
-    </div>
+    </div>}
   </div>;
 }
 

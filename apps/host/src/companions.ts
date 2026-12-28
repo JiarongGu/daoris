@@ -287,7 +287,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
         const soul = await readFile(soulOf(bot), 'utf8').catch(() => ''), { chats } = await orca().call('bots.chats', { botId: bot.id, all: true }), elsewhere = await begunIn(bot), { id, name, agent: maker, launch, permissionMode: permissions, avatar, lookAround, notifications } = bot, memory = settings.now.memories[id]
         return {
           /** Nothing is begun by them while they rest: they look around at nothing, do not dream and keep no times. */
-          rests: !!bot.paused, tools: !!bot.hostMcpServers, skills: bot.skillProjects ?? [], isQuiet: !!notifications && !Object.values(notifications).some(Boolean), lookAround, made: bot.acceptedOffers ?? [],
+          rests: !!bot.paused, tools: !!bot.hostMcpServers, skills: bot.skillProjects ?? [], isQuiet: !!notifications && !Object.values(notifications).some(Boolean), lookAround, dreams: !!bot.tidyUp?.on, made: bot.acceptedOffers ?? [],
           id, name, maker, model: launch?.model, effort: launch?.options?.effort, permissions, nature: isStarterSoul(soul) ? '' : soul.replace(/^# .*\n+/, '').trim(),
           face: avatar?.startsWith('data:') || (avatar && isAbsolute(avatar)) ? avatar : undefined, workspace: workspaceOf(bot), folder: botHomeFolder(bot), chat: bot.chatSessionId ?? undefined,
           /** Those that somebody had with them. A night is none. */

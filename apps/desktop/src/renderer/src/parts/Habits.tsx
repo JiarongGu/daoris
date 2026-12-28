@@ -69,4 +69,7 @@ function Tools({ of: { id, tools } }: { of: Companion }) {
   </Stack></Field>;
 }
 
-export const Habits = ({ of }: { of: Companion }) => <><Looks of={of} /><Nights of={of} /><Skills of={of} /><Tools of={of} /></>;
+/** What they do though nobody asked. */
+export const Unasked = ({ of }: { of: Companion }) => <><Looks of={of} /><Nights of={of} /></>;
+/** What they have to do it with. */
+export const Equipped = ({ of }: { of: Companion }) => <><Skills of={of} /><Tools of={of} /></>;

@@ -21,8 +21,8 @@ export function FacePicker({ who, face, onChange }: { who: Participant; face: st
   const say = useSay().cast, [picked, pick] = useState<string>();
   useEffect(() => () => { if (picked) URL.revokeObjectURL(picked); }, [picked]);
   const { face: _, ...plain } = who;
-  return <Row>
-    <ParticipantMark who={face ? { ...plain, face } : plain} size="xl" />
+  return <Row role="group" aria-label={say.face}>
+    <ParticipantMark who={face ? { ...plain, face } : plain} size="lg" />
     <FileButton size="sm" icon="image" accept="image/png,image/jpeg,image/webp" multiple={false} onFiles={([file]) => { if (file) pick(URL.createObjectURL(file)); }}>{say.facePick}</FileButton>
     <Dialog open={!!picked} title={say.face} onOpenChange={() => pick(undefined)}>
       {picked && <Cropper src={picked} alt={who.name} ratios={square} adjust={false} output={drawn} onCancel={() => pick(undefined)} onApply={async image => {

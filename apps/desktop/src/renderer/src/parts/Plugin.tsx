@@ -104,9 +104,10 @@ export function PluginRows({ plugin, rows, name }: { plugin: string; rows: reado
   return <>{rows.map(row => <Line key={row.id} of={row} name={name} onPress={press} />)}{asking}</>;
 }
 
-/** What the plugins that are open have of one companion, beside all else that is theirs. */
-export function PluginsOf({ of: { id } }: { of: Companion }) {
-  const say = useSay(), its = useStore(state => state.plugins).map(one => ({ ...one, rows: one.rows.filter(({ companion }) => companion === id) })).filter(({ rows }) => rows.length);
-  if (!its.length) return null;
-  return <Field label={say.plugins.title} group><Stack gap={3}>{its.map(({ id: plugin, name, rows, sheet }) => <Fragment key={plugin}><PluginRows plugin={plugin} rows={rows} name={say.said(name)} /><PluginSheet plugin={plugin} sheet={sheet?.companion === id ? sheet : undefined} /></Fragment>)}</Stack></Field>;
+/** The plugins that are open and have something of one companion. */
+export const usePluginsOf = ({ id }: Companion) => useStore(state => state.plugins).map(one => ({ ...one, rows: one.rows.filter(({ companion }) => companion === id), sheet: one.sheet?.companion === id ? one.sheet : undefined })).filter(({ rows }) => rows.length);
+/** What each of them has there, beside all else that is theirs. */
+export function PluginsOf({ its }: { its: ReturnType<typeof usePluginsOf> }) {
+  const say = useSay();
+  return its.map(({ id: plugin, name, rows, sheet }) => <Fragment key={plugin}><PluginRows plugin={plugin} rows={rows} name={say.said(name)} /><PluginSheet plugin={plugin} sheet={sheet} /></Fragment>);
 }

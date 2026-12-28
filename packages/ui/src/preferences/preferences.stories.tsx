@@ -1,11 +1,13 @@
 import { Switch } from "../forms/choice/Choice.tsx";
+import { TextField } from "../forms/index.ts";
 import { NativeSelect, RangeInput } from "../foundation/Input.tsx";
-import type { Meta } from "@storybook/react-vite";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect } from "storybook/test";
 import { useState, type ReactNode } from "react";
 import { Button } from "../foundation/Button.tsx";
 import { SettingsPageExample } from "./demo/SettingsPageExample.tsx";
 import { ServicesExample } from "./demo/ServicesExample.tsx";
-import { ExtensionReview, ExtensionVersions, CapabilityRules, ChangeBar, ExtensionCatalog, Preference, SettingsDirectory, type ExtensionItem, type Scope } from "./index.ts";
+import { ExtensionReview, ExtensionVersions, CapabilityRules, ChangeBar, ExtensionCatalog, Preference, SettingsDirectory, SettingsDraft, SettingsEntry, SettingsRow, SettingsRows, type ExtensionItem, type Scope } from "./index.ts";
 
 const scopes: Scope[] = [{ id: "user", name: "个人" }, { id: "studio", name: "北窗工作室" }, { id: "book", name: "海岸图鉴" }];
 type Values = { font?: number; files?: boolean; tone?: string };
@@ -154,9 +156,41 @@ function SettingsExample() {
   </>;
 }
 
+/** 常用的几格一直摆着，其余的收成几行，每行写着现在怎样。 */
+function StandingExample() {
+  const [name, keep] = useState("墨言"), [draft, write] = useState(name), [open, turn] = useState(true), [quiet, hush] = useState(false), [more, unfold] = useState(false);
+  return <SettingsRows label="一起做事的"><SettingsEntry title={name} summary="主笔" open={open} onOpenChange={turn}>
+    <SettingsDraft standing dirty={draft !== name} blocked={draft.trim() ? undefined : "先写个名字"} onSave={() => keep(draft)} onDiscard={() => { if (draft === name) turn(false); else write(name); }}><TextField aria-label="名字" value={draft} onChange={write} /></SettingsDraft>
+    <SettingsRows label={name}><SettingsEntry title="提醒" summary={quiet ? "不提醒" : "做完了会说一声"} open={more} onOpenChange={unfold}><SettingsRow title="不提醒" control={<Switch aria-label="不提醒" checked={quiet} onChange={hush} />} /></SettingsEntry></SettingsRows>
+  </SettingsEntry></SettingsRows>;
+}
+
 export default { title: "组织/设置与扩展", id: "preferences", decorators: [(Story) => <div className="du-preferences-demo"><Story /></div>] } satisfies Meta;
 
 export const Scopes = { name: "不同范围的设置", render: () => <SettingsExample /> };
 export const Extensions = { name: "扩展与连接", render: () => <><ExtensionsExample /><InstallExample /></> };
 export const Services = { name: "插件带来的服务", render: () => <ServicesExample /> };
+export const Standing: StoryObj = {
+  name: "一直摆着的几格", render: () => <StandingExample />,
+  play: async ({ canvas, userEvent }) => {
+    const box = canvas.getByRole("textbox", { name: "名字" }), save = () => canvas.queryByRole("button", { name: "保存" });
+    await expect(box).not.toHaveFocus();
+    await expect(save()).toBeNull();
+    await userEvent.type(box, "先生");
+    await userEvent.click(save()!);
+    // 存完那一排没有了，这一项还开着，焦点留在它上面。
+    await expect(save()).toBeNull();
+    await expect(box).toHaveValue("墨言先生");
+    await expect(canvas.getByRole("region", { name: /^墨言先生/ })).toHaveFocus();
+    await userEvent.type(box, "们");
+    await userEvent.click(canvas.getByRole("button", { name: "放弃" }));
+    await expect(box).toHaveValue("墨言先生");
+    // 里面的一行点开，外面的一项不动。
+    await userEvent.click(canvas.getByRole("button", { name: /^提醒/ }));
+    await userEvent.click(canvas.getByRole("switch", { name: "不提醒" }));
+    await expect(canvas.getByRole("button", { name: /^提醒/ })).toHaveTextContent("不提醒");
+    await userEvent.type(box, "{Escape}");
+    await expect(canvas.queryByRole("textbox")).toBeNull();
+  },
+};
 export const Page = { name: "整页设置", render: () => <SettingsPageExample /> };
