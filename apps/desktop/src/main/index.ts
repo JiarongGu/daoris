@@ -198,7 +198,9 @@ else {
     event.preventDefault();
     const leaving = host;
     host = undefined;
-    void Promise.resolve(pages.close()).catch((why: unknown) => console.error("not all pages were closed", why)).then(() => leaving.close()).then(() => { if (again) app.relaunch(); app.quit(); });
+    void Promise.resolve(pages.close()).catch((why: unknown) => console.error("not all pages were closed", why)).then(() => leaving.close())
+      // Where the host is gone already nothing is waited for, and Electron does not hear of leaving while it is still being told not to.
+      .then(() => setImmediate(() => { if (again) app.relaunch(); app.quit(); }));
   });
   void app.whenReady().then(() => {
     // Whatever was run a day ago is over. One that runs still can hold on to its own.
