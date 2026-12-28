@@ -21,15 +21,16 @@ test('what one agent has kept in a project the next one is told there, a compani
   const first = await host.begin('claude', workspace, { permissionMode: 'ask' })
   const { heard } = await tell(first, 'KEEP[Dates are written day first.]')
   assert.match(heard, /## The project: Kitchen\n\nThis holds for all work here, in the person's words:\nKeep the negatives\./)
-  await said(host, first, '"id":1')
-  const told = /This always holds here, each by its number:\n- \[1\] Claude, [-\d]+: Dates are written day first\./
+  await said(host, first, '"ref":"memory::1"')
+  // It comes once it is spoken of. What holds always only the person says.
+  const told = /This may have to do with it:\n- Dates are written day first\. \(Claude, [-\d]+\)/
   const second = await host.begin('codex', workspace)
-  assert.match((await tell(second, 'one')).heard, told)
-  assert.doesNotMatch((await tell(second, 'two')).heard, /The project:/, 'it is told once')
+  assert.match((await tell(second, 'How are dates written, one')).heard, told)
+  assert.doesNotMatch((await tell(second, 'How are dates written, two')).heard, /The project:/, 'it is told once')
   // Gone back to before it was told, it does not know any more.
-  const { itemId } = host.find('message', (item) => item.sessionId === second && item.body.role === 'user' && textOf(item) === 'one')!
+  const { itemId } = host.find('message', (item) => item.sessionId === second && item.body.role === 'user' && textOf(item).endsWith(', one'))!
   await host.call('talk.rewind', { sessionId: second, itemId })
-  assert.match((await tell(second, 'one more')).heard, told)
+  assert.match((await tell(second, 'How are dates written, once more')).heard, told)
 
   const { id: ann } = await host.call('companion.add', { name: 'Ann', maker: 'claude', nature: 'Calm.' })
   const open = async (about: object) => {
@@ -38,11 +39,11 @@ test('what one agent has kept in a project the next one is told there, a compani
     await host.follow(sessionId)
     return sessionId
   }
-  const hers = (await tell(await open({ project }), 'three')).heard
+  const hers = (await tell(await open({ project }), 'How are dates written, three')).heard
   assert.match(hers, told)
   assert.ok(hers.includes(`in this folder, and not in your own: ${at('workspace').replaceAll('\\', '/')}`), 'she works from her own home')
   assert.ok(!heard.includes('not in your own'))
-  const without = await open({ project, alone: true }), { heard: alone } = await tell(without, 'four')
+  const without = await open({ project, alone: true }), { heard: alone } = await tell(without, 'How are dates written, four')
   assert.match(alone, /Keep the negatives\./)
   assert.doesNotMatch(alone, told)
   // What is hers she has there too, and nothing of what is known in any project.
@@ -62,19 +63,19 @@ test('what one agent has kept in a project the next one is told there, a compani
 
   // Kept in the project's own documents, it is told from there. Where nothing more is to be kept, what was known until then still is, and there is nothing to add to it with.
   await host.call('project.change', { project, memory: 'documents' })
-  const documents = await tell(await host.begin('claude', workspace), 'six')
+  const documents = await tell(await host.begin('claude', workspace), 'How are dates written, six')
   assert.match(documents.heard, /this folder's own AGENTS\.md and docs/)
   assert.doesNotMatch(documents.heard, told)
   await host.call('project.change', { project, memory: 'none' })
-  const last = await host.begin('claude', workspace), { heard: nowhere } = await tell(last, 'seven')
+  const last = await host.begin('claude', workspace), { heard: nowhere } = await tell(last, 'How are dates written, seven')
   assert.match(nowhere, told)
   assert.doesNotMatch(nowhere, /AGENTS\.md|project_remember/)
   assert.match(await uses(last, 'USE[project_lookup {"query":"dates"}]'), /Dates are written day first/)
   assert.match(await uses(last, 'USE[project_remember {"content":"Nothing"}]'), /there is no tool called/)
   await host.call('project.change', { project, memory: 'daoris' })
   await host.call('project.keep', { project, text: 'Dates are written with a dash.', replaces: 1, why: 'the printer wants it so' })
-  // Whoever knew the one before is told what took its place, and why.
-  assert.match((await tell(second, 'eight')).heard, /- \[\d+\] the person, [-\d]+: Dates are written with a dash\. \(until [-\d]+ it was "Dates are written day first\.": the printer wants it so\)\n\nThis does not hold here any more: \[1\]/)
+  // What the person says there holds always, so whoever knew the one before is told what took its place, and why.
+  assert.match((await tell(second, 'eight')).heard, /This always holds here:\n- Dates are written with a dash\. \(the person, [-\d]+; before, it was: Dates are written day first\.; why: the printer wants it so\)/)
   await host.close()
 
   const again = await openHost(t, at, played(at)), { projects: [kitchen] } = await again.call('project.list')
@@ -98,11 +99,11 @@ test('another maker\'s agent is told of the project anew, and one that was taken
   }
   await keep('Dates are written day first.')
   const talk = await host.begin('codex', workspace)
-  assert.match(await tell(talk, 'one'), /\[1\] the person, [-\d]+: Dates are written day first\./)
+  assert.match(await tell(talk, 'one'), /This always holds here:\n- Dates are written day first\. \(the person, [-\d]+\)/)
   await tell(talk, 'two')
   await host.call('project.takeBack', { project, id: 1 })
   await back(talk, 'two')
-  assert.match(await tell(talk, 'three'), /This does not hold here any more: \[1\]/, 'the first words are still there, and what came with them')
+  assert.match(await tell(talk, 'three'), /This does not hold here any more:\n- Dates are written day first\./, 'the first words are still there, and what came with them')
   assert.doesNotMatch(await tell(talk, 'four'), /The project:/)
   // Its maker makes a summary of it all while words are on their way.
   await tell(talk, 'SUMS')

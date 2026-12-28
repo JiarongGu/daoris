@@ -31,11 +31,11 @@ function Who({ label, value, ways, onChange }: { label: string; value: Doer | st
 }
 
 const brief = (text: string) => text.length > 40 ? `${text.slice(0, 40)}…` : text;
-/** What the nights made, each of them whole, and with it the way to take it back. */
+/** What the nights made, each of them whole, and with the last the way to take it back. */
 function Made({ nights, busy, onUndo }: { nights: readonly Night[]; busy: boolean; onUndo: (night: Night) => Promise<unknown> }) {
   const say = useSay().habits, { memory: words } = useContextWords();
   return <Stack gap={5}>{nights.map(night => <Stack key={night.id} gap={2}>
-    <Row gap={3} justify="between"><Text weight="medium"><Timestamp at={night.at} format="date" /> · {night.by}</Text>{night.undone ? <Text size="sm" tone="subtle">{say.undone}</Text> : <Button size="sm" variant="ghost" icon="undo" disabled={busy} action={() => onUndo(night)}>{say.undo}</Button>}</Row>
+    <Row gap={3} justify="between"><Text weight="medium"><Timestamp at={night.at} format="date" /> · {night.by}</Text>{night.undone ? <Text size="sm" tone="subtle">{say.undone}</Text> : night.isLast && <Button size="sm" variant="ghost" icon="undo" disabled={busy} action={() => onUndo(night)}>{say.undo}</Button>}</Row>
     {night.made.map(one => <Text key={one.id} as="p" size="sm"><Text tone="subtle">{words.kinds[kindOf[one.is]]}{say.colon}</Text>{one.text}{one.until !== undefined && <Text tone="subtle">{say.since}</Text>}</Text>)}
     {night.links.map(({ text, between: [one, other] }) => <Text key={`${one} ${other} ${text}`} as="p" size="sm"><Text tone="subtle">{say.tied}{say.colon}</Text>{text}<Text tone="subtle">{say.both(brief(one!), brief(other!))}</Text></Text>)}
     {!night.undone && !night.made.length && !night.links.length && <Text as="p" size="sm" tone="subtle">{say.quietNight}</Text>}

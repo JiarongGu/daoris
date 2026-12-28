@@ -1,13 +1,12 @@
 // Where each memory is: under a name in the file of all, or in a file that was there before, which goes on being whoever's it was. Of such a file nothing is changed
 // but under the one name that was chosen in it, it is marked with nothing, and none is made where there is none any more.
-import { graphMemory, kindWeighted, lookupLens, sequenceLinking, sqliteStores, threadLinking } from 'lyntai'
-import { feelingLenses } from 'lyntai/feelings'
+import { graphMemory, sequenceLinking, sqliteStores, threadLinking } from 'lyntai'
+import { feelingLenses, feelingWander } from 'lyntai/feelings'
 import { matterBook } from 'lyntai/matters'
 import { existsSync, renameSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { backup, DatabaseSync } from 'node:sqlite'
-import { memoryOf, type Memory, type Opened } from './memory.ts'
-import { openRows } from './rows.ts'
+import { carry } from './earlier.ts'
 
 /** Whose memory it is. */
 export type Owner = `companion/${string}` | `project/${string}`
@@ -64,66 +63,60 @@ const sidesOf = ({ person, self }: Pick<Place, 'person' | 'self'> = {}): Sides =
   nameOf: (side) => (side === PERSON ? (person ?? PERSON) : side === SELF ? (self ?? SELF) : side),
   otherOf: (name) => ([PERSON, SELF, NIGHT, 'me', 'you', person, self].includes(name) ? `${name} (somebody else)` : name)
 })
-type InTurn = <T>(step: () => Promise<T>) => Promise<T>
-export type Its = Sides & { memory: Memory; /** One after the other, for all who have a memory in the same file: several changes that belong together can be under way in it. */ inTurn: InTurn }
-function turns(): InTurn {
-  let last: Promise<unknown> = Promise.resolve()
-  return (step) => { const done = last.then(step); last = done.catch(() => {}); return done }
-}
 
-/** The ties by which one thing is followed from its beginning to its end: what was said in the same conversation, and what came of something. Two of them are of the samples of lyntai's forerunner. */
-const STORY = ['precedes-in-thread', 'follows-in-thread', 'comes-from', 'led-to', 'left-open-by', 'settles']
-function openFile(file: string, name: string, now: () => Date): Opened {
+/** A file that is open, with what is in it under one name. What was said in one conversation is one thread. */
+function openFile(file: string, name: string, now: () => Date) {
   const db = new DatabaseSync(file, { timeout: 5000 })
   try {
     // So others can read it while it is written to.
-    if (file !== ':memory:') db.exec('PRAGMA journal_mode = WAL')
-    const { graph } = sqliteStores(db, { now }), rows = openRows(db, name), [lens, looksBack] = Object.entries(feelingLenses)[0]!
-    const engine = graphMemory(name, graph, { authoritativeReserve: 0, logReviews: false }, {
-      now, seeds: rows.seeds, linking: [sequenceLinking(), threadLinking({ key: 'talk' })],
-      // What is near only by its words is looked for by the index alone, so that much can be.
-      lenses: { near: { ...lookupLens, seeds: ({ name }) => name === 'words' }, [lens]: { ...looksBack, traversal: kindWeighted(Object.fromEntries(STORY.map((kind) => [kind, 1])), { otherKinds: 0 }) } }
-    })
-    return { db, graph, engine, rows, book: matterBook(engine, { now }), now }
+    db.exec('PRAGMA journal_mode = WAL')
+    const { graph, curated } = sqliteStores(db, { now }), parts = { now, linking: [sequenceLinking(), threadLinking({ key: 'talk' })], lenses: feelingLenses }, engine = graphMemory(name, graph, {}, parts)
+    // Where something is looked up, what is told every time takes no places from what has the words.
+    return { db, graph, curated, engine, search: graphMemory(name, graph, { authoritativeReserve: 0 }, parts), book: matterBook(engine, { now }), feelings: feelingWander(engine, { threadKey: 'talk' }) }
   } catch (error) {
     db.close()
     throw error
   }
 }
+type Opened = ReturnType<typeof openFile>
+export type Its = Opened & Sides & { task: string; /** The same for all who have one memory. */ key: string }
 
-/** `taskOf` is the name that lyntai has in our own file for whose it is, and `placeOf` where it is instead. */
-export function openPlaces(file: string, { taskOf, placeOf, now }: { taskOf(owner: Owner): string; placeOf(owner: Owner): Place | undefined; now(): Date }) {
-  /** By where they are, each with what is open of it by the name of its entries. */
-  const files = new Map<string, { inTurn: InTurn; under: Map<string, Opened> }>()
-  function opened(file: string, engine = 'memory', isNew = false): { inTurn: InTurn; there: Opened } {
-    const path = process.platform === 'win32' ? resolve(file).toLowerCase() : resolve(file), { inTurn, under } = files.get(path) ?? { inTurn: turns(), under: new Map<string, Opened>() }
-    if (!under.has(engine) && !isNew && !existsSync(file)) throw new Error(`the file with what they remember is not there any more: ${file}`)
-    const there = under.get(engine) ?? openFile(file, engine, now)
-    files.set(path, { inTurn, under: under.set(engine, there) })
-    return { inTurn, there }
-  }
-  const own = opened(file, undefined, true)
-  own.there.db.exec(`PRAGMA user_version = ${WRITES}`)
-  /** Their name in our own file, also while they remember in another one. */
-  const home = (owner: Owner): Its => ({ ...sidesOf(), memory: memoryOf(own.there, taskOf(owner)), inTurn: own.inTurn })
+/** What is noted of somebody beside all they remember, by a name for each. It is in lyntai's catalogue and switched off there, so nobody is told it. */
+const NOTE = 'daoris.note'
+export function notesOf({ curated, task: taskKey }: Pick<Its, 'curated' | 'task'>) {
+  const rows = (scope?: string) => curated.list({ kind: NOTE, taskKey, ...(scope !== undefined && { scope }), limit: Number.MAX_SAFE_INTEGER })
   return {
-    home,
-    of(owner: Owner): Its {
-      const place = placeOf(owner)
-      if (!place) return home(owner)
-      const { inTurn, there } = opened(place.file, place.engine)
-      return { ...sidesOf(place), memory: memoryOf(there, place.task), inTurn }
-    },
-    async close(): Promise<void> { for (const { inTurn, under } of files.values()) await inTurn(async () => { for (const { db } of under.values()) db.close() }) }
+    read: <T,>(name: string): T | undefined => { const [row] = rows(name); return row && (JSON.parse(row.content) as T) },
+    /** All of them that begin so, by what comes after that. */
+    all: <T,>(begins: string): Map<string, T> => new Map(rows().flatMap(({ scope = '', content }) => (scope.startsWith(begins) ? [[scope.slice(begins.length), JSON.parse(content) as T] as const] : []))),
+    write(scope: string, value?: unknown): void {
+      const [row] = rows(scope), content = JSON.stringify(value)
+      if (value === undefined) { if (row) curated.remove(row.id) } else if (row) curated.update(row.id, { content })
+      else curated.add({ kind: NOTE, content, enabled: false, taskKey, scope })
+    }
   }
 }
 
-/** A memory of its own for as long as something takes. */
-export async function forNow<T>(work: (memory: Memory) => Promise<T>): Promise<T> {
-  const there = openFile(':memory:', 'memory', () => new Date())
-  try {
-    return await work(memoryOf(there, 'all'))
-  } finally {
-    there.db.close()
+/** `taskOf` is the name that lyntai has in our own file for whose it is, and `placeOf` where it is instead. */
+export function openPlaces(file: string, { taskOf, placeOf, now }: { taskOf(owner: Owner): string; placeOf(owner: Owner): Place | undefined; now(): Date }) {
+  const files = new Map<string, Opened>(), carried = new Set<string>(), keyOf = (file: string, engine: string) => `${engine}|${process.platform === 'win32' ? resolve(file).toLowerCase() : resolve(file)}`
+  function its(file: string, engine: string, task: string, sides: Sides, isNew = false): Its {
+    const at = keyOf(file, engine), key = `${at}|${task}`
+    if (!files.has(at) && !isNew && !existsSync(file)) throw new Error(`the file with what they remember is not there any more: ${file}`)
+    const there = files.get(at) ?? openFile(file, engine, now), one = { ...there, ...sides, task, key }
+    files.set(at, there)
+    if (!carried.has(key)) carry(one)
+    carried.add(key)
+    return one
+  }
+  /** Their name in our own file, also while they remember in another one. */
+  const home = (owner: Owner): Its => its(file, 'memory', taskOf(owner), sidesOf(), true)
+  const { db } = openFile(file, 'memory', now)
+  db.exec(`PRAGMA user_version = ${WRITES}`)
+  db.close()
+  return {
+    home,
+    of(owner: Owner): Its { const place = placeOf(owner); return place ? its(place.file, place.engine ?? 'memory', place.task, sidesOf(place)) : home(owner) },
+    close(): void { for (const { db } of files.values()) db.close() }
   }
 }

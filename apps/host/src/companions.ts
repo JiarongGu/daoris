@@ -1,7 +1,7 @@
 // The companions, whom Orca calls bots, and what they remember. Who they are, what they say and when they tidy up is Orca's. The page they have with
 // them is Orca's too, and every change of it is told here, to be kept in full. What was said in their conversations is heard in ./hearing.ts, whenever they are to
 // know of it next.
-import { keepBefore, PERSON, SELF, type Fact, type Is, type Known, type Memories, type Place, type Tool } from '@daoris/character'
+import { keepBefore, PERSON, SELF, type Fact, type Id, type Is, type Known, type Memories, type Place, type Tool } from '@daoris/character'
 import { atWork, botHomeFolder, botMemoryChange, cameOf, EVENT_ONLY_SCHEDULE, isStarterSoul, isTheirRun, parseBotMemoryFacts, setMemoryHears, setNight, talksOf, tuiAgentDisplayName, type Automation, type Bot, type Doer, type MemoryAuthor, type MemoryChange, type PageLine } from '@daoris/refs/orca'
 import { existsSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
@@ -173,7 +173,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
     if (face) await orca().call('bots.avatar.upload', { botId: bot.id, png: (await readFile(face)).toString('base64') })
   }
   /** One that still holds, and whether it is on the page. */
-  async function holding(companion: string, id: number): Promise<{ is: Is; text: string; isOnPage: boolean }> {
+  async function holding(companion: string, id: Id): Promise<{ is: Is; text: string; isOnPage: boolean }> {
     const { is, text } = (await memories.history(ownerOf(companion))).find((one) => one.id === id && one.until === undefined) ?? {}
     if (is === undefined || text === undefined) throw new Error('that does not hold any more')
     return { is, text, isOnPage: (await pageOf(named(companion))).some((one) => one.text === text) }
@@ -221,7 +221,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
     if (bot.paused || (was && Date.now() - was.at < AGAIN)) return
     const due = await memories.dueToday(owner)
     if (!due.length) return
-    const prompt = `Today is the day to come back to this, which is not settled yet:\n${due.map(({ id, text }) => `- [${id}] ${text}`).join('\n')}`
+    const prompt = `Today is the day to come back to this, which is not settled yet:\n${due.map(({ text }) => `- ${text}`).join('\n')}`
     const at = Date.now(), there = (await kept()).find((one) => one.once && one.prompt === prompt)
     const { id } = there ?? (await orca().call('automation.create', { name: due[0]!.text.slice(0, 60), prompt, agentId: bot.agent, bot: { botId: bot.id, runsIn: 'chat', resultsTo: 'chat' }, ...EVENT_ONLY_SCHEDULE, once: { by: at + 5_000 } })).automation
     await memories.note(owner, 'raising', { automation: id, ids: due.map(({ id }) => id), at: there?.createdAt ?? at } satisfies Raising)
@@ -265,7 +265,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
   /** Who last spoke to them in each conversation, where that was not the person, by the name their word is marked with. */
   const speaks = new Map<string, string | undefined>()
   /** What each has been told by itself in the context they are in, by conversation. What was said there before `since` is not in it any more. */
-  const told = new Map<string, { context: string; ids: ReadonlySet<number>; since?: Date | undefined; isGone?: boolean }>()
+  const told = new Map<string, { context: string; ids: ReadonlySet<Id>; since?: Date | undefined; isGone?: boolean }>()
 
   return {
     /** Sees to all there are, and to whoever comes, also one that another of them proposed. Gives back how to stop. */
@@ -318,7 +318,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
     async brings(bot: Bot, words: string, { sessionId, context, isTheirs, asker }: { sessionId: string; context: string; isTheirs: boolean; asker?: string | undefined }): Promise<string | undefined> {
       speaks.set(sessionId, asker)
       if (!words.trim() || isTheirRun(orca().runtime, sessionId)) return undefined
-      const last = told.get(sessionId), isAnew = last?.context !== context, before = { context, ids: (isAnew ? undefined : last?.ids) ?? new Set<number>(), since: last && isAnew ? new Date() : last?.since }
+      const last = told.get(sessionId), isAnew = last?.context !== context, before = { context, ids: (isAnew ? undefined : last?.ids) ?? new Set<Id>(), since: last && isAnew ? new Date() : last?.since }
       if (isGone(bot.id)) {
         told.set(sessionId, { ...before, isGone: true })
         return !isAnew && last?.isGone ? undefined : 'What you remember beside MEMORY.md cannot be read now: the file it is in is not where it was. Say so where it matters, and make up nothing.'
@@ -348,7 +348,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
     lines: ({ companion, ids }: { companion: string; ids: readonly number[] }) => memories.lines(ownerOf(companion), ids),
     /** The person has them remember something, on their page from then on, in place of what they name. What is not settled or was gone through is on no page,
      *  and stays what it is. */
-    async keep({ companion, text, why, replaces: id }: { companion: string; text: string; why?: string; replaces?: number }): Promise<void> {
+    async keep({ companion, text, why, replaces: id }: { companion: string; text: string; why?: string; replaces?: Id }): Promise<void> {
       const owner = ownerOf(companion), fact = id === undefined ? undefined : await holding(companion, id)
       if (fact && isApart(fact.is)) return void (fact.text === text || (await memories.reword(owner, id!, { text, why, by: PERSON })))
       await both(named(companion), () => write(named(companion), text, fact?.isOnPage ? fact.text : undefined), (made) =>
@@ -356,23 +356,23 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
         made.added.length ? memories.changed(owner, { ...made, by: PERSON, corrects: id === undefined ? undefined : { id, why } }) : memories.learn(owner, { text: onOneLine(text), why, by: PERSON, replaces: id === undefined || fact!.text === onOneLine(text) ? [] : [id] }))
     },
     /** The person takes one back. It stays in what was. */
-    async takeBack({ companion, id, why }: { companion: string; id: number; why?: string }): Promise<void> {
+    async takeBack({ companion, id, why }: { companion: string; id: Id; why?: string }): Promise<void> {
       const { text, isOnPage } = await holding(companion, id)
       await both(named(companion), async () => { if (isOnPage) await orca().call('bots.memory.forget', { botId: companion, fact: text }) }, () => memories.end(ownerOf(companion), id, why || PERSON))
     },
     /** The person takes back that something was taken back. What a page has goes there once more, as if they had just written it. */
-    async restore({ companion, id }: { companion: string; id: number }): Promise<void> {
+    async restore({ companion, id }: { companion: string; id: Id }): Promise<void> {
       const owner = ownerOf(companion), one = (await memories.history(owner)).find((one) => one.id === id)
       if (one && (!isApart(one.is) || one.replacedBy !== undefined || !(await memories.restore(owner, id)))) await both(named(companion), () => write(named(companion), one.text), (made) => (made.added.length ? memories.changed(owner, { ...made, by: PERSON }) : memories.learn(owner, { text: one.text, by: PERSON })))
     },
     /** A guess of theirs is right. */
-    confirm: ({ companion, id }: { companion: string; id: number }): Promise<void> => memories.confirm(ownerOf(companion), id),
+    confirm: ({ companion, id }: { companion: string; id: Id }): Promise<void> => memories.confirm(ownerOf(companion), id),
 
     /** The nights there were, the latest first, with what each made. */
     nights: async ({ companion }: { companion: string }) => ({ nights: isGone(companion) ? [] : (await memories.nights(ownerOf(companion))).slice(0, 30) }),
-    /** Takes a night back: what it made is gone, and what it had put to an end holds again. */
-    async undoNight({ companion, night }: { companion: string; night: number }): Promise<void> {
-      if (!(await memories.undoNight(ownerOf(companion), night))) throw new Error('that night was taken back already')
+    /** Takes the last night back: what it made is gone, and what it had bettered is as it was. */
+    async undoNight({ companion, night }: { companion: string; night: Id }): Promise<void> {
+      if (!(await memories.undoNight(ownerOf(companion), night))) throw new Error('only the last night can be taken back, and that is another one by now')
     },
 
     /** Whose memories a file has, for the person to say which one is this companion's, and who it has said what. Nothing is written to it. */

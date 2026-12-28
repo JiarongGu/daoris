@@ -19,9 +19,9 @@ export const kindOf: Record<Kept["is"], MemoryKind> = { fact: "note", dream: "dr
 const whoIs = ({ by: name, from }: Pick<Kept, "by" | "from">, people: People, say: Say) => from ? { id: from, name: from, kind: "person" as const } : name === PERSON ? { id: "me", name: people.me.name, kind: "person" as const } : { id: name, name: say.learn.by[name] ?? name, kind: "agent" as const };
 
 const read = async ({ is, id }: Whose): Promise<readonly Kept[]> => (await (is === "companion" ? call("companion.remembers", { companion: id }) : call("project.remembers", { project: id }))).memories;
-const end = ({ is, id: whose }: Whose, id: number, reason?: string) => { const why = { id, ...reason && { why: reason } }; return is === "companion" ? call("companion.takeBack", { companion: whose, ...why }) : call("project.takeBack", { project: whose, ...why }); };
+const end = ({ is, id: whose }: Whose, id: Kept["id"], reason?: string) => { const why = reason && { why: reason }; return is === "companion" ? call("companion.takeBack", { companion: whose, id, ...why }) : call("project.takeBack", { project: whose, id: Number(id), ...why }); };
 /** Why it is put otherwise is told with it from then on, to the person and to whoever remembers it. */
-const keep = ({ is, id }: Whose, text: string, was?: Kept, why?: string) => { const said = { text, ...why && { why }, ...was && was.until === undefined && { replaces: was.id } }; return is === "companion" ? call("companion.keep", { companion: id, ...said }) : call("project.keep", { project: id, ...said }); };
+const keep = ({ is, id }: Whose, text: string, was?: Kept, why?: string) => { const said = { text, ...why && { why } }, replaces = was?.until === undefined ? was?.id : undefined; return is === "companion" ? call("companion.keep", { companion: id, ...said, ...replaces !== undefined && { replaces } }) : call("project.keep", { project: id, ...said, ...replaces !== undefined && { replaces: Number(replaces) } }); };
 
 const trails = new WeakMap<Kept, () => Promise<readonly Origin[]>>();
 /** The words that one came of, each with the conversation it stands in. It is asked for once somebody looks. */

@@ -43,8 +43,7 @@ async function papersIn(folder: string): Promise<Paper[]> {
 type Parts = { data: string; orca(): Orca; settings: ReturnType<typeof openSettings>; memories: Memories }
 /** Before Orca is started: an agent can go to work right away. */
 export function openProjects({ data, orca, settings, memories }: Parts) {
-  /** What the agent of each conversation has been told of its project in the context it is in, until this process ends. In another one it is told once more.
-   *  `known` is missing where nobody can say what it knows of what is kept there. */
+  /** What the agent of each conversation has been told of its project in the context it is in, until this process ends. In another one it is told once more. */
   const told = new Map<string, { context: string; standing: string; known?: ReadonlySet<number> | undefined; elsewhere?: ReadonlySet<string> | undefined }>()
   const saysOf = (folder: string): ProjectSays => settings.now.projects[folderKey(folder)] ?? {}
   /** Orca has a project for what belongs to none, in Daoris's own folder. One there that the person had by a name is a project all the same. */
@@ -112,18 +111,17 @@ export function openProjects({ data, orca, settings, memories }: Parts) {
       const { [id]: _, ...others } = settings.now.about
       settings.change({ about: project === undefined ? others : { ...others, [id]: { project, ...(alone ? { alone } : {}) } } })
     },
-    /** What an agent is told of the project it works in, ahead of these words: all that it has not been told in this context, and what does not hold any more.
-     *  A companion works from their own home, and so is told where that is.
-     *  `began` is when the conversation did: something of the contexts before can have come along. `given` is called once it has it. */
+    /** What an agent is told of the project it works in, ahead of these words: all that it has not been told in this context, and what does not hold any more. A companion
+     *  works from their own home, and so is told where that is. `began` is when the conversation did: something of the contexts before can have come along. `given` is called once it has it. */
     async tells(sessionId: string, words: string, { context, began }: { context: string; began: Date }): Promise<{ text: string; given(): void } | undefined> {
       const about = aboutOf(sessionId)
       if (!about) return
       const { memory = 'daoris', rules } = saysOf(about.folder), last = told.get(sessionId), was = last?.context === context ? last : undefined, isKnown = memory !== 'documents' && !about.alone, isAway = !!companionIn(orca(), sessionId)
-      const { text: known, gone, ...now } = isKnown ? await memories.tells(ownerOf(about.folder), words, was?.known ?? { since: began }) : { text: '', gone: [], known: was?.known }
+      const { text: known, ...now } = isKnown ? await memories.tells(ownerOf(about.folder), words, was?.known ?? { since: began }) : { text: '', known: was?.known }
       // Not what is known elsewhere, but that something is: whether it fits here is for whoever asks to judge.
       const elsewhere = about.alone ? [] : (await Promise.all(others(sessionId).map(async ({ name, path, inPapers }) => (!inPapers && !was?.elsewhere?.has(name) && (await memories.knowsOf(ownerOf(path), words)) ? [name] : [])))).flat()
       const standing = [isAway && `What you are asked here is to be done in this folder, and not in your own: ${about.folder.replaceAll('\\', '/')}`, rules && `This holds for all work here, in the person's words:\n${rules}`, !about.alone && memory === 'documents' && IN_DOCUMENTS, memory === 'none' && NOWHERE, memory === 'none' && isAway && THEIRS, isKnown && memory === 'daoris' && BY_TOOL].filter(Boolean).join('\n\n')
-      const text = [standing !== (was?.standing ?? '') && standing, known, gone.length > 0 && `This does not hold here any more: ${gone.map((id) => `[${id}]`).join(', ')}`, elsewhere.length > 0 && `Something that may bear on this was settled in another project already: ${elsewhere.join(', ')}. Ask with \`projects_ask\` before you settle it here, and judge whether it fits.`].filter(Boolean).join('\n\n')
+      const text = [standing !== (was?.standing ?? '') && standing, known, elsewhere.length > 0 && `Something that may bear on this was settled in another project already: ${elsewhere.join(', ')}. Ask with \`projects_ask\` before you settle it here, and judge whether it fits.`].filter(Boolean).join('\n\n')
       if (!text) return
       return { text: `## The project: ${nameOf(about)}\n\n${text}`, given: () => void told.set(sessionId, { context, standing, known: now.known, elsewhere: new Set([...(was?.elsewhere ?? []), ...elsewhere]) }) }
     },
