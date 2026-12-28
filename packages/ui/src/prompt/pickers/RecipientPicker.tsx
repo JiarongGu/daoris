@@ -97,6 +97,8 @@ export interface RecipientPickerProps extends RootProps<HTMLButtonElement> {
   label?: string;
   /** 不指定时的说法，默认“所有人”，和它会怎么做。 */
   everyone?: string;
+  /** 不指定时按钮上写什么，不给就和名单里那一行一样。 */
+  unsaid?: string;
   everyoneDetail?: string;
   everyoneIcon?: IconName;
   /** 不指定时还有哪几种，列在第一行下面。选中时 `value` 里只有它的 id。 */
@@ -111,8 +113,8 @@ export interface RecipientPickerProps extends RootProps<HTMLButtonElement> {
 }
 
 /** 交给谁。点名字是只和这一位，列表随即收起；行尾的加号再添一位，列表不关。已经有几位时，点名字也是添上或去掉。收不了的写明原因。 */
-export function RecipientPicker({ browse, people, value, onChange, label, everyone, everyoneDetail, everyoneIcon = "people", others = [], more, side, align = "end", open, onOpenChange, disabled, className, style, ref }: RecipientPickerProps) {
-  const words = usePromptWords(), title = label ?? words.to.title, other = others.find(({ id }) => value.includes(id)), all = other?.label ?? everyone ?? words.to.all;
+export function RecipientPicker({ browse, people, value, onChange, label, everyone, unsaid = everyone, everyoneDetail, everyoneIcon = "people", others = [], more, side, align = "end", open, onOpenChange, disabled, className, style, ref }: RecipientPickerProps) {
+  const words = usePromptWords(), title = label ?? words.to.title, other = others.find(({ id }) => value.includes(id)), all = other?.label ?? unsaid ?? words.to.all;
   const chosen = value.flatMap(id => people.find(({ who }) => who.id === id) ?? []), [one] = chosen, several = chosen.length > 1, off = chosen.find(({ unavailable }) => unavailable);
   const joins = people.filter(({ alone }) => !alone).length > 1, names = words.list(chosen.map(({ who }) => who.name));
   const said = `${title}：${[one ? names : all, !several && one?.note, off?.unavailable].filter(Boolean).join(" · ")}`;

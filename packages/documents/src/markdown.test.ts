@@ -100,4 +100,7 @@ test("blocks put together get the ids reading gives them, and two texts keep the
 
 test("a message's beginning is told without its marks", () => {
   assert.equal(previewText("# 结论\n\n**可以** 发布，见 [说明](https://a.example)"), "结论 可以 发布，见 说明");
+  const table = "**周六**\n\n| 时间 | 事项 |\n|---|:---:|\n| 8:00 | 进货 |\n\n别忘了 a | b";
+  assert.deepEqual([table, table.replace(/\s+/g, " ")].map(text => previewText(text)), Array(2).fill("周六 时间 事项 8:00 进货 别忘了 a b"), "also where somebody put it on one line already");
+  assert.equal(previewText("`ls | wc` 和 a | b"), "ls | wc 和 a | b", "a stroke is no table");
 });

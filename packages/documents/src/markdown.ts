@@ -921,11 +921,15 @@ export function markdownText(text: string, options?: MarkdownOptions): string {
   return leavesOf(parseMarkdown(text, options)).map((leaf) => leaf.text).join("\n");
 }
 
+/// The strokes under the head of a table.
+const UNDER_HEAD = /\|?(?:\s*:?-{3,}:?\s*\|)+(?:\s*:?-{3,}:?(?=\s|$))?/gu;
 /// How a message begins, without its marks and on one line, for a list or a quotation. Only as much as it needs is read.
 export function previewText(text: string, most = 400): string {
   const start = text.slice(0, most * 4).replace(/!\[([^\]]*)\]\([^)]*\)/gu, "$1");
+  // Of a table the words are left, one after the other. It can come on one line already, and then only what stood under its head tells that it is one.
+  const plain = start.replace(UNDER_HEAD, " "), words = plain === start ? start : plain.replace(/\s*(?<!\\)\|\s*/gu, " ");
   // Words cut off are read as still arriving, so half a link shows no address.
-  return markdownText(start, { basic: true, streaming: text.length > most * 4 })
-    // The marks left alone in words that begin halfway.
-    .replace(/(?<=\S)\*\*(?=\s|$)|(?<=\s|^)\*\*(?=\S)/gu, "").replace(/\s+/gu, " ").trim().slice(0, most);
+  return markdownText(words, { basic: true, streaming: text.length > most * 4 })
+    // The marks left alone in words that begin or end halfway.
+    .replace(/(?<=\S)\*\*(?=\s|$)|(?<=\s|^)\*\*(?=\S)/gu, "").replace(/^[^`]*`[^`]*$/u, (one) => one.replace("`", "")).replace(/\s+/gu, " ").trim().slice(0, most);
 }

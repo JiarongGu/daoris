@@ -92,7 +92,7 @@ export const zh = {
     lasted: (time: string) => `时长 ${time}`, you: "你", level: "音量",
   },
   request: {
-    waiting: (n: number) => `还有 ${n} 项等你决定`, note: "告诉它该怎么做", addNote: "附上说明", once: "允许一次", always: "这次对话都允许", refuse: "不允许", expires: (time: string) => `${time}${/\d$/.test(time) ? " " : ""}后失效`, risk: "高风险", from: (name: string) => `${name}请你决定`,
+    waiting: (n: number) => `还有 ${n} 项等你决定`, note: "告诉它该怎么做", addNote: "附上说明", once: "允许一次", always: "这次对话都允许", refuse: "不允许", expires: (time: string) => `${time}${/\d$/.test(time) ? " " : ""}后失效`, risk: "高风险", from: (name: string) => `${name}${/[a-z\d]$/i.test(name) ? " " : ""}请你决定`,
     submit: "提交", next: "下一题", previous: "上一题", own: "自己写", ownPlaceholder: "写下你的答案", decide: "你来定", recommended: "推荐", many: "可多选", step: (n: number, all: number) => `${n}/${all}`, keys: "按数字键选择", details: "查看内容", draftKept: "草稿还在，决定后接着写",
     list: "等你决定", turn: "按 Alt 加上下键换一件",
   },

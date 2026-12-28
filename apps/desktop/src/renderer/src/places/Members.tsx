@@ -1,8 +1,7 @@
 // The companions, what each is on now, and the way to speak to them: in the one conversation that is always there, in a new one, or in any there was.
 import { useEffect, useMemo, useState } from "react";
-import { ConversationStateMark } from "@daoris/ui/conversation";
 import { SearchField } from "@daoris/ui/forms";
-import { Button, Empty, IconButton, Section, Stack, Text, Timestamp, useToast } from "@daoris/ui/foundation";
+import { Button, Empty, IconButton, Section, Stack, Text, useToast } from "@daoris/ui/foundation";
 import { List } from "@daoris/ui/navigation";
 import { CrewLine } from "@daoris/ui/operations";
 import { itemOf, startWith, titleOf, useDesk } from "../core/desk.ts";
@@ -10,6 +9,7 @@ import { useKept } from "../core/kept.ts";
 import { usePeople } from "../core/people.ts";
 import { homeOf, letRest, searchSaid, useStore, type Companion, type Found, type Room } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
+import { Stood } from "../parts/Stood.tsx";
 
 /** All the conversations with one of them, looked through by any word that was said there. */
 function Talks({ of: { id, name } }: { of: Companion }) {
@@ -21,10 +21,10 @@ function Talks({ of: { id, name } }: { of: Companion }) {
     const late = setTimeout(() => void searchSaid(words, rooms).then(found => { if (!gone) tell({ query: words, found }); }, () => { if (!gone) tell({ query: words, found: [] }); }), 250);
     return () => { gone = true; clearTimeout(late); };
   }, [words]);
-  const passages = new Map(found?.query === words ? found.found.map(({ room, said }) => [room.id, said]) : []), holds = (room: Room) => passages.has(room.id) || `${titleOf(room)}\n${room.last!.text}`.toLowerCase().includes(words.toLowerCase()), shown = words ? rooms.filter(holds) : rooms;
+  const passages = new Map(found?.query === words ? found.found.map(one => [one.room.id, one]) : []), holds = (room: Room) => passages.has(room.id) || `${titleOf(room)}\n${room.last!.text}`.toLowerCase().includes(words.toLowerCase()), shown = words ? rooms.filter(holds) : rooms;
   return <Stack gap={2} className="talks">
     {rooms.length > 0 && <SearchField size="sm" aria-label={say.find} placeholder={say.find} value={query} onChange={seek} />}
-    {shown.length ? <List label={say.talks(name)} activateOnPress onOpen={({ id }) => go({ to: "room", room: id })} items={shown.map(room => { const item = itemOf(room, state, marks, people, drafts, all); return { id: room.id, label: item.title, description: passages.get(room.id) ?? item.now ?? item.preview?.slice(0, 200), start: <ConversationStateMark state={item.unread ? "done" : item.state ?? "idle"} />, meta: item.at && <Timestamp at={item.at} /> }; })} /> : <Text as="p" size="sm" tone="subtle">{rooms.length ? say.notFound : say.noTalks}</Text>}
+    {shown.length ? <List label={say.talks(name)} activateOnPress onOpen={({ id }) => go({ to: "room", room: id, entry: passages.get(id)?.entry })} items={shown.map(room => { const item = itemOf(room, state, marks, people, drafts, all); return { id: room.id, label: item.title, description: passages.get(room.id)?.said ?? item.now ?? item.preview?.slice(0, 200), meta: <Stood item={item} /> }; })} /> : <Text as="p" size="sm" tone="subtle">{rooms.length ? say.notFound : say.noTalks}</Text>}
   </Stack>;
 }
 

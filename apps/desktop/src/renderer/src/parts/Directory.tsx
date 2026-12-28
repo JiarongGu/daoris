@@ -32,11 +32,17 @@ export function useSignIn(): { offers: ReactNode; ready: boolean; needs: string;
   </Stack> };
 }
 
+/** All that new work can be with, those it is with now, and how to have others. */
+export function useWhom() {
+  const people = usePeople(), { start } = useDesk(), companions = useStore(state => state.companions);
+  const all = companions.map((one): Recipient & { companion: string } => ({ who: people.companion(one), duty: one.nature.split("\n")[0], note: agentOf(people.companion(one)), companion: one.id }));
+  return { all, chosen: start.people.flatMap(id => all.find(({ companion }) => companion === id)?.who.id ?? []), choose: (ids: readonly string[]) => startWith({ people: ids.flatMap(id => all.find(({ who }) => who.id === id)?.companion ?? []) }) };
+}
+
 export function Directory({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const say = useSay().people, people = usePeople(), { start, go } = useDesk(), companions = useStore(state => state.companions), [query, seek] = useState("");
-  const all = companions.map((one): Recipient & { companion: string } => ({ who: people.companion(one), duty: one.nature.split("\n")[0], note: agentOf(people.companion(one)), companion: one.id })), wanted = query.trim();
-  const shown = all.filter(({ who, duty, note }) => [who.name, duty, note].join("\n").toLowerCase().includes(wanted.toLowerCase())), chosen = start.people.flatMap(id => all.find(({ companion }) => companion === id)?.who.id ?? []), isNew = !!wanted && !all.some(({ who }) => who.name.toLowerCase() === wanted.toLowerCase());
-  const choose = (ids: string[]) => startWith({ people: ids.flatMap(id => all.find(({ who }) => who.id === id)?.companion ?? []) }), manage = (id?: string) => { onClose(); go({ to: "settings", section: "companions", id }); };
+  const say = useSay().people, { start, go } = useDesk(), { all, chosen, choose } = useWhom(), [query, seek] = useState(""), wanted = query.trim();
+  const shown = all.filter(({ who, duty, note }) => [who.name, duty, note].join("\n").toLowerCase().includes(wanted.toLowerCase())), isNew = !!wanted && !all.some(({ who }) => who.name.toLowerCase() === wanted.toLowerCase());
+  const manage = (id?: string) => { onClose(); go({ to: "settings", section: "companions", id }); };
   /** Written on the spot, there is one more, and it is with them. */
   const create = async () => { const { id } = await call("companion.add", { name: wanted, maker: usualMaker() }); await readCompanions(); startWith({ people: [...start.people, id] }); seek(""); };
   const keyed = (event: KeyboardEvent) => { if (event.key !== "Enter" || event.nativeEvent.isComposing) return; if (shown[0]) { event.preventDefault(); if (chosen.length) onClose(); else choose([shown[0].who.id]); } else if (isNew) { event.preventDefault(); void create(); } };
