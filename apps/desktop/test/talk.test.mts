@@ -183,6 +183,8 @@ test("of something that is done at its time only what the person changed is chan
   const bot = { botId: "ann", runsIn: "chat", resultsTo: "none" };
   assert.deepEqual(told({ bot, workspaceId: "folder:ann" }, { place: "p" }), ["", { prompt: "In D:/shop\n\nAdd them up." }]);
   assert.deepEqual(told({ bot, workspaceId: "folder:ann" }, { who: "kai" })[1], { agentId: "codex", bot: { ...bot, botId: "kai" } });
+  assert.deepEqual(told({ bot, workspaceId: "folder:ann" }, { tell: "owner" })[1], { bot: { ...bot, resultsTo: "owner" } });
+  assert.deepEqual(told({ bot: { ...bot, resultsTo: "owner" }, workspaceId: "folder:ann" }, { who: "kai" })[1], { agentId: "codex", bot: { ...bot, resultsTo: "chat", botId: "kai" } }, "nobody is told where he does not reach them");
   // Orca takes nothing that is done once and comes round as well.
   assert.deepEqual(((one: { updates: Record<string, any> }) => [new Date(one.updates.dtstart).getUTCFullYear(), !!one.updates.once.by])(toldOf({ title: "Sums", prompt: "Add them up.", rule: { kind: "once", at: `${new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)}T10:00` }, zone: "Europe/Zurich", who: "ann", place: "", missed: "run-once" }, undefined, all, words)), [9999, true]);
   const { updates: { dtstart, ...anew } } = toldOf({ title: "Sums", prompt: "Add them up.", rule: { kind: "daily", times: ["09:00"] }, zone: "Europe/Zurich", who: "agent/codex", place: "", missed: "run-once" }, undefined, all, words);

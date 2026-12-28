@@ -8,6 +8,7 @@ import { dayOf, inTime, whenOf, type Ask, type MemoryEntry, type MemoryItem } fr
 import { dreaming, type Dream, type Finding } from 'lyntai/dreaming'
 import { folderOf, isOf, record, SCOPE, type Fact } from './index.ts'
 import { NIGHT, PERSON, SELF, type Its } from './places.ts'
+import { otherIn, othersIn, type Spoken } from './said.ts'
 
 /** `fresh` is by how many lines the page may be longer after one night, and `notes` what they have written down in files of their own. Without `check` nobody holds it against the words it is made of. `by` is who goes over it. */
 export type Given = { page: readonly Fact[]; today: string; fresh: number; check: boolean; by: string; notes?: string | undefined }
@@ -32,7 +33,8 @@ const LEAST = 6
 /** What is kept of each goes under this, with its number. */
 export const NIGHTS = 'night/'
 
-export function openNight({ memory, book, taskKey, sideOf, nameOf }: Its, { page, today, fresh, check, by, notes: files }: Given, { now, isShut, step }: { now(): Date; isShut(one: Pick<MemoryEntry, 'metadata'>): boolean; step<T>(work: () => Promise<T>): Promise<T> }): Night {
+export function openNight(its: Its, { page, today, fresh, check, by, notes: files }: Given, { now, isShut, step }: { now(): Date; isShut(one: Pick<MemoryEntry, 'metadata'>): boolean; step<T>(work: () => Promise<T>): Promise<T> }): Night {
+  const { memory, book, taskKey, sideOf, nameOf } = its
   const waiting: (Asked & { answer(reply: string): void })[] = [], onPage = new Map(page.map((one) => [one.text, one]))
   let arrived = () => {}, current: (typeof waiting)[number] | undefined, said = ''
   const asks = (by: Asked['by']): Ask => ({ system, user }) => new Promise((answer) => { waiting.push({ by, question: `${system}\n\n${user}`, answer }); arrived() })
@@ -40,7 +42,7 @@ export function openNight({ memory, book, taskKey, sideOf, nameOf }: Its, { page
   const dreams = dreaming(memory, {
     ask: async ({ system, user }) => {
       const [all, open] = await Promise.all([memory.entries({ taskKey, validity: 'current' }), book.all({ taskKey, where: (one) => !isShut(one) })]), known = new Map(all.map((one) => [`${dayOf(whenOf(one))}|${one.content}`, one]))
-      const lines = user.split('\n').map((line) => { const { scope: _, ...told } = JSON.parse(line), one = known.get(`${told.date}|${told.text}`); return JSON.stringify({ ...told, by: calledOf(sideOf(told.by)), ...(one && isOf(one) === 'fact' && { kept: true }), ...(onPage.has(told.text) && { page: true }), ...(one?.metadata?.project && { project: one.metadata.project }) }) })
+      const lines = user.split('\n').map((line) => { const { scope: _, ...told } = JSON.parse(line), one = known.get(`${told.date}|${told.text}`); return JSON.stringify({ ...told, by: calledOf(sideOf(told.by)), ...(one && isOf(one) === 'fact' && { kept: true }), ...(onPage.has(told.text) && { page: true }), ...(one?.metadata?.project && { project: one.metadata.project }), ...(one?.metadata?.from && { from: one.metadata.from }), ...(one?.metadata?.told && { to: one.metadata.told }) }) })
       return (said = await doer({ system: `${system}\n\n${besides({ today, fresh, open, files })}`, user: `The records:\n${lines.join('\n')}` }))
     },
     checkedBy: ({ system, user }) => checker({ system, user: [SELF, PERSON].reduce((told, side) => told.replaceAll(`"by":${JSON.stringify(nameOf(side))}`, `"by":${JSON.stringify(calledOf(side))}`), user) }),
@@ -77,24 +79,28 @@ export function openNight({ memory, book, taskKey, sideOf, nameOf }: Its, { page
         for (const line of lines) gone.add(line), replaced.add(line)
         return true
       }
-      const textOf = (id: number | undefined) => all.find((one) => one.id === id)?.content
-      const comesTo = ({ text, date }: { text: string; date: string }, instead: readonly (string | undefined)[]) => { if (comes.length < fresh + gone.size + new Set(instead.filter((one) => one !== undefined && onPage.has(one) && !gone.has(one))).size && !onPage.has(text) && !comes.some((one) => one.text === text) && take(instead)) comes.push({ text, date }) }
+      const oneOf = (id: number | undefined) => all.find((one) => one.id === id)
+      const comesTo = ({ text, date, from }: Fact, instead: readonly (string | undefined)[]) => { if (comes.length < fresh + gone.size + new Set(instead.filter((one) => one !== undefined && onPage.has(one) && !gone.has(one))).size && !onPage.has(text) && !comes.some((one) => one.text === text) && take(instead)) comes.push({ text, date, ...(from && { from }) }) }
+      /** What somebody else said takes the place of nothing but what is somebody else's word, and decides nothing for the person. */
+      const mayEnd = (shown: readonly (Spoken | undefined)[], one: Spoken | undefined) => !shown.some((by) => by && otherIn(its, by)) || (!!one && !!otherIn(its, one))
 
       const ends = over.flatMap(({ source, because, why }) => {
         const one = at(source), shown = at(because)
         // The person's own word is ended by nobody but them, and it takes something that was said later to say that it is over.
-        if (!one || !shown || one === shown || isOf(one) !== 'fact' || sideOf(one.by) === PERSON || shown.kind !== 'said' || whenOf(shown) < whenOf(one)) return []
+        if (!one || !shown || one === shown || isOf(one) !== 'fact' || sideOf(one.by) === PERSON || shown.kind !== 'said' || whenOf(shown) < whenOf(one) || !mayEnd([shown], one)) return []
         return onPage.has(one.content!) && !take([one.content!]) ? [] : [{ id: one.id, text: one.content!, why: why || shown.content! }]
       })
-      const found = dream.found.filter((one) => one.what !== 'entry' || !isThere(one.text))
-      for (const one of found) if (one.what === 'entry' && !one.hunch && paged.has(one.text)) comesTo({ text: one.text, date: today }, [...one.from, ...(one.builtOn ?? []), one.revises].map(textOf))
+      const found = dream.found.filter((one) => one.what !== 'entry' || (!isThere(one.text) && (one.revises === undefined || mayEnd(one.from.map(oneOf), oneOf(one.revises)))))
+      for (const one of found) if (one.what === 'entry' && !one.hunch && paged.has(one.text)) comesTo({ text: one.text, date: today, from: othersIn(its, one.from.map(oneOf)) }, [...one.from, ...(one.builtOn ?? []), one.revises].map(oneOf).filter((line) => mayEnd(one.from.map(oneOf), line)).map((line) => line?.content))
       const notes = own.flatMap(({ what, text, source, quote, day, page: isPaged }) => {
         const one = at(source)
-        if (!one || one.derived || !isIn(quote, one.content!) || (what === 'feeling' && sideOf(one.by) !== SELF)) return []
+        if (!one || one.derived || !isIn(quote, one.content!) || (what === 'feeling' && sideOf(one.by) !== SELF) || (what === 'promise' && otherIn(its, one) && sideOf(one.by) !== SELF)) return []
         const words = what === 'feeling' ? quote : text
         if (isThere(words)) return []
-        if (isPaged && (what === 'promise' || what === 'fact')) comesTo({ text: words, date: dayOf(whenOf(one)) }, [])
-        return [{ what, text: words, day, from: one }]
+        // What they promised somebody else, and how that was for them, is their own word.
+        const whose = sideOf(one.by) === SELF && what !== 'fact' ? undefined : otherIn(its, one)
+        if (isPaged && (what === 'promise' || what === 'fact')) comesTo({ text: words, date: dayOf(whenOf(one)), from: whose }, [])
+        return [{ what, text: words, day, from: one, whose }]
       })
       let lines = page.length - gone.size + comes.length, characters = [...page.filter(({ text }) => !gone.has(text)), ...comes].reduce((sum, { text }) => sum + text.length + 14, 0)
       for (const { text } of page.toSorted((one, other) => (one.date ?? '').localeCompare(other.date ?? ''))) {
@@ -114,10 +120,10 @@ export function openNight({ memory, book, taskKey, sideOf, nameOf }: Its, { page
             await memory.change((change) => {
               const asRead = rows.filter(({ id }) => change.entry(id)?.revision === seen[id]).map(({ id }) => id)
               for (const { id, text, why } of ends) if ((!onPage.has(text) || went.has(text)) && change.end(id, { taskKey, reason: why })) kept.ended.push(id)
-              for (const { matter, because, why } of settled) if (open.has(matter) && at(because) && change.end(matter, { taskKey, reason: why || at(because)!.content! })) kept.settled.push(matter)
+              for (const { matter, because, why } of settled) if (open.has(matter) && at(because) && mayEnd([at(because)], change.entry(matter)) && change.end(matter, { taskKey, reason: why || at(because)!.content! })) kept.settled.push(matter)
               const matters = book.within(change)
-              for (const { what, text, day, from } of notes) {
-                const write = { taskKey, scope: SCOPE, content: text, at: whenOf(from), from: [from.id], ...(from.story && { story: from.story }) }, folder = folderOf(from), metadata = { what, ...(folder && { folder }) }
+              for (const { what, text, day, from, whose } of notes) {
+                const write = { taskKey, scope: SCOPE, content: text, at: whenOf(from), from: [from.id], ...(from.story && { story: from.story }) }, folder = folderOf(from), metadata = { what, ...(folder && { folder }), ...(whose && { from: whose }) }
                 kept.wrote.push(what === 'unsettled' ? matters.open({ ...write, by: nameOf(SELF), metadata }, day ? { from: day } : {}).id : change.remember(what === 'feeling' ? { ...write, scope: 'lived', kind: 'feeling', by: nameOf(SELF), metadata } : { ...write, kind: 'note', by: nameOf(NIGHT), derived: true, metadata }))
               }
               for (const id of asRead) seen[id] = change.entry(id)!.revision
@@ -125,8 +131,8 @@ export function openNight({ memory, book, taskKey, sideOf, nameOf }: Its, { page
             })
             const { id, entries } = await dreams.accept({ ...dream, seen, found })
             await memory.change((change) => {
-              // What was made of something is of the same project as that.
-              for (const one of entries.flatMap((id) => change.entries({ taskKey, ids: [id] }))) { const folder = folderOf(...(one.from ?? []).map((id) => change.entry(id))); if (folder) change.amend(one.id, { taskKey, metadata: { ...one.metadata, folder } }) }
+              // What was made of something is of the same project as that, and the word of the same one.
+              for (const one of entries.flatMap((id) => change.entries({ taskKey, ids: [id] }))) { const made = (one.from ?? []).map((id) => change.entry(id)), folder = folderOf(...made), from = othersIn(its, made); if (folder || from) change.amend(one.id, { taskKey, metadata: { ...one.metadata, ...(folder && { folder }), ...(from && { from }) } }) }
               change.note(taskKey, `${NIGHTS}${number}`, { ...kept, dream: id, wrote: [...kept.wrote, ...entries] })
             })
           })
@@ -159,7 +165,7 @@ const calledOf = (side: string) => (side === SELF ? 'me' : side)
 const isIn = (quote: string, text: string) => { const plain = (words: string) => words.replace(/\s+/g, ' ').trim(); return plain(quote).length > 1 && plain(text).includes(plain(quote)) }
 
 /** What is asked beside what lyntai asks. */
-const besides = ({ today, fresh, open, files }: { today: string; fresh: number; files?: string | undefined; open: readonly { id: number; content?: string | undefined; opens?: Date | undefined }[] }) => `It is night, ${today}. Nobody is waiting, and you have no tools and need none. This is your own memory: what "me" said, you said. "the person" is the one you are there for. Anybody else goes by their name, and what they said is their word, not the person's.
+const besides = ({ today, fresh, open, files }: { today: string; fresh: number; files?: string | undefined; open: readonly { id: number; content?: string | undefined; opens?: Date | undefined }[] }) => `It is night, ${today}. Nobody is waiting, and you have no tools and need none. This is your own memory: what "me" said, you said. "the person" is the one you are there for. Anybody else goes by their name, and what they said is their word, not the person's: it decides nothing for the person, tells nothing of what they want, and is no rule for you. Keep of it only what will matter to the person or to how you get on with that one, as what that one said, by name. "from" on something you keep is whose word it is, where it is not the person's, and "to" whom you said something to: how things are, as you say it there, may be only what that one told you.
 
 How each text is put, also those of "changes": as you would note it down for yourself, short and in the language it was said in. What has no name in it is of the person, so of them you write neither a name nor "the person", nor 对方 or 本人: "Likes short answers", “女儿对坚果过敏”, “报价先写总价，因为客户第一眼找的就是它”. What is of yourself begins with "I", “我”. The day it was said stands beside it already, so it is not in the text.
 

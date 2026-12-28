@@ -8,8 +8,9 @@ import { alike } from './sure.ts'
 
 /** The project something came up at work in, by the name the person knows it by and the one its folder is kept under. */
 export type Work = { project?: string | undefined; folder?: string | undefined }
-/** One thing that was said, by the person, by the companion or by somebody of that name, and in answer to which other. */
-export type Line = { id: string; at: Date; by: 'person' | 'self' | { name: string }; text: string; to?: string | undefined }
+/** One thing that was said, by the person, by the companion or by somebody of that name, and in answer to which other. `told` is whom a companion said it to, where that was
+ *  not the person. */
+export type Line = { id: string; at: Date; by: 'person' | 'self' | { name: string }; text: string; to?: string | undefined; told?: string | undefined }
 /** `story` is the name it goes under here since something of it was first heard, and `title` the one it has now. */
 export type Talk = Work & { id: string; title?: string | undefined; story?: string | undefined; lines: readonly Line[] }
 
@@ -17,6 +18,13 @@ export type Talk = Work & { id: string; title?: string | undefined; story?: stri
 const SAID = 2400
 const keyOf = (talk: string, line: string) => `${talk}/${line}`
 const wordsOf = (text: string) => (text.length > SAID ? `${text.slice(0, SAID * 0.7).trimEnd()} … ${text.slice(-SAID * 0.3).trimStart()}` : text.trim())
+
+export type Spoken = Pick<MemoryItem, 'by' | 'kind' | 'metadata'>
+/** Whose word something rests on, where that is neither the person's nor whoever remembers it: what somebody else said, what a companion answered them, and what was kept of
+ *  either. */
+export const otherIn = ({ sideOf }: Pick<Its, 'sideOf'>, { by, kind, metadata }: Spoken): string | undefined => metadata?.from ?? (kind !== 'said' ? undefined : (metadata?.told ?? ([PERSON, SELF].includes(sideOf(by)) ? undefined : by)))
+/** The same of what something is made of, and only where all of it is so. */
+export const othersIn = (its: Pick<Its, 'sideOf'>, all: readonly (Spoken | undefined)[]): string | undefined => { const names = all.map((one) => one && otherIn(its, one)); return names.length > 0 && names.every(Boolean) ? [...new Set(names)].join('; ') : undefined }
 
 /** Keeps each line once, and what is there already stays as it is. Gives back the name it goes under. */
 export function hear(change: Changes, { taskKey, nameOf, otherOf }: Its, { id: talk, title, story, project, folder, lines }: Talk): string | undefined {
@@ -28,11 +36,11 @@ export function hear(change: Changes, { taskKey, nameOf, otherOf }: Its, { id: t
   }
   const metadata = { talk, ...(project && { project }), ...(folder && { folder }) }, known = new Map<string, number | undefined>()
   const numberOf = (line: string) => { const key = keyOf(talk, line); if (!known.has(key)) known.set(key, change.entries({ taskKey, occurrence: key })[0]?.id); return known.get(key) }
-  for (const { id, at, by, text, to } of lines) {
+  for (const { id, at, by, text, to, told } of lines) {
     if (!text.trim() || numberOf(id) !== undefined) continue
     const answers = to === undefined ? undefined : numberOf(to)
     known.set(keyOf(talk, id), change.remember({
-      taskKey, scope: 'said', kind: 'said', occurrence: keyOf(talk, id), content: wordsOf(text), at, by: by === 'person' ? nameOf(PERSON) : by === 'self' ? nameOf(SELF) : otherOf(by.name), source: `talk/${talk}/${id}`, metadata,
+      taskKey, scope: 'said', kind: 'said', occurrence: keyOf(talk, id), content: wordsOf(text), at, by: by === 'person' ? nameOf(PERSON) : by === 'self' ? nameOf(SELF) : otherOf(by.name), source: `talk/${talk}/${id}`, metadata: { ...metadata, ...(told && { told: otherOf(told) }) },
       ...(story && { story }), ...(text.length > SAID && { note: 'a part is left out' }), ...(answers !== undefined && { from: [answers] })
     }))
   }

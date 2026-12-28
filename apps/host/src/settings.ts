@@ -24,6 +24,10 @@ export type Settings = {
   about: Readonly<Record<string, About>>
   /** The companions that were given what everybody begins with here, where that is not what Orca begins with: see `welcome` in ./companions.ts. */
   welcomed: readonly string[]
+  /** The plugins the person has open. */
+  plugins: readonly string[]
+  /** What companions want decided that got to the person outside the window, by the question, and in which application. Only as long as it waits. */
+  brought: Readonly<Record<string, string>>
   /** Who goes over the nights of a companion, by companion. Whoever is not in it does so themselves. */
   nights: Readonly<Record<string, Nights>>
   /** The companions whose memory is in a file that was there before they came. */
@@ -31,7 +35,7 @@ export type Settings = {
   /** How far a folder from before all of Orca ran here has been brought along, and what of it was not. */
   before: Before
 }
-const UNSAID: Settings = { commands: {}, args: {}, env: {}, computerSignIn: [], arrangement: 'usual', listens: {}, projects: {}, about: {}, welcomed: [], nights: {}, memories: {}, before: { companions: {}, projects: {} } }
+const UNSAID: Settings = { commands: {}, args: {}, env: {}, computerSignIn: [], arrangement: 'usual', listens: {}, projects: {}, about: {}, welcomed: [], plugins: [], brought: {}, nights: {}, memories: {}, before: { companions: {}, projects: {} } }
 
 export function openSettings(file: string) {
   const said = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}, unknown = Object.keys(said).filter((name) => !Object.hasOwn(UNSAID, name))

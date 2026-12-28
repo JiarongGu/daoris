@@ -17,9 +17,10 @@ export type Nights = { by?: Doer | undefined; check?: false | Doer | undefined }
 
 /** Whose doing a change of the page was, as it is kept with it. */
 const BY: Record<MemoryAuthor['kind'], string> = { chat: SELF, kept: SELF, bot: SELF, owner: PERSON, undo: 'taken back', 'tidy-up': NIGHT }
-const factsOf = (page: string): Fact[] => parseBotMemoryFacts(page).map(({ text, date }) => ({ text, date }))
+const factsOf = (page: string): Fact[] => parseBotMemoryFacts(page).map(({ text, date, source: from }) => ({ text, date, from }))
 const factsIn = (lines: readonly { line: string }[]): Fact[] => lines.flatMap(({ line }) => factsOf(line))
-const lineOf = ({ text, date }: Fact): string => `- ${date ? `${date} ` : ''}${text}`
+/** As Orca writes one, with whose word it is where that is not the person's. */
+const lineOf = ({ text, date, from }: Fact): string => `- ${date ? `${date} ` : ''}${text}${from ? ` · from: ${from.replace(/[·\s]+/g, ' ')}` : ''}`
 /** The lines of a page that say something, as they stand there. */
 const linesIn = (page: string): string[] => { const all = page.split(/\r?\n/); return parseBotMemoryFacts(page).map(({ line }) => all[line]!) }
 /** As Orca puts words on a page. */
@@ -127,7 +128,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
     if (works.some((one) => one && !one.isKept) && by.kind !== 'kept' && added.length) return void (await changePage(bot, () => ({ added: removed, removed: added })))
     // What was said as it was changed says where it is from, so that comes first.
     if (talk) await listen(bot)
-    await memories.changed(ownerOf(bot.id), { added: factsIn(added), removed: factsIn(removed), by: BY[by.kind], talk, folder: work?.folder })
+    await memories.changed(ownerOf(bot.id), { added: factsIn(added), removed: factsIn(removed), by: BY[by.kind], source: by.source ?? undefined, talk, folder: work?.folder })
   }
   setNight(async (folder, { memory, today, fresh, notes, clean }) => {
     const bot = bots().find((one) => botHomeFolder(one) === folder)
@@ -179,7 +180,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
   async function pageFrom(companion: string): Promise<string[]> {
     const held = (await memories.history(ownerOf(companion))).filter(({ until, is, isShut }) => until === undefined && !isApart(is) && !isShut).toReversed().sort((one, other) => Number(other.always) - Number(one.always))
     let room = PAGE.characters
-    return held.slice(0, PAGE.lines).map(({ text, date }) => lineOf({ text: text.replace(/\s*\n\s*/g, ' '), date })).filter((line) => (room -= line.length) >= 0)
+    return held.slice(0, PAGE.lines).map(({ text, date, from }) => lineOf({ text: text.replace(/\s*\n\s*/g, ' '), date, from })).filter((line) => (room -= line.length) >= 0)
   }
   /** Writes the page of somebody who remembers things and has none yet. */
   async function writePage(companion: string): Promise<void> {
@@ -262,6 +263,8 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
   }
   /** One after the other goes to another memory: two can want the very same file. */
   let moving: Promise<unknown> = Promise.resolve()
+  /** Who last spoke to them in each conversation, where that was not the person, by the name their word is marked with. */
+  const speaks = new Map<string, string | undefined>()
   /** What each has been told by itself in the context they are in, by conversation. What was said there before `since` is not in it any more. */
   const told = new Map<string, { context: string; ids: ReadonlySet<number>; since?: Date | undefined; isGone?: boolean }>()
 
@@ -279,7 +282,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
     /** Everybody there is, as the person knows them. */
     list: () =>
       Promise.all(bots().map(async (bot, _, all) => {
-        const soul = await readFile(soulOf(bot), 'utf8').catch(() => ''), { chats } = await orca().call('bots.chats', { botId: bot.id, all: true }), { id, name, agent: maker, launch, permissionMode: permissions, avatar, lookAround, notifications } = bot, memory = settings.now.memories[id]
+        const soul = await readFile(soulOf(bot), 'utf8').catch(() => ''), { chats } = await orca().call('bots.chats', { botId: bot.id, all: true }), elsewhere = await begunIn(bot), { id, name, agent: maker, launch, permissionMode: permissions, avatar, lookAround, notifications } = bot, memory = settings.now.memories[id]
         return {
           /** Nothing is begun by them while they rest: they look around at nothing, tidy nothing up and keep no times. */
           rests: !!bot.paused, tools: !!bot.hostMcpServers, skills: bot.skillProjects ?? [], isQuiet: !!notifications && !Object.values(notifications).some(Boolean), lookAround, made: bot.acceptedOffers ?? [],
@@ -287,6 +290,8 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
           face: avatar?.startsWith('data:') || (avatar && isAbsolute(avatar)) ? avatar : undefined, workspace: workspaceOf(bot), folder: botHomeFolder(bot), chat: bot.chatSessionId ?? undefined,
           /** Those that somebody had with them. A night is none. */
           chats: (chats as { id: string }[]).map(({ id }) => id),
+          /** In which application each of those was begun that was begun elsewhere. */
+          elsewhere,
           nights: settings.now.nights[id] ?? {},
           /** The file they came with, where they have their memory there, whether it is where it was, and who else has the very same. */
           memory, isMemoryGone: isGone(id), sharesMemoryWith: memory ? all.flatMap((other) => (other.id !== id && keyOf(settings.now.memories[other.id]) === keyOf(memory) ? other.name : [])) : []
@@ -311,8 +316,9 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
       await shape(named(id), said)
     },
     /** What a companion remembers that matters to these words, and is neither on the page they have with them nor was told to them in this context. What waits to be brought
-     *  up comes where the person themself speaks to them alone. */
-    async brings(bot: Bot, words: string, { sessionId, context, isTheirs }: { sessionId: string; context: string; isTheirs: boolean }): Promise<string | undefined> {
+     *  up comes where the person themself speaks to them alone. `asker` is who speaks where that is somebody else, from their phone. */
+    async brings(bot: Bot, words: string, { sessionId, context, isTheirs, asker }: { sessionId: string; context: string; isTheirs: boolean; asker?: string | undefined }): Promise<string | undefined> {
+      speaks.set(sessionId, asker)
       if (!words.trim() || isTheirRun(orca().runtime, sessionId)) return undefined
       const last = told.get(sessionId), isAnew = last?.context !== context, before = { context, ids: (isAnew ? undefined : last?.ids) ?? new Set<number>(), since: last && isAnew ? new Date() : last?.since }
       if (isGone(bot.id)) {
@@ -321,7 +327,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
       }
       told.set(sessionId, before)
       await listen(bot)
-      const found = await memories.brings(ownerOf(bot.id), words, { page: await pageOf(bot), knows: before.ids, talk: sessionId, since: before.since, isTheirs: isTheirs && !isInRoom(sessionId) }).catch(failed)
+      const found = await memories.brings(ownerOf(bot.id), words, { page: await pageOf(bot), knows: before.ids, talk: sessionId, since: before.since, isTheirs: isTheirs && !isInRoom(sessionId), asker }).catch(failed)
       if (!found) return undefined
       if (found.ids.length) told.set(sessionId, { ...before, ids: new Set([...before.ids, ...found.ids]) })
       if (found.due.length) carried.set(sessionId, { companion: bot.id, at: Date.now(), ids: found.due })
@@ -332,7 +338,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
       const bot = companionIn(orca(), sessionId)
       if (!bot || isTheirRun(orca().runtime, sessionId) || isGone(bot.id)) return []
       const { isKept = false, ...work } = workOf(sessionId) ?? {}
-      return memories.ownTools(ownerOf(bot.id), () => pageOf(bot), { talk: sessionId, work, isKept }).map((tool) => ({ ...tool, run: async (given) => { await listen(bot); return tool.run(given) } }))
+      return memories.ownTools(ownerOf(bot.id), () => pageOf(bot), { talk: sessionId, work, isKept, asker: () => speaks.get(sessionId) }).map((tool) => ({ ...tool, run: async (given) => { await listen(bot); return tool.run(given) } }))
     },
     /** All that somebody remembers and remembered. What was said is not in it: see `lines`. */
     remembers: async ({ companion }: { companion: string }) => {

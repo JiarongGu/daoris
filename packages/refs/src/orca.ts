@@ -52,8 +52,8 @@ export { normalizeProxyUrl } from '../../../refs/orca/src/shared/network/network
 export { readNetworkProxySettings, setNetworkProxySettingsSource } from '../../../refs/orca/src/main/browser/network/execution-routes/browser-network-proxy-settings-source'
 /** With what it asks the web itself, also Telegram and Feishu. For a window that knows the proxy; without one it goes by the environment alone. */
 export { getMainHttpClient, setMainHttpClient } from '../../../refs/orca/src/main/network/http-client'
-/** What somebody wrote on their phone, without what Orca puts around it for an agent, and whether that was the person. */
-export { isThePersons, wordsByPhone } from './by-phone'
+/** What somebody wrote on their phone, without what Orca puts around it for an agent, and whether that was the person, or who else. */
+export { isThePersons, whoElse, wordsByPhone } from './by-phone'
 /** The applications in which a bot can be spoken to, by what is kept of it. */
 export { botConnectedChatApps } from '../../../refs/orca/src/shared/connectors/chat-app-registry'
 /** What a bot says before what it wants decided. */

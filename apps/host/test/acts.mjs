@@ -1,7 +1,8 @@
-// What a stand-in does in ./talk.test.ts, ./rooms.test.ts and ./companions.test.ts, whichever maker's it is. It goes by the last line it is told, and
-// writes down all that it hears: RUN[a command], WRITE[a file: a text], HAND[somebody: what they are to do], ASK[a command], KEEP[what is
-// to be known in the project], USE[a tool of Daoris's, and what it is given], SAY[an answer], SLOWLY. At night it says what is in STAND_IN_NIGHT, where
-// `@some words` stands for the number of the record that has them, finds nothing wrong with what was made of a night, and with STAND_IN_AWAY its page is gone by then.
+// What a stand-in does in ./talk.test.ts, ./rooms.test.ts, ./companions.test.ts and ./phones.test.ts, whichever maker's it is. It goes by the last line it is
+// told, and writes down all that it hears: RUN[a command], WRITE[a file: a text], HAND[somebody: what they are to do], ASK[a command], KEEP[what is to be known in
+// the project], USE[a tool of Daoris's, and what it is given], SAY[an answer], NOTE[what is new on its page], SLOWLY. At night it says what is in STAND_IN_NIGHT,
+// where `@some words` stands for the number of the record that has them, finds nothing wrong with what was made of a night, and with STAND_IN_AWAY its page is gone
+// by then.
 import { execFile } from 'node:child_process'
 import { appendFileSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -23,8 +24,9 @@ export default async function act({ agent, heard, told, tools, folders, write, e
     return write(night(heard))
   }
   if (heard.startsWith('Independently audit')) return write(audit(heard))
-  const last = heard.split(/\r?\n/).filter((line) => line.trim()).at(-1) ?? '', order = (name) => new RegExp(`${name}\\[(.*?)\\]`).exec(last)?.[1]
-  const command = order('RUN'), file = order('WRITE'), handed = order('HAND'), asked = order('ASK'), kept = order('KEEP'), used = order('USE'), said = order('SAY')
+  // Around words from a phone Orca says who wrote them.
+  const last = (/\[Orca: their message\]\n<{3,}\n([^]*?)\n>{3,}/.exec(heard)?.[1] ?? heard).split(/\r?\n/).filter((line) => line.trim()).at(-1) ?? '', order = (name) => new RegExp(`${name}\\[(.*?)\\]`).exec(last)?.[1]
+  const command = order('RUN'), file = order('WRITE'), handed = order('HAND'), asked = order('ASK'), kept = order('KEEP'), used = order('USE'), said = order('SAY'), noted = order('NOTE')
   if (command) {
     const out = await run(command)
     did({ agent, command, out })

@@ -73,6 +73,8 @@ export type PhoneAsker = { source: string; userId: string; name?: string; role: 
 export declare function wordsByPhone(body: { role: string; blocks: readonly { type: string; text?: string }[]; origin?: string; asker?: PhoneAsker }): string
 /** With their own hands: neither an application nor another bot of theirs. */
 export declare function isThePersons(body: { asker: PhoneAsker }): boolean
+/** Whose word it is where somebody else wrote it there, as a line on a bot's page is marked with it. Nothing for all other words. */
+export declare function whoElse(message: object): string | undefined
 /** By what words from there are marked with, such as `telegram`. */
 export declare function botConnectedChatApps(bot: Bot): string[]
 export declare function aroundAsked(question: Pick<NonNullable<BotItem['question']>, 'text' | 'decisions'>): string
@@ -409,8 +411,9 @@ export declare function isStarterSoul(soul: string): boolean
 export declare function parseBotMemoryFacts(text: string): { line: number; text: string; date: string | null; source: string | null }[]
 /** Which facts come and which go from one page to the other. */
 export declare function botMemoryChange(before: string, after: string): MemoryChange
-/** Who changed what is remembered, and in which conversation where that was the bot itself. That is empty where Orca cannot tell which one it was. */
-export type MemoryAuthor = { kind: 'chat' | 'kept' | 'owner' | 'bot' | 'undo' | 'tidy-up'; sessionId?: string }
+/** Who changed what is remembered, and in which conversation where that was the bot itself. That is empty where Orca cannot tell which one it was. `source` is who had
+ *  a part in it beside the person, in any conversation that was at work just then. */
+export type MemoryAuthor = { kind: 'chat' | 'kept' | 'owner' | 'bot' | 'undo' | 'tidy-up'; sessionId?: string; source?: string | null }
 export declare function setMemoryHears(hears: (botId: string, by: MemoryAuthor, change: MemoryChange) => void): void
 /** Lines of the page that came, and those that went, each with the one it stood after. */
 export type MemoryChange = { added: PageLine[]; removed: PageLine[] }
@@ -431,9 +434,9 @@ export declare function edgeOf(...sessionIds: readonly string[]): string
 export declare function atWork(runtime: OrcaRuntime, bot: Pick<Bot, 'folderWorkspaceId'>, since: number): string[]
 /** What stands where others have when they come round, of something that is done once. */
 export declare const EVENT_ONLY_SCHEDULE: { readonly rrule: string; readonly dtstart: number }
-export type SaidLine = { id: string; at: number; by: 'person' | 'self' | { name: string }; text: string; to?: string }
-/** What the person said there since then, what the bot answered them once each turn came to its end by itself, and what others wrote to it. `to` is what it was in
- *  answer to. `there` are the rows of all that is there, counted or not, and `open` is since when the bot has been at it, where it still is. */
+export type SaidLine = { id: string; at: number; by: 'person' | 'self' | { name: string }; text: string; to?: string; told?: string }
+/** What the person and others said there since then, and what the bot answered once each turn came to its end by itself. `to` is what that was in answer to, and `told`
+ *  whom it was said to where that was not the person. `there` are the rows of all that is there, counted or not, and `open` is since when the bot has been at it, where it still is. */
 export type SaidSince = { lines: SaidLine[]; there: string[]; open?: number }
 export declare function linesOf(runtime: OrcaRuntime, sessionId: string, since: number): Promise<SaidSince>
 /** All of an answer in a room, out of the rows of its turn. */

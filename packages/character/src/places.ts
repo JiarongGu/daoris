@@ -55,12 +55,13 @@ export async function namesIn(file: string): Promise<Named[]> {
   }
 }
 
-/** Whose word something is, whatever a file calls them, and what to call them there. Somebody else can have any name, also one that we have for the two. */
+/** Whose word something is, whatever a file calls them, and what to call them there. Somebody else can have any name, also one that we have for the two
+ *  or that a model is told of them. */
 export type Sides = { sideOf(by: string | undefined): string; nameOf(side: string): string; otherOf(name: string): string }
 const sidesOf = ({ person, self }: Pick<Place, 'person' | 'self'> = {}): Sides => ({
   sideOf: (by = '') => (by === person ? PERSON : by === self ? SELF : by),
   nameOf: (side) => (side === PERSON ? (person ?? PERSON) : side === SELF ? (self ?? SELF) : side),
-  otherOf: (name) => ([PERSON, SELF, NIGHT, person, self].includes(name) ? `${name} (somebody else)` : name)
+  otherOf: (name) => ([PERSON, SELF, NIGHT, 'me', 'you', person, self].includes(name) ? `${name} (somebody else)` : name)
 })
 type Opened = { memory: Memory; book: Matters }
 export type Its = Opened & Sides & { taskKey: string; /** The same for all who have one memory. */ key: string }

@@ -84,7 +84,7 @@ async function main(): Promise<void> {
   computerSignIn.forEach(onComputer)
   const places = placeAccounts({ data: DATA, computer: () => settings.now.computerSignIn, own: () => settings.now.env }), usage = openUsage(STATE)
   const { providerAccountOrder, ...before } = accountsBefore(DATA, STATE, settings.now.before)
-  let orca: Orca, arranged: Arranged
+  let orca: Orca, arranged: Arranged, asks: Asks
   // Lyntai brings its file up to date as it is opened, and no earlier version can open it then.
   const copy = await keepBefore(join(DATA, 'memory.db')), shut = () => projects.shut()
   // One that was put where another had been can be of an earlier version.
@@ -97,7 +97,7 @@ async function main(): Promise<void> {
     ...places, orca: () => orca, projects, tools, begins: usage.begins,
     // A project's workspace has the project's id ahead of its folder.
     hasGit: (workspaceId) => (orca.store.getRepo(workspaceId.split('::')[0]!)?.kind ?? 'folder') === 'git',
-    brings: async (bot, words, at) => [await companions.brings(bot, words, at), arranged.takeOverheard(bot.id)]
+    brings: async (bot, words, at) => [await companions.brings(bot, words, at), arranged.takeOverheard(bot.id), at.app === undefined ? undefined : await asks.waits(bot, at.app)]
   })
   orca = await openOrca({
     data: DATA, state: STATE,

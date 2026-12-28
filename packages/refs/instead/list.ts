@@ -117,6 +117,21 @@ export const INSTEAD: readonly Instead[] = [
     adds: ['setNight']
   },
   {
+    theirs: 'src/shared/bots/turns/bot-memory-source.ts',
+    ours: 'memory-source.ts',
+    why: 'what the person says on their phone is marked on the page as somebody else\'s, with their own name'
+  },
+  {
+    theirs: 'src/main/bots/soul-memory/bot-turn-end-memory.ts',
+    ours: 'whose-word.ts',
+    why: 'where somebody else speaks to a companion at the same time, what the person said is marked on the page as that one\'s'
+  },
+  {
+    theirs: 'src/main/telegram/telegram-router.ts',
+    ours: 'telegram-router.ts',
+    why: 'two whom the person let in can have one name in Telegram, and all that either of them says is marked with that alone'
+  },
+  {
     theirs: 'src/main/bots/soul-memory/bot-memory-tidy-up-reply.ts',
     ours: 'tidy-up-reply.ts',
     why: 'a night is asked once, and of the bot itself. The person says who goes over it, and what was made of it is held against its sources in a question of its own',
@@ -125,7 +140,7 @@ export const INSTEAD: readonly Instead[] = [
   {
     theirs: 'src/main/bots/soul-memory/bot-memory-tidy-up.ts',
     ours: 'tidy-up-day.ts',
-    why: 'a night is told nothing of what a conversation was about, there are some it is not to hear of, and it hears nothing at all of what was said on a phone',
+    why: 'there are conversations that a night is not to hear of, and after a day on which all was said on a phone there would be none',
     only: /\/bot-memory-tidy-up-runtime\.ts$/,
     adds: ['setDay']
   },

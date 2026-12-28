@@ -3,7 +3,8 @@ import { timeFrom, toInstant, toWall, localZone, minutesOf } from "@daoris/ui/ca
 import type { RuleCheck, ScheduleDraft, ScheduleOutcome, ScheduleRule } from "@daoris/ui/operations";
 import type { Automation, AutomationRun } from "@daoris/refs/orca";
 import { EVENT_ONLY_SCHEDULE, nextAutomationOccurrenceAfter, parseSchedule } from "@daoris/refs/orca-tools";
-import type { Project, State } from "./store.ts";
+import { isReached } from "./plugins.ts";
+import type { Companion, Project, State } from "./store.ts";
 import type { Say } from "./words.ts";
 
 type Weekday = NonNullable<Extract<ScheduleRule, { kind: "daily" }>["weekdays"]>[number];

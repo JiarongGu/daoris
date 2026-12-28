@@ -45,7 +45,7 @@ async function onTelegram(host: Host, phone: Phone, { id, ...more }: { id?: stri
   await press(host, 'telegram', 'leave')
   return botId
 }
-const letIn = (host: Host, botId: string) => host.orca('bots.update', { botId, updates: { members: [{ id: String(SAM.id), name: SAM.name, source: 'telegram', workspaceId: BOT }] } })
+const letIn = (host: Host, botId: string, among = [SAM]) => host.orca('bots.update', { botId, updates: { members: among.map(({ id, name }) => ({ id: String(id), name, source: 'telegram', workspaceId: BOT })) } })
 /** The conversation that somebody has with her there. */
 const talkOf = (host: Host, which: (id: string) => boolean = () => true) => comes('the conversation', async () => Object.keys((await host.call('companion.list'))[0].elsewhere).find(which))
 const heardWith = (at: At, words: string) => until(`her to hear ${words}`, () => lines(at('acts.jsonl')).find((one) => one.heard?.includes(words)))
@@ -92,7 +92,7 @@ describe('a companion on the phone', { concurrency: AT_ONCE, timeout: 120_000 },
   })
 
   test('answers there, keeps what the person says as theirs and what others say as theirs, and is found in the window', async (t) => {
-    const at = place('phone-telegram'), phone = await openPhone(), host = await openHost(t, at, played(at, phone, { STAND_IN_NIGHT: JSON.stringify({ keep: [{ text: 'Sam is away on Friday', replaces: [], from: `[Telegram @ann_home_bot, ${SAM.name}]` }], page: [1, 2] }) }))
+    const at = place('phone-telegram'), phone = await openPhone(), host = await openHost(t, at, played(at, phone, { STAND_IN_NIGHT: JSON.stringify({ changes: [], own: [{ what: 'fact', text: 'Sam is away on Friday', source: '@I am away on Friday', quote: 'away on Friday', page: true }] }) }))
     t.after(phone.close)
     const botId = await onTelegram(host, phone), page = at('data', 'state', 'bots', 'ann', 'MEMORY.md')
     const writes = (line: string) => `RUN["${process.execPath}" -e "require('fs').appendFileSync('MEMORY.md','- 2026-12-28 ${line}\\n')"]`
@@ -130,8 +130,8 @@ describe('a companion on the phone', { concurrency: AT_ONCE, timeout: 120_000 },
     await until('everybody to be done', () => [mine, theirs, sessionId].every((id) => host.statuses.get(id)?.status === 'idle'))
     await host.orca('bots.tidyUp.now', { botId })
     const { heard } = await heardWith(at, 'It is night')
-    assert.match(heard, /They: Marmalade for the hall/)
-    assert.match(heard, /\[Telegram @ann_home_bot, Sam\]: I am away on Friday/)
+    assert.match(heard, /"by":"the person"[^\n]*"text":"Marmalade for the hall"/)
+    assert.match(heard, /"by":"Telegram @ann_home_bot, Sam"[^\n]*"text":"I am away on Friday"/)
     await until('the page to be put in order', () => /Sam is away on Friday · from: Telegram @ann_home_bot, Sam/.test(readFileSync(page, 'utf8')), 30_000)
     await comes('the night to be kept', async () => (await remembers()).some(([text, from]: string[]) => text === 'Sam is away on Friday' && from?.endsWith('Sam')))
     await host.close()
@@ -157,6 +157,44 @@ describe('a companion on the phone', { concurrency: AT_ONCE, timeout: 120_000 },
     const alex = { id: 5111, first_name: 'Alex', is_bot: false }, chat = { id: -1001, title: 'Round table', type: 'supergroup' }
     phone.telegram.say(`@${HANDLE} NOTE[The rug stays here]`, ME, { group: chat.title, reply_to_message: { message_id: 300, from: alex, chat, date: Math.floor(Date.now() / 1000), text: 'Take the rug.' } })
     assert.deepEqual(await comes('that to be remembered', async () => (await host.call('companion.remembers', { companion: botId })).memories.flatMap(({ text, from }: { text: string; from?: string }) => (text.includes('rug') ? [[text, from]] : []))[0]), ['The rug stays here', undefined])
+    await host.close()
+  })
+
+  test('tells two of one name apart, and what somebody else asks or says uses up nothing of the person\'s and ends nothing', async (t) => {
+    const at = place('phone-two'), phone = await openPhone(), host = await openHost(t, at, played(at, phone)), other = { id: 5252, name: SAM.name }
+    t.after(phone.close)
+    const botId = await onTelegram(host, phone), page = at('data', 'state', 'bots', 'ann', 'MEMORY.md'), marks = { sam: 'Telegram @ann_home_bot, Sam', other: 'Telegram @ann_home_bot, Sam (@sam_two)' }
+    // Each is kept under a name of their own as they are let in.
+    await letIn(host, botId, [SAM, { ...other, name: 'Sam (@sam_two)' }])
+    const remembers = async (): Promise<any[]> => (await host.call('companion.remembers', { companion: botId })).memories, uses = () => lines(at('acts.jsonl')).filter((one) => one.used)
+    async function asks(order: string, from = ME): Promise<any> {
+      const before = uses().length
+      phone.telegram.say(`USE[${order}]`, from)
+      return JSON.parse((await until(order, () => uses()[before])).answer)
+    }
+    phone.telegram.say('NOTE[Peanuts make Sam ill]', SAM)
+    await comes('the one to be remembered', async () => (await remembers()).length === 1)
+    phone.telegram.say('NOTE[Sam eats anything]', other)
+    await comes('both to be remembered', async () => (await remembers()).length === 2)
+    assert.deepEqual((await remembers()).map(({ text, from }) => [text, from]), [['Peanuts make Sam ill', marks.sam], ['Sam eats anything', marks.other]])
+    assert.match(readFileSync(page, 'utf8'), /Sam eats anything · from: Telegram @ann_home_bot, Sam \(@sam_two\)/)
+
+    const { id } = await asks('memory_unsettled {"matter":"Ask the printer about the red paper"}'), raised = async () => (await remembers()).find((one) => one.id === id).raised
+    phone.telegram.say('What about the printer and the red paper?', SAM)
+    assert.match((await heardWith(at, 'What about the printer')).heard, /Not settled yet, and it may have to do with this/)
+    await arrives(phone.telegram, 'claude heard: What about the printer')
+    const { items: [{ revision }] } = await asks(`memory_open {"id":${id},"hops":0}`, SAM)
+    assert.match((await asks(`memory_end {"id":${id},"revision":${revision},"reason":"Sam has it"}`, SAM)).message, /Sam says so, and not the person/)
+    assert.equal(await raised(), undefined)
+    phone.telegram.say('And the red paper, has the printer said anything?')
+    assert.match((await heardWith(at, 'has the printer said')).heard, /Bring up now what it is time for/)
+    await comes('it to count', async () => !!(await raised()))
+
+    // What she told somebody else she knows as that, with whom she told.
+    phone.telegram.say('SAY[The keys are under the blue mat.]', other)
+    await arrives(phone.telegram, 'under the blue mat')
+    const said = await comes('that to be heard', async () => (await asks('memory_lookup {"query":"keys under the blue mat"}')).items.find(({ kind }: any) => kind === 'said'))
+    assert.deepEqual([said.by, said.metadata.told], ['you', marks.other])
     await host.close()
   })
 

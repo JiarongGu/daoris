@@ -15,7 +15,8 @@ type Kept = Result<"project.remembers">["memories"][number] & Partial<Result<"co
 export type Whose = { is: "companion" | "project"; id: string; name: string };
 const PERSON = "the person";
 export const kindOf: Record<Kept["is"], MemoryKind> = { fact: "note", note: "note", dream: "dream", matter: "matter", feeling: "feeling", lived: "lived" };
-const whoIs = (name: string, people: People, say: Say) => name === PERSON ? { id: "me", name: people.me.name, kind: "person" as const } : { id: name, name: say.learn.by[name] ?? name, kind: "agent" as const };
+/** Who wrote it down, or whose word it is where that was somebody else's. */
+const whoIs = ({ by: name, from }: Pick<Kept, "by" | "from">, people: People, say: Say) => from ? { id: from, name: from, kind: "person" as const } : name === PERSON ? { id: "me", name: people.me.name, kind: "person" as const } : { id: name, name: say.learn.by[name] ?? name, kind: "agent" as const };
 
 const read = async ({ is, id }: Whose): Promise<readonly Kept[]> => (await (is === "companion" ? call("companion.remembers", { companion: id }) : call("project.remembers", { project: id }))).memories;
 const end = ({ is, id: whose }: Whose, id: number, reason?: string) => { const why = { id, ...reason && { why: reason } }; return is === "companion" ? call("companion.takeBack", { companion: whose, ...why }) : call("project.takeBack", { project: whose, ...why }); };
@@ -27,7 +28,7 @@ const trails = new WeakMap<Kept, () => Promise<readonly Origin[]>>();
 function trailOf(one: Kept, companion: string, people: People, say: Say): () => Promise<readonly Origin[]> {
   const known = trails.get(one) ?? (async () => (await call("companion.lines", { companion, ids: one.of })).map(({ id, isSaid, text, by, at, talk, line, title }): Origin => {
     const place = talk === undefined ? undefined : placeOf(talk, line);
-    return { id: String(id), kind: isSaid ? "conversation" : "memory", title: title || (isSaid ? say.learn.said : say.learn.noted), quote: text, by: whoIs(by, people, say), at, ...talk === undefined ? { still: true } : !place && { missing: true } };
+    return { id: String(id), kind: isSaid ? "conversation" : "memory", title: title || (isSaid ? say.learn.said : say.learn.noted), quote: text, by: whoIs({ by }, people, say), at, ...talk === undefined ? { still: true } : !place && { missing: true } };
   }));
   trails.set(one, known);
   return known;
@@ -35,10 +36,10 @@ function trailOf(one: Kept, companion: string, people: People, say: Say): () => 
 
 /** One with all it was before it was put as it is now. */
 function memoryOf(one: Kept, all: readonly Kept[], { is, id, name }: Whose, people: People, say: Say): Memory {
-  const at = (when: Date | string | undefined) => when === undefined ? undefined : new Date(when).getTime(), by = whoIs(one.by, people, say), why = one.why && (say.learn.by[one.why] ?? one.why);
-  const revisions = (one: Kept): Revision[] => { const before = all.filter(({ replacedBy }) => replacedBy === one.id); return [{ id: String(one.id), text: one.text, action: before.length ? "corrected" : "created", at: at(one.since) ?? 0, by: whoIs(one.by, people, say), reason: before.find(({ why }) => why)?.why }, ...before.flatMap(revisions)]; };
+  const at = (when: Date | string | undefined) => when === undefined ? undefined : new Date(when).getTime(), by = whoIs(one, people, say), why = one.why && (say.learn.by[one.why] ?? one.why);
+  const revisions = (one: Kept): Revision[] => { const before = all.filter(({ replacedBy }) => replacedBy === one.id); return [{ id: String(one.id), text: one.text, action: before.length ? "corrected" : "created", at: at(one.since) ?? 0, by: whoIs(one, people, say), reason: before.find(({ why }) => why)?.why }, ...before.flatMap(revisions)]; };
   return {
-    id: String(one.id), text: one.isBare ? say.learn.worked(one.about?.project ?? "") : one.text, kind: kindOf[one.is], scope: one.about?.project ? { kind: "project", label: one.about.project } : { kind: is === "companion" ? "everywhere" : "project", label: name }, by, origin: { id: "by", kind: by.kind, title: by.name, still: true }, ...is === "companion" && one.of.length > 0 && { trail: trailOf(one, id, people, say) },
+    id: String(one.id), text: one.isBare ? say.learn.worked(one.about?.project ?? "") : one.text, kind: kindOf[one.is], scope: one.about?.project ? { kind: "project", label: one.about.project } : { kind: is === "companion" ? "everywhere" : "project", label: name }, by, /* A person there is whoever looks at it. */ origin: { id: "by", kind: one.from ? "conversation" : by.kind, title: by.name, still: true }, ...is === "companion" && one.of.length > 0 && { trail: trailOf(one, id, people, say) },
     updatedAt: at(one.until ?? (one.is === "lived" ? `${one.date}T12:00` : one.since)), dueAt: at(one.opens), raisedAt: at(one.raised), pinned: is === "companion" ? one.isOnPage : one.always, revisions: revisions(one), reason: one.isGuess && one.until === undefined ? say.learn.guess(why) : why, trust: one.by === PERSON ? "stated" : one.is === "dream" ? "inferred" : undefined,
     status: one.until === undefined ? one.isGuess ? "questioned" : "active" : one.replacedBy === undefined ? "withdrawn" : "superseded",
   };

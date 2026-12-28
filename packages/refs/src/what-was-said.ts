@@ -1,6 +1,6 @@
-// What was said in a companion's conversations by both sides, a line for each thing the person said and one for the answer that came of a turn. Orca tells apart
-// whose words a row holds, which turn they are of, who had that turn begin and how it ended. In a room everybody is told all of it at once with more around it, so
-// what was said there is asked of the room.
+// What was said in a companion's conversations, a line for each thing the person or somebody else said and one for the answer that came of a turn. Orca tells apart
+// whose words a row holds, which turn they are of, who had that turn begin and how it ended. The person is the same one on their phone and in the window. In a room
+// everybody is told all of it at once with more around it, so what was said there is asked of the room.
 import type { AgentJournalItemBody, AgentJournalRenderItem } from '../../../refs/orca/src/shared/agent-session/journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../refs/orca/src/shared/agent-session/journal/agent-session-journal-producer'
 import { readAgentJournalTurnOutcome } from '../../../refs/orca/src/shared/agent-session/lifecycle/records/agent-session-turn-record'
@@ -21,6 +21,7 @@ import type { OrcaRuntimeService } from '../../../refs/orca/src/main/runtime/orc
 import { readAgentSessionRecordStore } from '../../../refs/orca/src/main/runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { orchestrationReader } from '../../../refs/orca/src/main/runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { readDispatchWorkers } from '../../../refs/orca/src/main/runtime/rpc/methods/orchestration/worker/session-workers-method'
+import { isByPhone, whoElse, wordsByPhone } from './by-phone'
 
 function records() {
   const reader = readAgentSessionRecordStore()
@@ -40,7 +41,8 @@ export function talksOf(runtime: OrcaRuntimeService, { folderWorkspaceId }: Pick
 /** In which of them they are at work, or were until then. */
 export const atWork = (runtime: OrcaRuntimeService, bot: Pick<Bot, 'folderWorkspaceId'>, since: number): string[] => talksOf(runtime, bot).flatMap(({ sessionId }) => { const { state, at = 0 } = records().getRecord(sessionId)?.lastTurn ?? {}; return state === 'open' || at >= since ? sessionId : [] })
 
-export type SaidLine = { id: string; at: number; by: 'person' | 'self' | { name: string }; text: string; to?: string }
+/** `to` is the line that an answer is to, and `told` whom it was said to where that was not the person. */
+export type SaidLine = { id: string; at: number; by: 'person' | 'self' | { name: string }; text: string; to?: string; told?: string }
 /** What was said since a time. `there` are the rows of all that is there since then, counted or not, and `open` is since when somebody has been at it, where they
  *  still are: what was said since then can still have more to it. */
 export type SaidSince = { lines: SaidLine[]; there: string[]; open?: number }
@@ -49,10 +51,19 @@ type Turn = Extract<AgentJournalItemBody, { kind: 'turn' }>
 const isDone = (turn: Turn | undefined): boolean => turn?.state === 'completed' && (turn.outcome === undefined || readAgentJournalTurnOutcome(turn) === 'success')
 const turnsIn = (items: readonly AgentJournalRenderItem[]) => new Map(items.flatMap(({ itemId, body }) => (body.kind === 'turn' ? [[itemId, body] as const] : [])))
 
-/** An answer counts once its turn came to its end by itself, and only where nobody but the person had a part in what it answers: what another one said would come
- *  back as a companion's own word otherwise. What a helper of theirs said on the way is not theirs either. */
+type Journal = Parameters<typeof ownerOnlyTurns>[0]
+/** As if whoever this is had written theirs in the window, and nobody else had written there. */
+const asOf = (body: AgentJournalItemBody, who: string | undefined): AgentJournalItemBody => (isByPhone(body) ? { ...body, origin: whoElse(body) === who ? undefined : body.origin } : body.kind === 'message' && who !== undefined && isUntaggedUserMessage(body) ? { ...body, origin: 'connector' } : body)
+/** The turns that one alone had a part in, by who that was: the person, or somebody else by their name. */
+function askersIn({ items, submissions }: Journal): Map<string, string | undefined> {
+  const all = new Set([undefined, ...items.map(({ body }) => whoElse(body))])
+  return new Map([...all].flatMap((who) => [...ownerOnlyTurns({ submissions, items: items.map((item) => ({ ...item, body: asOf(item.body, who) })) })].map((turn) => [turn, who] as const)))
+}
+
+/** An answer counts once its turn came to its end by itself, and only where one alone had a part in what it answers: what another one said would come back as said to
+ *  the person otherwise, or as a companion's own word. So nothing counts that answers another agent. What a helper of theirs said on the way is not theirs either. */
 export async function linesOf(runtime: OrcaRuntimeService, sessionId: string, since: number): Promise<SaidSince> {
-  const { items, submissions } = await botChatReads(runtime).messagesSince(sessionId, since), turns = turnsIn(items), theirs = ownerOnlyTurns({ items, submissions }), openers = structuredAgentTurnAnchors(items, submissions)
+  const { items, submissions } = await botChatReads(runtime).messagesSince(sessionId, since), turns = turnsIn(items), askers = askersIn({ items, submissions }), openers = structuredAgentTurnAnchors(items, submissions)
   const seen = new Map(items.map(({ itemId, observedAt }) => [itemId, observedAt])), running = [...turns].flatMap(([id, { state }]) => (state === 'running' ? [seen.get(id)!, seen.get(openers.get(id) ?? id) ?? seen.get(id)!] : []))
   const lines: SaidLine[] = [], answers = new Map<string, SaidLine>(), there: string[] = []
   for (const item of items) {
@@ -62,14 +73,19 @@ export async function linesOf(runtime: OrcaRuntimeService, sessionId: string, si
     if (at < since) continue
     const text = withoutNativeChatVisualDirectiveLines(journalRowReplyText(id, body.role, nativeChatProseToMarkdown(body.blocks))).trim()
     if (body.role === 'user') {
-      const others = body.from?.senders?.flatMap(({ name }) => name ?? []) ?? []
+      const others = body.from?.senders?.flatMap(({ name }) => name ?? []) ?? [], who = whoElse(body)
+      if (isByPhone(body)) {
+        const words = wordsByPhone(body).trim()
+        if (words && !body.command) lines.push({ id, at, by: who === undefined ? 'person' : { name: who }, text: words })
+        continue
+      }
       if (text && (others.length || (isUntaggedUserMessage(body) && !body.command))) lines.push({ id, at, by: others.length ? { name: [...new Set(others)].join(', ') } : 'person', text })
       continue
     }
     const turn = turnScope?.kind === 'turn' ? turnScope.turnItemId : undefined, { words } = quietBotAnswer(text, { botAnswer: true, streaming: false, inAutomationTurn: false, inActingTurn: false })
-    if (turn === undefined || !theirs.has(turn) || !isDone(turns.get(turn)) || !words.trim()) continue
+    if (turn === undefined || !askers.has(turn) || !isDone(turns.get(turn)) || !words.trim()) continue
     // What is said on the way there is of no use once it is done.
-    const before = answers.get(turn), to = openers.get(turn), line: SaidLine = { id, at, by: 'self', text: words, ...(to !== undefined && { to }) }
+    const before = answers.get(turn), to = openers.get(turn), told = askers.get(turn), line: SaidLine = { id, at, by: 'self', text: words, ...(to !== undefined && { to }), ...(told !== undefined && { told }) }
     if (before) lines.splice(lines.indexOf(before), 1)
     answers.set(turn, line)
     lines.push(line)

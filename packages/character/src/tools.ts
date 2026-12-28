@@ -7,19 +7,20 @@ import { retraceTool } from 'lyntai/retrace'
 import { readingTools, writingTools } from 'lyntai/tools'
 import { isOf, record, SCOPE, type Fact } from './index.ts'
 import { PERSON, SELF, type Its, type Owner } from './places.ts'
-import { laterOf } from './said.ts'
+import { laterOf, otherIn } from './said.ts'
 
-/** `about` is what goes with something that is noted, and without `isKept` nothing is. `ended` finds what was kept of something like these words and holds no more. */
-type Given = { page(): Promise<readonly Fact[]>; where: Where; about: Record<string, string>; isKept: boolean; ended(words: string): Promise<MemoryItem[]> }
+/** `about` is what goes with something that is noted, and without `isKept` nothing is. `asker` is who speaks just then, where that is not the person. `ended` finds what was kept of something like these words and holds no more. */
+type Given = { page(): Promise<readonly Fact[]>; where: Where; about: Record<string, string>; isKept: boolean; asker(): string | undefined; ended(words: string): Promise<MemoryItem[]> }
 
-export function ownTools(its: Its, { page, where, about, isKept, ended }: Given): Tool[] {
+export function ownTools(its: Its, { page, where, about, isKept, asker, ended }: Given): Tool[] {
   const { memory, book, taskKey, sideOf, nameOf } = its
   const whose = { taskKey, scope: SCOPE, prefix: 'memory', where }
   const [, end] = writingTools(memory, {
     ...whose,
     async approve({ entries }) {
-      const there = new Set((await page()).map(({ text }) => text))
+      const there = new Set((await page()).map(({ text }) => text)), who = asker()
       for (const one of entries) {
+        if (who && !otherIn(its, one)) return `${who} says so, and not the person. What is the person's holds until they say otherwise themselves: ask them`
         if (isOf(one) === 'matter') continue
         if (!isOf(one)) return 'It was said, and what was said stays'
         if (there.has(one.content!)) return 'It stands on your page. Put it right in MEMORY.md, and this follows'
@@ -29,7 +30,7 @@ export function ownTools(its: Its, { page, where, about, isKept, ended }: Given)
     }
   })
   // Among all searches there are, the scope is only where something is written.
-  const { scope: _, ...anywhere } = whose, reading = readingTools(memory, { ...anywhere, show: ['project', 'outcome', 'wanted', 'with'] }), back = retraceTool(memory, { taskKey, name: 'memory_look_back', where })
+  const { scope: _, ...anywhere } = whose, reading = readingTools(memory, { ...anywhere, show: ['project', 'outcome', 'wanted', 'with', 'from', 'told'] }), back = retraceTool(memory, { taskKey, name: 'memory_look_back', where })
   /** Words stay as they were said. What was kept of them and is not so any more is told beside them. */
   const withLater = (tool: Tool): Tool => ({
     ...tool, description: `${tool.description} 'later', beside something that was said, is what became of that since: what was kept of it holds no longer, with the reason and what took its place. Go by that, and not by the old words.`,
@@ -41,10 +42,11 @@ export function ownTools(its: Its, { page, where, about, isKept, ended }: Given)
       return JSON.stringify({ ...told, items: items.map((one) => { const over = later.get(one.id); return over ? { ...one, later: { noLongerSo: over.content, since: day(over.validity?.end), why: over.validity?.endedReason, now: next.get(over.validity?.supersededBy ?? -1) } } : one }) })
     }
   })
+  const unsettled = (from?: string) => { const metadata = { ...about, ...(from && { from }) }; return matterTool(book, { taskKey, scope: SCOPE, name: 'memory_unsettled', stamp: { by: nameOf(SELF), ...(Object.keys(metadata).length > 0 && { metadata }) }, where }) }
   return [
     ...reading.map(withLater),
     { ...back, description: `${back.description} This is how you know why you once decided or promised something, and what was said to it. Where nothing is found you have not kept it: say so, and make up nothing.` },
-    ...(isKept ? [matterTool(book, { taskKey, scope: SCOPE, name: 'memory_unsettled', stamp: { by: nameOf(SELF), ...(Object.keys(about).length > 0 && { metadata: about }) }, where })] : []),
+    ...(isKept ? [{ ...unsettled(), run: async (given: unknown) => unsettled(asker()).run(given) }] : []),
     end!
   ].map((tool) => ({ ...tool, run: async (given) => ([[SELF, 'you'], [PERSON, PERSON]] as const).reduce((told, [side, called]) => told.replaceAll(`"by":${JSON.stringify(nameOf(side))}`, `"by":"${called}"`).replaceAll(`${nameOf(side)}: `, `${called}: `), await tool.run(given)) }))
 }

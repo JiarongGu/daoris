@@ -20,6 +20,7 @@ import { Fresh } from "../parts/Fresh.tsx";
 import { Habits, NightsFirst } from "../parts/Habits.tsx";
 import { Learned } from "../parts/Learned.tsx";
 import { MemoryFile } from "../parts/Nights.tsx";
+import { PluginsOf } from "../parts/Plugin.tsx";
 import { FacePicker } from "../parts/Somebody.tsx";
 import { normalizeProxyUrl } from "@daoris/refs/orca-tools";
 import { brokenIn } from "../core/plugins.ts";

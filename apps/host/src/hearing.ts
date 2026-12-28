@@ -88,7 +88,7 @@ export function openHearing({ memories, orca, workOf, workAt, answered }: Parts)
     for (const line of news) if (!keeps.includes(line)) passed.add(line.id)
     if (keeps.length) story = await memories.hears(owner, { id: sessionId, title: room?.title ?? title ?? undefined, story, project: about.project, folder: about.folder, lines: keeps.map(told) })
     if (news.length && !about.isKept && !isLost) await memories.worked(owner, { project: about.project, folder: about.folder }, news.map(({ at }) => new Date(at)))
-    for (const { by, at } of news) if (by === 'self') answered(sessionId, at)
+    for (const { by, at, told } of news) if (by === 'self' && told === undefined) answered(sessionId, at)
 
     const last = Math.max(isBack ? 0 : (was?.through ?? 0), ...said.lines.map(({ at }) => at)), through = Math.min(said.open ?? last, last), since = said.lines.flatMap(({ id, at }) => (at >= through ? id : []))
     // While somebody is at it there can be more any time.
