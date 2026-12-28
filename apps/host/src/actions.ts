@@ -13,7 +13,7 @@ import type { Companions } from './companions.ts'
 import { conversations, type Orca } from './orca.ts'
 import type { PluginsHere } from './plugins.ts'
 import { folderKey, type Projects, type ProjectSays } from './projects.ts'
-import { previewRewind, rewind } from './rewind.ts'
+import { finishRewind, halves, previewRewind, rewind } from './rewind.ts'
 import { searchSaid } from './search.ts'
 import type { openSettings } from './settings.ts'
 import { stopRun } from './times.ts'
@@ -194,6 +194,9 @@ export function actionsOf({ orca, places, accounts, companions, projects, arrang
     'talk.search': (what: Parameters<typeof searchSaid>[1]) => searchSaid(orca, what),
     'talk.rewindCheckpoint': previewRewind,
     'talk.rewind': (what: Parameters<typeof rewind>[1]) => rewind(orca, what),
+    /** Those that were left half way: the conversation went back, and the files did not. */
+    'talk.halves': async () => ({ halves: await halves() }),
+    'talk.finishRewind': finishRewind,
     /** Whose agent and which model gave each reply in a conversation, how hard it thought and how many tokens that took. */
     'talk.spent': async ({ sessionId }: { sessionId: string }) => ({ replies: await usage.spent(sessionId, conversations().deps.store.getRecord(sessionId)) }),
     'usage.read': usage.read,

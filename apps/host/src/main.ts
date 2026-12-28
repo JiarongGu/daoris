@@ -33,6 +33,7 @@ async function main(): Promise<void> {
   const { openTools } = await import('./tools.ts')
   const { aroundAsked, botConnectedChatApps, getMainHttpClient, setMainHttpClient, setNetworkProxySettingsSource } = await import('@daoris/refs/orca')
   const { startPlugins } = await import('./plugins.ts')
+  const { allBack } = await import('./rewind.ts')
   const { openUsage } = await import('./usage.ts')
   const { actionsOf } = await import('./actions.ts')
 
@@ -155,7 +156,7 @@ async function main(): Promise<void> {
   open.push(arranged.close, asks.close, tools.answerFor(orca), await companions.welcome())
   // What was written to a companion elsewhere meanwhile comes in as soon as a plugin has it come, and all that a turn asks for is there by now.
   const plugins = startPlugins({ orca, kernel: arranged.kernel, asks, settings, notify })
-  open.push(plugins.stop)
+  open.push(plugins.stop, allBack)
 
   const own = actionsOf({ orca, places, accounts, companions, projects, arranged, plugins, usage, settings, notify }), actions: Record<string, (params: any) => unknown> = own
   // What cannot be brought along now stays where it is, and is tried again at the next start.

@@ -8,7 +8,7 @@ import { ComposerNotice, PromptChip, RecipientPicker, type PromptDraft, type Pro
 import { goOnFrom, hasUnsent, useUnsent } from "../core/before.ts";
 import { beginAnew, branch, callable, calling, commandsFor, filesFor, filesIn, goOn, isAway, isUnread, keptFrom, letAnswer, mark, optionsOf, pickedIn, remove, rename, roomDraft, setDraft, setPlace, speak, tellTalk, titleOf, useDesk, waitsIn } from "../core/desk.ts";
 import { treeOf } from "../core/copies.ts";
-import { dropFiles, giveFiles } from "../core/files.ts";
+import { giveFiles, swapFiles } from "../core/files.ts";
 import { keep, kept, useKept } from "../core/kept.ts";
 import { awayIn, usePeople } from "../core/people.ts";
 import { begunElsewhere, isAtPages, pagesIn } from "../core/plugins.ts";
@@ -189,7 +189,8 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
         {!sidebar.over && <ConversationOutline flow={flow} entries={entries} />}
       </ConversationFlow>
     </Conversation>
-    <GoBack session={id} companion={companion} item={backTo?.item} onClose={() => goBack(undefined)} onBack={() => { setDraft(draftId, [backTo!.text]); dropFiles(draftId); giveFiles(draftId, backTo!.files); editor.current?.focus("end"); }} />
+    <GoBack session={id} companion={companion} item={backTo?.item} onClose={() => goBack(undefined)} onBack={() => editor.current?.focus("end")}
+      onBegin={() => { const had = kept("drafts")[draftId] ?? [], undo = swapFiles(draftId, backTo!.files); setDraft(draftId, [backTo!.text]); return () => { setDraft(draftId, had); undo(); }; }} />
     <ConfirmDialog open={asking === "remove"} onOpenChange={() => ask(undefined)} tone="danger" title={room.group ? say.remove.askRoom : say.remove.askTalk} description={room.group ? say.remove.noteRoom : say.remove.noteTalk(companion)} confirmLabel={say.remove.talk} onConfirm={async () => { await remove(room, say); go({ to: "home" }); }} />
     <ConfirmDialog open={asking === "clear"} onOpenChange={() => ask(undefined)} title={say.box.askClear} description={say.box.noteClear} confirmLabel={say.box.clear} onConfirm={() => tellTalk(id, "clear")} />
     <ConfirmDialog open={asking === "fresh"} onOpenChange={() => ask(undefined)} title={say.talk.askFresh} description={say.talk.noteFresh} confirmLabel={say.talk.fresh} onConfirm={async () => { const { sessionId } = await orca<{ sessionId: string }>("bots.chat.reset", { botId: alone!.companion }); await readCompanions(); go({ to: "room", room: sessionId }); }} />

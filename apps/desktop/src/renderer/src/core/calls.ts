@@ -82,7 +82,7 @@ export function gistOf(text: string, leave: Leave | undefined, folder: string, s
 
 /** What it was at as it was cut off: waiting for leave, or for an answer, or at work. */
 export const cutAt = ({ activity }: Cut) => activity?.state === "blocked" && activity.prompts[0]?.kind || "work";
-export const wantOf = ({ cut, item: { body } }: Waiting, folder: string, say: Say) => cut ? say.cut.wants[cutAt(cut)] : body.kind === "approval" ? gistOf(body.title, leaveIn(body), folder, say) : body.kind === "question" ? gistOf(body.questions?.[0]?.question ?? body.question, undefined, folder, say) : "";
+export const wantOf = ({ cut, half, item: { body } }: Waiting, folder: string, say: Say) => cut ? say.cut.wants[cutAt(cut)] : half ? say.back.half.want : body.kind === "approval" ? gistOf(body.title, leaveIn(body), folder, say) : body.kind === "question" ? gistOf(body.questions?.[0]?.question ?? body.question, undefined, folder, say) : "";
 
 /** A change as a patch, so that one of a few places in a long file says where each of them is. */
 function diffOf({ path: at, changeKind, lines }: EditFile, folder: string): DiffText {

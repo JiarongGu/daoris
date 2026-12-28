@@ -55,6 +55,13 @@ async function send(draft: string, { id, file }: Coming, tooLarge: string) {
   } catch (why) { setComing(draft, files => files.map(one => one.id === id ? { ...one, error: (why as Error).message } : one)); }
 }
 
+/** Has these in it instead of what is there. Gives back how to undo that. */
+export function swapFiles(draft: string, paths: readonly string[]) {
+  const had = kept("files")[draft] ?? [];
+  setKept(draft, []);
+  giveFiles(draft, paths);
+  return () => setKept(draft, had);
+}
 /** Puts files the host has already into a draft again. */
 export const giveFiles = (draft: string, paths: readonly string[]) => setKept(draft, [...kept("files")[draft] ?? [], ...paths.map(path => ({ id: path, name: named(path), path }))]);
 

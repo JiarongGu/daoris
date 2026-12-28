@@ -82,4 +82,72 @@ describe('going back to before a turn, and then deleting it all', { concurrency:
     assert.equal(alive(lines(at('report.json')).at(-1).pid), false, 'its agent is gone')
     await host.close()
   })
+
+  // The conversation goes back before the files do, and the host can end in between.
+  for (const agent of ['claude', 'codex']) test(`${agent}, ended in the middle of it`, async (t) => {
+    const at = place(`rewind-half-${agent}`), workspace = at('workspace'), many = Array.from({ length: 40 }, (_, n) => `many/${n}.txt`)
+    const read = (name: string) => existsSync(at('workspace', name)) && readFileSync(at('workspace', name), 'utf8')
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: workspace, encoding: 'utf8' })
+    git('init', '--quiet')
+    git('-c', 'user.name=test', '-c', 'user.email=test@example.invalid', 'commit', '--quiet', '--allow-empty', '--message', 'start')
+    mkdirSync(at('workspace', 'many'))
+    const open = () => openHost(t, at, { STAND_IN_REPORT: at('report.json'), STAND_IN_PERSON: at('person.txt') })
+    let host = await open()
+    await host.call('accounts.select', { agent, accountId: await addAccount(host, at, agent, 'one@example.invalid') })
+    const sessionId = await host.begin(agent, (await host.call('project.open', { path: workspace })).workspace)
+    const said = () => [...host.items.values()].filter(({ body }) => body.kind === 'message' && body.role === 'user')
+    async function turn(content: string): Promise<string> {
+      const text = JSON.stringify({ writes: Object.fromEntries(many.map((name) => [name, content])) })
+      await host.say(sessionId, text)
+      const { itemId } = await until('the message', () => said().find((item) => textOf(item) === text))
+      await until('the files', () => many.every((name) => read(name) === content))
+      await until('the turn to end', () => host.statuses.get(sessionId).status === 'idle')
+      return itemId
+    }
+    /** Has it go back with the files, and leaves it at that. */
+    async function goBack(itemId: string): Promise<void> {
+      const { seen, files, reason } = await host.call('talk.rewindCheckpoint', { sessionId, itemId })
+      assert.equal(files?.length, many.length, `${reason}\n${host.log()}`)
+      void host.call('talk.rewind', { sessionId, itemId, restoreFiles: true, seen }).catch(() => {})
+    }
+    const halves = async () => (await host.call('talk.halves')).halves.map((half: any) => [half.sessionId, half.itemId])
+    const again = async () => { host = await open(); await host.follow(sessionId); await until('what was said', () => said().length) }
+
+    await turn('one')
+    const second = await turn('two')
+    assert.deepEqual(await halves(), [])
+    await goBack(second)
+    await until('the first of the files to be back', () => many.some((name) => read(name) === 'one'))
+    await host.kill()
+    await again()
+    assert.deepEqual(await halves(), [[sessionId, second]], host.log())
+    assert.equal(said().length, 1, 'the conversation went back')
+    const { seen, canRestoreFiles } = await host.call('talk.rewindCheckpoint', { sessionId, itemId: second })
+    assert.ok(canRestoreFiles)
+    writeFileSync(at('workspace', many[0]!), 'the person went on')
+    await assert.rejects(host.call('talk.finishRewind', { sessionId, seen }), /not as they were/)
+    const now = await host.call('talk.rewindCheckpoint', { sessionId, itemId: second })
+    await host.call('talk.finishRewind', { sessionId, seen: now.seen })
+    assert.ok(many.every((name) => read(name) === 'one'), 'the rest of the files are back')
+    assert.deepEqual(await halves(), [])
+    assert.equal(git('show', `${git('for-each-ref', '--format=%(refname)', 'refs/orca').split('\n').find((ref) => ref.endsWith('/now'))}:./many/7.txt`), 'two', 'what was there before all of it can still be had')
+
+    // Closed as the window closes it, the host is done with it first.
+    await goBack(await turn('three'))
+    await host.close()
+    assert.ok(many.every((name) => read(name) === 'one'))
+    await again()
+    assert.deepEqual(await halves(), [])
+
+    const last = await turn('four')
+    await goBack(last)
+    await until('the first of the files to be back', () => many.some((name) => read(name) === 'one'))
+    await host.kill()
+    await again()
+    assert.deepEqual(await halves(), [[sessionId, last]])
+    const left = many.map(read)
+    await host.call('talk.finishRewind', { sessionId, stay: true })
+    assert.deepEqual([many.map(read), await halves()], [left, []], 'they stay as they are, and nobody asks again')
+    await host.close()
+  })
 })

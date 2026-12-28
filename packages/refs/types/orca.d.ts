@@ -252,6 +252,23 @@ export type SessionRecord = {
   pastConversations?: readonly { provider: string; nativeId: string }[]
   /** In milliseconds since 1970. */
   createdAt: number
+  updatedAt: number
+  /** What changes it has to name this one. */
+  lease: { runtimeFence: number }
+  /** The last time it went back. */
+  rewind?: Rewind
+}
+/** How far going back came. The files go back after the conversation, and `filesRestored` is false where that did not come about. The point they were to go back
+ *  to stays then. With `filesPartlyRestored` some of them may have, and what was there before is in that folder. */
+export type Rewind = {
+  operationId: string
+  itemId: string
+  providerItemId?: string
+  phase: 'prepared' | 'provider-succeeded' | 'completed' | 'refused'
+  restoreFiles?: boolean
+  filesRestored?: boolean
+  filesRollbackIncomplete?: boolean
+  filesPartlyRestored?: { folder: string; backupDir: string }
 }
 export declare function agentSessionInstructionsContext(record: SessionRecord): string
 export interface ConversationHost {
@@ -261,10 +278,18 @@ export interface ConversationHost {
     store: {
       getConversation(sessionId: string): (SavedConversation & { provider: string; location: Location; currentFence: number }) | null
       getRecord(sessionId: string): SessionRecord | null
+      updateRecord(sessionId: string, change: { kind: 'rewind'; fence: number; rewind: Rewind }): Promise<unknown>
       listConversations(): SavedConversation[]
       isSessionTabVisible(sessionId: string): boolean
       /** The words of a set time that wait in a conversation for the turn before them. Without `runId` it is one of `reuseSendIds`. */
       cardsQueuedByAutomation(of: { automationId: string; reuseSendIds: readonly string[] }): Promise<{ sessionId: string; messageId: string; runId?: string }[]>
+    }
+    /** The points before the turns, once the host is there. */
+    rewindCheckpoints: {
+      /** Puts the files back alone. What it replaces is kept until all of it is done, and is put back where it is not. */
+      restoreForRewind(sessionId: string, itemId: string, operationId: string): Promise<{ ok: true } | { ok: false; reason: string; partlyRestored?: { folder: string; backupDir: string } }>
+      /** Takes away the points of what is gone from the conversation. */
+      pruneAfterRewind(sessionId: string, itemIds: readonly string[]): Promise<void>
     }
   }
   readonly clientDelivery: {
@@ -275,6 +300,10 @@ export interface ConversationHost {
   }
   /** It is open: its agent is there, or is on its way out. */
   hasSession(sessionId: string): boolean
+  /** Opens it, and no agent for it. What was cut off in it is settled with that. */
+  conversation(sessionId: string): Promise<unknown>
+  /** How it stands, as whoever follows was last told. */
+  readStatusSummary(sessionId: string): ConversationStatus | null | undefined
   checkRewindCheckpoint(sessionId: string, itemId: string): Promise<{ canRestoreFiles: true } | { canRestoreFiles: false; reason: string }>
   /** Not `ok` when the caller's place in the conversation is gone; the page is the newest either way. */
   history(request: { sessionId: string; direction: 'tail'; limit?: number }): Promise<{ ok: boolean; page: HistoryPage }>
