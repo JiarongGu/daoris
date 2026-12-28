@@ -60,13 +60,17 @@ test('what one agent has kept in a project the next one is told there, a compani
   assert.doesNotMatch(near, /day first/)
   assert.match(await uses(elsewhere, 'USE[projects_ask {"query":"dates"}]'), /"project":"Kitchen","says":"Dates are written day first\.","by":"Claude","day":"[-\d]+","holds":true/)
 
-  // Kept in the project's own documents, or nowhere, there is no more of it, and it is all there again once it is wanted here.
+  // Kept in the project's own documents, it is told from there. Where nothing more is to be kept, what was known until then still is, and there is nothing to add to it with.
   await host.call('project.change', { project, memory: 'documents' })
   const documents = await tell(await host.begin('claude', workspace), 'six')
   assert.match(documents.heard, /this folder's own AGENTS\.md and docs/)
   assert.doesNotMatch(documents.heard, told)
   await host.call('project.change', { project, memory: 'none' })
-  assert.doesNotMatch((await tell(await host.begin('claude', workspace), 'seven')).heard, /AGENTS\.md|always holds here|project_remember/)
+  const last = await host.begin('claude', workspace), { heard: nowhere } = await tell(last, 'seven')
+  assert.match(nowhere, told)
+  assert.doesNotMatch(nowhere, /AGENTS\.md|project_remember/)
+  assert.match(await uses(last, 'USE[project_lookup {"query":"dates"}]'), /Dates are written day first/)
+  assert.match(await uses(last, 'USE[project_remember {"content":"Nothing"}]'), /there is no tool called/)
   await host.call('project.change', { project, memory: 'daoris' })
   await host.call('project.keep', { project, text: 'Dates are written with a dash.', replaces: 1, why: 'the printer wants it so' })
   // Whoever knew the one before is told what took its place, and why.

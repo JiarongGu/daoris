@@ -1,0 +1,770 @@
+{
+ "said": [
+  {
+   "id": 1,
+   "owner": "companion/ann",
+   "content": "客户嫌报价看不懂，总价藏在最后。以后先写总价。"
+  },
+  {
+   "id": 2,
+   "owner": "companion/ann",
+   "content": "好，以后报价我先写总价，因为客户第一眼找的就是它。"
+  },
+  {
+   "id": 3,
+   "owner": "companion/ann",
+   "content": "上次你把日期写成了周六，其实是周五，我挺失望的。"
+  },
+  {
+   "id": 4,
+   "owner": "companion/ann",
+   "content": "对不起，是我没核对日历。以后写日期先核一遍。"
+  },
+  {
+   "id": 14,
+   "owner": "companion/kai",
+   "content": "The Heron lies in the old harbour."
+  },
+  {
+   "id": 15,
+   "owner": "companion/ann",
+   "content": "Dinner is at eight now, forget the one at seven."
+  },
+  {
+   "id": 16,
+   "owner": "companion/ann",
+   "content": "I have it down as eight, and will send you the menu."
+  },
+  {
+   "id": 17,
+   "owner": "companion/ann",
+   "content": "我们搬到巴塞尔了，工作的关系。这事先别往外说。"
+  },
+  {
+   "id": 31,
+   "owner": "companion/ann",
+   "content": "日期也写上星期几，客户问过两次。"
+  },
+  {
+   "id": 32,
+   "owner": "companion/ann",
+   "content": "以后写日期先核一遍日历，日期后面写上星期几。"
+  },
+  {
+   "id": 36,
+   "owner": "companion/ann",
+   "content": "晚饭以后一起散步吧"
+  },
+  {
+   "id": 37,
+   "owner": "companion/ann",
+   "content": "散步时别带手机"
+  }
+ ],
+ "companion/ann": {
+  "history": [
+   {
+    "id": 7,
+    "is": "fact",
+    "text": "Dates are written day first",
+    "date": "2026-11-20",
+    "always": false,
+    "by": "they themselves",
+    "since": "2026-12-01T01:00:00.000Z",
+    "until": "2026-12-02T01:00:00.000Z",
+    "why": "只有那一份是这样",
+    "of": [
+     3
+    ]
+   },
+   {
+    "id": 5,
+    "is": "fact",
+    "text": "报价先写总价，因为客户第一眼找的就是它",
+    "date": "2026-12-01",
+    "always": false,
+    "by": "they themselves",
+    "since": "2026-12-01T01:00:00.000Z",
+    "of": [
+     3
+    ]
+   },
+   {
+    "id": 6,
+    "is": "fact",
+    "text": "报价发给老赵",
+    "date": "2026-12-01",
+    "always": false,
+    "by": "they themselves",
+    "since": "2026-12-01T01:00:00.000Z",
+    "until": "2026-12-02T01:00:00.000Z",
+    "replacedBy": 20,
+    "why": "老赵离职",
+    "of": [
+     3
+    ]
+   },
+   {
+    "id": 8,
+    "is": "fact",
+    "text": "周五下午不排会",
+    "date": "2026-12-01",
+    "always": false,
+    "by": "they themselves",
+    "since": "2026-12-01T01:00:00.000Z",
+    "until": "2026-12-02T01:00:00.000Z",
+    "why": "they themselves",
+    "of": [
+     3
+    ]
+   },
+   {
+    "id": 9,
+    "is": "matter",
+    "text": "等客户回信再改第三段",
+    "date": "2026-12-01",
+    "always": false,
+    "by": "they themselves",
+    "since": "2026-12-01T01:00:00.000Z",
+    "until": "2026-12-01T01:00:00.000Z",
+    "replacedBy": 39,
+    "why": "说清是谁",
+    "of": [],
+    "about": {
+     "project": "民宿"
+    }
+   },
+   {
+    "id": 10,
+    "is": "matter",
+    "text": "画册用纸定了雅粉，要告诉印厂",
+    "date": "2026-12-01",
+    "always": false,
+    "by": "they themselves",
+    "since": "2026-12-01T01:00:00.000Z",
+    "of": []
+   },
+   {
+    "id": 11,
+    "is": "matter",
+    "text": "烤箱要修",
+    "date": "2026-12-01",
+    "always": false,
+    "by": "they themselves",
+    "since": "2026-12-01T01:00:00.000Z",
+    "until": "2026-12-02T01:00:00.000Z",
+    "why": "修好了",
+    "of": []
+   },
+   {
+    "id": 12,
+    "is": "fact",
+    "text": "女儿对坚果过敏",
+    "date": "2026-12-01",
+    "always": false,
+    "by": "the person",
+    "since": "2026-12-01T01:00:00.000Z",
+    "of": []
+   },
+   {
+    "id": 27,
+    "is": "lived",
+    "text": "Worked on the project 账本",
+    "date": "2026-12-01",
+    "always": false,
+    "by": "they themselves",
+    "since": "2026-12-02T01:00:00.000Z",
+    "of": [],
+    "about": {
+     "project": "账本"
+    },
+    "isBare": true
+   },
+   {
+    "id": 39,
+    "is": "matter",
+    "text": "等王先生回信再改第三段",
+    "date": "2026-12-01",
+    "always": false,
+    "by": "the person",
+    "since": "2026-12-01T01:00:00.000Z",
+    "of": [],
+    "opens": "2026-12-04T13:00:00.000Z",
+    "about": {
+     "project": "民宿"
+    }
+   },
+   {
+    "id": 18,
+    "is": "fact",
+    "text": "Dinner is at eight",
+    "date": "2026-12-02",
+    "always": false,
+    "by": "they themselves",
+    "from": "Telegram, Sam",
+    "since": "2026-12-02T01:00:00.000Z",
+    "of": [
+     15
+    ]
+   },
+   {
+    "id": 19,
+    "is": "fact",
+    "text": "搬到了巴塞尔，这事别往外说",
+    "date": "2026-12-02",
+    "always": false,
+    "by": "they themselves",
+    "since": "2026-12-02T01:00:00.000Z",
+    "of": [
+     17
+    ]
+   },
+   {
+    "id": 20,
+    "is": "fact",
+    "text": "报价改发给林姐",
+    "date": "2026-12-02",
+    "always": false,
+    "by": "the person",
+    "since": "2026-12-02T01:00:00.000Z",
+    "of": []
+   },
+   {
+    "id": 21,
+    "is": "lived",
+    "text": "民宿十二月报价 — 客户收下了",
+    "date": "2026-12-02",
+    "always": false,
+    "by": "they themselves",
+    "since": "2026-12-02T01:00:00.000Z",
+    "of": [],
+    "about": {
+     "project": "民宿",
+     "outcome": "done",
+     "wanted": "发出去"
+    }
+   },
+   {
+    "id": 23,
+    "is": "lived",
+    "text": "订床单",
+    "date": "2026-12-02",
+    "always": false,
+    "by": "they themselves",
+    "since": "2026-12-02T01:00:00.000Z",
+    "until": "2026-12-02T01:00:00.000Z",
+    "replacedBy": 25,
+    "of": [],
+    "about": {
+     "project": "民宿",
+     "outcome": "succeeded",
+     "with": "Codex"
+    }
+   },
+   {
+    "id": 25,
+    "is": "lived",
+    "text": "订床单 — 找朱尼珀订的",
+    "date": "2026-12-02",
+    "always": false,
+    "by": "they themselves",
+    "since": "2026-12-02T01:00:00.000Z",
+    "of": [],
+    "about": {
+     "project": "民宿",
+     "outcome": "succeeded",
+     "with": "Codex"
+    }
+   },
+   {
+    "id": 28,
+    "is": "lived",
+    "text": "Worked on the project 账本",
+    "date": "2026-12-02",
+    "always": false,
+    "by": "they themselves",
+    "since": "2026-12-02T01:00:00.000Z",
+    "of": [],
+    "about": {
+     "project": "账本"
+    },
+    "isBare": true
+   },
+   {
+    "id": 29,
+    "is": "dream",
+    "text": "写日期先核对日历。",
+    "date": "2026-12-02",
+    "always": false,
+    "by": "a night",
+    "since": "2026-12-02T01:00:00.000Z",
+    "until": "2026-12-03T01:00:00.000Z",
+    "replacedBy": 33,
+    "of": [
+     3,
+     4
+    ]
+   },
+   {
+    "id": 30,
+    "is": "dream",
+    "text": "报价先写总价，寄出前再读一遍。",
+    "date": "2026-12-02",
+    "always": false,
+    "by": "a night",
+    "since": "2026-12-02T01:00:00.000Z",
+    "why": "客户看不懂",
+    "of": [
+     1,
+     5
+    ]
+   },
+   {
+    "id": 33,
+    "is": "dream",
+    "text": "写日期先核对日历，再写上星期几。",
+    "date": "2026-12-03",
+    "always": false,
+    "by": "a night",
+    "since": "2026-12-03T01:00:00.000Z",
+    "of": [
+     3,
+     4,
+     31
+    ]
+   },
+   {
+    "id": 34,
+    "is": "dream",
+    "text": "客户大概总在周末看信。",
+    "date": "2026-12-03",
+    "always": false,
+    "by": "a night",
+    "since": "2026-12-03T01:00:00.000Z",
+    "of": [
+     31,
+     32
+    ]
+   },
+   {
+    "id": 35,
+    "is": "dream",
+    "text": "客户不爱看附件。",
+    "date": "2026-12-03",
+    "always": false,
+    "by": "a night",
+    "since": "2026-12-03T01:00:00.000Z",
+    "until": "2026-12-03T01:00:00.000Z",
+    "why": "不是这个意思",
+    "of": [
+     3,
+     31
+    ],
+    "isGuess": true
+   }
+  ],
+  "lines": {
+   "5": [
+    {
+     "id": 3,
+     "isSaid": true,
+     "text": "上次你把日期写成了周六，其实是周五，我挺失望的。",
+     "by": "the person",
+     "at": "2026-12-01T01:03:00.000Z",
+     "title": "报价",
+     "talk": "quotes",
+     "line": "3"
+    }
+   ],
+   "6": [
+    {
+     "id": 3,
+     "isSaid": true,
+     "text": "上次你把日期写成了周六，其实是周五，我挺失望的。",
+     "by": "the person",
+     "at": "2026-12-01T01:03:00.000Z",
+     "title": "报价",
+     "talk": "quotes",
+     "line": "3"
+    }
+   ],
+   "7": [
+    {
+     "id": 3,
+     "isSaid": true,
+     "text": "上次你把日期写成了周六，其实是周五，我挺失望的。",
+     "by": "the person",
+     "at": "2026-12-01T01:03:00.000Z",
+     "title": "报价",
+     "talk": "quotes",
+     "line": "3"
+    }
+   ],
+   "8": [
+    {
+     "id": 3,
+     "isSaid": true,
+     "text": "上次你把日期写成了周六，其实是周五，我挺失望的。",
+     "by": "the person",
+     "at": "2026-12-01T01:03:00.000Z",
+     "title": "报价",
+     "talk": "quotes",
+     "line": "3"
+    }
+   ],
+   "18": [
+    {
+     "id": 15,
+     "isSaid": true,
+     "text": "Dinner is at eight now, forget the one at seven.",
+     "by": "Telegram, Sam",
+     "at": "2026-12-02T01:01:00.000Z",
+     "title": "Dinner",
+     "talk": "group",
+     "line": "1"
+    }
+   ],
+   "19": [
+    {
+     "id": 17,
+     "isSaid": true,
+     "text": "我们搬到巴塞尔了，工作的关系。这事先别往外说。",
+     "by": "the person",
+     "at": "2026-12-02T01:03:00.000Z",
+     "title": "Dinner",
+     "talk": "group",
+     "line": "3"
+    }
+   ],
+   "29": [
+    {
+     "id": 3,
+     "isSaid": true,
+     "text": "上次你把日期写成了周六，其实是周五，我挺失望的。",
+     "by": "the person",
+     "at": "2026-12-01T01:03:00.000Z",
+     "title": "报价",
+     "talk": "quotes",
+     "line": "3"
+    },
+    {
+     "id": 4,
+     "isSaid": true,
+     "text": "对不起，是我没核对日历。以后写日期先核一遍。",
+     "by": "they themselves",
+     "at": "2026-12-01T01:04:00.000Z",
+     "title": "报价",
+     "talk": "quotes",
+     "line": "4"
+    }
+   ],
+   "30": [
+    {
+     "id": 1,
+     "isSaid": true,
+     "text": "客户嫌报价看不懂，总价藏在最后。以后先写总价。",
+     "by": "the person",
+     "at": "2026-12-01T01:01:00.000Z",
+     "title": "报价",
+     "talk": "quotes",
+     "line": "1"
+    },
+    {
+     "id": 3,
+     "isSaid": true,
+     "text": "上次你把日期写成了周六，其实是周五，我挺失望的。",
+     "by": "the person",
+     "at": "2026-12-01T01:03:00.000Z",
+     "title": "报价",
+     "talk": "quotes",
+     "line": "3"
+    }
+   ],
+   "33": [
+    {
+     "id": 3,
+     "isSaid": true,
+     "text": "上次你把日期写成了周六，其实是周五，我挺失望的。",
+     "by": "the person",
+     "at": "2026-12-01T01:03:00.000Z",
+     "title": "报价",
+     "talk": "quotes",
+     "line": "3"
+    },
+    {
+     "id": 4,
+     "isSaid": true,
+     "text": "对不起，是我没核对日历。以后写日期先核一遍。",
+     "by": "they themselves",
+     "at": "2026-12-01T01:04:00.000Z",
+     "title": "报价",
+     "talk": "quotes",
+     "line": "4"
+    },
+    {
+     "id": 31,
+     "isSaid": true,
+     "text": "日期也写上星期几，客户问过两次。",
+     "by": "the person",
+     "at": "2026-12-03T01:05:00.000Z",
+     "title": "报价",
+     "talk": "quotes",
+     "line": "5"
+    }
+   ],
+   "34": [
+    {
+     "id": 31,
+     "isSaid": true,
+     "text": "日期也写上星期几，客户问过两次。",
+     "by": "the person",
+     "at": "2026-12-03T01:05:00.000Z",
+     "title": "报价",
+     "talk": "quotes",
+     "line": "5"
+    },
+    {
+     "id": 32,
+     "isSaid": true,
+     "text": "以后写日期先核一遍日历，日期后面写上星期几。",
+     "by": "they themselves",
+     "at": "2026-12-03T01:06:00.000Z",
+     "title": "报价",
+     "talk": "quotes",
+     "line": "6"
+    }
+   ],
+   "35": [
+    {
+     "id": 3,
+     "isSaid": true,
+     "text": "上次你把日期写成了周六，其实是周五，我挺失望的。",
+     "by": "the person",
+     "at": "2026-12-01T01:03:00.000Z",
+     "title": "报价",
+     "talk": "quotes",
+     "line": "3"
+    },
+    {
+     "id": 31,
+     "isSaid": true,
+     "text": "日期也写上星期几，客户问过两次。",
+     "by": "the person",
+     "at": "2026-12-03T01:05:00.000Z",
+     "title": "报价",
+     "talk": "quotes",
+     "line": "5"
+    }
+   ]
+  },
+  "nights": [
+   {
+    "id": 3,
+    "at": 1796346000000,
+    "by": "opus",
+    "undone": true,
+    "made": [],
+    "links": []
+   },
+   {
+    "id": 2,
+    "at": 1796259600000,
+    "by": "Codex gpt-6",
+    "made": [
+     {
+      "id": 33,
+      "is": "dream",
+      "text": "写日期先核对日历，再写上星期几。",
+      "date": "2026-12-03",
+      "always": false,
+      "by": "a night",
+      "since": "2026-12-03T01:00:00.000Z",
+      "of": [
+       3,
+       4,
+       31
+      ]
+     },
+     {
+      "id": 34,
+      "is": "dream",
+      "text": "客户大概总在周末看信。",
+      "date": "2026-12-03",
+      "always": false,
+      "by": "a night",
+      "since": "2026-12-03T01:00:00.000Z",
+      "of": [
+       31,
+       32
+      ]
+     },
+     {
+      "id": 35,
+      "is": "dream",
+      "text": "客户不爱看附件。",
+      "date": "2026-12-03",
+      "always": false,
+      "by": "a night",
+      "since": "2026-12-03T01:00:00.000Z",
+      "until": "2026-12-03T01:00:00.000Z",
+      "why": "不是这个意思",
+      "of": [
+       3,
+       31
+      ],
+      "isGuess": true
+     }
+    ],
+    "links": []
+   },
+   {
+    "id": 1,
+    "at": 1796173200000,
+    "by": "opus",
+    "made": [
+     {
+      "id": 29,
+      "is": "dream",
+      "text": "写日期先核对日历。",
+      "date": "2026-12-02",
+      "always": false,
+      "by": "a night",
+      "since": "2026-12-02T01:00:00.000Z",
+      "until": "2026-12-03T01:00:00.000Z",
+      "replacedBy": 33,
+      "of": [
+       3,
+       4
+      ]
+     },
+     {
+      "id": 30,
+      "is": "dream",
+      "text": "报价先写总价，寄出前再读一遍。",
+      "date": "2026-12-02",
+      "always": false,
+      "by": "a night",
+      "since": "2026-12-02T01:00:00.000Z",
+      "why": "客户看不懂",
+      "of": [
+       1,
+       5
+      ]
+     }
+    ],
+    "links": [
+     {
+      "text": "都是客户收得到、看得懂",
+      "between": [
+       "客户嫌报价看不懂，总价藏在最后。以后先写总价。",
+       "上次你把日期写成了周六，其实是周五，我挺失望的。"
+      ]
+     }
+    ]
+   }
+  ],
+  "notes": {
+   "done": {
+    "until": 5,
+    "known": [
+     "item/1"
+    ],
+    "going": []
+   },
+   "heard/group": {
+    "edge": "3",
+    "through": 1764000000001,
+    "known": [
+     "3"
+    ]
+   },
+   "heard/quotes": {
+    "edge": "6",
+    "through": 1764000000000,
+    "known": [
+     "5",
+     "6"
+    ],
+    "story": "报价"
+   },
+   "night/1": {
+    "at": 1796173200000,
+    "by": "opus",
+    "links": [
+     [
+      1,
+      3
+     ]
+    ]
+   },
+   "night/2": {
+    "at": 1796259600000,
+    "by": "Codex gpt-6",
+    "links": []
+   },
+   "night/3": {
+    "at": 1796346000000,
+    "by": "opus",
+    "links": [],
+    "undone": true
+   }
+  }
+ },
+ "companion/kai": {
+  "history": [
+   {
+    "id": 13,
+    "is": "fact",
+    "text": "Has a boat called Heron",
+    "date": "2026-12-01",
+    "always": false,
+    "by": "the person",
+    "since": "2026-12-01T01:00:00.000Z",
+    "of": []
+   }
+  ],
+  "lines": {},
+  "nights": [],
+  "notes": {}
+ },
+ "project/inn": {
+  "history": [
+   {
+    "id": 40,
+    "is": "fact",
+    "text": "日期写成“12 月 5 日”",
+    "date": "2026-12-05",
+    "always": true,
+    "by": "the person",
+    "since": "2026-12-05T01:00:00.000Z",
+    "of": []
+   },
+   {
+    "id": 41,
+    "is": "fact",
+    "text": "The oven needs ten minutes to get hot",
+    "date": "2026-12-05",
+    "always": false,
+    "by": "Ann",
+    "since": "2026-12-05T01:00:00.000Z",
+    "until": "2026-12-05T01:00:00.000Z",
+    "replacedBy": 42,
+    "why": "it is an old one",
+    "of": []
+   },
+   {
+    "id": 42,
+    "is": "fact",
+    "text": "The oven needs twenty minutes to get hot",
+    "date": "2026-12-05",
+    "always": false,
+    "by": "Ann",
+    "since": "2026-12-05T01:00:00.000Z",
+    "of": []
+   }
+  ],
+  "lines": {},
+  "nights": [],
+  "notes": {}
+ }
+}

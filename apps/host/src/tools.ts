@@ -1,5 +1,5 @@
 // The tools an agent has of Daoris's own: to look through what is known in the project it works in and keep something for whoever works there next, to ask the
-// other projects, and for a companion to go through what they remember themselves. They are lyntai's. Here is only the way to them: an MCP server in this process, on the loopback address. Orca hands its address and a token to
+// other projects, and for a companion to go through what they remember themselves. They are @daoris/character's. Here is only the way to them: an MCP server in this process, on the loopback address. Orca hands its address and a token to
 // each maker's program.
 import type { Tool } from '@daoris/character'
 import { inTalk, withToolServer, type Approval, type HostNeeds } from '@daoris/refs/orca'

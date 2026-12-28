@@ -63,9 +63,9 @@ export function Learned({ whose: { is, id, name } }: { whose: Whose }) {
   </>;
 }
 
-/** Of a piece of work: how it came out, who did it for them, and what was wanted. And of anything, that it is not used now. */
-function About({ of: { about: { outcome, with: whom, wanted } = {}, isShut } }: { of: Kept }) {
-  const say = useSay().learn, told = [outcome && (say.came[outcome] ?? outcome), whom && say.doneBy(whom), wanted && say.wanted(wanted), isShut && say.shut].filter(Boolean);
+/** Of a piece of work: how it came out, who did it for them, and what was wanted. */
+function About({ of: { about: { outcome, with: whom, wanted } = {} } }: { of: Kept }) {
+  const say = useSay().learn, told = [outcome && (say.came[outcome] ?? outcome), whom && say.doneBy(whom), wanted && say.wanted(wanted)].filter(Boolean);
   return told.length > 0 && <Text as="p" size="sm" tone="subtle">{told.join(" · ")}</Text>;
 }
 

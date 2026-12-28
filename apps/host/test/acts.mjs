@@ -10,8 +10,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 const did = (what) => appendFileSync(process.env.STAND_IN_LOG, `${JSON.stringify(what)}\n`)
 const run = (command) => new Promise((done) => execFile(command, { shell: true, windowsHide: true }, (error, out, err) => done(`${error ? `exit ${error.code} ` : ''}${out}${err}`)))
 function night(heard) {
-  const records = heard.split('\n').filter((line) => line.startsWith('{"source"')).map((line) => JSON.parse(line))
-  return JSON.stringify(JSON.parse(process.env.STAND_IN_NIGHT, (_, value) => (typeof value === 'string' && value.startsWith('@') ? records.find(({ text }) => text.includes(value.slice(1)))?.source : value)))
+  const { rows } = JSON.parse(heard.slice(heard.lastIndexOf('\n\n')))
+  return JSON.stringify(JSON.parse(process.env.STAND_IN_NIGHT, (_, value) => (typeof value === 'string' && value.startsWith('@') ? { source: rows.find(({ text }) => text.includes(value.slice(1)))?.source } : value)))
 }
 const audit = (heard) => JSON.stringify({ checks: JSON.parse(heard.slice(heard.lastIndexOf('\n\n['))).map(({ id, statements, sources }) => ({ id, support: statements.map(() => sources.map((_, at) => at + 1)), contradicts: false, misattributed: false, kept: [] })) })
 

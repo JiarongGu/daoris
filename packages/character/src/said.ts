@@ -1,6 +1,6 @@
 // What was said, in its own words: how it is kept, how it goes once it is said nowhere any more, and what became since of what was kept of it.
-import { whenOf, type Changes, type MemoryItem } from 'lyntai'
 import { isOf } from './index.ts'
+import { whenOf, type Entry } from './memory.ts'
 import { PERSON, SELF, type Its } from './places.ts'
 import { alike } from './sure.ts'
 
@@ -14,32 +14,32 @@ export type Talk = Work & { id: string; title?: string | undefined; story?: stri
 
 /** So much of one thing that was said is kept, its beginning and its end. All of it stands in the conversation. */
 const SAID = 2400
-const keyOf = (talk: string, line: string) => `${talk}/${line}`
+const sourceOf = (talk: string, line: string) => `talk/${talk}/${line}`
 const wordsOf = (text: string) => (text.length > SAID ? `${text.slice(0, SAID * 0.7).trimEnd()} … ${text.slice(-SAID * 0.3).trimStart()}` : text.trim())
 
-export type Spoken = Pick<MemoryItem, 'by' | 'kind' | 'metadata'>
+export type Spoken = Pick<Entry, 'by' | 'kind' | 'metadata'>
 /** Whose word something rests on, where that is neither the person's nor whoever remembers it: what somebody else said, what a companion answered them, and what was kept of
  *  either. */
-export const otherIn = ({ sideOf }: Pick<Its, 'sideOf'>, { by, kind, metadata }: Spoken): string | undefined => metadata?.from ?? (kind !== 'said' ? undefined : (metadata?.told ?? ([PERSON, SELF].includes(sideOf(by)) ? undefined : by)))
+export const otherIn = ({ sideOf }: Pick<Its, 'sideOf'>, { by, kind, metadata }: Spoken): string | undefined => metadata.from ?? (kind !== 'said' ? undefined : (metadata.told ?? ([PERSON, SELF].includes(sideOf(by)) ? undefined : by)))
 /** The same of what something is made of, and only where all of it is so. */
 export const othersIn = (its: Pick<Its, 'sideOf'>, all: readonly (Spoken | undefined)[]): string | undefined => { const names = all.map((one) => one && otherIn(its, one)); return names.length > 0 && names.every(Boolean) ? [...new Set(names)].join('; ') : undefined }
 
 /** Keeps each line once, and what is there already stays as it is. Gives back the name it goes under. */
-export function hear(change: Changes, { taskKey, nameOf, otherOf }: Its, { id: talk, title, story, project, folder, lines }: Talk): string | undefined {
-  // It goes on under the name it had first. What a dream made of its words would be out of date with another.
+export async function hear({ memory, nameOf, otherOf }: Its, { id: talk, title, story, project, folder, lines }: Talk): Promise<string | undefined> {
+  // It goes on under the name it had first.
   if (!story && title?.trim()) {
-    const all = change.entries({ taskKey, metadata: { talk } })
+    const all = memory.entries({ metadata: { talk } })
     story = all.find((one) => one.story)?.story ?? title.trim()
-    for (const one of all) if (!one.story && !change.derivedFrom([one.id]).length) change.amend(one.id, { taskKey, story })
+    for (const one of all) if (!one.story) await memory.amend(one, { story })
   }
-  const metadata = { talk, ...(project && { project }), ...(folder && { folder }) }, known = new Map<string, number | undefined>()
-  const numberOf = (line: string) => { const key = keyOf(talk, line); if (!known.has(key)) known.set(key, change.entries({ taskKey, occurrence: key })[0]?.id); return known.get(key) }
+  const known = new Map<string, number | undefined>()
+  const numberOf = (line: string) => { const source = sourceOf(talk, line); if (!known.has(source)) known.set(source, memory.entries({ metadata: { source } })[0]?.id); return known.get(source) }
   for (const { id, at, by, text, to, told } of lines) {
     if (!text.trim() || numberOf(id) !== undefined) continue
-    const answers = to === undefined ? undefined : numberOf(to)
-    known.set(keyOf(talk, id), change.remember({
-      taskKey, scope: 'said', kind: 'said', occurrence: keyOf(talk, id), content: wordsOf(text), at, by: by === 'person' ? nameOf(PERSON) : by === 'self' ? nameOf(SELF) : otherOf(by.name), source: `talk/${talk}/${id}`, metadata: { ...metadata, ...(told && { told: otherOf(told) }) },
-      ...(story && { story }), ...(text.length > SAID && { note: 'a part is left out' }), ...(answers !== undefined && { from: [answers] })
+    const answers = to === undefined ? undefined : numberOf(to), source = sourceOf(talk, id)
+    known.set(source, await memory.write({
+      scope: 'said', kind: 'said', occurrence: `${talk}/${id}`, content: wordsOf(text), at, by: by === 'person' ? nameOf(PERSON) : by === 'self' ? nameOf(SELF) : otherOf(by.name), source, story,
+      metadata: { talk, ...(project && { project }), ...(folder && { folder }), ...(told && { told: otherOf(told) }) }, ...(text.length > SAID && { note: 'a part is left out' }), ...(answers !== undefined && { from: [answers] })
     }))
   }
   return story
@@ -47,26 +47,29 @@ export function hear(change: Changes, { taskKey, nameOf, otherOf }: Its, { id: t
 
 /** Lets go of what was said in a conversation and is not there any more: all of it, but for the rows that `stay` and what has the words of one of them. What they noted of it
  *  stays, as a page does, and what a dream made of it goes along. */
-export function unhear(change: Changes, { taskKey }: Its, talk: string, stay: readonly Line[] = []): void {
-  const rows = new Set(stay.map(({ id }) => keyOf(talk, id))), words = new Set(stay.map(({ text }) => wordsOf(text)))
-  const said = change.entries({ taskKey, kind: 'said', metadata: { talk } }).filter(({ occurrence = '', content = '' }) => occurrence.startsWith(`${talk}/`) && !rows.has(occurrence) && !words.has(content))
-  if (said.length) change.forget(taskKey, said.map(({ id }) => id))
+export async function unhear({ memory }: Its, talk: string, stay: readonly Line[] = []): Promise<void> {
+  const rows = new Set(stay.map(({ id }) => sourceOf(talk, id))), words = new Set(stay.map(({ text }) => wordsOf(text)))
+  const gone = memory.entries({ metadata: { talk, kind: 'said' } }, ({ source = '', content }) => source.startsWith(sourceOf(talk, '')) && !rows.has(source) && !words.has(content))
+  if (!gone.length) return
+  await memory.drop(gone.map(({ id }) => id))
+  // What is left goes on being one conversation, whichever part of it went.
+  const left = memory.entries({ metadata: { talk } }).map(({ id }) => id).sort((one, other) => one - other)
+  for (const [at, id] of left.entries()) if (at) memory.tie(left[at - 1]!, id, 'precedes-in-thread', 'follows-in-thread', false)
 }
 
 /** What was kept of the same words since and holds no more, for each of these that has any: the words themselves are as they were said, and what they say is not so any
  *  longer. Known by what was written down as coming of them, and of words that were said also by saying the same as one of `ended`. That a night was wrong about
  *  something says nothing of the words. */
-export async function laterOf({ memory, taskKey }: Its, items: readonly MemoryItem[], ended: readonly MemoryItem[] = []): Promise<Map<number, MemoryItem>> {
-  const roots = new Map(items.map(({ id, from = [] }) => [id, new Set([id, ...from])])), ties = items.length ? await memory.ties([...new Set([...roots.values()].flatMap((ids) => [...ids]))], ['led-to']) : []
-  const came = new Map((ties.length ? await memory.entries({ taskKey, ids: [...new Set(ties.map(({ to }) => to))] }) : []).map((one) => [one.id, one]))
-  const isOver = (one: MemoryItem | undefined): one is MemoryItem => !!one?.validity?.end && isOf(one) !== undefined && (!one.derived || one.validity.supersededBy !== undefined)
+export function laterOf({ memory }: Its, items: readonly Entry[], ended: readonly Entry[] = []): Map<number, Entry> {
+  const roots = new Map(items.map(({ id, from }) => [id, new Set([id, ...from])])), ties = memory.ties([...roots.values()].flatMap((ids) => [...ids]), 'led-to')
+  const came = new Map(memory.entries({ ids: ties.map(({ to }) => to) }).map((one) => [one.id, one]))
+  const isOver = (one: Entry | undefined): one is Entry => !!one?.validity.end && isOf(one) !== undefined && (!one.derived || one.validity.supersededBy !== undefined)
   // What holds again in the same words is not over, nor is what had taken its place for a time anything that became of it.
-  const contentsOf = ({ content, earlier = [] }: MemoryItem) => [content, ...earlier.map((one) => one.content)].flatMap((one) => one ?? [])
-  const all = [...came.values(), ...ended].filter(isOver), again = new Set((await Promise.all([...new Set(all.flatMap(contentsOf))].map((content) => memory.entries({ taskKey, content, validity: 'current', where: (one) => isOf(one) !== undefined })))).flatMap((held) => held.map(({ content }) => content)))
+  const contentsOf = (one: Entry) => [one, ...memory.earlier(one)].map(({ content }) => content), isAgain = (content: string) => memory.entries({ content }, (one) => isOf(one) !== undefined && memory.holds(one)).length > 0
   return new Map(items.flatMap((item) => {
     const isSaid = item.kind === 'said', since = isSaid ? whenOf(item) : item.written
-    const over = [...ties.flatMap(({ from, to }) => (roots.get(item.id)!.has(from) && to !== item.id ? came.get(to) : undefined) ?? []), ...(isSaid ? ended.filter((one) => alike(one.content ?? '', item.content ?? '')) : [])].filter((one) => isOver(one) && !contentsOf(one).some((content) => again.has(content)) && one.validity!.end! > since)
-    const [last] = over.sort((one, other) => other.validity!.end!.getTime() - one.validity!.end!.getTime())
+    const over = [...ties.flatMap(({ from, to }) => (roots.get(item.id)!.has(from) && to !== item.id ? came.get(to) : undefined) ?? []), ...(isSaid ? ended.filter((one) => alike(one.content, item.content)) : [])].filter((one) => isOver(one) && one.validity.end! > since && !contentsOf(one).some(isAgain))
+    const [last] = over.sort((one, other) => other.validity.end!.getTime() - one.validity.end!.getTime())
     return last ? [[item.id, last] as const] : []
   }))
 }

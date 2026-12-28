@@ -118,7 +118,7 @@ export function actionsOf({ orca, places, accounts, companions, projects, arrang
     /** What the person calls it, what they want of all work there, where what is learned there is kept, and which branch copies begin from. */
     async 'project.change'({ project, name, base, ...says }: { project: string; name?: string; /** Null for the usual one. */ base?: string | null } & ProjectSays): Promise<void> {
       const folder = projects.folderOf(project), repo = orca.store.getRepo(project)!
-      await (says.memory === undefined ? projects.say(folder, says) : companions.around(() => projects.say(folder, says), { folder: folderKey(folder), project: name || repo.displayName }))
+      await (says.memory === undefined ? projects.say(folder, says) : companions.around(() => projects.say(folder, says)))
       // Asked by its name for it, Orca only ever sets a branch, and never goes back to the usual one.
       if (base !== undefined) orca.store.updateRepo(repo, { worktreeBaseRef: base ?? undefined })
 

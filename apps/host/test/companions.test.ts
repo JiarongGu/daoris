@@ -6,7 +6,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeF
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, test as one, type TestContext } from 'node:test'
-import { openMemory } from 'lyntai'
+import { graphMemory, sqliteStores } from 'lyntai'
 import { AT_ONCE, lines, openHost, place, textOf, until } from './host.ts'
 
 type Host = Awaited<ReturnType<typeof openHost>>
@@ -180,7 +180,7 @@ describe('a companion', { concurrency: AT_ONCE }, () => {
     await eventually('the night to be over', host, async () => (await stands()).length > before.length, 30)
     const asked = lines(at('acts.jsonl')).filter((one) => /^(Refine memory|Independently)/.test(one.heard))
     assert.deepEqual(asked.map(({ agent, tools }) => [agent, tools]), [['codex', []], ['claude', []]])
-    assert.match(asked[0].heard, /"by":"the person"[^\n]*"text":"We moved to Basel\."/)
+    assert.match(asked[0].heard, /"text":"the person: We moved to Basel\."/)
     assert.deepEqual([await stands(), readFileSync(page, 'utf8')], [[...before, ['dream', 'Letters go to the new address in Basel', false]], was])
     const { nights: [last] } = await host.call('companion.nights', { companion: bot.id })
     assert.deepEqual([last.by, last.made.length, last.links], ['Codex', 1, [{ text: 'Both are of the move', between: ['We moved to Basel.', 'Lives in Bern'] }]])
@@ -228,8 +228,8 @@ describe('a companion', { concurrency: AT_ONCE }, () => {
   })
 
   test('goes on with a memory that was there before, in the file it is in, and has her own again once the person wants that', async (t) => {
-    const at = place('companion-moves-in'), host = await openHost(t, at, played(at)), file = at('theirs.db'), before = openMemory(file, { engine: 'old' })
-    await before.remember({ taskKey: 'steward', scope: 'app', content: 'Quotes begin with the total', by: 'Lena' })
+    const at = place('companion-moves-in'), host = await openHost(t, at, played(at)), file = at('theirs.db'), before = sqliteStores(file)
+    await graphMemory('old', before.graph).remember({ taskKey: 'steward', scope: 'app', content: 'Quotes begin with the total', metadata: { by: 'Lena' } })
     before.close()
     const { bot } = await host.orca('bots.create', { name: 'Ann', agent: 'claude', takingOver: true }), holds = async () => (await host.call('companion.remembers', { companion: bot.id })).memories.map(({ id, text, by, isOnPage }: any) => [id, text, by, isOnPage]), chat = await open(host, bot.id)
     assert.deepEqual(await host.call('companion.memoryNames', { file }), { names: [{ engine: 'old', task: 'steward', entries: 1, by: [{ name: 'Lena', entries: 1 }] }] })
@@ -244,8 +244,8 @@ describe('a companion', { concurrency: AT_ONCE }, () => {
     assert.ok(!readFileSync(pageOf(at), 'utf8').includes('tea'), 'the page goes with the memory')
     await says('We moved to Basel.')
     await holds()
-    const there = openMemory(file, { engine: 'old' })
-    assert.deepEqual((await there.entries({ taskKey: 'steward' })).map(({ content, by }) => [content, by]), [['Quotes begin with the total', 'Lena'], ['We moved to Basel.', 'Lena'], ['claude heard: We moved to Basel.', 'Mo']], 'only what is said from then on is kept there, by the names it has')
+    const there = sqliteStores(file)
+    assert.deepEqual(there.graph.exportTask('old', 'steward', undefined).nodes.map(({ content, metadata }) => [content, metadata?.by]), [['Quotes begin with the total', 'Lena'], ['We moved to Basel.', 'Lena'], ['claude heard: We moved to Basel.', 'Mo']], 'only what is said from then on is kept there, by the names it has')
     there.close()
     await host.call('companion.haveMemory', { companion: bot.id, place: null })
     assert.deepEqual((await holds()).map(([, text, by, isOnPage]: any) => [text, by, isOnPage]), [['Likes tea', 'the person', true]])
@@ -295,8 +295,8 @@ describe('a companion', { concurrency: AT_ONCE }, () => {
     await until('everybody to be done', () => ![...host.statuses.values()].some(({ status }) => status === 'working'))
     await host.orca('bots.tidyUp.now', { botId: bot.id })
     const { heard } = await until('the night', () => lines(at('acts.jsonl')).find((one) => one.heard?.startsWith('Refine memory')), 30_000)
-    assert.match(heard, /"text":"We moved to Basel\."/)
-    assert.match(heard, /"text":"Dates go day first\."/)
+    assert.match(heard, /"text":"the person: We moved to Basel\."/)
+    assert.match(heard, /"text":"the person: Dates go day first\."/)
     assert.doesNotMatch(heard, /Friday|blue box/)
     const { memories } = await host.call('companion.remembers', { companion: bot.id })
     assert.deepEqual(memories.map(({ is, text, about, isBare }: any) => [is, text, about, isBare]), [['lived', 'Worked on the project ledger', { project: 'ledger' }, true]], 'that she was at it that day, alone and in a room, and nothing else')
@@ -339,21 +339,21 @@ describe('a companion', { concurrency: AT_ONCE }, () => {
     await host.close()
   })
 
-  test('of a project where nothing is to be kept nothing gets onto her page, what was there goes until it is kept again, and what was said meanwhile never comes in', async (t) => {
+  test('of a project where nothing more is to be kept nothing gets onto her page or into what she remembers, also later, and what was there before stays', async (t) => {
     const at = place('companion-shut'), host = await openHost(t, at, played(at)), { bot } = await host.orca('bots.create', { name: 'Ann', agent: 'claude', takingOver: true })
     mkdirSync(at('ledger'))
     const { project } = await host.call('project.open', { path: at('ledger') }), { sessionId } = await host.orca('bots.session.start', { botId: bot.id }), page = () => readFileSync(pageOf(at), 'utf8')
     await host.call('project.about', { id: sessionId, project })
     await host.follow(sessionId)
     const write = async (line: string) => { const before = lines(at('acts.jsonl')).length; await host.say(sessionId, `RUN["${process.execPath}" -e "require('fs').appendFileSync('MEMORY.md','- 2026-12-28 ${line}\\n')"]`); await until('it to run', () => lines(at('acts.jsonl')).slice(before).find((one) => one.command)); await isDone(host, sessionId) }
-    const texts = async () => (await host.call('companion.remembers', { companion: bot.id })).memories.filter(({ until, isShut }: any) => !until && !isShut).map(({ text }: any) => text)
+    const texts = async () => (await host.call('companion.remembers', { companion: bot.id })).memories.filter(({ until }: any) => !until).map(({ text }: any) => text)
     await write('Quotes begin with the total')
     await eventually('it to be remembered', host, async () => (await texts()).includes('Quotes begin with the total'))
     await host.orca('bots.memory.edit', { botId: bot.id, text: 'Likes tea' })
     const was = page()
     await host.call('project.change', { project, memory: 'none' })
-    assert.ok(page().includes('Likes tea') && !page().includes('Quotes begin'), page())
-    assert.deepEqual((await texts()).toSorted(), ['Likes tea', 'Worked on the project ledger'])
+    assert.equal(page(), was)
+    assert.deepEqual((await texts()).toSorted(), ['Likes tea', 'Quotes begin with the total'])
     await write('Juniper is the only supplier')
     await eventually('it to go again', host, async () => !page().includes('Juniper'))
     await host.say(sessionId, 'Invoices go to Cedar Street.')
@@ -361,7 +361,7 @@ describe('a companion', { concurrency: AT_ONCE }, () => {
     await isDone(host, sessionId)
     await host.call('project.change', { project, memory: 'daoris' })
     assert.equal(page(), was)
-    assert.ok((await texts()).includes('Quotes begin with the total'))
+    assert.deepEqual((await texts()).toSorted(), ['Likes tea', 'Quotes begin with the total', 'Worked on the project ledger'])
     await host.say(sessionId, 'Go on then.')
     await answered(host, sessionId, 'claude heard: Go on then.')
     await isDone(host, sessionId)

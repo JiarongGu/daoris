@@ -47,7 +47,7 @@ type Parts = {
   orca(): Orca
   workOf: WorkOf
   workAt(workspace: string): Work | undefined
-  /** The projects where nothing is to be kept now, by the name their folder goes under. */
+  /** The projects of which nothing more is to be kept now, by the name their folder goes under. */
   shut(): readonly string[]
 }
 /** Before Orca is started: a night can be due right away, and it is told of what is remembered before it goes over it. */
@@ -133,12 +133,12 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
   })
   async function heed(bot: Bot, by: MemoryAuthor, { added, removed }: MemoryChange): Promise<void> {
     // Where Orca cannot tell in which conversation it was, it was one of those they are at work in.
-    const talks = by.sessionId ? [by.sessionId] : by.kind === 'chat' ? atWork(orca().runtime, bot, Date.now() - JUST) : [], works = talks.map(workOf), talk = talks.length === 1 ? talks[0] : undefined, work = talk === undefined ? undefined : works[0]
+    const talks = by.sessionId ? [by.sessionId] : by.kind === 'chat' ? atWork(orca().runtime, bot, Date.now() - JUST) : [], talk = talks.length === 1 ? talks[0] : undefined
     // At work where nothing is to be kept nothing comes to the page either. Orca puts back in the same way what a turn may not take off it.
-    if (works.some((one) => one && !one.isKept) && by.kind !== 'kept' && added.length) return void (await changePage(bot, () => ({ added: removed, removed: added })))
+    if (talks.map(workOf).some((one) => one && !one.isKept) && by.kind !== 'kept' && added.length) return void (await changePage(bot, () => ({ added: removed, removed: added })))
     // What was said as it was changed says where it is from, so that comes first.
     if (talk) await listen(bot)
-    await memories.changed(ownerOf(bot.id), { added: factsIn(added), removed: factsIn(removed), by: BY[by.kind], source: by.source ?? undefined, talk, folder: work?.folder })
+    await memories.changed(ownerOf(bot.id), { added: factsIn(added), removed: factsIn(removed), by: BY[by.kind], source: by.source ?? undefined, talk })
     await makeRoom(bot)
   }
   setNight(async (folder) => {
@@ -180,7 +180,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
   }
   /** What belongs on the page of somebody who remembers more than fits: what is always told first, and then the latest, as much as leaves room. */
   async function pageFrom(companion: string): Promise<string[]> {
-    const held = (await memories.history(ownerOf(companion))).filter(({ until, is, isShut }) => until === undefined && !isApart(is) && !isShut).toReversed().sort((one, other) => Number(other.always) - Number(one.always))
+    const held = (await memories.history(ownerOf(companion))).filter(({ until, is }) => until === undefined && !isApart(is)).toReversed().sort((one, other) => Number(other.always) - Number(one.always))
     let room = PAGE.characters
     return held.slice(0, PAGE.lines).map(({ text, date, from }) => lineOf({ text: text.replace(/\s*\n\s*/g, ' '), date, from })).filter((line) => (room -= line.length) >= 0)
   }
@@ -221,7 +221,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
     if (bot.paused || (was && Date.now() - was.at < AGAIN)) return
     const due = await memories.dueToday(owner)
     if (!due.length) return
-    const prompt = `Today is the day to come back to this, which is not settled yet:\n${due.map(({ id, text }) => `- [${id}] ${text}`).join('\n')}\n\nBring it up with the person now, in a sentence or two and in their language, as somebody who has thought of it by themselves. Where you can go on with it without them, do. Once you hear that it is settled, end it by its number with \`memory_end\`.`
+    const prompt = `Today is the day to come back to this, which is not settled yet:\n${due.map(({ id, text }) => `- [${id}] ${text}`).join('\n')}`
     const at = Date.now(), there = (await kept()).find((one) => one.once && one.prompt === prompt)
     const { id } = there ?? (await orca().call('automation.create', { name: due[0]!.text.slice(0, 60), prompt, agentId: bot.agent, bot: { botId: bot.id, runsIn: 'chat', resultsTo: 'chat' }, ...EVENT_ONLY_SCHEDULE, once: { by: at + 5_000 } })).automation
     await memories.note(owner, 'raising', { automation: id, ids: due.map(({ id }) => id), at: there?.createdAt ?? at } satisfies Raising)
@@ -229,18 +229,13 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
   let looking = Promise.resolve()
   const look = () => (looking = looking.then(async () => { for (const bot of bots()) if (!isGone(bot.id)) await bringUp(bot).catch(failed) }).catch(failed))
 
-  /** What came up at work in a project goes off the page while nothing of it is to be kept, and back to where it stood once it is. That she worked there stays, with the days. */
-  async function setAside(bot: Bot, folder: string, project: string, isShut: boolean): Promise<void> {
-    const owner = ownerOf(bot.id), name = `aside/${folder}`, aside = (await memories.noted<PageLine[]>(owner, name)) ?? []
-    if (isShut) {
-      const { texts, days } = await memories.ofWork(owner, folder)
-      await memories.worked(owner, { project, folder }, days)
-      const { removed } = await changePage(bot, (page) => without(page, (text) => texts.includes(text)))
-      if (removed.length) await memories.note(owner, name, [...aside, ...removed])
-    } else if (aside.length) {
+  /** What an earlier version had taken off their page, because it had come up in a project of which nothing more was to be kept, stands there again. This can go once nobody has such lines any more. */
+  async function putBack(bot: Bot): Promise<void> {
+    const owner = ownerOf(bot.id)
+    for (const [folder, aside] of await memories.allNoted<PageLine[]>(owner, 'aside/')) {
       const holds = new Set((await memories.history(owner)).flatMap(({ text, until }) => (until ? [] : text)))
       await changePage(bot, () => ({ added: aside.filter((one) => factsIn([one]).some(({ text }) => holds.has(text))), removed: [] }))
-      await memories.note(owner, name)
+      await memories.note(owner, `aside/${folder}`)
     }
   }
 
@@ -276,6 +271,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
     /** Sees to all there are, and to whoever comes, also one that another of them proposed. Gives back how to stop. */
     async welcome(): Promise<() => void> {
       await welcome()
+      for (const bot of bots()) if (!isGone(bot.id)) await putBack(bot).catch(failed)
       const looks = setInterval(() => void look(), LOOKS).unref()
       void look()
       const leave = orca().follow('runtime.clientEvents.subscribe', {}, ({ type, kinds }) => { if (type === 'botsChanged' && (!kinds || kinds.includes('bot'))) void welcome() })
@@ -318,7 +314,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
       await shape(named(id), said, name !== undefined)
     },
     /** What a companion remembers that matters to these words, and is neither on the page they have with them nor was told to them in this context. What waits to be brought
-     *  up comes where the person themself speaks to them alone. `asker` is who speaks where that is somebody else, from their phone. */
+     *  up comes where the person themself speaks to them alone. `asker` is who speaks where that is somebody else, from their phone: what is noted then is marked as that one's word. */
     async brings(bot: Bot, words: string, { sessionId, context, isTheirs, asker }: { sessionId: string; context: string; isTheirs: boolean; asker?: string | undefined }): Promise<string | undefined> {
       speaks.set(sessionId, asker)
       if (!words.trim() || isTheirRun(orca().runtime, sessionId)) return undefined
@@ -329,7 +325,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
       }
       told.set(sessionId, before)
       await listen(bot)
-      const found = await memories.brings(ownerOf(bot.id), words, { page: await pageOf(bot), knows: before.ids, talk: sessionId, since: before.since, isTheirs: isTheirs && !isInRoom(sessionId), asker }).catch(failed)
+      const found = await memories.brings(ownerOf(bot.id), words, { page: await pageOf(bot), knows: before.ids, talk: sessionId, since: before.since, isTheirs: isTheirs && !isInRoom(sessionId) }).catch(failed)
       if (!found) return undefined
       if (found.ids.length) told.set(sessionId, { ...before, ids: new Set([...before.ids, ...found.ids]) })
       if (found.due.length) carried.set(sessionId, { companion: bot.id, at: Date.now(), ids: found.due })
@@ -390,15 +386,9 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
     },
     /** The person says something else of a project, or which one a conversation is about. All that was said until now goes by what they wanted until now, so it is heard
      *  before. Nothing is said to have changed where it could not be, for what was to be kept nowhere would come in afterwards. */
-    async around<T>(change: () => T, { folder, project }: { folder: string; project: string } | { folder?: undefined; project?: undefined } = {}): Promise<T> {
-      const was = shut(), isShut = () => folder !== undefined && shut().includes(folder), wasShut = isShut()
-      for (const bot of bots()) await hear(bot).catch((error) => { failed(error); return was.length ? hear(bot, { isLost: true }) : undefined })
-      const done = change()
-      if (folder !== undefined && isShut() !== wasShut) {
-        const left = (await Promise.allSettled(bots().map((bot) => setAside(bot, folder, project, !wasShut)))).find((one) => one.status === 'rejected')
-        if (left) throw left.reason
-      }
-      return done
+    async around<T>(change: () => T): Promise<T> {
+      for (const bot of bots()) await hear(bot).catch((error) => { failed(error); return shut().length ? hear(bot, { isLost: true }) : undefined })
+      return change()
     },
     writePage,
     forget: async (companion: string): Promise<void> => {

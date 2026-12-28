@@ -67,12 +67,12 @@ export function openProjects({ data, orca, settings, memories }: Parts) {
     const folder = orca().store.getRepo(said.project)?.path
     return folder === undefined || isHome(folder) ? undefined : { ...said, folder }
   }
-  /** The project whose memory whoever is at work there reads and adds to. */
-  function keepsIn(sessionId: string): string | undefined {
-    const about = aboutOf(sessionId)
-    return about && !about.alone && (saysOf(about.folder).memory ?? 'daoris') === 'daoris' ? about.folder : undefined
+  /** The project whose memory whoever is at work there reads, and whether they add to it. Where nothing more is to be kept, what was kept before is known as it was. */
+  function knownIn(sessionId: string): { folder: string; isKept: boolean } | undefined {
+    const about = aboutOf(sessionId), { memory = 'daoris' } = about ? saysOf(about.folder) : {}
+    return about && !about.alone && memory !== 'documents' ? { folder: about.folder, isKept: memory === 'daoris' } : undefined
   }
-  /** Where the person wants nothing kept, by the name what is said of a project goes under. */
+  /** Where the person wants nothing more kept, by the name what is said of a project goes under. */
   const shut = (): string[] => Object.entries(settings.now.projects).flatMap(([folder, { memory }]) => (memory === 'none' ? folder : []))
   const nameOf = ({ project, folder }: Pick<About, 'project'> & { folder: string }): string => orca().store.getRepos().find(({ id }) => id === project)?.displayName ?? folder
 
@@ -94,10 +94,10 @@ export function openProjects({ data, orca, settings, memories }: Parts) {
   // The folder that the person chose is hers to look at as her own home is. What she may change there goes by what she may do.
   setFolderAtHand((sessionId) => (companionIn(orca(), sessionId) ? aboutOf(sessionId)?.folder : undefined))
 
-  /** The other projects that can be asked, each where it has what is known there. One where nothing is kept has nothing to say. */
+  /** The other projects that can be asked, each where it has what is known there. */
   const others = (sessionId: string): { name: string; path: string; inPapers: boolean }[] => {
     const here = aboutOf(sessionId)?.folder
-    return orca().store.getRepos().flatMap(({ path, displayName: name }) => { const { memory = 'daoris' } = saysOf(path); return isHome(path) || path === here || memory === 'none' ? [] : [{ name, path, inPapers: memory === 'documents' }] })
+    return orca().store.getRepos().flatMap(({ path, displayName: name }) => { const { memory = 'daoris' } = saysOf(path); return isHome(path) || path === here ? [] : [{ name, path, inPapers: memory === 'documents' }] })
   }
   const ask = (sessionId: string): Known[] => others(sessionId).map(({ name, path, inPapers }) => (inPapers ? { name, papers: () => papersIn(path) } : { name, owner: ownerOf(path) }))
 
@@ -118,11 +118,11 @@ export function openProjects({ data, orca, settings, memories }: Parts) {
     async tells(sessionId: string, words: string, { context, began }: { context: string; began: Date }): Promise<{ text: string; given(): void } | undefined> {
       const about = aboutOf(sessionId)
       if (!about) return
-      const { memory = 'daoris', rules } = saysOf(about.folder), last = told.get(sessionId), was = last?.context === context ? last : undefined, isKept = memory === 'daoris' && !about.alone, isAway = !!companionIn(orca(), sessionId)
-      const { text: known, gone, ...now } = isKept ? await memories.tells(ownerOf(about.folder), words, was?.known ?? { since: began }) : { text: '', gone: [], known: was?.known }
+      const { memory = 'daoris', rules } = saysOf(about.folder), last = told.get(sessionId), was = last?.context === context ? last : undefined, isKnown = memory !== 'documents' && !about.alone, isAway = !!companionIn(orca(), sessionId)
+      const { text: known, gone, ...now } = isKnown ? await memories.tells(ownerOf(about.folder), words, was?.known ?? { since: began }) : { text: '', gone: [], known: was?.known }
       // Not what is known elsewhere, but that something is: whether it fits here is for whoever asks to judge.
       const elsewhere = about.alone ? [] : (await Promise.all(others(sessionId).map(async ({ name, path, inPapers }) => (!inPapers && !was?.elsewhere?.has(name) && (await memories.knowsOf(ownerOf(path), words)) ? [name] : [])))).flat()
-      const standing = [isAway && `What you are asked here is to be done in this folder, and not in your own: ${about.folder.replaceAll('\\', '/')}`, rules && `This holds for all work here, in the person's words:\n${rules}`, !about.alone && memory === 'documents' && IN_DOCUMENTS, memory === 'none' && NOWHERE, memory === 'none' && isAway && THEIRS, isKept && BY_TOOL].filter(Boolean).join('\n\n')
+      const standing = [isAway && `What you are asked here is to be done in this folder, and not in your own: ${about.folder.replaceAll('\\', '/')}`, rules && `This holds for all work here, in the person's words:\n${rules}`, !about.alone && memory === 'documents' && IN_DOCUMENTS, memory === 'none' && NOWHERE, memory === 'none' && isAway && THEIRS, isKnown && memory === 'daoris' && BY_TOOL].filter(Boolean).join('\n\n')
       const text = [standing !== (was?.standing ?? '') && standing, known, gone.length > 0 && `This does not hold here any more: ${gone.map((id) => `[${id}]`).join(', ')}`, elsewhere.length > 0 && `Something that may bear on this was settled in another project already: ${elsewhere.join(', ')}. Ask with \`projects_ask\` before you settle it here, and judge whether it fits.`].filter(Boolean).join('\n\n')
       if (!text) return
       return { text: `## The project: ${nameOf(about)}\n\n${text}`, given: () => void told.set(sessionId, { context, standing, known: now.known, elsewhere: new Set([...(was?.elsewhere ?? []), ...elsewhere]) }) }
@@ -131,8 +131,8 @@ export function openProjects({ data, orca, settings, memories }: Parts) {
      *  that is to go without what is known has neither. */
     toolsIn(sessionId: string): Tool[] {
       if (saidOf(sessionId)?.alone) return []
-      const folder = keepsIn(sessionId)
-      return [...(folder === undefined ? [] : memories.tools(ownerOf(folder), companionIn(orca(), sessionId)?.name ?? tuiAgentDisplayName(conversation(sessionId)?.provider ?? '') ?? 'an agent')), memories.asksOthers(() => ask(sessionId))]
+      const known = knownIn(sessionId)
+      return [...(known ? memories.tools(ownerOf(known.folder), companionIn(orca(), sessionId)?.name ?? tuiAgentDisplayName(conversation(sessionId)?.provider ?? '') ?? 'an agent', known) : []), memories.asksOthers(() => ask(sessionId))]
     },
     /** All that is and was known in a project. */
     remembers: async ({ project }: { project: string }) => ({ memories: await memories.history(ownerOf(folderOf(project))) }),

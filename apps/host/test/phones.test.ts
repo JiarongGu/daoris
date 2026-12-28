@@ -134,8 +134,8 @@ describe('a companion on the phone', { concurrency: AT_ONCE, timeout: 120_000 },
     await until('everybody to be done', () => [mine, theirs, sessionId].every((id) => host.statuses.get(id)?.status === 'idle'))
     await host.orca('bots.tidyUp.now', { botId })
     const { heard } = await heardWith(at, 'Refine memory')
-    assert.match(heard, /"by":"the person"[^\n]*"text":"Marmalade for the hall"/)
-    assert.match(heard, /"by":"Telegram @ann_home_bot, Sam"[^\n]*"text":"I am away on Friday"/)
+    assert.match(heard, /"text":"the person: Marmalade for the hall"/)
+    assert.match(heard, /"text":"Telegram @ann_home_bot, Sam: I am away on Friday"/)
     await comes('the night to be kept', async () => (await remembers()).some(([text, from]: string[]) => text === 'Sam is away on Friday and has dinner at eight' && from?.endsWith('Sam')))
     await host.close()
   })
@@ -162,7 +162,7 @@ describe('a companion on the phone', { concurrency: AT_ONCE, timeout: 120_000 },
     await host.close()
   })
 
-  test('tells two of one name apart, and what somebody else asks or says uses up nothing of the person\'s and ends nothing', async (t) => {
+  test('tells two of one name apart, what somebody else asks uses up nothing of the person\'s, and what was ended on it can be had back', async (t) => {
     const at = place('phone-two'), phone = await phoneFor(t), host = await openHost(t, at, played(at, phone)), other = { id: 5252, name: SAM.name }
     const botId = await onTelegram(host, phone), page = at('data', 'state', 'bots', 'ann', 'MEMORY.md'), marks = { sam: 'Telegram @ann_home_bot, Sam', other: 'Telegram @ann_home_bot, Sam (@sam_two)' }
     // Each is kept under a name of their own as they are let in.
@@ -182,14 +182,17 @@ describe('a companion on the phone', { concurrency: AT_ONCE, timeout: 120_000 },
 
     const { id } = await asks('memory_unsettled {"matter":"Ask the printer about the red paper"}'), raised = async () => (await remembers()).find((one) => one.id === id).raised
     phone.telegram.say('What about the printer and the red paper?', SAM)
-    assert.match((await heardWith(at, 'What about the printer')).heard, /Not settled yet, and it may have to do with this/)
+    assert.match((await heardWith(at, 'What about the printer')).heard, /Not settled yet, each by its number:\n- \[\d+\] [-\d]+: Ask the printer/)
     await arrives(phone.telegram, 'claude heard: What about the printer')
-    const { items: [{ revision }] } = await asks(`memory_open {"id":${id},"hops":0}`, SAM)
-    assert.match((await asks(`memory_end {"id":${id},"revision":${revision},"reason":"Sam has it"}`, SAM)).message, /Sam says so, and not the person/)
     assert.equal(await raised(), undefined)
     phone.telegram.say('And the red paper, has the printer said anything?')
-    assert.match((await heardWith(at, 'has the printer said')).heard, /Bring up now what it is time for/)
+    assert.match((await heardWith(at, 'has the printer said')).heard, /Not settled yet, each by its number:\n- \[\d+\] [-\d]+: Ask the printer/)
     await comes('it to count', async () => !!(await raised()))
+    // Whether it is over she judges, whoever says so. Why it was ended is there for the person, who can have it back.
+    assert.equal((await asks(`memory_end {"id":${id},"reason":"Sam has it"}`, SAM)).status, 'ended')
+    assert.equal((await remembers()).find((one) => one.id === id).why, 'Sam has it')
+    await host.call('companion.restore', { companion: botId, id })
+    assert.deepEqual((await remembers()).flatMap(({ is, text, until }) => (is === 'matter' && !until ? [text] : [])), ['Ask the printer about the red paper'])
 
     // What she told somebody else she knows as that, with whom she told.
     phone.telegram.say('SAY[The keys are under the blue mat.]', other)

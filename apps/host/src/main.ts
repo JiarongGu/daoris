@@ -89,12 +89,12 @@ async function main(): Promise<void> {
   const { providerAccountOrder, ...before } = accountsBefore(DATA, STATE, settings.now.before)
   let orca: Orca, arranged: Arranged, asks: Asks
   // Lyntai brings its file up to date as it is opened, and no earlier version can open it then.
-  const copy = await keepBefore(join(DATA, 'memory.db')), shut = () => projects.shut()
+  const copy = await keepBefore(join(DATA, 'memory.db'))
   // One that was put where another had been can be of an earlier version.
   for (const { file } of Object.values(settings.now.memories)) await keepBefore(file, { isOurs: false }).then((copy) => copy && console.error(`${file} was of an earlier version, and is copied to ${copy} as it was`))
-  const memories = openMemories(join(DATA, 'memory.db'), { taskOf: (owner) => taskOf(settings.now.before, owner), placeOf: (owner) => settings.now.memories[owner.replace(/^companion\//, '')], shut })
+  const memories = openMemories(join(DATA, 'memory.db'), { taskOf: (owner) => taskOf(settings.now.before, owner), placeOf: (owner) => settings.now.memories[owner.replace(/^companion\//, '')] })
   open.push(memories.close)
-  const projects = openProjects({ data: DATA, orca: () => orca, settings, memories }), companions = openCompanions({ memories, settings, orca: () => orca, workOf: projects.workOf, workAt: projects.workAt, shut }), tools = openTools((sessionId) => [...companions.toolsIn(sessionId), ...projects.toolsIn(sessionId)])
+  const projects = openProjects({ data: DATA, orca: () => orca, settings, memories }), companions = openCompanions({ memories, settings, orca: () => orca, workOf: projects.workOf, workAt: projects.workAt, shut: projects.shut }), tools = openTools((sessionId) => [...companions.toolsIn(sessionId), ...projects.toolsIn(sessionId)])
   open.push(tools.close)
   prepareAgents({
     ...places, orca: () => orca, projects, tools, begins: usage.begins,

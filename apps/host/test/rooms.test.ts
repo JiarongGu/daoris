@@ -77,7 +77,7 @@ describe('a room', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
     assert.deepEqual([late.text, late.serves.text?.startsWith('RUN[')], ['', true])
     for (const { id } of Object.values(room.bots)) await host.call('companion.remembers', { companion: id })
     await host.close()
-    const db = new DatabaseSync(at('data', 'memory.db'), { readOnly: true }), said = db.prepare("SELECT content FROM lyntai_memory_node WHERE entry_kind = 'said'").all().map(({ content }) => content)
+    const db = new DatabaseSync(at('data', 'memory.db'), { readOnly: true }), said = db.prepare("SELECT content FROM lyntai_memory_node WHERE scope = 'said'").all().map(({ content }) => content)
     db.close()
     assert.deepEqual(['The door is blue', 'Good morning', 'The key is red'].map((words) => said.filter((one) => String(one).includes(words)).length), [4, 0, 0], 'both have what was said since, and what was answered to it')
   })
