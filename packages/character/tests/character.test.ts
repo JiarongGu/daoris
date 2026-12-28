@@ -153,10 +153,12 @@ test('what is not settled comes back on its day, is quiet once it was brought up
 
 test('what is on no page stays what it is when the person puts it otherwise, and holds again as it was when they take back that it was taken back', () => opened('reworded', async (memories) => {
   const { id } = JSON.parse(await memories.ownTools(ANN, async () => []).find(({ name }) => name === 'memory_unsettled')!.run({ matter: '等客户回信', from: '2026-12-30' }))
-  await memories.lived(ANN, { id: 'work/1', at: time, text: '十二月报价', project: '民宿', outcome: 'done' })
-  const lived = (await memories.history(ANN)).find(({ is }) => is === 'lived')!
+  // Told again with another name it is still one thing she went through.
+  for (const text of ['报价', '十二月报价', '十二月报价']) await memories.lived(ANN, { id: 'work/1', at: time, text, project: '民宿', outcome: 'done' })
+  const lived = (await memories.history(ANN)).find(({ is, until }) => is === 'lived' && !until)!
   await memories.reword(ANN, id, { text: '等王先生回信', why: '说清是谁', by: PERSON })
   await memories.reword(ANN, lived.id, { text: '民宿的十二月报价', by: PERSON })
+  await memories.lived(ANN, { id: 'work/1', at: time, text: '又一个名字', project: '民宿', outcome: 'done' })
   assert.deepEqual((await memories.history(ANN)).flatMap(({ is, text, by, until, about }) => (until ? [] : [[is, text, by, about]])), [['matter', '等王先生回信', PERSON, undefined], ['lived', '民宿的十二月报价', PERSON, { project: '民宿', outcome: 'done' }]])
   later(2)
   let due: { id: number; text: string } | undefined
@@ -199,7 +201,7 @@ test('a night keeps what was promised, felt and left open by the very words that
   assert.match((await memories.brings(ANN, '写一下交货的日期', { page: [], talk: 'new' })).text, /写日期先核对日历[^]*made of \[\d+\], \[\d+\][^]*我心里很不好受 \(how it was for you\)/)
 
   const [last] = await memories.nights(ANN)
-  assert.deepEqual([last!.by, last!.made.length, last!.over.map(({ text }) => text)], ['opus', 5, ['住在伯尔尼']])
+  assert.deepEqual([last!.by, last!.paged, last!.made.length, last!.over.map(({ text }) => text)], ['opus', true, 5, ['住在伯尔尼']])
   assert.equal(await memories.undoNight(ANN, last!.id), true)
   assert.deepEqual((await stands(memories)).toSorted(), [...before, 'fact: Written by hand, without a date'].toSorted())
   assert.equal(await memories.undoNight(ANN, last!.id), false)
@@ -214,6 +216,7 @@ test('a night asks nobody where nothing is new, changes nothing until the page w
   assert.equal((await night(memories, [], made, { check: false })).asked.length, 1, 'without a check it is asked once')
   assert.deepEqual((await night(memories, [], () => assert.fail('it has been read'))).asked, [])
   const [dream] = (await memories.history(ANN)).filter(({ is }) => is === 'dream')
+  assert.ok((await memories.nights(ANN)).every(({ paged }) => !paged), 'none of them had anything for the page')
   assert.equal(await memories.end(ANN, dream!.id, '不是这个意思'), true)
   // What it was made of is gone over again, and it does not come back in the same words.
   await night(memories, [], made, { check: false })

@@ -50,7 +50,10 @@ export function openCompanions({ memories, settings, orca, workOf }: { memories:
       if (!about) continue
       // Of a project where nothing is to be kept she knows that she worked on it, and on what. What was said there is not hers to keep.
       if (!about.isKept) {
-        if (title) await memories.lived(owner, { id: `talk/${sessionId}`, at: new Date(createdAt), text: title, talk: sessionId, project: about.project })
+        // Until it has a name it goes by the first words there, and those are the person's.
+        if (!title || (await linesOf(runtime, sessionId, 0)).lines.some(({ by, text }) => by === 'person' && isBegunBy(text, title))) continue
+        await memories.lived(owner, { id: `talk/${sessionId}`, at: new Date(createdAt), text: title, talk: sessionId, project: about.project })
+        heard.set(sessionId, spokenAt)
         continue
       }
       const since = (await memories.heard(owner, sessionId))?.getTime() ?? 0, room = isInRoom(sessionId) ? await roomOf(bot, sessionId) : undefined, { lines, isOver } = room ?? (await linesOf(runtime, sessionId, since))
@@ -273,6 +276,7 @@ export function openCompanions({ memories, settings, orca, workOf }: { memories:
     async undoNight({ companion, night }: { companion: string; night: number }): Promise<{ isPageBack: boolean }> {
       const owner = ownerOf(companion), one = (await memories.nights(owner)).find(({ id }) => id === night)
       if (!one || !(await memories.undoNight(owner, night))) throw new Error('that night was taken back already')
+      if (!one.paged) return { isPageBack: true }
       const { rows } = (await orca().call('bots.memory.history', { botId: companion })) as { rows: { id: string; at: number; by: MemoryAuthor }[] }
       // The page is written a moment before the night is.
       const row = rows.filter(({ at, by }) => by.kind === 'tidy-up' && at <= one.at + 1000 && at > one.at - 120_000).sort((one, other) => other.at - one.at)[0]
@@ -309,4 +313,6 @@ export type { Known }
 
 /** What it was, and what was said to its end. */
 const said = (title: string, end: string | null | undefined) => (end?.trim() ? `${title.trim()} — ${end.trim().replace(/\s+/g, ' ').slice(0, 800)}` : title.trim())
+/** Whether these are the words that a text begins with, as a title cuts them short. */
+const isBegunBy = (text: string, title: string) => { const plain = (words: string) => words.replace(/\s+/g, ' ').trim(), begun = plain(title).replace(/(…|\.\.\.)$/, ''); return begun.length > 0 && plain(text).startsWith(begun) }
 const namesOf = ({ agent, model }: Doer) => [tuiAgentDisplayName(agent) ?? agent, model].filter(Boolean).join(' ')

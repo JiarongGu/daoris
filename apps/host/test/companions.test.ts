@@ -247,7 +247,7 @@ describe('a companion', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
     assert.doesNotMatch(heard, /Friday|blue box/)
     const { memories } = await host.call('companion.remembers', { companion: bot.id }), there = memories.filter(({ is }: any) => is === 'lived')
     assert.deepEqual(there.map(({ about }: any) => about.project), ['ledger', 'ledger'], 'alone and in a room')
-    assert.doesNotMatch(JSON.stringify(there), /Friday/)
+    assert.doesNotMatch(JSON.stringify(there), /Friday|blue box/, 'and not in the words of the person, by which it goes until it has a name')
     await host.close()
   })
 

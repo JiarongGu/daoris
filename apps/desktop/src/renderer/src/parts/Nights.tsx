@@ -66,7 +66,7 @@ export function Nights({ of }: { of: Companion }) {
       <Row gap={1}>{nights.length > 0 && <Button size="sm" variant="ghost" icon="history" onClick={() => look(true)}>{say.lookNights}</Button>}<Button size="sm" variant="outline" icon="moon" busy={now.running} disabled={rests} action={done(async () => { await orca("bots.tidyUp.now", { botId: id }); ask(Date.now()); await again(); })}>{say.tidyNow}</Button></Row></Row>
     {now.turnedOff && <InlineMessage tone="warning">{say.turnedOff}</InlineMessage>}
     {error}
-    <Dialog open={looking} width="lg" title={say.nightsMade} description={say.nightsMadeNote} onOpenChange={on => { look(on); leave(false); }}>{isPageLeft && <InlineMessage tone="warning">{say.pageLeft}</InlineMessage>}<Made nights={nights} busy={now.running} onUndo={undo} /></Dialog>
+    <Dialog open={looking} width="lg" title={say.nightsMade} description={say.nightsMadeNote} onOpenChange={on => { look(on); leave(false); }}><Stack gap={4}>{isPageLeft && <InlineMessage tone="warning">{say.pageLeft}</InlineMessage>}<Made nights={nights} busy={now.running} onUndo={undo} /></Stack></Dialog>
   </Stack>;
 }
 

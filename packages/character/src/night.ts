@@ -22,7 +22,7 @@ export type Night = {
   read(leaves: number): Promise<Going>
 }
 /** What is kept of a night, by numbers alone. */
-type Kept = { at: number; by: string; dream?: number; wrote: number[]; ended: number[]; settled: number[]; undone?: true }
+type Kept = { at: number; by: string; /** The page was changed by it. */ paged?: true; dream?: number; wrote: number[]; ended: number[]; settled: number[]; undone?: true }
 
 /** So much is gone over in one night, the newest first. What there is no room for is for the next. */
 const DAY = { entries: 150, characters: 60_000 }
@@ -109,7 +109,7 @@ export function openNight({ memory, book, taskKey }: Its, { page, today, fresh, 
         keep: (made) =>
           step(async () => {
             const went = new Set(made.removed.map(({ text }) => text)), number = Math.max(0, ...(await nightsOf({ memory, taskKey })).map(({ id }) => id)) + 1, seen: Dream['seen'] = { ...dream.seen }
-            const kept: Kept = { at: now().getTime(), by, wrote: [], ended: [], settled: [] }
+            const kept: Kept = { at: now().getTime(), by, ...((made.added.length > 0 || made.removed.length > 0) && { paged: true as const }), wrote: [], ended: [], settled: [] }
             // First what lyntai's dream knows nothing of. Cut off before the other, the next night reads the same once more, and the same words are kept once.
             await memory.change((change) => {
               const asRead = rows.filter(({ id }) => change.entry(id)?.revision === seen[id]).map(({ id }) => id)

@@ -214,9 +214,11 @@ export function openMemories(file: string, at: (owner: Owner) => string | Place 
     lived: (owner: Owner, { id, at, text, talk, title, project, outcome, wanted, with: whom }: Lived): Promise<void> =>
       inTurn(owner, async ({ memory, taskKey }) => {
         const about = Object.fromEntries(Object.entries({ talk, project, outcome, wanted, with: whom }).filter(([, one]) => one)) as Record<string, string>
-        if ((await memory.entries({ taskKey, occurrence: id })).some(({ content }) => content === text)) return
+        const there = await memory.entries({ taskKey, occurrence: id }), before = there.filter(({ validity }) => !validity?.end).map(({ id }) => id)
+        // What the person has put otherwise, or taken back, is not told anew.
+        if (there.some(({ content }) => content === text) || (there.length && !before.length)) return
         const story = (talk && (await memory.entries({ taskKey, metadata: { talk } })).find((one) => one.story)?.story) || title?.trim()
-        await memory.remember({ taskKey, scope: 'lived', kind: 'lived', occurrence: id, content: text, at, by: SELF, metadata: about, ...(story && { story }), ...(project && { foundBy: [project] }) })
+        await memory.remember({ taskKey, scope: 'lived', kind: 'lived', occurrence: id, content: text, at, by: SELF, metadata: about, ...(before.length && { supersedes: before }), ...(story && { story }), ...(project && { foundBy: [project] }) })
       }),
     /** Up to when a conversation was heard, or nothing where it never was. */
     heard: (owner: Owner, talk: string): Promise<Date | undefined> => inTurn(owner, async ({ memory, taskKey }) => (await memory.entries({ taskKey, metadata: { talk } })).map(whenOf).sort((one, other) => other.getTime() - one.getTime())[0]),
