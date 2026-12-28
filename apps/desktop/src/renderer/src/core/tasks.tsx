@@ -27,7 +27,7 @@ function itemOf(child: ChildWork, room: string, rows: readonly Item[], { turns, 
   const item: OutputItem = {
     id: `beside/${child.id}`, session: room, turn, entry: begun?.itemId, call: begun?.itemId, kind: isCommand ? "command" : "task", title: name, note: command === undefined || child.description === command ? undefined : name === child.description ? command : child.description, background: true,
     state: child.outcome === "failed" ? "failed" : child.outcome === "cancelled" ? "stopped" : states[child.state], startedAt: child.firstObservedAt, endedAt: child.settledAt, command,
-    now: own.length ? doing(own, folder, say, words, true) : child.operation?.input ?? child.lastMessage, stoppable: child.stoppable ? undefined : false,
+    now: own.length ? doing(own, folder, say, words, { helper: true }) : child.operation?.input ?? child.lastMessage, stoppable: child.stoppable ? undefined : false,
     place, revision: child.state, every: place === undefined ? undefined : 2000,
     content: own.length ? { type: "custom", render: () => <div className="helper"><ConversationFlow entries={entriesFrom(own, child.settledAt === undefined, who, folder, say)} /></div> } : isCommand ? place ? undefined : { type: "markdown", text: say.overview.silent } : child.lastMessage ? { type: "markdown", text: child.lastMessage } : undefined,
   };

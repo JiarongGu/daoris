@@ -130,6 +130,10 @@ const zh = {
   own: {
     memory_lookup: () => "翻了翻自己记得的", memory_wander: () => "从一件事想到另一件", memory_open: () => "细看了记得的一条", memory_look_back: () => "把一件事从头想了一遍", memory_unsettled: what => `记下一件没了结的${what && `：${what}`}`, memory_end: () => "把记得的一条了结了",
     project_lookup: () => "翻了翻项目记得的", project_wander: () => "看了看项目里相关的", project_open: () => "细看了项目记得的一条", project_remember: what => `给项目记下${what ? `：${what}` : "一条"}`, project_end: () => "项目记得的有一条不算数了", projects_ask: () => "问了问别的项目", skill: name => `用上了技能“${name}”`,
+    /** What of their own they changed or looked at at home, and what they did with Orca's command. */
+    memory: () => "改了改自己记得的", nature: () => "改了改自己的性子", skills: () => "记下了一项本事", rules: () => "动了动自己家里的东西",
+    "look memory": () => "翻了翻自己记得的", "look nature": () => "看了看自己的性子", "look skills": () => "看了看一项本事怎么做", "look rules": () => "看了看自己家里的东西",
+    "orca bot item": () => "理了理手上的事", "orca bot memory": () => "改了改自己记得的", "orca bot chats": () => "翻了翻别的对话", "orca bot create": () => "提议请一位新伙伴", "orca bot connectors": () => "看了看接上了什么", "orca automations": () => "安排了定时的事", "orca orchestration": () => "跟帮手说了一声", "orca skills": () => "查了查在这里怎么做", "orca browser": () => "在网页上做了一步", "orca computer": () => "在别的软件里做了一步", orca: () => "在道衍里办了一步",
   } as Record<string, (what: string) => string>,
   leave: {
     /** `says` is a command in a sentence of whoever wants to run it. */
@@ -327,6 +331,9 @@ const en: typeof zh = {
   own: {
     memory_lookup: () => "Looked through what they remember", memory_wander: () => "Went from one thing they remember to another", memory_open: () => "Read something they remember in full", memory_look_back: () => "Went back over something from its beginning", memory_unsettled: what => `Noted what is not settled${what && `: ${what}`}`, memory_end: () => "Settled something they remembered",
     project_lookup: () => "Looked through what the project knows", project_wander: () => "Looked at what else has to do with it here", project_open: () => "Read something the project knows in full", project_remember: what => `Noted for the project${what && `: ${what}`}`, project_end: () => "Something the project knew holds no longer", projects_ask: () => "Asked the other projects", skill: name => `Took up the skill “${name}”`,
+    memory: () => "Changed what they remember", nature: () => "Changed their own nature", skills: () => "Wrote down how something is done", rules: () => "Changed something of their own",
+    "look memory": () => "Looked through what they remember", "look nature": () => "Looked at their own nature", "look skills": () => "Looked up something they know how to do", "look rules": () => "Looked at something of their own",
+    "orca bot item": () => "Kept track of what is under way", "orca bot memory": () => "Changed what they remember", "orca bot chats": () => "Looked through other conversations", "orca bot create": () => "Suggested a new companion", "orca bot connectors": () => "Looked at what is connected", "orca automations": () => "Saw to a set time", "orca orchestration": () => "Had a word with a helper", "orca skills": () => "Looked up how it is done here", "orca browser": () => "Took a step on a page of the web", "orca computer": () => "Took a step in another program", orca: () => "Did something in Daoris",
   },
   leave: {
     asks: says => `${says}: may I?`, byThem: "It wants to run a command. The sentence above is its own, and the command itself is folded away below.",

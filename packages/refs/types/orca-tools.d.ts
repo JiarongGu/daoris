@@ -124,3 +124,5 @@ export declare function isCommittedAgentSessionAttachmentPath(path: string): boo
 export declare function aroundAsked(question: Pick<NonNullable<BotItem['question']>, 'text' | 'decisions'>): string
 /** `phone` is the person there. Nothing where it was answered in the window. */
 export declare function answeredElsewhere(resolvedBy: string | undefined): 'phone' | { name: string } | undefined
+/** Which of what is a companion's own to go by a file is, by its path from their home. Nothing for what they made. */
+export declare function ownFile(path: string): 'nature' | 'memory' | 'skills' | 'rules' | undefined

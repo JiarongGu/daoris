@@ -1,6 +1,6 @@
 // One thing an agent did, from the row its maker's program left. Which tool that was and what it changed is read by Orca.
 import { previewText } from "@daoris/documents";
-import { editFilesFromToolPair, isCommandToolName, nativeChatEditFilePatchText, nativeChatToolCategory, normalizeToolInput, toolFilePath, toolInputCommand, type EditFile } from "@daoris/refs/orca-tools";
+import { editFilesFromToolPair, isCommandToolName, nativeChatEditFilePatchText, nativeChatToolCategory, normalizeToolInput, ownFile, toolFilePath, toolInputCommand, type EditFile } from "@daoris/refs/orca-tools";
 import type { Approval, Item, ItemBody } from "@daoris/refs/orca";
 import type { DiffText, ToolCallData, ToolKind } from "@daoris/ui/conversation";
 import { isCommand } from "./commands.ts";
@@ -145,29 +145,46 @@ function toolSays(name: string, given: unknown, say: Say): string | undefined {
   const [, tool = ""] = /^(?:mcp__)?daoris(?:__|\/)(\w+)$/.exec(name) ?? [], { skill, headline, matter = headline } = (given ?? {}) as Record<string, unknown>;
   return name === "Skill" && typeof skill === "string" ? say.own.skill!(skill.split(":").at(-1)!) : tool ? say.own[tool]?.(typeof matter === "string" ? previewText(matter, 60) : "") : undefined;
 }
+/** What a command does that is Orca's own, by what it is about. Agents keep what they have under way, their times and their helpers with it, and nobody who reads
+ *  along knows it. Undefined where the line runs anything else as well. */
+function orcaSays(command: string, say: Say): string | undefined {
+  // What is only told to it can have any sign in it.
+  const bare = command.replace(/(["'])[^"']*[\\/](orca)(?:\.\w+)?\1/gi, "$2").replace(/<<-?\s*(["']?)(\w+)\1[^\n]*\n[^]*?\n\s*\2(?=\s|$)/g, " ").replace(/'[^']*'|"(?:\\[^]|[^"\\])*"/g, "_");
+  const runs = bare.split(/&&|\|\||[;|\n]/).map(one => /^\s*(?:&\s*)?(?:orca(?:\.\w+)?(?:\s+([a-z-]+))?(?:\s+([a-z-]+))?(?=\s|$)|$)/i.exec(one));
+  const [, what = "", more = ""] = runs.find(one => one?.[0].trim()) ?? [];
+  return runs.every(one => one) && runs.some(one => one![0].trim()) ? (say.own[`orca ${what} ${more}`] ?? say.own[`orca ${what}`] ?? say.own["orca"])?.("") : undefined;
+}
+/** What of a companion's own these files are, where all of them are in their home: what they remember, who they are. It is nothing that they hand to anybody. */
+function ownOf(paths: readonly string[], home: string | undefined) {
+  const all = home === undefined ? [] : paths.map(path => ownFile(within(path, home)));
+  return all.every(one => one) ? all[0] : undefined;
+}
 
 const known = new WeakMap<Item, { say: Say; call: ToolCallData }>();
-export function callOf(item: CallItem, folder: string, say: Say): ToolCallData {
+/** `home` is where a companion lives, who did it. */
+export function callOf(item: CallItem, folder: string, say: Say, home?: string): ToolCallData {
   const before = known.get(item);
   if (before?.say === say) return before.call;
-  const call = read(item, folder, say);
+  const call = read(item, folder, say, home);
   known.set(item, { say, call });
   return call;
 }
 
-function read({ itemId: id, observedAt: startedAt, body }: CallItem, folder: string, say: Say): ToolCallData {
-  if (body.kind === "diff") return { id, startedAt, state: "done", ...patchOf(body, folder) };
+function read({ itemId: id, observedAt: startedAt, body }: CallItem, folder: string, say: Say, home: string | undefined): ToolCallData {
+  const asOwn = (paths: readonly string[]) => { const own = ownOf(paths, home); return own && { kind: "tool" as const, name: undefined, target: undefined, files: undefined, delta: undefined, says: say.own[own]?.("") }; };
+  if (body.kind === "diff") return { id, startedAt, state: "done", ...patchOf(body, folder), ...asOwn(body.paths ?? [body.path]) };
   const { name, input, state, endedAs, output, editPatch } = body, about = aboutCall(name, input, folder), cut = endedAs === "interrupted" || closedOn.test(output?.head ?? ""), text = cut ? "" : output?.head ?? "";
   const files = editFilesFromToolPair({ name, input: normalizeToolInput(input), state, result: { output: text, isError: state === "failed", editPatch } });
-  const base: ToolCallData = { id, startedAt, ...about, ...about.kind === "command" && about.target && { target: briefly(about.target, folder), says: saysOf(normalizeToolInput(input)) }, ...about.kind === "tool" && { says: toolSays(name, normalizeToolInput(input), say) }, state: state === "running" ? "running" : state === "completed" ? "done" : cut ? "stopped" : "failed" };
+  const base: ToolCallData = { id, startedAt, ...about, ...about.kind === "command" && about.target && { target: briefly(about.target, folder), says: saysOf(normalizeToolInput(input)) ?? orcaSays(briefly(about.target, folder), say) }, ...about.kind === "tool" && { says: toolSays(name, normalizeToolInput(input), say) }, state: state === "running" ? "running" : state === "completed" ? "done" : cut ? "stopped" : "failed" };
+  const at = toolFilePath(normalizeToolInput(input)), own = files?.length ? asOwn(files.map(({ path }) => path)) : about.kind === "edit" && at ? asOwn([at]) : undefined, looked = about.kind === "read" && at ? ownOf([at], home) : undefined;
   if (files?.length) {
     const all = (kind: string) => files.every(({ changeKind }) => changeKind === kind);
     // Of a new file too long for Orca the call itself has all.
     const [made] = all("added") && files[0]!.truncated ? wordForWord(input, folder) : [];
-    if (made?.after !== undefined) return { ...base, kind: "create", target: made.path, output: made, delta: { added: made.after.replace(/\n$/, "").split("\n").length, removed: 0 } };
+    if (made?.after !== undefined) return { ...base, kind: "create", target: made.path, output: made, delta: { added: made.after.replace(/\n$/, "").split("\n").length, removed: 0 }, ...own };
     return { ...base, kind: all("added") ? "create" : all("deleted") ? "delete" : "edit", target: within(files[0]!.path, folder), files: files.length > 1 ? files.length : undefined, output: files.map(file => diffOf(file, folder)),
-      delta: { added: files.reduce((sum, { added }) => sum + added, 0), removed: files.reduce((sum, { removed }) => sum + removed, 0) } };
+      delta: { added: files.reduce((sum, { added }) => sum + added, 0), removed: files.reduce((sum, { removed }) => sum + removed, 0) }, ...own };
   }
-  return { ...base, input: about.kind === "command" ? about.target : (normalizeToolInput(input) ?? undefined) as ToolCallData["input"], ...text && { output: about.kind === "command" ? { type: "terminal", text } : { type: "text", text } }, // What a command said as it went wrong is what it put out, and stands there.
+  return { ...base, ...own, ...looked && { says: say.own[`look ${looked}`]?.("") }, input: about.kind === "command" ? about.target : (normalizeToolInput(input) ?? undefined) as ToolCallData["input"], ...text && { output: about.kind === "command" ? { type: "terminal", text } : { type: "text", text } }, // What a command said as it went wrong is what it put out, and stands there.
     ...base.state === "failed" && text && about.kind !== "command" && { error: text.slice(0, 400) } };
 }

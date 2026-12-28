@@ -15,7 +15,7 @@ import { begunElsewhere, isAtPages, pagesIn } from "../core/plugins.ts";
 import { fillingOf, paceOf, runsOf, type Runs } from "../core/running.ts";
 import { stepsIn } from "../core/steps.ts";
 import { act, bridge, helperStands, lookAtPages, orca, readCommands, readCompanions, readRun, useStore, type Choice, type Helper, type Room, type Seat } from "../core/store.ts";
-import { doing, retryIn } from "../core/talk.ts";
+import { doing, homeOf, retryIn } from "../core/talk.ts";
 import { useSay } from "../core/words.ts";
 import { stop } from "../parts/Beside.tsx";
 import { Box } from "../parts/Box.tsx";
@@ -29,7 +29,7 @@ import { WaitingCard } from "../parts/Waiting.tsx";
 
 /** The one line that says what goes on now, over the box. With `at` that is something of the person's, such as another program, and they can have it left alone there. */
 function AtWork({ seat, folder, at, onStop }: { seat: Seat; folder: string; at: string | undefined; onStop: () => Promise<unknown> }) {
-  const say = useSay(), { words } = useConversationSettings(), people = usePeople(), rows = useStore(state => state.sessions[seat.session]), now = useMemo(() => doing(rows, folder, say, words), [rows, folder, say, words]), plan = useMemo(() => stepsIn(rows), [rows]), retry = useMemo(() => retryIn(rows, say), [rows, say]), { go } = useDesk();
+  const say = useSay(), { words } = useConversationSettings(), people = usePeople(), rows = useStore(state => state.sessions[seat.session]), home = homeOf(seat), now = useMemo(() => doing(rows, folder, say, words, { home }), [rows, folder, say, words, home]), plan = useMemo(() => stepsIn(rows), [rows]), retry = useMemo(() => retryIn(rows, say), [rows, say]), { go } = useDesk();
   // Whoever cannot be reached time and again may have to be reached another way, and only the person knows which.
   return <ActivityBar activity={{ id: seat.id, who: people.seat(seat), state: retry ? "waiting" : "running", now: retry?.said ?? (at === undefined ? now : say.isAt(at)), startedAt: seat.since, plan }} onStop={at === undefined ? undefined : async () => { await onStop(); }} {...retry && retry.times > 2 && { other: { label: say.talk.reach, onPress: () => go({ to: "settings", section: "general", setting: say.settings.proxy }) } }} />;
 }

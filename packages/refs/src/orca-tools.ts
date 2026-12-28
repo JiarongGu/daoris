@@ -75,6 +75,8 @@ export { chatScratchFileAddress } from '../../../refs/orca/src/renderer/src/runt
 /** What a companion says before what it wants decided, and by whom something was answered that was not answered in the window. */
 export { aroundAsked } from './asked'
 export { answeredElsewhere } from './answered-by'
+/** What of a companion's home is theirs to go by, and nothing they made. */
+export { ownFile } from './own-files'
 /** The variables of a program as one line that a person writes, and back. */
 export { parseAgentDefaultEnvDraft, stringifyAgentDefaultEnvDraft } from '../../../refs/orca/src/renderer/src/components/agent/launch-settings/agent-default-env-draft'
 /** A model by the name people know it by, out of what its maker's program calls it. */

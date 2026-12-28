@@ -447,6 +447,8 @@ export type LookAround = { on: boolean; every: 'every-4h' | 'every-2h' | 'twice-
 /** Whether a bot goes over its day at night, each night or each week, and from what hour on, such as `03:00`. */
 export type TidyUp = { on: boolean; every: 'night' | 'week'; at: string }
 export declare function botHomeFolder(bot: Pick<Bot, 'folder'>): string
+/** Which of what is theirs to go by a file is, by its path from their home. Nothing for what they made. */
+export declare function ownFile(path: string): 'nature' | 'memory' | 'skills' | 'rules' | undefined
 export declare function isStarterSoul(soul: string): boolean
 /** `source` is whose word it was, where Orca saw that it was not the person's. */
 export declare function parseBotMemoryFacts(text: string): { line: number; text: string; date: string | null; source: string | null }[]

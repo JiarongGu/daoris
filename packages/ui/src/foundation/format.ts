@@ -24,12 +24,15 @@ export const relativeFormat = kept((locale: string, options: Intl.RelativeTimeFo
 
 /* ---------- 换算 ---------- */
 
+/** 只说了是哪天，没有钟点：2026-12-26。这样的时刻写成今天、昨天和日期，不说几小时前。 */
+export const isDay = (at: Moment): at is string => typeof at === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(at);
+
 /** 毫秒时间戳；读不懂时是 NaN。只有日期的字符串按本地零点理解，免得时区把它推到前一天。 */
 export function toTime(at: Moment): number {
   if (typeof at === "number") return at;
   if (at instanceof Date) return at.getTime();
-  const day = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(at);
-  return day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])).getTime() : new Date(at).getTime();
+  const [year, month, day] = isDay(at) ? at.split("-").map(Number) : [];
+  return day === undefined ? new Date(at).getTime() : new Date(year!, month! - 1, day).getTime();
 }
 
 /** 没写或读不懂都是 undefined。 */
@@ -66,8 +69,9 @@ export const shortDate = (at: Moment, now: number, locale: string): string => {
 /** 离现在多远的写法。数和字之间空一格，和用时、和别处写的“3 分钟前”一样。 */
 const awayFrom = (locale: string, count: number, unit: "minute" | "hour" | "day"): string => relativeFormat(locale, { numeric: "auto" }).format(count, unit).replace(/(\d)(?=\p{Script=Han})/gu, "$1 ");
 
-/** 同一天之内离现在多远：刚刚、几分钟、几小时。跨了日子就不归它说，返回 undefined。 */
+/** 同一天之内离现在多远：刚刚、几分钟、几小时，只知道是哪天的写今天。跨了日子就不归它说，返回 undefined。 */
 export function nearTime(at: Moment, now: number, locale: string, justNow: string): string | undefined {
+  if (isDay(at)) return daysBetween(at, now) === 0 ? awayFrom(locale, 0, "day") : undefined;
   const gap = toTime(at) - now;
   const size = Math.abs(gap);
   const say = (unit: "minute" | "hour", length: number) => awayFrom(locale, Math.sign(gap) * Math.floor(size / length), unit);

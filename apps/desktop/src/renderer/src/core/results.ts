@@ -34,8 +34,8 @@ function filesOf(item: OutputItem): OutputItem[] {
   return files;
 }
 
-/** A step of an answer ends with the answer, never by itself. */
-const adjust = (item: OutputItem): OutputItem => ({ ...item, stoppable: false });
+/** A step of an answer ends with the answer, never by itself, and is called what it is called there. */
+const adjust = (item: OutputItem, { says }: ToolCallData): OutputItem => ({ ...item, ...says && { title: says }, stoppable: false });
 
 /** A file is there a moment after whoever made it is done. */
 const settling = 2000;

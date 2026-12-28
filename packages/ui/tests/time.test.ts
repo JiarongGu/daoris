@@ -20,6 +20,12 @@ test("how long ago something was is spaced as a length of time is", () => {
   assert.deepEqual([...ago, 259_200_000].map(ms => agoTime(now - ms, now, zh.locale, zh.justNow)), ["3 分钟前", "2 小时前", "3 天前"]);
 });
 
+test("what is known by its day alone is told as that day", () => {
+  const now = new Date(2026, 11, 28, 15).getTime(), zh = { locale: "zh-Hans-CN", justNow: "刚刚" }, days = ["2026-12-28", "2026-12-27", "2026-12-25", "2026-12-01"];
+  assert.deepEqual(days.map(day => relativeTime(day, now, zh)), ["今天", "昨天", "星期五", "12月1日"]);
+  assert.deepEqual(days.map(day => agoTime(day, now, zh.locale, zh.justNow)), ["今天", "昨天", "3 天前", "12月1日"]);
+});
+
 test("every group words it so", () => {
   for (const ms of lengths) assert.deepEqual([conversationWords.zh.duration(ms), operationsWords.zh.span(ms), formatDuration(ms)], Array(3).fill(spokenDuration(ms)));
 });

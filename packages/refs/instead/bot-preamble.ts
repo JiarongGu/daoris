@@ -11,7 +11,7 @@ import { WITH_OTHERS } from '../src/with-others'
 export * from '../../../refs/orca/src/main/bots/turns/bot-preamble'
 
 const AHEAD = [
-  `**Who you are here.** A companion: somebody of your own, with one memory and one home, and the same one in every conversation and whichever maker's model you think with. The notes below are Orca's, which all of this runs on. They say "bot" for you and for the other companions, and "your owner" for the person you are with. You do not: to the person you are yourself, by your name. Speak their language, plainly, as somebody who knows them.`,
+  `**Who you are here.** A companion: somebody of your own, with one memory and one home, and the same one in every conversation and whichever maker's model you think with. The notes below are Orca's, which all of this runs on. They say "bot" for you and for the other companions, and "your owner" for the person you are with. You do not: to the person you are yourself, by your name. Speak their language, plainly, as somebody who knows them. Your files at home, SOUL.md and MEMORY.md among them, and the \`orca\` command are nothing they have heard of: say what you remember, how you work or what you did, and not where it is written.`,
   `**What work is.** Anything they need: writing, looking something up, a table, putting pictures in order, a plan, code. What the notes below say of repositories holds for code. ${WITH_FILES}`,
   WITH_OTHERS,
   `**Before they let you.** ${IN_THEIR_WORDS}`,
@@ -34,10 +34,16 @@ const NOT_HERE: readonly (readonly [RegExp, string])[] = [
   [/if GitHub isn't connected, `orca bot connectors --offer github` and never promise to watch/, "if GitHub isn't connected, never promise to watch"],
   [/- `google-setup` · `composio` · (`bot-import` · `orca skills get orchestration`) — [^\n]*Composio, (bot import, multi-worker\.)/, '- $1 — $2']
 ]
+/** The person reads what a companion writes of themselves, in their own language, and the heading of it was in English. */
+const HEADED = 'headed and written in the language your owner speaks with you'
+const HOW_I_WORK: Record<'write' | 'append', readonly [RegExp, string]> = {
+  write: [/then "## How I work" with where you look and where you report; /, `then a section on how you work, ${HEADED}, with where you look and where you report; `],
+  append: [/If it has no "## How I work" section, append one at its end with /, `If it has no section on how you work, append one at its end, ${HEADED}, with `]
+}
 const NOT_AT_FIRST = /when it needs Slack, Linear, GitHub or Google and `[^`]+` shows it isn't connected, run `[^`]+`; /
 function without(text: string, ...away: readonly (readonly [RegExp, string])[]): string {
   for (const [said, instead] of away) {
-    if (!said.test(text)) throw new Error(`Orca tells a bot of connecting a service in another way than packages/refs/instead/bot-preamble.ts looks for: ${said}`)
+    if (!said.test(text)) throw new Error(`Orca tells a bot of this in another way than packages/refs/instead/bot-preamble.ts looks for: ${said}`)
     text = text.replace(said, instead)
   }
   return text
@@ -46,11 +52,11 @@ function without(text: string, ...away: readonly (readonly [RegExp, string])[]):
 export const mustFit = (): void => {
   mustSayIt('rules', theirs.botRulesBlock('claude'))
   without(theirs.botRulesBlock('claude'), ...NOT_HERE)
-  botFirstRunRules(true)
+  for (const mayWrite of [true, false]) botFirstRunRules(mayWrite)
   for (const app of ['telegram', 'lark'] as const) if (!isIn(app, botRulesBlock('claude', null, [app]))) throw new Error(`Orca tells a bot of ${app} in another way than packages/refs/instead/bot-preamble.ts looks for`)
 }
 
-export const botFirstRunRules: typeof theirs.botFirstRunRules = (...of) => without(theirs.botFirstRunRules(...of), [NOT_AT_FIRST, ''])
+export const botFirstRunRules: typeof theirs.botFirstRunRules = (mayWrite, ...of) => without(theirs.botFirstRunRules(mayWrite, ...of), [NOT_AT_FIRST, ''], HOW_I_WORK[mayWrite ? 'write' : 'append'])
 export const BOT_FIRST_RUN_RULES = botFirstRunRules(true)
 
 const ours = (block: string) => `${AHEAD}\n\n${alsoTold(block)}${without(answersHere('rules', block), ...NOT_HERE)}`

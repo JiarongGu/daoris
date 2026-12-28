@@ -1,20 +1,20 @@
 import type { HTMLAttributes, TimeHTMLAttributes } from "react";
-import { clockTime, dateFormat, DAY, daysBetween, HOUR, MINUTE, nearTime, shortDate, toTime, type Moment } from "./format.ts";
+import { clockTime, dateFormat, DAY, daysBetween, HOUR, isDay, MINUTE, nearTime, shortDate, toTime, type Moment } from "./format.ts";
 import { Hint } from "./Hint.tsx";
 import { useNow } from "./hooks.ts";
 import { cx, type RootProps } from "./utils.ts";
 import { useWords, wordsIn } from "./words.tsx";
 import "./text.css";
 
-/** 离现在多久：一天之内说多久前，再往前说昨天、星期几，然后是日期。 */
+/** 离现在多久：一天之内说多久前，再往前说昨天、星期几，然后是日期。只知道是哪天的不带钟点。 */
 export function relativeTime(at: Moment, now: number, words: { locale: string; justNow: string }): string {
   const time = toTime(at);
   if (Number.isNaN(time)) return "";
   const { locale } = words;
-  const near = nearTime(time, now, locale, words.justNow);
+  const near = nearTime(at, now, locale, words.justNow);
   if (near !== undefined) return near;
   const days = daysBetween(time, now);
-  if (Math.abs(days) === 1) return `${new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(-days, "day")} ${clockTime(time, locale)}`;
+  if (Math.abs(days) === 1) return [new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(-days, "day"), !isDay(at) && clockTime(time, locale)].filter(Boolean).join(" ");
   return days > 1 && days < 7 ? dateFormat(locale, { weekday: "long" }).format(time) : shortDate(time, now, locale);
 }
 
@@ -35,11 +35,11 @@ export function Timestamp({ at, format = "relative", hint = true, prefix, classN
   const time = toTime(at);
   if (Number.isNaN(time)) return <span className={className}>—</span>;
   const { locale } = words;
-  const full = dateFormat(locale, { dateStyle: "long", timeStyle: "medium", hourCycle: "h23" }).format(time);
-  const text = format === "relative" ? relativeTime(time, now, words)
+  const full = dateFormat(locale, { dateStyle: "long", ...!isDay(at) && { timeStyle: "medium", hourCycle: "h23" } }).format(time);
+  const text = format === "relative" ? relativeTime(at, now, words)
     : format === "time" ? clockTime(time, locale)
       : format === "date" ? dateFormat(locale, { dateStyle: "long" }).format(time) : full;
-  const node = <time {...rest} dateTime={new Date(time).toISOString()} className={cx("du-foundation-tabular", className)}>{prefix}{text}</time>;
+  const node = <time {...rest} dateTime={isDay(at) ? at : new Date(time).toISOString()} className={cx("du-foundation-tabular", className)}>{prefix}{text}</time>;
   return hint && format !== "full" ? <Hint content={full} delay={600}>{node}</Hint> : node;
 }
 

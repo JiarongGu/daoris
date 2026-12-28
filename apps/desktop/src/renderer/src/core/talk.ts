@@ -67,8 +67,10 @@ function personSays(key: object, id: string, at: number, said: string, pictures:
   return once(key, [me.id, me.name, to, failed, elsewhere?.via, elsewhere?.files], () => { const { text, files: its } = apart(said, elsewhere), files = [...new Set([...pictures, ...its])]; return { kind: "message", id, at, message: { id, from: me, text, at, ...elsewhere && { via: elsewhere.via }, ...to && { to }, ...failed !== undefined && { state: "failed", error: failed }, ...files.length && { attachments: files.map(attached) } } }; });
 }
 
-/** What one did and said, row by row. `other` is asked first, for the rows that stand for something else, and says whether it took one. */
-export function entriesFrom(rows: readonly Item[], running: boolean, from: Participant, folder: string, say: Say, other: (item: Item, put: (item: Item, entry: ConversationEntry) => void, close: () => void) => boolean = () => false): ConversationEntry[] {
+/** Where a companion lives, whatever they work on. */
+export const homeOf = ({ companion, folder }: Pick<Seat, "companion" | "folder">) => companion === undefined ? undefined : folder;
+/** What one did and said, row by row. `other` is asked first, for the rows that stand for something else, and says whether it took one. `home` is a companion's. */
+export function entriesFrom(rows: readonly Item[], running: boolean, from: Participant, folder: string, say: Say, other: (item: Item, put: (item: Item, entry: ConversationEntry) => void, close: () => void) => boolean = () => false, home?: string): ConversationEntry[] {
   const found: ConversationEntry[] = [], put = (_: Item, entry: ConversationEntry) => { found.push(entry); };
   // What leave is still asked for has not begun, whatever its maker says.
   const under = rows.filter(isCall).filter(({ body }) => body.kind === "tool-call" && body.state === "running");
@@ -76,7 +78,7 @@ export function entriesFrom(rows: readonly Item[], running: boolean, from: Parti
   let calls: CallItem[] = [];
   const close = () => {
     const [first] = calls;
-    if (first) put(first, once(first, [from, say, ...calls, ...calls.map(call => held.has(call))], () => ({ kind: "work", id: first.itemId, at: first.observedAt, work: { id: first.itemId, from, calls: calls.map(call => held.has(call) ? { ...callOf(call, folder, say), state: "queued" } : callOf(call, folder, say)) } })));
+    if (first) put(first, once(first, [from, say, ...calls, ...calls.map(call => held.has(call))], () => ({ kind: "work", id: first.itemId, at: first.observedAt, work: { id: first.itemId, from, calls: calls.map(call => held.has(call) ? { ...callOf(call, folder, say, home), state: "queued" } : callOf(call, folder, say, home)) } })));
     calls = [];
   };
   for (const [at, item] of rows.entries()) {
@@ -208,7 +210,7 @@ function aloneIn(rows: readonly Item[], seat: Seat, spent: readonly Spent[], abo
   /** What was done since the last words of the person's, of one turn. More words in the middle of it stand where they were said. */
   let stretch: Item[] = [], of: Turn | undefined;
   const close = (isLast = false) => {
-    if (stretch.length) found.push(...entriesFrom(stretch, isLast && (of?.row?.body.state ?? "running") === "running" && seat.since !== undefined, whoAt(stretch[0]!), around.folder, say, othersOf(whoAt(stretch[0]!), around, seat.session)));
+    if (stretch.length) found.push(...entriesFrom(stretch, isLast && (of?.row?.body.state ?? "running") === "running" && seat.since !== undefined, whoAt(stretch[0]!), around.folder, say, othersOf(whoAt(stretch[0]!), around, seat.session), homeOf(seat)));
     stretch = [];
   };
   const end = () => {
@@ -282,7 +284,7 @@ function amongIn(lines: readonly RoomMessage[], { seats }: Room, { sessions, tur
     if (turn.continuedBy || turn.openerKeepsTurn) return [];
     // What is kept of it is there a moment after it is over. Until then it stands as it was. Where the room has no folder each works in their own, and a
     // file is told by the whole of its path.
-    const who = people.seat(seat), isOver = isDone(turn), kept = shownIn(turns[turn.operationId] ?? []), rows = kept.length ? kept : begunIn(sessions[seat.session], from, turn.endedAt), done = entriesFrom(rows, !isOver && seat.since !== undefined, who, around.folder, say, othersOf(who, around, seat.session));
+    const who = people.seat(seat), isOver = isDone(turn), kept = shownIn(turns[turn.operationId] ?? []), rows = kept.length ? kept : begunIn(sessions[seat.session], from, turn.endedAt), done = entriesFrom(rows, !isOver && seat.since !== undefined, who, around.folder, say, othersOf(who, around, seat.session), homeOf(seat));
     if (!isOver) return done;
     const text = turn.answer || turn.reply;
     // Before its rows are read, or where they are too long ago to be kept, what it said in the end stands alone.
@@ -304,11 +306,11 @@ export function retryIn(rows: readonly Item[] | undefined, say: Say): { said: st
   const turn = rows?.findLast((item): item is Row<"turn"> => is(item, "turn")), last = rows?.findLast(item => !item.agentId && !is(item, "turn") && !isTold(item));
   return turn?.body.state === "running" && last && last.observedAt >= (turn.body.startedAt ?? turn.observedAt) && is(last, "status") && last.body.failure?.kind === RETRYING ? { said: noteOf(last.body.text, say), times: last.body.failure.retry?.attempt ?? 1 } : undefined;
 }
-/** What one who is at work does right now, in a few words. `helper` is given for the rows of a helper alone. */
-export function doing(rows: readonly Item[] | undefined, folder: string, say: Say, words: ConversationWords, helper = false): string {
+/** What one who is at work does right now, in a few words. `helper` is given for the rows of a helper alone, and `home` is a companion's. */
+export function doing(rows: readonly Item[] | undefined, folder: string, say: Say, words: ConversationWords, { helper = false, home }: { helper?: boolean; home?: string | undefined } = {}): string {
   const item = rows?.findLast(item => !!item.agentId === helper && (isCall(item) || speaks(item)));
   if (item && isCall(item) && item.body.kind === "tool-call" && item.body.state === "running" && !aside(item, folder)) {
-    const call = callOf(item, folder, say);
+    const call = callOf(item, folder, say, home);
     return call.says ?? [actWords(call, words), call.target?.split("\n")[0]].filter(Boolean).join(" ");
   }
   return item && speaks(item) && item.body.role === "assistant" && item.body.completedAt === undefined ? say.talk.writing : say.talk.thinking;

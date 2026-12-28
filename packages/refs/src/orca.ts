@@ -36,6 +36,7 @@ export { desktopRuntimeDispatchOptions } from '../../../refs/orca/src/main/runti
 export { getOrcadCliLauncherPath, prepareOrcadCliLauncher } from '../../../refs/orca/src/main/orcad/serve-startup/orcad-cli-launcher'
 /** Where a bot has its home, the page of what it remembers there as lines, and what is new or gone between two of them. */
 export { botHomeFolder } from '../../../refs/orca/src/main/bots/workspaces/bot-home'
+export { ownFile } from './own-files'
 /** Whether nobody has written anything of who a bot is yet. */
 export { isStarterSoul } from '../../../refs/orca/src/shared/bot-soul'
 export { botMemoryChange, parseBotMemoryFacts } from '../../../refs/orca/src/shared/bot-memory-lines'
