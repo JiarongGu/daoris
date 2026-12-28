@@ -44,8 +44,8 @@ export const atWork = (runtime: OrcaRuntimeService, bot: Pick<Bot, 'folderWorksp
 /** `to` is the line that an answer is to, and `told` whom it was said to where that was not the person. */
 export type SaidLine = { id: string; at: number; by: 'person' | 'self' | { name: string }; text: string; to?: string; told?: string }
 /** What was said since a time. `there` are the rows of all that is there since then, counted or not, and `open` is since when somebody has been at it, where they
- *  still are: what was said since then can still have more to it. */
-export type SaidSince = { lines: SaidLine[]; there: string[]; open?: number }
+ *  still are: what was said since then can still have more to it. `asked` are the lines that they are at. */
+export type SaidSince = { lines: SaidLine[]; there: string[]; open?: number; asked: string[] }
 
 type Turn = Extract<AgentJournalItemBody, { kind: 'turn' }>
 const isDone = (turn: Turn | undefined): boolean => turn?.state === 'completed' && (turn.outcome === undefined || readAgentJournalTurnOutcome(turn) === 'success')
@@ -90,7 +90,11 @@ export async function linesOf(runtime: OrcaRuntimeService, sessionId: string, si
     answers.set(turn, line)
     lines.push(line)
   }
-  return { lines, there, ...(running.length > 0 && { open: Math.min(...running) }) }
+  // Orca has a turn be open from when it took the words for it, which is before there is a row of it.
+  const { state, at: taken } = records().getRecord(sessionId)?.lastTurn ?? {}
+  if (state === 'open' && taken !== undefined) running.push(taken)
+  const open = running.length ? Math.min(...running) : undefined
+  return { lines, there, asked: open === undefined ? [] : lines.flatMap(({ id, at }) => (at >= open ? id : [])), ...(open !== undefined && { open }) }
 }
 /** All of an answer in a room, of which the room itself tells only so much. */
 export const wholeReply = (rows: readonly AgentJournalRenderItem[]): string | undefined => botGroupCompletedReply(rows)?.full

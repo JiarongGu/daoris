@@ -1,6 +1,6 @@
 // What an agent goes through a memory with by itself. The tools are lyntai's. Here is whose memory it is, what of an entry they show beside its words, who approves of an end, and how the
 // other projects are asked, each of which keeps its own.
-import { engineTools, engineWriteTools, extractTerms, graphMemory, memoryGraph, splitChunks, substringTerms, type Approver, type MemoryEngine, type MemoryItem, type Tool } from 'lyntai'
+import { engineTools, engineWriteTools, graphMemory, memoryGraph, splitChunks, type Approver, type MemoryEngine, type MemoryItem, type Tool } from 'lyntai'
 import { feelingTool, feelingWander } from 'lyntai/feelings'
 import { openMatterTool } from 'lyntai/matters'
 import { dayOf, isOf, KEPT, momentOf, SAID, saidAt } from './entries.ts'
@@ -18,17 +18,12 @@ export function without(engine: MemoryEngine, isKnown: (item: MemoryItem) => boo
   return {
     name: engine.name, supported: engine.supported, remember: (write, cancel) => engine.remember(write, cancel),
     async expand(expansion, cancel) { const { items: [first, ...others], ...found } = await engine.expand!(expansion, cancel); return { ...found, items: first ? [first, ...others.filter((item) => !isKnown(item))] : [] } },
-    async recall({ limit = 10, query, ...more }, cancel) {
-      const find = (query: string | undefined, lost = 0) => enough(limit, async (limit) => {
-        const { items: found, additions = [], ...recall }: Page = await engine.recall({ ...more, query, limit }, cancel), items = found.filter((item) => !isKnown(item))
-        return { ...recall, items: [...items, ...additions.filter((item) => !isKnown(item))], lost: more.lens ? found.length - items.length : 0 }
-      }, lost)
-      const { lost, ...page } = await find(query)
-      if (page.items.length || !lost) return page
-      // Words of two characters, as most are in Chinese, lyntai looks for only where it finds nothing by longer ones. What somebody has just asked is remembered by now and has all the longer ones itself, so
-      // that is asked for here once nothing but what is left out was found.
-      const long = new Set(extractTerms(query)), short = substringTerms(query).filter((term) => !long.has(term)), { lost: _, ...others } = short.length ? await find(short.join(' '), lost) : { lost, ...page }
-      return others
+    async recall({ limit = 10, ...query }, cancel) {
+      const { lost: _, ...page } = await enough(limit, async (limit) => {
+        const { items: found, additions = [], ...recall }: Page = await engine.recall({ ...query, limit }, cancel), items = found.filter((item) => !isKnown(item))
+        return { ...recall, items: [...items, ...additions.filter((item) => !isKnown(item))], lost: query.lens ? found.length - items.length : 0 }
+      })
+      return page
     }
   }
 }

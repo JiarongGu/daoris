@@ -19,6 +19,9 @@ type Done = { until: number; known: string[]; going: string[] }
 /** A room, or one that was begun anew in it. */
 type Place = { key: string; groupId: string; threadId?: string; title: string; sessions: string[] }
 
+/** `isLost` where nobody is there to remember it, and `withAsked` the conversation of which what is still being answered is wanted as well, or all of them. */
+type How = { isLost?: boolean; withAsked?: string | true }
+
 /** So much of an answer a room tells. */
 const TOLD = 4000
 
@@ -43,7 +46,7 @@ export function openHearing({ memories, orca, workOf, workAt, answered }: Parts)
   }
   /** What was said in a room since then, page by page. */
   async function saidIn({ groupId, threadId }: Place, bot: Bot, since: number): Promise<SaidSince> {
-    const at = { groupId, ...(threadId && { threadId }) }, lines: SaidLine[] = [], there: string[] = [], whoIs = (id: string, name: string) => (id === bot.id ? ('self' as const) : { name })
+    const at = { groupId, ...(threadId && { threadId }) }, lines: SaidLine[] = [], there: string[] = [], asked: string[] = [], whoIs = (id: string, name: string) => (id === bot.id ? ('self' as const) : { name })
     let open: number | undefined
     for (let beforeSequence: number | undefined; ; ) {
       const { messages, hasEarlier } = (await orca().call('bots.groups.read', { ...at, ...(beforeSequence !== undefined && { beforeSequence }) })) as { messages: RoomMessage[]; hasEarlier: boolean }
@@ -53,7 +56,10 @@ export function openHearing({ memories, orca, workOf, workAt, answered }: Parts)
         for (const { operationId, botId, botName, sessionId, reply, outcome = 'success', error, revoked, placed, endedAt = createdAt } of turns) {
           const line = `turn/${operationId}`
           // Orca saves how a turn ended a moment after the conversation is at rest, and until then it is not over. Of those from before it did, the conversation tells.
-          if (reply === undefined && !error && !revoked && (placed || edgeOf(sessionId).startsWith('open'))) open = Math.min(open ?? createdAt, createdAt)
+          if (reply === undefined && !error && !revoked && (placed || edgeOf(sessionId).startsWith('open'))) {
+            open = Math.min(open ?? createdAt, createdAt)
+            if (botId === bot.id) asked.push(id)
+          }
           // One that was broken off was not said to its end.
           if (!reply || error || outcome !== 'success') continue
           there.push(line)
@@ -66,11 +72,12 @@ export function openHearing({ memories, orca, workOf, workAt, answered }: Parts)
       if (!hasEarlier || !first || first.createdAt < since) break
       beforeSequence = first.sequence
     }
-    return { lines: lines.filter((line) => line.at >= since).sort((one, other) => one.at - other.at), there, ...(open !== undefined && { open }) }
+    return { lines: lines.filter((line) => line.at >= since).sort((one, other) => one.at - other.at), there, asked, ...(open !== undefined && { open }) }
   }
 
-  /** With `isLost` nothing is told to their memory, and all until now is passed over. */
-  async function hearTalk(bot: Bot, heard: Map<string, Heard>, { sessionId, title }: { sessionId: string; title: string | null }, room: Place | undefined, isLost: boolean): Promise<void> {
+  /** What they were asked and have not answered yet is remembered with the answer, so that nothing they look for meanwhile finds the very question. `withAsked` has it be remembered now, there or everywhere.
+   *  With `isLost` nothing is told to their memory, and all until now is passed over. */
+  async function hearTalk(bot: Bot, heard: Map<string, Heard>, { sessionId, title }: { sessionId: string; title: string | null }, room: Place | undefined, { isLost, withAsked }: How): Promise<void> {
     const owner = ownerOf(bot.id), was = heard.get(sessionId), edge = edgeOf(...(room?.sessions ?? [sessionId]))
     // There can be hundreds, and nearly always something was said in none but one.
     if (was ? was.edge === edge : !edge.replaceAll(',', '')) return
@@ -84,7 +91,8 @@ export function openHearing({ memories, orca, workOf, workAt, answered }: Parts)
       said = await read(0)
       if (!isLost) await memories.unhears(owner, sessionId, said.lines.map(told))
     }
-    const known = new Set(was?.known), passed = new Set(was?.passed), news = said.lines.filter(({ id, at }) => !known.has(id) && !(isBack && at <= was!.through))
+    const known = new Set(was?.known), passed = new Set(was?.passed), waits = new Set(isLost || withAsked === true || withAsked === sessionId ? [] : said.asked.filter((id) => !known.has(id)))
+    const news = said.lines.filter(({ id, at }) => !known.has(id) && !waits.has(id) && !(isBack && at <= was!.through))
     // An answer goes with what it answers: that was said while nothing was to be kept, though it is over only now.
     const isKept = ({ to }: SaidLine) => about.isKept && !isLost && !(to !== undefined && passed.has(to)), keeps = news.filter(isKept)
     for (const line of news) if (!keeps.includes(line)) passed.add(line.id)
@@ -92,7 +100,7 @@ export function openHearing({ memories, orca, workOf, workAt, answered }: Parts)
     if (news.length && !about.isKept && !isLost) await memories.worked(owner, { project: about.project, folder: about.folder }, news.map(({ at }) => new Date(at)))
     for (const { by, at, told } of news) if (by === 'self' && told === undefined) answered(sessionId, at)
 
-    const last = Math.max(isBack ? 0 : (was?.through ?? 0), ...said.lines.map(({ at }) => at)), through = Math.min(said.open ?? last, last), since = said.lines.flatMap(({ id, at }) => (at >= through ? id : []))
+    const last = Math.max(isBack ? 0 : (was?.through ?? 0), ...said.lines.map(({ at }) => at)), through = Math.min(said.open ?? last, last), since = said.lines.flatMap(({ id, at }) => (at >= through && !waits.has(id) ? id : []))
     // While somebody is at it there can be more any time.
     const now: Heard = { edge: said.open === undefined ? edge : 'open', through, known: since, ...(since.some((id) => passed.has(id)) && { passed: since.filter((id) => passed.has(id)) }), ...(story && { story }), ...(room && { room: room.key }) }
     await memories.note(owner, `heard/${sessionId}`, now)
@@ -127,26 +135,26 @@ export function openHearing({ memories, orca, workOf, workAt, answered }: Parts)
     if (JSON.stringify(now) !== JSON.stringify(was)) await memories.note(owner, 'done', now)
   }
 
-  async function hearAll(bot: Bot, isLost: boolean): Promise<void> {
+  async function hearAll(bot: Bot, how: How): Promise<void> {
     const heard = await heardOf(bot), talks = talksOf(orca().runtime, bot), there = new Set(talks.map(({ sessionId }) => sessionId))
     const places = talks.some(({ sessionId }) => isInRoom(sessionId)) || [...heard.values()].some(({ room }) => room) ? await placesOf() : []
     for (const talk of talks) {
       const room = isInRoom(talk.sessionId) ? places.find(({ sessions }) => sessions.includes(talk.sessionId)) : undefined
-      if (room || !isInRoom(talk.sessionId)) await hearTalk(bot, heard, talk, room, isLost)
+      if (room || !isInRoom(talk.sessionId)) await hearTalk(bot, heard, talk, room, how)
     }
     for (const [id, { room }] of heard) {
       if (room ? places.some(({ key }) => key === room) : there.has(id)) continue
-      if (!isLost) await memories.unhears(ownerOf(bot.id), id)
+      if (!how.isLost) await memories.unhears(ownerOf(bot.id), id)
       await memories.note(ownerOf(bot.id), `heard/${id}`)
       heard.delete(id)
     }
-    await hearWork(bot, [...there], isLost)
+    await hearWork(bot, [...there], !!how.isLost)
   }
 
   /** Has them remember what was said since they last did, and what is over of what they had under way. One time after the other: nothing is heard twice. Rejects where it
    *  could not all be kept, and then the next time goes on from there. */
-  function hear(bot: Bot, { isLost = false }: { /** Nobody is there to remember it. */ isLost?: boolean } = {}): Promise<void> {
-    const next = (going.get(bot.id) ?? Promise.resolve()).then(() => hearAll(bot, isLost))
+  function hear(bot: Bot, how: How = {}): Promise<void> {
+    const next = (going.get(bot.id) ?? Promise.resolve()).then(() => hearAll(bot, how))
     going.set(bot.id, next.catch(() => {}))
     return next
   }

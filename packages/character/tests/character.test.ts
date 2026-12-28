@@ -409,17 +409,6 @@ test('in the same conversation what was said before they forgot it comes back, a
   assert.match(await told(new Date(time.getTime() + 3_600_000)), /十七号/)
 }))
 
-test('what they have just been asked, which is remembered by then as well, keeps nothing from coming to mind or from being found', () => opened('asked', async (memories) => {
-  const WORDS = '画册封面定的什么颜色，当时怎么说的？', talk = 'now'
-  await memories.hears(ANN, { id: 'album', title: '画册', lines: [line('1', 'person', '画册用纸定了雅粉，封面用深蓝，因为浅色的在店里容易脏。'), line('2', 'person', '王先生下周三回信。')] })
-  await memories.hears(ANN, { id: talk, lines: [line('3', 'person', WORDS)] })
-  assert.match((await memories.brings(ANN, WORDS, { page: [], talk })).text, /^[^\n]*\n- 画册用纸定了雅粉，封面用深蓝/)
-  const use = user(memories.ownTools(ANN, async () => [], { talk }))
-  assert.match((await use('memory_lookup', { query: '画册封面' })).items[0].headline, /封面用深蓝/)
-  assert.match(await use('memory_look_back', { topic: '画册封面定的什么颜色' }), /封面用深蓝/)
-  assert.equal((await memories.brings(ANN, '毛线围巾', { page: [], talk })).text, '')
-}))
-
 test('a page that is too full gives up its oldest lines and none of the person\'s, and what went is not lost', () => opened('full', async (memories) => {
   const mine = Array.from({ length: 62 }, (_, at): Fact => ({ text: `Knows thing number ${at}`, date: `2026-11-${String((at % 28) + 1).padStart(2, '0')}` })), theirs = [{ text: 'The oldest, by the person', date: '2026-10-01' }], unknown = [{ text: 'Nobody here knows of it', date: '2026-10-02' }, { text: 'Written by hand, without a day' }]
   await memories.changed(ANN, { added: mine, removed: [], by: 'they themselves' })

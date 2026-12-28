@@ -450,7 +450,7 @@ export declare const EVENT_ONLY_SCHEDULE: { readonly rrule: string; readonly dts
 export type SaidLine = { id: string; at: number; by: 'person' | 'self' | { name: string }; text: string; to?: string; told?: string }
 /** What the person and others said there since then, and what the bot answered once each turn came to its end by itself. `to` is what that was in answer to, and `told`
  *  whom it was said to where that was not the person. `there` are the rows of all that is there, counted or not, and `open` is since when the bot has been at it, where it still is. */
-export type SaidSince = { lines: SaidLine[]; there: string[]; open?: number }
+export type SaidSince = { lines: SaidLine[]; there: string[]; open?: number; asked: string[] }
 export declare function linesOf(runtime: OrcaRuntime, sessionId: string, since: number): Promise<SaidSince>
 /** All of an answer in a room, out of the rows of its turn. */
 export declare function wholeReply(rows: readonly Item[]): string | undefined

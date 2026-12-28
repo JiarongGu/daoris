@@ -75,7 +75,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
       void memories.raised(ownerOf(due.companion), due.ids).catch(failed)
     }
   })
-  const listen = (bot: Bot): Promise<void> => hear(bot).catch(failed)
+  const listen = (bot: Bot, withAsked?: string): Promise<void> => hear(bot, { withAsked }).catch(failed)
 
   /** Changes of the page that are ours: the memory knows of them already, or is not to. */
   const ours = new WeakSet<MemoryAuthor>()
@@ -136,8 +136,8 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
     const talks = by.sessionId ? [by.sessionId] : by.kind === 'chat' ? atWork(orca().runtime, bot, Date.now() - JUST) : [], talk = talks.length === 1 ? talks[0] : undefined
     // At work where nothing is to be kept nothing comes to the page either. Orca puts back in the same way what a turn may not take off it.
     if (talks.map(workOf).some((one) => one && !one.isKept) && by.kind !== 'kept' && added.length) return void (await changePage(bot, () => ({ added: removed, removed: added })))
-    // What was said as it was changed says where it is from, so that comes first.
-    if (talk) await listen(bot)
+    // What was said as it was changed says where it is from, so that comes first, answered or not.
+    if (talk) await listen(bot, talk)
     await memories.changed(ownerOf(bot.id), { added: factsIn(added), removed: factsIn(removed), by: BY[by.kind], source: by.source ?? undefined, talk })
     await makeRoom(bot)
   }
@@ -234,7 +234,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
     if (place && !(await memories.namesIn(place.file)).some(({ task, engine }) => task === place.task && engine === (place.engine ?? 'memory'))) throw new Error('nobody has that name in this file')
     const copy = place && isOther ? await keepBefore(place.file, { always: true }) : undefined, have = (one: Place | undefined) => settings.change({ memories: one ? { ...others, [companion]: one } : others })
     if (isOther) {
-      await hear(bot).catch(() => hear(bot, { isLost: true }))
+      await hear(bot, { withAsked: true }).catch(() => hear(bot, { isLost: true }))
       await memories.note(owner, `page/${keyOf(was)}`, linesIn(await readPage(bot)))
     }
     have(place ?? undefined)
@@ -377,7 +377,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
     /** The person says something else of a project, or which one a conversation is about. All that was said until now goes by what they wanted until now, so it is heard
      *  before. Nothing is said to have changed where it could not be, for what was to be kept nowhere would come in afterwards. */
     async around<T>(change: () => T): Promise<T> {
-      for (const bot of bots()) await hear(bot).catch((error) => { failed(error); return shut().length ? hear(bot, { isLost: true }) : undefined })
+      for (const bot of bots()) await hear(bot, { withAsked: true }).catch((error) => { failed(error); return shut().length ? hear(bot, { isLost: true }) : undefined })
       return change()
     },
     writePage,

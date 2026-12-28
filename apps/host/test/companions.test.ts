@@ -127,6 +127,24 @@ describe('a companion', { concurrency: AT_ONCE }, () => {
     await host.close()
   })
 
+  test('has what she is asked remembered with her answer, so that the question is not what she finds as she looks', async (t) => {
+    const at = place('companion-asked'), host = await openHost(t, at, played(at)), { bot } = await host.orca('bots.create', { name: 'Ann', agent: 'claude', takingOver: true }), chat = await open(host, bot.id)
+    await host.say(chat, '画册用纸定了雅粉，封面用深蓝，因为浅色的在店里容易脏。')
+    await answered(host, chat, '封面用深蓝')
+    await isDone(host, chat)
+    // No three signs of the question are in what was said, so by the longer words the question alone would be found.
+    const { sessionId } = await host.orca('bots.session.start', { botId: bot.id })
+    await host.follow(sessionId)
+    const found = JSON.parse(await finds(host, at, sessionId, '画册封面定的什么颜色 USE[memory_lookup {"query":"画册封面"}]')).items.map(({ headline }: any) => headline), { heard } = lines(at('acts.jsonl')).find((one) => one.session === sessionId && one.heard)
+    assert.match(heard, /which is not in MEMORY\.md:\n[^]*封面用深蓝[^]*画册封面定的什么颜色 USE/)
+    assert.ok(found.some((one: string) => one.includes('封面用深蓝')) && !found.some((one: string) => one.includes('什么颜色')), found.join('\n'))
+    // Once it is answered both are there, wherever she is asked next.
+    const { sessionId: next } = await host.orca('bots.session.start', { botId: bot.id })
+    await host.follow(next)
+    assert.match(await finds(host, at, next, 'USE[memory_look_back {"topic":"画册封面定的什么颜色"}]'), /画册封面定的什么颜色[^\n]*the person/)
+    await host.close()
+  })
+
   test('looks around and dreams only once the person wants it, has the tools there are for everybody, and stays as the person has it', async (t) => {
     const at = place('companion-begins'), host = await openHost(t, at, played(at)), { id } = await host.call('companion.add', { name: 'Ann', maker: 'claude' })
     // Another way in, as one that another of them proposed.

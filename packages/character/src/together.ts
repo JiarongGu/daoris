@@ -20,11 +20,10 @@ export const numberOf = ({ key }: { key: string }): number => Number(key.slice(k
 
 /** What a search found. A lookup that meets what was dreamt has the first of the words it is of in its place, and beside the page up to two more. */
 export type Page = MemoryRecall & { additions?: readonly MemoryItem[] }
-/** Lyntai does not know what is left out here of what it finds, so it is asked for as many more. `lost` is how many that will be, where it is known. */
-export async function enough<T extends { lost: number }>(limit: number, ask: (limit: number) => Promise<T>, lost = 0): Promise<T> {
-  const most = limit * 8
-  for (let asked = Math.min(limit + lost, most); ;) {
-    const page = await ask(asked), wanted = Math.min(limit + page.lost, most)
+/** Lyntai does not know what is left out here of what it finds, so it is asked for as many more. */
+export async function enough<T extends { lost: number }>(limit: number, ask: (limit: number) => Promise<T>): Promise<T> {
+  for (let asked = limit; ;) {
+    const page = await ask(asked), wanted = Math.min(limit + page.lost, limit * 8)
     if (wanted <= asked) return page
     asked = wanted
   }
