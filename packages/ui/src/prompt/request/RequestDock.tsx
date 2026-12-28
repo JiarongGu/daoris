@@ -165,7 +165,7 @@ export interface PermissionRequestProps extends RootProps<HTMLElement> {
   children?: ReactNode;
   /** 还有没核对的，先不能允许，别的照样能选。 */
   held?: boolean | undefined;
-  /** 完整内容：改动对比、长命令。先收着，按一下看。 */
+  /** 另外的内容：改动对比、很长的参数。先收着，按一下看。要做的那件事的原文写在 `permission.call` 里，不放这里。 */
   details?: ReactNode;
   open?: boolean | undefined;
   onOpenChange?: ((open: boolean) => void) | undefined;

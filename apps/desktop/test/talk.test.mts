@@ -167,6 +167,15 @@ test("what is done with Orca's own command is told by what it is about, unless s
   assert.equal(givenTo("shell", { command: inShell("'Get-ChildItem -Name'") }, "D:/work").target, inShell("'Get-ChildItem -Name'"));
 });
 
+test("where it is not certain which step leave is asked for, the card has what the question itself holds, and not a step beside it", async () => {
+  const { askedAbout } = await load("questions"), row = (command: string, n: number) => ({ itemId: `${n}`, turnScope: { turnItemId: "t" }, body: { kind: "tool-call", name: "Bash", state: "running", input: { command } } });
+  const asks = (detail: string | null, title: string, ...commands: string[]) => { const { certain, shown } = askedAbout({ turnScope: { turnItemId: "t" }, body: { kind: "approval", title, detail } }, commands.map(row)); return [certain, shown]; };
+  assert.deepEqual(asks("git push --force", "Run command?"), [false, "git push --force"]);
+  assert.deepEqual(asks("git push --force", "Run command?", "ls"), [false, "git push --force"]);
+  assert.deepEqual(asks("git push --force", "Run command?", "ls", "git push --force"), [true, undefined]);
+  assert.deepEqual(asks(null, "rm -r old\ngit push --force", "ls", "git status"), [false, "rm -r old\ngit push --force"]);
+});
+
 test("what is done on a page of the web is told in the words of whoever does it, and calls nobody where the page asks something or the person stopped it", async () => {
   const { wrongIn } = await vite.ssrLoadModule(`/@fs/${import.meta.dirname.replaceAll("\\", "/")}/../../../packages/ui/src/conversation/ToolCard.tsx`);
   const step = (head: string, state = "failed", more = {}) => read([turn("a", 110), row("a", 120, { kind: "tool-call", name: "Bash", input: { command: "P=1; orca browser click --element @e2 --page $P", ...more }, state, output: { head } } as unknown as ItemBody)]).flatMap(entry => entry.kind === "work" ? entry.work.calls : [])[0]!;

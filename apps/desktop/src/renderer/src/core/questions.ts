@@ -6,8 +6,8 @@ import { isCommand } from "./commands.ts";
 
 type Row<Kind extends ItemBody['kind']> = Item & { body: Extract<ItemBody, { kind: Kind }> }
 type Call = { name: string; input: unknown }
-/** The call with all it was given, or each it can be where that is not certain. */
-export type Asked = { certain: boolean; calls: Call[]; command?: string | undefined; mayChange: boolean }
+/** The call with all it was given, or each it can be where that is not certain. Then `shown` is what the question itself holds: the only call under way can be another. */
+export type Asked = { certain: boolean; shown?: string | undefined; calls: Call[]; command?: string | undefined; mayChange: boolean }
 
 /** The calls under way in the turn a question belongs to. */
 export function callsBeside({ turnScope }: Item, items: Iterable<Item>): Call[] {
@@ -27,7 +27,9 @@ export function askedAbout(question: Row<'approval'>, items: Iterable<Item>): As
   const known = beside.filter(({ input }) => fits(input, shown))
   // A title is no more than the command or the file, and another call can be about the same.
   const proven = known.length > 0 && (detail !== null || beside.length === 1)
-  return judged(proven && known.length === 1, proven ? known : beside, shown)
+  const certain = proven && known.length === 1
+  // A title of one line stands on the card as it is.
+  return { ...judged(certain, proven ? known : beside, shown), ...!certain && (detail !== null || title.includes('\n')) && { shown } }
 }
 
 /** Whether what a question shows is this input: its command or its file, the beginning of its text, or the files it changes. */
