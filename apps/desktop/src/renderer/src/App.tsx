@@ -7,10 +7,9 @@ import { CommandPalette, Dialog, floating, HistoryButtons, Menu, TitleBar, useCo
 import { joinOutputs, OutputsProvider, withReplyOutputs, type OutputItem, type OutputsView } from "@daoris/ui/outputs";
 import { whole, within } from "./core/calls.ts";
 import { DeskContext, filesIn, findFiles, findLines, isAtIt, isAway, startWith, titleOf, useDesk, type Desk, type Start, type Stop } from "./core/desk.ts";
-import { treeOf } from "./core/copies.ts";
+import { sideOf, treeOf } from "./core/copies.ts";
 import { keep, kept, useKept } from "./core/kept.ts";
 import { awayIn, usePeople } from "./core/people.ts";
-import { isAtPages } from "./core/plugins.ts";
 import { fromWhom, madeIn, placeOf, readResult, type Came } from "./core/results.ts";
 import { stopTask, tasksIn } from "./core/tasks.tsx";
 import { askId, bridge, call, helperStands, isPutOff, now, onStatus, searchSaid, showRoom, useStore, type Helper, type Room, type State } from "./core/store.ts";
@@ -180,8 +179,8 @@ function badgeOf(count: number) {
   return canvas.toDataURL();
 }
 
-/** What is known of a conversation is small and stands in a narrow column, as names of files do. One that is read has the width that the library reads at. A page of the
- *  web is made for a window, and is given all but what the conversation wants. */
+/** What is known of a conversation is small and stands in a narrow column, as names of files do. A file that is read has the width that the library reads at, and so has
+ *  what was changed. A page of the web is made for a window, and is given all but what the conversation wants. */
 const cardRoom = { default: 340, max: 900 }, readRoom = { name: "reading", default: 560, leaves: 380, min: 340, max: 900 }, pageRoom = { name: "pages", leaves: 460, min: 420, max: 1600 };
 const faces = (who: ComponentProps<typeof Face>["who"], size: ComponentProps<typeof Face>["size"]) => <Face who={who} size={size} />;
 
@@ -208,7 +207,7 @@ export function App() {
   const [looked, look] = useState<OutputItem>();
   const desk = useMemo((): Desk => ({ at, go, start, openFolder, look, search: () => seek(true), back: trail.at ? () => step(trail.at - 1) : undefined, forward: trail.at < trail.stops.length - 1 ? () => step(trail.at + 1) : undefined }), [at, go, start, openFolder, step, trail]);
   const room = at.to === "room" ? rooms.find(({ id }) => id === at.room) : undefined, { entries, outputs } = useTalk(room), folder = room?.folder ?? "";
-  const shown = room && reads[room.id], isWeb = useStore(state => !!room && isAtPages(room, state));
+  const shown = room && reads[room.id], stands = useStore(state => room && sideOf(room, state)), sideRoom = shown === "one" || !shown && stands === "changes" ? readRoom : !shown && stands === "pages" ? pageRoom : cardRoom;
   const waiting = useStore(state => state.waiting), isTold = useStore(state => state.rooms.length > 0 && state.rooms.every(({ seats }) => seats.every(({ asks, session }) => !asks || !!state.sessions[session])));
   // What was begun as an answer goes with what it was to answer, once it is known what waits.
   const items = useStore(state => state.items);
@@ -253,7 +252,7 @@ export function App() {
   return <DeskContext value={desk}><ConversationProvider faces={faces}>
     <OutputsProvider session={room?.id ?? ""} items={outputs.items} reference={looked} turns={outputs.turns} announces={false} onViewChange={onView} onStop={stopTask} onLoad={(item, { part }) => readResult(item, folder, part)} onReveal={item => flow.current?.toEntry(item.entry ?? item.turn, { mark: true, focus: true }) ?? false}
       onOpenPlace={(item: OutputItem) => bridge.reveal(placeOf(item, folder))} onOpenFile={path => void bridge.open(whole(path, folder))} onOpenLink={url => window.open(url)} menu={(item: OutputItem) => item.place && canOpen(item.place) ? [{ id: "open", label: say.talk.open, icon: "external", onSelect: () => void bridge.open(placeOf(item, folder)) }] : []}>
-      <Workspace className="window" sidebarRoom={{ default: 260 }} inspectorRoom={shown === "one" ? readRoom : isWeb && !shown ? pageRoom : cardRoom} inspectorFrom={1040} sidebarOpen={sidebar} onSidebarOpenChange={setSidebar} inspectorOpen={beside || !!reads[room?.id ?? ""]} onInspectorOpenChange={open => { setBeside(open); if (!open) setReads(room?.id ?? "", undefined); }}
+      <Workspace className="window" sidebarRoom={{ default: 260 }} inspectorRoom={sideRoom} inspectorFrom={1040} sidebarOpen={sidebar} onSidebarOpenChange={setSidebar} inspectorOpen={beside || !!reads[room?.id ?? ""]} onInspectorOpenChange={open => { setBeside(open); if (!open) setReads(room?.id ?? "", undefined); }}
         defaultLayout={kept("layout") ?? undefined} onLayoutChange={layout => keep("layout", layout)} titleBar={<Bar trail={trail} step={step} help={help} />} sidebar={at.to === "settings" ? undefined : <Side list={list} />} inspector={room && <Beside room={room} />}>
         <div ref={sheet} tabIndex={-1} className="sheet">
           {host.phase === "gone" ? <Center><ErrorState title={host.kept ? say.host.closed : say.host.gone} detail={host.why} onRetry={() => void bridge.host.restart()} retryLabel={say.host.again} /></Center>

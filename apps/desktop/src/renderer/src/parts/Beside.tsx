@@ -12,10 +12,10 @@ import { useKept } from "../core/kept.ts";
 import { awayIn, makerName, usePeople } from "../core/people.ts";
 import { placeOf as placeOfMade } from "../core/results.ts";
 import { stepsIn } from "../core/steps.ts";
-import { hasPages, isAtPages, pagesIn } from "../core/plugins.ts";
+import { hasPages, pagesIn } from "../core/plugins.ts";
 import { act, bridge, helperStands, isOut, lookAtPages, orca, put, roomIn, useStore, type Room, type Seat, type Side } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
-import { branchName, placeOf, treeOf } from "../core/copies.ts";
+import { branchName, placeOf, sideOf, treeOf } from "../core/copies.ts";
 import { Changes, useWays } from "./Changes.tsx";
 import { Folder } from "./Folder.tsx";
 import { Invite } from "./Invite.tsx";
@@ -81,7 +81,7 @@ function Overview({ room }: { room: Room }) {
 /** What stands there, beside the files that are open to be read. */
 export function Beside({ room }: { room: Room }) {
   const all = useSay(), say = all.talk, { inspector } = useWorkspace()!, [, stay] = useKept("beside"), { view: { placement }, place } = useOutputs(), files = placement === "side", close = () => inspector.setOpen(false);
-  const wanted = useStore(state => state.side), show = (side: Side) => side === "pages" ? lookAtPages(room.id) : put({ side }), isAt = useStore(state => isAtPages(room, state)), isWeb = useStore(state => hasPages(state.plugins)) && !room.isBefore && !room.isGone, project = useStore(state => placeOf(room, state)), tree = useStore(state => treeOf(room, state, project)), side = isAt ? "pages" : wanted === "pages" || wanted === "changes" && project?.kind !== "git" || !tree ? "overview" : wanted;
+  const wanted = useStore(state => state.side), show = (side: Side) => side === "pages" ? lookAtPages(room.id) : put({ side }), isWeb = useStore(state => hasPages(state.plugins)) && !room.isBefore && !room.isGone, project = useStore(state => placeOf(room, state)), tree = useStore(state => treeOf(room, state, project)), side = useStore(state => sideOf(room, state)), isAt = side === "pages";
   // The first page that somebody opens here is looked at where nothing else is.
   const isAny = useStore(state => pagesIn(room, state).length > 0), had = useRef({ id: room.id, isAny });
   useEffect(() => { if (isAny && !had.current.isAny && had.current.id === room.id && wanted === "overview" && !files) lookAtPages(room.id); had.current = { id: room.id, isAny }; }, [room.id, isAny, wanted, files]);

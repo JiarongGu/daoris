@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import type { AtRisk, Branched, GitStands, Review } from "@daoris/refs/orca";
 import { diffText, type FileChange } from "@daoris/ui/developer";
 import type { Result } from "../../../bridge.ts";
-import { call, orca, useStore, type Project, type Room, type State } from "./store.ts";
+import { isAtPages } from "./plugins.ts";
+import { call, orca, useStore, type Project, type Room, type Side, type State } from "./store.ts";
 
 export type Tree = Project["workspaces"][number];
 /** A branch as people call it, wherever it is. */
@@ -17,6 +18,12 @@ export function placeOf(room: Room, { statuses, projects, home }: Pick<State, "s
   return [...projects, ...home ? [home] : []].find(({ id, workspaces }) => id === room.project || workspaces.some(({ id }) => id === at));
 }
 export const treeOf = (room: Room, { statuses }: Pick<State, "statuses">, project: Project | undefined): Tree | undefined => project?.workspaces.find(({ id }) => id === (room.seats[0] && statuses[room.seats[0].session]?.workspaceId)) ?? project?.workspaces.find(({ isMain }) => isMain);
+
+/** What stands beside it where no file is open there: what the person chose, as long as this conversation has it. */
+export function sideOf(room: Room, state: State): Side {
+  const project = placeOf(room, state);
+  return isAtPages(room, state) ? "pages" : state.side === "pages" || state.side === "changes" && project?.kind !== "git" || !treeOf(room, state, project) ? "overview" : state.side;
+}
 
 /** How a folder stands: what is not committed, and what its branch has that the one it is to go back to has not. */
 export interface Stands {
