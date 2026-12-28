@@ -43,7 +43,8 @@ export function ReplyOutputs({ turn, most = 4, className, style, ref }: ReplyOut
     <section style={style} ref={ref} className={cx("du-outputs-reply", className)} aria-label={words.replyOutputs}>
       <div className="du-outputs-made">
         {changed.length > 1 && review && (
-          <header><Icon name="diff" size="md" /><span className="du-outputs-ellipsis">{review.title}</span>
+          // 标题说的数就是下面列的数：不全是改出来的，就不说改了几个。
+          <header><Icon name="diff" size="md" /><span className="du-outputs-ellipsis">{changed.length === lines.length ? review.title : words.handed(lines.length)}</span>
             <ReviewableChanges named added={changed.reduce((sum, { added }) => sum + added, 0)} removed={changed.reduce((sum, { removed }) => sum + removed, 0)} onReview={() => open(review.id)} /></header>
         )}
         <ul><Few all={lines} most={most} keep={({ item }) => isLive(item) || isTrouble(item)} beside={<TextButton tone="neutral" icon="panelRight" onClick={() => list({ turn, section: "delivery" })}>{words.allBeside(lines.length)}</TextButton>}>

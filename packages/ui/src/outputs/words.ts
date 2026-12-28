@@ -52,7 +52,7 @@ const outputsChinese = {
   panel: "产出面板", arrange: "面板选项", scrim: "回到对话", float: "浮在对话上", dock: "放到旁边", tuck: "收成一小条", restore: "展开", close: "关闭产出", resize: "调整产出面板的宽度", move: "移动浮窗，方向键也可以",
 
   /* 对话里 */
-  replyOutputs: "这次回复交出的东西", allOfReply: "查看这轮执行过程", allBeside: (total: number) => `在旁边看全部 ${total} 项`, tasks: "后台任务", moreTasks: (total: number) => `另外 ${total} 项在后台`,
+  replyOutputs: "这次回复交出的东西", handed: (total: number) => `交出了 ${total} 项`, allOfReply: "查看这轮执行过程", allBeside: (total: number) => `在旁边看全部 ${total} 项`, tasks: "后台任务", moreTasks: (total: number) => `另外 ${total} 项在后台`,
   made: (title: string) => `做好了：${title}`, broke: (title: string) => `没有做成：${title}`,
 };
 
@@ -91,7 +91,7 @@ const outputsEnglish: OutputsWords = {
 
   panel: "Outputs panel", arrange: "Panel options", scrim: "Back to the conversation", float: "Float over the conversation", dock: "Move beside", tuck: "Fold to a strip", restore: "Unfold", close: "Close outputs", resize: "Resize the outputs panel", move: "Move the floating panel. Arrow keys work too",
 
-  replyOutputs: "What this reply handed over", allOfReply: "Show steps for this reply", allBeside: (total) => `See all ${total} beside`, tasks: "Background tasks", moreTasks: (total) => `${total} more in the background`,
+  replyOutputs: "What this reply handed over", handed: (total) => many(total, "result"), allOfReply: "Show steps for this reply", allBeside: (total) => `See all ${total} beside`, tasks: "Background tasks", moreTasks: (total) => `${total} more in the background`,
   made: (title) => `Ready: ${title}`, broke: (title) => `Failed: ${title}`,
 };
 

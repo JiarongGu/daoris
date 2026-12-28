@@ -1,6 +1,7 @@
-import type { Meta } from "@storybook/react-vite";
+import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useRef, useState } from "react";
 import { action } from "storybook/actions";
+import { expect, within } from "storybook/test";
 import type { ConversationFlowHandle, Quote } from "../conversation/index.ts";
 import { Button } from "../foundation/Button.tsx";
 import { StatusDot } from "../foundation/Status.tsx";
@@ -79,4 +80,11 @@ export const Working = { name: "工作中", render: () => <Story mode="working" 
 export const Wrapped = { name: "收尾", render: () => <Story mode="wrapped" /> };
 export const States = { name: "各种情况", render: () => <main><StatesPage onSay={say} /></main> };
 export const Shelf = { name: "结果与文件", render: () => <main><ShelfDemo onSay={say} /></main> };
-export const Reply = { name: "回答下面", render: () => <ReplyPage /> };
+export const Reply: StoryObj = {
+  name: "回答下面", render: () => <ReplyPage />,
+  play: async ({ canvas }) => {
+    const card = canvas.getByRole("region", { name: "这次回复交出的东西" });
+    await expect(within(card).getAllByRole("listitem")).toHaveLength(4);
+    await expect(card.querySelector("header")).toHaveTextContent("交出了 4 项");
+  },
+};
