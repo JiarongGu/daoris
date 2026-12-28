@@ -122,6 +122,11 @@ export const INSTEAD: readonly Instead[] = [
     why: 'what the person says on their phone is marked on the page as somebody else\'s, with their own name'
   },
   {
+    theirs: 'src/main/bots/soul-memory/bot-turn-end-memory.ts',
+    ours: 'whose-word.ts',
+    why: 'where somebody else speaks to a companion at the same time, what the person said is marked on the page as that one\'s'
+  },
+  {
     theirs: 'src/main/bots/soul-memory/bot-memory-tidy-up.ts',
     ours: 'tidy-up-day.ts',
     why: 'a night is told nothing of what a conversation was about, there are some it is not to hear of, and it hears nothing at all of what was said on a phone',

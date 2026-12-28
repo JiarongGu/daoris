@@ -112,7 +112,7 @@ export const Row = memo(function Row({ item, project, apart, now, say: own, acti
       <button type="button" className="du-conversation-row-open" data-row={id} tabIndex={-1} aria-current={current ? "page" : undefined} aria-pressed={picking ? selected : undefined} title={[shown, (item.project || apart) && project, doing ?? (live && words.states[state!]), origin].filter(Boolean).join("\n")}
         onPointerDown={event => actions.grab?.(event, id)} onClick={event => actions.press(event, id)} onDoubleClick={() => { if (actions.rename && !picking && !item.fixed) actions.name(id); }} onContextMenu={event => actions.menu(event, id)}
         onAuxClick={event => { if (event.button === 1) { event.preventDefault(); actions.aside(id); } }}>
-        <span className="du-conversation-row-mark">{picking ? <CheckMark checked={selected} /> : live ? <StateMark state={state!} label /> : unread > 0 ? <i aria-hidden="true" /> : origin ? <Icon name="reply" size="sm" label={origin} /> : null}</span>
+        <span className="du-conversation-row-mark">{picking ? <CheckMark checked={selected} /> : live ? <StateMark state={state!} label /> : unread > 0 ? <i aria-hidden="true" /> : origin ? <Icon name={item.originIcon ?? "reply"} size="sm" label={origin} /> : null}</span>
         <span className="du-conversation-row-words"><span className="du-conversation-row-title"><Marked text={shown} query={query} /></span>{second}</span>
         <span className="du-conversation-row-end">
           {unread > 0 && <span className="du-foundation-hidden">{say.unread(unread)}</span>}

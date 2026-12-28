@@ -3,7 +3,8 @@ import { timeFrom, toInstant, toWall, localZone, minutesOf } from "@daoris/ui/ca
 import type { RuleCheck, ScheduleDraft, ScheduleOutcome, ScheduleRule } from "@daoris/ui/operations";
 import type { Automation, AutomationRun } from "@daoris/refs/orca";
 import { nextAutomationOccurrenceAfter, parseSchedule } from "@daoris/refs/orca-tools";
-import type { Project, State } from "./store.ts";
+import { isReached } from "./phones.ts";
+import type { Companion, Project, State } from "./store.ts";
 import type { Say } from "./words.ts";
 
 type Weekday = NonNullable<Extract<ScheduleRule, { kind: "daily" }>["weekdays"]>[number];
@@ -35,8 +36,10 @@ export const AS_IT_IS = "as-it-is";
 /** One as the person changes it. */
 export function draftOf(one: Automation, { projects, prompt, project }: { projects: readonly Project[]; /** What it is to do, without the folder it is told of, and the project that is. */ prompt: string; project: Project | undefined }, say: Say): ScheduleDraft {
   const at = !one.bot && projects.flatMap(project => project.workspaces.map(place => ({ project, place }))).find(({ place }) => place.id === one.workspaceId);
-  return { title: one.name, prompt, rule: ruleOf(one, say), zone: one.timezone ?? localZone(), who: one.bot?.botId ?? agentKey(one.agentId), place: one.workspaceMode === "new_per_run" || at && !at.place.isMain ? AS_IT_IS : (project ?? (at || undefined)?.project)?.id ?? "", missed: (one.missedRunGraceMinutes ?? 720) > 1 ? "run-once" : "skip" };
+  return { title: one.name, prompt, rule: ruleOf(one, say), zone: one.timezone ?? localZone(), who: one.bot?.botId ?? agentKey(one.agentId), place: one.workspaceMode === "new_per_run" || at && !at.place.isMain ? AS_IT_IS : (project ?? (at || undefined)?.project)?.id ?? "", tell: one.bot?.resultsTo ?? "chat", missed: (one.missedRunGraceMinutes ?? 720) > 1 ? "run-once" : "skip" };
 }
+/** Where a companion can tell what came of it. Their own conversation of that time is there in any case. */
+export const tellsOf = (companion: Companion | undefined, say: Say) => companion ? [{ id: "chat", label: say.times.tells.chat }, ...isReached(companion) ? [{ id: "owner", label: say.times.tells.owner }] : [], { id: "none", label: say.times.tells.none }] : [];
 /** What is to be told to Orca of one: all of a new one, and of one that is there what the person changed and nothing else. The rest stays as it is kept, also what
  *  is not shown here. */
 export function toldOf(next: ScheduleDraft, was: { one: Automation; draft: ScheduleDraft } | undefined, { companions, projects, home, told }: Pick<State, "companions" | "projects" | "home"> & { /** The words with the folder they are about. */ told: (prompt: string, project: Project | undefined) => string }, say: Say): { updates: Record<string, unknown> } | { error: string } {
@@ -49,7 +52,9 @@ export function toldOf(next: ScheduleDraft, was: { one: Automation; draft: Sched
     if (kept && "error" in kept) return kept;
     Object.assign(updates, kept, { timezone }, kept && { dtstart: Date.now() });
   }
-  if (isNew("who")) Object.assign(updates, companion ? { agentId: companion.maker, bot: { runsIn: "new", resultsTo: "chat", ...was?.one.bot, botId: companion.id } } : { agentId: who.slice(agentKey("").length) });
+  // Whoever is not on the phone has no way to tell anything there.
+  const resultsTo = companion && tellsOf(companion, say).some(({ id }) => id === next.tell) ? next.tell : "chat";
+  if (companion ? isNew("who") || (was?.one.bot?.resultsTo ?? "chat") !== resultsTo && isNew("tell") : isNew("who")) Object.assign(updates, companion ? { ...isNew("who") && { agentId: companion.maker }, bot: { runsIn: "new", ...was?.one.bot, resultsTo, botId: companion.id } } : { agentId: who.slice(agentKey("").length) });
   if (!companion && isNew("place") && place !== AS_IT_IS) Object.assign(updates, { workspace: `id:${at!.workspaces.find(({ isMain }) => isMain)!.id}`, workspaceMode: "existing" });
   return { updates };
 }

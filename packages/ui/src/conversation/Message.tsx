@@ -226,6 +226,7 @@ export function Message({ message, head = true, latest, foot = true, joined, siz
 
   return <div style={style} ref={ref} className={cx("du-conversation du-conversation-message", className)} data-kind={person ? "person" : "agent"} data-state={state} data-size={scale} data-latest={latest || undefined} data-joined={joined} data-editing={editing || undefined} aria-busy={state === "streaming" || undefined}>
     {!person && head && <SpeakerHead who={from} onOpen={onOpenParticipant} />}
+    {message.via && <p className="du-conversation-message-to">{message.via}</p>}
     {message.to && <p className="du-conversation-message-to">{words.message.to(message.to.name)}</p>}
     {(!person || editing || !text) && passage}
     {files}

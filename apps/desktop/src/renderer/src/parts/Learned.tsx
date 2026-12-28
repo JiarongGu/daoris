@@ -11,7 +11,8 @@ import type { Result } from "../../../bridge.ts";
 type Kept = Result<"project.remembers">["memories"][number] & Partial<Result<"companion.remembers">["memories"][number]>;
 export type Whose = { is: "companion" | "project"; id: string; name: string };
 const PERSON = "the person";
-const whoIs = (name: string, people: People, say: Say) => name === PERSON ? { id: "me", name: people.me.name, kind: "person" as const } : { id: name, name: say.learn.by[name] ?? name, kind: "agent" as const };
+/** Who wrote it down, or whose word it is where that was somebody else's. */
+const whoIs = ({ by: name, from }: Kept, people: People, say: Say) => from ? { id: from, name: from, kind: "person" as const } : name === PERSON ? { id: "me", name: people.me.name, kind: "person" as const } : { id: name, name: say.learn.by[name] ?? name, kind: "agent" as const };
 
 const read = async ({ is, id }: Whose): Promise<readonly Kept[]> => (await (is === "companion" ? call("companion.remembers", { companion: id }) : call("project.remembers", { project: id }))).memories;
 const end = ({ is, id: whose }: Whose, id: number, reason?: string) => { const why = { id, ...reason && { why: reason } }; return is === "companion" ? call("companion.takeBack", { companion: whose, ...why }) : call("project.takeBack", { project: whose, ...why }); };
@@ -20,8 +21,8 @@ const keep = ({ is, id }: Whose, text: string, was?: Kept, why?: string) => { co
 
 /** One with all it was before it was put as it is now. */
 function memoryOf(one: Kept, all: readonly Kept[], { is, name }: Whose, people: People, say: Say): Memory {
-  const at = (when: Date | string | undefined) => when === undefined ? undefined : new Date(when).getTime(), by = whoIs(one.by, people, say);
-  const revisions = (one: Kept): Revision[] => { const before = all.filter(({ replacedBy }) => replacedBy === one.id); return [{ id: String(one.id), text: one.text, action: before.length ? "corrected" : "created", at: at(one.since) ?? 0, by: whoIs(one.by, people, say), reason: before.find(({ why }) => why)?.why }, ...before.flatMap(revisions)]; };
+  const at = (when: Date | string | undefined) => when === undefined ? undefined : new Date(when).getTime(), by = whoIs(one, people, say);
+  const revisions = (one: Kept): Revision[] => { const before = all.filter(({ replacedBy }) => replacedBy === one.id); return [{ id: String(one.id), text: one.text, action: before.length ? "corrected" : "created", at: at(one.since) ?? 0, by: whoIs(one, people, say), reason: before.find(({ why }) => why)?.why }, ...before.flatMap(revisions)]; };
   return {
     id: String(one.id), text: one.text, kind: "lesson", scope: { kind: is === "companion" ? "everywhere" : "project", label: name }, by, updatedAt: at(one.until ?? one.since), pinned: is === "companion" ? one.isOnPage : one.always, revisions: revisions(one), reason: one.why && (say.learn.by[one.why] ?? one.why), trust: one.by === PERSON ? "stated" : "observed",
     status: one.until === undefined ? "active" : one.replacedBy === undefined ? "withdrawn" : "superseded",

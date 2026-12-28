@@ -4,13 +4,14 @@ import { ActivityBar, Conversation, ConversationEmpty, ConversationFind, Convers
 import { Button, Callout, IconButton, useToast } from "@daoris/ui/foundation";
 import { ConfirmDialog, useWorkspace } from "@daoris/ui/navigation";
 import { outputOfCall, OutputTasks, useOutputs } from "@daoris/ui/outputs";
-import { PromptChip, RecipientPicker, type PromptDraft, type PromptEditorHandle, type QueuedPrompt } from "@daoris/ui/prompt";
+import { ComposerNotice, PromptChip, RecipientPicker, type PromptDraft, type PromptEditorHandle, type QueuedPrompt } from "@daoris/ui/prompt";
 import { goOnFrom, hasUnsent, useUnsent } from "../core/before.ts";
 import { beginAnew, branch, callable, calling, commandsFor, filesFor, filesIn, goOn, isUnread, keptFrom, letAnswer, mark, optionsOf, pickedIn, remove, rename, roomDraft, setDraft, setPlace, speak, tellTalk, titleOf, useDesk, waitsIn } from "../core/desk.ts";
 import { treeOf } from "../core/copies.ts";
 import { dropFiles, giveFiles } from "../core/files.ts";
 import { keep, kept, useKept } from "../core/kept.ts";
 import { usePeople } from "../core/people.ts";
+import { phoneOf } from "../core/phones.ts";
 import { fillingOf, paceOf, runsOf, type Runs } from "../core/running.ts";
 import { stepsIn } from "../core/steps.ts";
 import { act, bridge, readCommands, readRun, useStore, type Choice, type Room, type Seat } from "../core/store.ts";
@@ -39,6 +40,8 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
   const waiting = useStore(state => state.waiting), project = useStore(state => state.projects.find(one => one.id === room.project)), isRead = useStore(state => room.group ? !!state.lines[id] : !!state.sessions[id]), everybody = useStore(state => state.settings?.permissions), companions = useStore(state => state.companions);
   const [drafts] = useKept("drafts"), draftId = roomDraft(id), draft = drafts[draftId], editor = useRef<PromptEditorHandle>(null), finding = useConversationFind(flow);
   const [places] = useState(() => new Map<string, ReadingPlace>(Object.entries(kept("places")))), folds = useReadingPlace(flow, id, { ready: isRead, skip: !!entry, places, onRest: (at, id) => setPlace(id, at) });
+  // Begun on the phone. What is written here stays here.
+  const phone = phoneOf(room, companions), [isTold, putAway] = useKept("staysHere");
   const working = room.seats.filter(({ since }) => since !== undefined),   // A turn that was cut off says itself that it can go on, and other words are as good.
     [first, ...later] = waitsIn(room, waiting).filter(({ cut }) => !cut);
 
@@ -80,7 +83,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
   const tree = useStore(state => treeOf(room, state, project)), files = useMemo(() => filesIn(project, say, tree), [project, tree, say]);
   const sources = useMemo(() => [...room.group ? callable(recipients, say) : [], ...filesFor(files, room.seats.some(({ companion }) => companion !== undefined), say), ...session ? commandsFor(commands, run, alone?.maker, say) : []], [room.group, recipients, files, room.seats, commands, run, alone?.maker, session, say]);
   /** What the person said here, the last first, to be said again or put otherwise. */
-  const history = useMemo(() => ({ records: entries.flatMap(entry => entry.kind === "message" && entry.message.from.kind === "person" && entry.message.text.trim() ? { id: entry.id, draft: entry.message.text, ...entry.at !== undefined && { at: entry.at } } : []).toReversed().slice(0, 100) }), [entries]);
+  const history = useMemo(() => ({ records: entries.flatMap(entry => entry.kind === "message" && entry.message.from.id === people.me.id && entry.message.text.trim() ? { id: entry.id, draft: entry.message.text, ...entry.at !== undefined && { at: entry.at } } : []).toReversed().slice(0, 100) }), [entries]);
   /** What one runs on until its turn is over, where something else was chosen in the middle of it. */
   const [was, note] = useState<{ since: number; runs: Runs }>(), still = alone && was?.since === alone.since ? was?.runs : next && alone ? runsOf(alone, undefined, everybody, run) : undefined;
   /** Another maker's agent takes over with the next words. Whatever else is chosen holds from the next turn. */
@@ -140,10 +143,10 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
         <OutputTasks />
         {!first && working.map(seat => !seat.waits && <AtWork key={seat.id} seat={seat} folder={room.folder || seat.folder} />)}
         {!first && alone && next?.maker && <Next room={id} seat={alone} maker={next.maker} />}
-        {isOver ? <Callout icon="archive" title={room.isGone ? say.copies.gone : say.before.readOnly} actions={<Button size="sm" variant="outline" onClick={() => { goOnFrom(room, unsent); go({ to: "start" }); }}>{say.before.goOn}</Button>}>{hasUnsent(room, unsent) ? say.before.withWords : undefined}</Callout> : <Box key={id} draftId={draftId} editorRef={editor} placeholder={say.talk.placeholder} run={runs} still={still} now={alone?.maker} choice={next ?? alone} who={alone?.name} filling={filling}
+        {isOver ? <Callout icon="archive" title={room.isGone ? say.copies.gone : say.before.readOnly} actions={<Button size="sm" variant="outline" onClick={() => { goOnFrom(room, unsent); go({ to: "start" }); }}>{say.before.goOn}</Button>}>{hasUnsent(room, unsent) ? say.before.withWords : undefined}</Callout> : <Box key={id} draftId={draftId} editorRef={editor} placeholder={phone ? say.phone.onlyHere : say.talk.placeholder} run={runs} still={still} now={alone?.maker} choice={next ?? alone} who={alone?.name} filling={filling}
           onRun={choice => { void runOn(choice).catch(failed); }}
           activity={working.length ? "running" : "idle"} send={{ ways: ["queue", "steer"] }} onStop={() => stop(room)}
-          notice={!first && (working.some(({ waits }) => waits) ? working.map(seat => seat.waits && <Held key={seat.id} seat={seat} waits={seat.waits} />) : <Near seats={room.seats} />)}
+          notice={!first && (working.some(({ waits }) => waits) ? working.map(seat => seat.waits && <Held key={seat.id} seat={seat} waits={seat.waits} />) : phone && !isTold ? <ComposerNotice icon="phone" description={say.phone.hereNote} onDismiss={() => putAway(true)}>{say.phone.here(say.phone.apps[phone])}</ComposerNotice> : <Near seats={room.seats} />)}
           queue={queue && { items: queue, paused: queued!.some(({ queuePaused }) => queuePaused), onPausedChange: paused => { if (!paused) act("queuedMessagesResume", id).catch(failed); }, onReorder: ids => { reorder(ids).catch(failed); }, onEdit: takeBack, onRemove: messageId => act("queuedMessageDelete", id, { messageId }), onSendNow: messageId => act("queuedMessageSend", id, { messageId }) }}
           request={first && <WaitingCard key={first.id} wait={first} more={later.length} drafted={!!draft} overComposer />} requestKey={first?.id}
           sources={sources} history={history} ghost={hint && !draft?.length && isIdle ? hint : undefined} onCompact={run?.conversationCommands?.includes("compact") ? async () => { await tellTalk(id, "compact"); } : undefined}
@@ -153,13 +156,13 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
           onSend={send} />}
       </>}>
       <ConversationFlow key={id} ref={flow} entries={entries} loading={!isRead} folds={folds} together={room.seats.length > 1} unreadFrom={unreadFrom} content={content}
-        onOpenTarget={(target, call) => show(call, target)} onOpenChange={(path, call) => show(call, path)} onOpenAttachment={({ id }) => void bridge.open(id)} {...!isOver && { onQuote: quoteIn }} {...session && { onResend: again, onContinue: turn => goOn(session, turn.replace(/^turn-/, ""), say) }} menu={({ id: item, from, text, state, attachments }) => [
+        onOpenTarget={(target, call) => show(call, target)} onOpenChange={(path, call) => show(call, path)} onOpenAttachment={({ id }) => void bridge.open(id)} {...!isOver && { onQuote: quoteIn }} {...session && { onResend: again, onContinue: turn => goOn(session, turn.replace(/^turn-/, ""), say) }} menu={({ id: item, from, text, state, attachments, via }) => [
           !!room.group && recipients.some(({ who }) => who.id === from.id) && { id: "reply", label: say.box.reply, icon: "chat", onSelect: () => { editor.current?.insert(calling(recipients.find(({ who }) => who.id === from.id)!)); editor.current?.focus("end"); } },
           // An answer that is whole can be gone on from elsewhere.
           from.kind !== "person" && !!session && run?.forkSupport !== "unsupported" && state !== "streaming" && { id: "branch", label: words.message.branch, icon: "branch", disabled: !isIdle, onSelect: () => void branch(room, item, say).then(room => go({ to: "room", room }), failed) },
           learners.length > 0 && state !== "streaming" && { id: "learn", label: say.learn.menu, icon: "bulb", onSelect: () => teach({ whose: learners, quote: text }) },
-          // Orca goes back in a conversation with one of them. In a room each has their own.
-          from.kind === "person" && !!alone && !isOver && { id: "back", label: say.back.menu, icon: "undo", disabled: working.length > 0, onSelect: () => goBack({ item, text, files: attachments?.map(({ id }) => id) ?? [] }) },
+          // Orca goes back in a conversation with one of them. In a room each has their own, and what was written on a phone stays there as well.
+          from.kind === "person" && !via && !!alone && !isOver && { id: "back", label: say.back.menu, icon: "undo", disabled: working.length > 0, onSelect: () => goBack({ item, text, files: attachments?.map(({ id }) => id) ?? [] }) },
         ]}
         onHandoff={handoff => { const row = rowsHere.find(({ itemId }) => itemId === handoff)?.body, helper = row?.kind === "agent-start" && helpers.find(({ id }) => id === row.dispatchId); if (helper && helper.session) go({ to: "room", room: helper.session }); }}
         empty={<ConversationEmpty title={say.talk.empty} />}>

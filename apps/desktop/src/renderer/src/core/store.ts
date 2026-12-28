@@ -2,7 +2,7 @@
 // with an agent alone, with a companion or with several in a room: see roomsOf.
 import { useSyncExternalStore } from "react";
 import type { Actions, Bridge, HostState, Notices, Params, Result } from "../../../bridge.ts";
-import type { Automation, AutomationRun, Beside, BotItem, BotWorker, ConversationEvent, ConversationStatus, HistoryPage, Item, LimitWait, Queued, Room as Group, RoomMessage, SessionOptions, SharedTool, SlashCommand, StatusEvent, Submission, Suggestion } from "@daoris/refs/orca";
+import type { Automation, AutomationRun, Beside, BotItem, BotWorker, ConversationEvent, ConversationStatus, HistoryPage, Item, LarkStands, LimitWait, PhoneAnswer, PhoneApp, Queued, Room as Group, RoomMessage, SessionOptions, SharedTool, SlashCommand, StatusEvent, Submission, Suggestion, TelegramStands } from "@daoris/refs/orca";
 import { previewText } from "@daoris/documents";
 import { saidThere } from "./calls.ts";
 import type { Coming } from "./files.ts";
@@ -108,9 +108,11 @@ export interface State {
   looks?: Readonly<Record<string, boolean>>;
   /** The files on their way into a draft. */
   coming: Readonly<Record<string, readonly Coming[]>>;
+  /** How each of the companions' applications of Telegram's and Feishu's stands, and which of the two could not say. */
+  phones: { telegram: readonly TelegramStands[]; lark: readonly LarkStands[]; unread: readonly PhoneApp[] };
 }
 
-let state: State = { host: { phase: "starting" }, companions: [], projects: [], makers: [], accounts: [], statuses: {}, groups: [], items: [], hasOlderItems: false, helpers: [], cuts: [], ideas: [], looked: {}, tools: [], rooms: [], waiting: [], times: [], ran: {}, lines: {}, sessions: {}, turns: {}, besides: {}, queues: {}, runs: {}, commands: {}, hints: {}, sent: {}, spent: {}, models: {}, coming: {} };
+let state: State = { host: { phase: "starting" }, companions: [], projects: [], makers: [], accounts: [], statuses: {}, groups: [], items: [], hasOlderItems: false, helpers: [], cuts: [], ideas: [], looked: {}, tools: [], rooms: [], waiting: [], times: [], ran: {}, lines: {}, sessions: {}, turns: {}, besides: {}, queues: {}, runs: {}, commands: {}, hints: {}, sent: {}, spent: {}, models: {}, coming: {}, phones: { telegram: [], lark: [], unread: [] } };
 const readers = new Set<() => void>();
 /** An agent that writes is told of many times a second. The page is drawn once for all that came meanwhile, so that something else gets its turn too. */
 const soon = 16;
@@ -227,7 +229,20 @@ function waitingOf({ rooms, sessions, waiting, items, cuts, companions }: State)
   return next.length === waiting.length && next.every((one, at) => one === waiting[at]) ? waiting : next;
 }
 
-export const readCompanions = async () => { set({ companions: await call("companion.list") }); await Promise.all([readItems(), readHelpers()]); };
+export const readCompanions = async () => { set({ companions: await call("companion.list") }); await Promise.all([readItems(), readHelpers(), readPhones()]); };
+/** How they stand on the person's phone. Orca loads nothing of the two, and asks nobody, before one of them is connected. */
+async function readPhones() {
+  const unread: PhoneApp[] = [];
+  const read = async <T>(app: PhoneApp, none: T): Promise<T> => {
+    if (!state.companions.some(one => one[app].length)) return none;
+    const answer = await orca<PhoneAnswer<T>>(`bots.${app}.state`).catch(() => undefined);
+    if (answer?.ok) return answer.value;
+    unread.push(app);
+    return none;
+  };
+  const [{ bots: telegram }, { apps: lark }] = await Promise.all([read("telegram", { bots: [] as TelegramStands[] }), read("lark", { apps: [] as LarkStands[] })]), phones = { telegram, lark, unread };
+  if (JSON.stringify(phones) !== JSON.stringify(state.phones)) set({ phones });
+}
 /** How one of them stands, by the conversation they are at work in. */
 export function helperStands({ session, came }: Helper, statuses: State["statuses"]) {
   const status = session ? statuses[session]?.status : undefined;
@@ -443,6 +458,9 @@ async function readOlder(sessionId: string, epoch: string) {
   }
 }
 
+/** The conversations with whoever is on the phone that were looked at once more as they began to work, and as they were done. That one was begun on the phone
+ *  is written down in between, and Orca tells nobody of it. */
+const placed = new Set<string>();
 function hearStatus(event: StatusEvent) {
   if (event.type === "end" || event.type === "failed") return;
   // A snapshot is what there is to add, and not all there is: one comes with nothing but the names that were found meanwhile.
@@ -454,7 +472,7 @@ function hearStatus(event: StatusEvent) {
   for (const { sessionId, conversationName } of names) { const one = statuses[sessionId]; if (one) statuses[sessionId] = { ...one, conversationName: conversationName ?? undefined }; }
   set({ statuses, isListed: true });
   // One that a companion has begun meanwhile, by themselves or with somebody.
-  if (news.some(({ sessionId, workspaceId }) => { const one = state.companions.find(({ workspace }) => workspace === workspaceId); return one && !one.chats.includes(sessionId); })) void readCompanions();
+  if (news.filter(({ sessionId, workspaceId, status }) => { const one = state.companions.find(({ workspace }) => workspace === workspaceId); return one && (!one.chats.includes(sessionId) || status !== null && !one.phoneChats[sessionId] && (one.telegram.length > 0 || one.lark.length > 0) && !placed.has(`${sessionId} ${status}`) && placed.add(`${sessionId} ${status}`)); }).length) void readCompanions();
   if (state.cuts.some(({ sessionId }) => sessionIds.includes(sessionId) || news.some(one => one.sessionId === sessionId))) void readCuts();
   followAll();
   for (const hear of others) for (const status of event.type === "status" ? news : []) hear(status);

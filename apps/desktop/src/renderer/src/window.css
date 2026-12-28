@@ -60,6 +60,12 @@ html, body, #root { height: 100%; overflow: hidden; }
 .halves > * { flex: 1; min-width: 0; }
 .tool-line > :first-child { min-width: 0; }
 
+/* What is to be done on the phone, one after the other. Each has its button or its words to copy below it, and what is to be copied gives way where it is long. */
+.phone-steps { margin: 0; padding-inline-start: var(--du-space-5); list-style: decimal; }
+.phone-steps > li + li { margin-block-start: var(--du-space-4); }
+.phone-steps > li > * + * { margin-block-start: var(--du-space-2); }
+.phone-exactly > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* The files of the folder keep their distance from the edge as every list does. */
 .beside-tree { padding: var(--du-space-2); }
 .beside-none { padding: var(--du-space-4); }

@@ -1,15 +1,16 @@
-// What a stand-in does in ./talk.test.ts, ./rooms.test.ts and ./companions.test.ts, whichever maker's it is. It goes by the last line it is told, and
-// writes down all that it hears: RUN[a command], WRITE[a file: a text], HAND[somebody: what they are to do], ASK[a command], KEEP[what is
-// to be known in the project], SAY[an answer], SLOWLY. At night it says what is in STAND_IN_NIGHT, and with STAND_IN_AWAY its page is gone by then.
+// What a stand-in does in ./talk.test.ts, ./rooms.test.ts, ./companions.test.ts and ./phones.test.ts, whichever maker's it is. It goes by the last line it is
+// told, and writes down all that it hears: RUN[a command], WRITE[a file: a text], HAND[somebody: what they are to do], ASK[a command], KEEP[what is to be known in
+// the project], SAY[an answer], NOTE[what is new on its page], SLOWLY. At night it says what is in STAND_IN_NIGHT, and with STAND_IN_AWAY its page is gone by then.
 import { execFile } from 'node:child_process'
-import { appendFileSync, renameSync, writeFileSync } from 'node:fs'
+import { appendFileSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const did = (what) => appendFileSync(process.env.STAND_IN_LOG, `${JSON.stringify(what)}\n`)
 const run = (command) => new Promise((done) => execFile(command, { shell: true, windowsHide: true }, (error, out, err) => done(`${error ? `exit ${error.code} ` : ''}${out}${err}`)))
 
 /** `told` is what it was started with, where its maker takes that apart from the words, and `folders` those that it may look in beside its own. */
-export default async function act({ agent, heard, told, tools, folders, write, mayRun, tool }) {
+export default async function act({ agent, heard, told, tools, folders, write, edit, mayRun, tool }) {
   did({ agent, pid: process.pid, session: process.env.ORCA_AGENT_SESSION_ID, cwd: process.cwd(), heard, told, tools, folders })
   if (heard.startsWith('It is night')) {
     if (process.env.STAND_IN_AWAY) renameSync('MEMORY.md', 'MEMORY.away')
@@ -17,7 +18,7 @@ export default async function act({ agent, heard, told, tools, folders, write, m
   }
   // Around words from a phone Orca says who wrote them.
   const last = (/\[Orca: their message\]\n<{3,}\n([^]*?)\n>{3,}/.exec(heard)?.[1] ?? heard).split(/\r?\n/).filter((line) => line.trim()).at(-1) ?? '', order = (name) => new RegExp(`${name}\\[(.*?)\\]`).exec(last)?.[1]
-  const command = order('RUN'), file = order('WRITE'), handed = order('HAND'), asked = order('ASK'), kept = order('KEEP'), said = order('SAY')
+  const command = order('RUN'), file = order('WRITE'), handed = order('HAND'), asked = order('ASK'), kept = order('KEEP'), said = order('SAY'), noted = order('NOTE')
   if (command) {
     const out = await run(command)
     did({ agent, command, out })
@@ -30,6 +31,10 @@ export default async function act({ agent, heard, told, tools, folders, write, m
     const [name, text] = file.split(': ')
     writeFileSync(name, text)
     return write(`Wrote ${name}.`)
+  }
+  if (noted) {
+    const line = readFileSync('MEMORY.md', 'utf8').trimEnd().split(/\r?\n/).at(-1)
+    edit(resolve('MEMORY.md'), line, `${line}\n- 2026-12-28 ${noted}`)
   }
   if (last.includes('SLOWLY')) {
     write('I am at it.')

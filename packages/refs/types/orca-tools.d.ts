@@ -99,4 +99,11 @@ export declare function parseSchedule(schedule: string):
 export declare function nextAutomationOccurrenceAfter(schedule: string, from: number, after: number, timezone?: string): number
 
 export { normalizeProxyUrl } from './orca.js'
+/** Null for any other text. */
+export declare function connectorMessageShownText(text: string): string | null
+export declare function isValidTelegramBotToken(token: string): boolean
+export declare const LARK_CALLBACKS: readonly string[]
+export declare const LARK_TENANT_EVENTS: readonly string[]
+export declare function larkEndpoints(region: 'feishu' | 'lark'): { consoleUrl: string }
+export declare function larkPermissionsImportJson(): string
 export declare function modelName(agent: string, model: string): string

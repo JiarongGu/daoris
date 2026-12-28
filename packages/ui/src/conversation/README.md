@@ -59,7 +59,7 @@ export async function edit(message: string, text: string) {
 
 | `kind` | 内容 | 用到的回调 |
 | --- | --- | --- |
-| `message` | 消息，含附件、引用、版本和发送状态。`given` 表示这段话是从别处交给智能体的 | `onQuote` `onEdit` `onRetry` `onBranch` `onCancel` `onVersion` `onOpenAttachment` `onOpenLink` |
+| `message` | 消息，含附件、引用、版本和发送状态。`given` 表示这段话是从别处交给智能体的，`via` 写明不是在这里写的：谁在哪写的 | `onQuote` `onEdit` `onRetry` `onBranch` `onCancel` `onVersion` `onOpenAttachment` `onOpenLink` |
 | `reasoning` | 推理。`withheld` 时只说明不公开 | `onOpenLink` |
 | `work` | 一段工作里的几次工具调用 | `onStopCall` `onRetryCall` `onOpenTarget`，审阅改动用 `onOpenChange`，会带上是哪一次调用 |
 | `permission` | 做之前先问能不能做 | `onPermission` |

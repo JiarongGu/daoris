@@ -19,6 +19,7 @@ import { Copies } from "../parts/Copies.tsx";
 import { Fresh } from "../parts/Fresh.tsx";
 import { Habits, NightsFirst } from "../parts/Habits.tsx";
 import { Learned } from "../parts/Learned.tsx";
+import { Phone } from "../parts/Phone.tsx";
 import { FacePicker } from "../parts/Somebody.tsx";
 import { normalizeProxyUrl } from "@daoris/refs/orca-tools";
 import { Accounts } from "./Accounts.tsx";
@@ -69,7 +70,7 @@ export function settingsIn(say: Say): readonly { section: string; page: string; 
   const { settings: words, cast, box } = say, general = ([title, ...more]: string[]) => ({ section: "general", page: words.general, title: title!, more }), page = (section: string, title: string, ...more: string[]) => ({ section, page: title, title, more });
   return [
     ...[[words.language, "English", "简体中文"], [words.theme, words.light, words.dark], [words.density, words.comfortable, words.compact], [words.textSize, words.small, words.medium, words.large], [words.may, words.mayNote, ...modes.flatMap(id => cast.permissions[id]!)], [words.visuals, words.visualsNote], [words.arrange, ...arrangements.flatMap(id => words.arrangements[id]!)], [box.sendKey, ...Object.values(box.sendKeys)], [words.proxy, words.proxyNote], [words.awake], [words.stays, words.staysNote], [words.alerts, words.tellsNeeds, words.tellsDone]].map(general),
-    page("accounts", words.accounts, words.accountsNote), page("programs", say.programs.title, say.programs.note), page("usage", words.usage, words.usageNote), page("companions", words.companions, words.companionsNote), page("projects", words.projects, words.projectsNote, cast.rules, cast.memory), page("tools", say.tools.title, say.tools.note),
+    page("accounts", words.accounts, words.accountsNote), page("programs", say.programs.title, say.programs.note), page("usage", words.usage, words.usageNote), page("companions", words.companions, words.companionsNote, say.phone.title, ...Object.values(say.phone.apps)), page("projects", words.projects, words.projectsNote, cast.rules, cast.memory), page("tools", say.tools.title, say.tools.note),
   ];
 }
 
@@ -116,6 +117,7 @@ function CompanionForm({ was, done }: { was?: Companion | undefined; done: () =>
         <Switch side label={say.rests} description={say.restsHelp} checked={was.rests} onChange={on => letRest(was.id, on)} />
         <Switch side label={say.quiet} description={say.quietHelp} checked={was.isQuiet} onChange={on => setCompanion(was.id, { notifications: { needsPermission: !on, taskComplete: !on, couldNotFinish: !on } })} />
       </Stack>
+      <Phone of={was} />
       <Habits of={was} />
       <Listens whose={was.id} />
       <Learned whose={{ is: "companion", id: was.id, name: was.name }} />

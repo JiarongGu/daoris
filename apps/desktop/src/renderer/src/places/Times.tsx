@@ -10,7 +10,7 @@ import { inFolder, useDesk } from "../core/desk.ts";
 import { useUnsaid } from "../core/kept.ts";
 import { makerName, readyMakers, usePeople } from "../core/people.ts";
 import { call, now, orca, readTimes, useStore, type Project } from "../core/store.ts";
-import { agentKey, AS_IT_IS, checkRule, draftOf, isUnderWay, nextOf, outcomeOf, ruleOf, toldOf } from "../core/times.ts";
+import { agentKey, AS_IT_IS, checkRule, draftOf, isUnderWay, nextOf, outcomeOf, ruleOf, tellsOf, toldOf } from "../core/times.ts";
 import { useSay, type Say } from "../core/words.ts";
 import { useSignIn } from "../parts/Directory.tsx";
 
@@ -36,7 +36,7 @@ function Editing({ one, onDone }: { one: Automation | undefined; onDone: () => v
     await readTimes();
     onDone();
   };
-  return <ScheduleEditor value={begun} agents={by} places={places} overlaps={[]} kinds={one && (one.once ? one.once.by ? ["once"] : [] : ["daily", "interval", "monthly"])} check={(rule, zone) => checkRule(rule, zone, say)} onDraftChange={keep} onCancel={() => { keep(undefined); onDone(); }} onSave={save} />;
+  return <ScheduleEditor value={begun} agents={by} places={places} tells={who => tellsOf(companions.find(({ id }) => id === who), say)} overlaps={[]} kinds={one && (one.once ? one.once.by ? ["once"] : [] : ["daily", "interval", "monthly"])} check={(rule, zone) => checkRule(rule, zone, say)} onDraftChange={keep} onCancel={() => { keep(undefined); onDone(); }} onSave={save} />;
 }
 
 export function Times() {

@@ -21,6 +21,8 @@ export interface ConversationListItem extends ConversationSummary {
   background?: number;
   /** 从别处交到这里来的，写一句它的来处。还在做时跟在状态后面，做完以后是标题前的一个记号，停在上面能读到。 */
   origin?: string;
+  /** 那个记号画什么。不写就是一支折回来的箭头。 */
+  originIcon?: IconName;
   /** 归别处管的一条，例如别的项目托来的事：只能打开，不能改名、置顶、归档或挪动。 */
   fixed?: boolean;
 }

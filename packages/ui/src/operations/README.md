@@ -105,7 +105,7 @@ import "@daoris/ui/style.css";
 
 每件定时工作接下来的时刻写在 `ScheduleData.next`，由宿主算。`useRuleText()` 把规则说成一句话。
 
-- `overlap` 管“上次还没做完”，`missed` 管“到点时电脑关着”。
+- `overlap` 管“上次还没做完”，`missed` 管“到点时电脑关着”，`tell` 是做完告诉到哪儿：能选哪几处由宿主的 `tells(who)` 说，只有一处就不问。
 
 ## 从别的设备接着做
 

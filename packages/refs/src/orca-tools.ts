@@ -56,6 +56,12 @@ export { NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE, parseNativeChatVisualDirectiveLine,
 export { buildNativeChatVisualDocument, NATIVE_CHAT_VISUAL_FRAME_NAME_PREFIX, NATIVE_CHAT_VISUAL_PONG_TIMEOUT_MS, nativeChatVisualPingMessage, nativeChatVisualThemeMessage, newNativeChatVisualChannel, readNativeChatVisualFrameMessage, readNativeChatVisualPong } from '../../../refs/orca/src/shared/native-chat/visuals/native-chat-visual-shell'
 export { createNativeChatVisualHeightGovernor } from '../../../refs/orca/src/shared/native-chat/visuals/native-chat-visual-height-governor'
 export { createNativeChatVisualShownPages } from '../../../refs/orca/src/shared/native-chat/visuals/native-chat-visual-shown-pages'
+/** What was written on a phone, without what Orca puts around it for an agent. */
+export { connectorMessageShownText } from '../../../refs/orca/src/shared/connector-asker-prompt'
+/** Whether that can be a key of BotFather's. */
+export { isValidTelegramBotToken } from '../../../refs/orca/src/shared/connector-bot-telegram-contract'
+/** What an application of Feishu's that the person makes themselves has to be allowed, to be told of and to call back, and where that is set. */
+export { LARK_CALLBACKS, LARK_TENANT_EVENTS, larkEndpoints, larkPermissionsImportJson } from '../../../refs/orca/src/shared/connector-bot-lark-contract'
 /** The variables of a program as one line that a person writes, and back. */
 export { parseAgentDefaultEnvDraft, stringifyAgentDefaultEnvDraft } from '../../../refs/orca/src/renderer/src/components/agent/launch-settings/agent-default-env-draft'
 /** A model by the name people know it by, out of what its maker's program calls it. */

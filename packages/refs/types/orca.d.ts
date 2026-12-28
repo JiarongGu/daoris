@@ -447,7 +447,7 @@ export type Automation = {
   prompt: string
   agentId: string
   /** `runsIn` is where: each time in a conversation of its own, or in the one named by `chat`, or else in the one a bot and the person always have. */
-  bot?: { botId: string; runsIn: 'new' | 'chat'; chat?: { sessionId: string; title?: string }; resultsTo: 'chat' | 'none' }
+  bot?: { botId: string; runsIn: 'new' | 'chat'; chat?: { sessionId: string; title?: string }; /** `owner` is the person's phone. */ resultsTo: 'chat' | 'owner' | 'none' }
   workspaceId?: string | null
   /** Each time in a copy of its own, or in `workspaceId`, and there in the conversation from the time before where `reuseSession` is. */
   workspaceMode?: 'existing' | 'new_per_run'

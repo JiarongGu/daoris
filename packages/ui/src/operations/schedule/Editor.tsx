@@ -22,6 +22,8 @@ export interface ScheduleDraft {
   zone: string;
   who?: string;
   place?: string;
+  /** 做完把结果告诉到哪儿。 */
+  tell?: string;
   overlap?: Overlap;
   missed: Missed;
 }
@@ -117,6 +119,8 @@ export interface ScheduleEditorProps extends RootProps<HTMLFormElement> {
   value?: Partial<ScheduleDraft>;
   agents?: readonly Participant[];
   places?: readonly PlaceData[];
+  /** 由这一位来做时，结果能告诉到哪几处。只有一处的不问。 */
+  tells?: (who: string | undefined) => readonly { id: string; label: string }[];
   events?: readonly { id: string; label: string }[];
   /** 能选哪几种时间。不给就都能选。 */
   kinds?: readonly ScheduleKind[] | undefined;
@@ -138,7 +142,7 @@ export interface ScheduleEditorProps extends RootProps<HTMLFormElement> {
 
 const usual = ["Asia/Shanghai", "Asia/Tokyo", "Asia/Singapore", "Australia/Sydney", "Europe/London", "Europe/Berlin", "America/New_York", "America/Los_Angeles", "UTC"];
 
-export function ScheduleEditor({ value, agents = [], places = [], events, kinds, zones, check, overlaps = ["skip", "queue", "replace"], onSave, onCancel, onDirtyChange, onDraftChange, footer, className, style, ref }: ScheduleEditorProps) {
+export function ScheduleEditor({ value, agents = [], places = [], tells, events, kinds, zones, check, overlaps = ["skip", "queue", "replace"], onSave, onCancel, onDirtyChange, onDraftChange, footer, className, style, ref }: ScheduleEditorProps) {
   const { words, zone: here, locale } = useOperationsSettings(), w = words.schedule, act = useAct(), now = useClock(), form = useRef<HTMLFormElement>(null), id = useId();
   const outer = useMergedRef(form, ref);
   const [draft, setDraft] = useState<ScheduleDraft>(() => ({
@@ -151,7 +155,7 @@ export function ScheduleEditor({ value, agents = [], places = [], events, kinds,
     if (!dirty) { setDirty(true); onDirtyChange?.(true); }
   };
   const { rule, zone } = draft, { next = [], error: wrong, warning } = useMemo(() => check?.(rule, zone) ?? {}, [check, rule, zone]);
-  const all = [...new Set([...(zones ?? usual), here, zone])];
+  const all = [...new Set([...(zones ?? usual), here, zone])], told = tells?.(draft.who) ?? [];
   const send = (event: FormEvent) => {
     event.preventDefault();
     event.stopPropagation();
@@ -179,6 +183,7 @@ export function ScheduleEditor({ value, agents = [], places = [], events, kinds,
       <div className="du-operations-pair">
         {agents.length > 0 && <Field label={w.who}><Select value={draft.who ?? null} onSelect={(one) => set({ who: one.value })} options={agents.map((one) => ({ value: one.id, label: one.name, ...(one.model ? { description: one.model } : {}) }))} /></Field>}
         {places.length > 0 && <Field label={w.where}><Select value={draft.place ?? null} onSelect={(one) => set({ place: one.value })} options={places.map((one) => ({ value: one.id, label: one.name, ...(one.blocked ? { disabled: one.blocked } : {}) }))} /></Field>}
+        {told.length > 1 && <Field label={w.tell}><Select value={told.some((one) => one.id === draft.tell) ? draft.tell! : told[0]!.id} onSelect={(one) => set({ tell: one.value })} options={told.map((one) => ({ value: one.id, label: one.label }))} /></Field>}
         {overlaps.length > 0 && <Field label={w.overlap}><Select<Overlap> value={draft.overlap ?? overlaps[0]!} onSelect={(one) => set({ overlap: one.value })} options={overlaps.map((one) => ({ value: one, label: w.overlaps[one] }))} /></Field>}
         <Field label={w.missed}><Select<Missed> value={draft.missed} onSelect={(one) => set({ missed: one.value })} options={(["run-once", "skip"] as const).map((one) => ({ value: one, label: w.misses[one] }))} /></Field>
       </div>

@@ -186,7 +186,7 @@ async function turn(heard, its) {
     const tool = (name, input, server = 'daoris') => say.use({ server, name, input }, () => (signal.aborted ? 'dropped' : server === 'daoris' ? callTool(name, input) : 'looked up'))
     // A picture is a part of its own, which each maker names in its own way.
     const pictures = heard.filter((part) => /image/i.test(part.type)).length
-    const words = { agent, heard: text, told: report.told, pictures, model: report.model, effort: report.effort, mode: report.mode, folders: report.folders, leave: say.leave, plan: say.plan, look: say.look, piece: say.piece, whole: say.whole, tools: Object.keys(servers), usedUp: () => usedUpUntil() > Date.now(), write: say.write, mayRun: async (what) => (await say.ask({ command: what })) === 'allow', tool }
+    const words = { agent, heard: text, told: report.told, pictures, model: report.model, effort: report.effort, mode: report.mode, folders: report.folders, leave: say.leave, plan: say.plan, look: say.look, edit: say.edit, piece: say.piece, whole: say.whole, tools: Object.keys(servers), usedUp: () => usedUpUntil() > Date.now(), write: say.write, mayRun: async (what) => (await say.ask({ command: what })) === 'allow', tool }
     words.mayWrite = async (...what) => (await say.askToWrite(...what)) === 'allow'
     const isTooLong = tokensIn(say.all?.() ?? text) > holds()
     const { isStopped, isFull, usedUp, failed } = (await Promise.race([stopped, isTooLong ? delay(400, { isFull: true }) : script(words)])) ?? {}
@@ -699,6 +699,12 @@ function claudeStandIn() {
           if (after) setTimeout(() => (over_(task, 'completed', `${command} completed`), roster([]), answer([{ type: 'text', text: `<task-notification>${command} is over.` }], { kind: 'task-notification', runId: task.run_id })), after)
         },
         look: (file, text) => over(begin('Read', { file_path: file }), text),
+        /** Puts one text in a file in the place of another. */
+        edit(file, before, after) {
+          const id = begin('Edit', { file_path: file, old_string: before, new_string: after })
+          writeFileSync(file, readFileSync(file, 'utf8').replace(before, () => after))
+          over(id)
+        },
         /** The steps it means to take, each with how far it has got. */
         plan: (steps) => over(begin('TodoWrite', { todos: steps.map(([content, status]) => ({ content, status, activeForm: content })) })),
         askToWrite: async (file, text) => (await mayUse('Write', { file_path: file, content: text }, 'notice.txt')).behavior,

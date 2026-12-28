@@ -50,11 +50,10 @@ export function openCompanions({ memories, settings, orca }: { memories: Memorie
     }
   })
 
-  /** By conversation, the application it came from, and whether others are there. */
-  async function phoneChatsOf({ folderWorkspaceId, telegramBots, larkApps }: Bot): Promise<Record<string, { app: PhoneApp; isGroup: boolean }>> {
-    if (!telegramBots?.length && !larkApps?.length) return {}
-    const { folderWorkspace } = await orca().call('folderWorkspace.show', { folderWorkspaceId }), links = (folderWorkspace?.externalConversations ?? []) as { source: string; sessionId: string; externalId: string; place?: { kind: string } }[]
-    return Object.fromEntries(links.flatMap(({ source, sessionId, place }) => (source === 'telegram' || source === 'lark' ? [[sessionId, { app: source, isGroup: !!place && place.kind !== 'direct_message' }] as const] : [])))
+  /** The application each came from, by conversation. */
+  async function phoneChatsOf({ folderWorkspaceId }: Bot): Promise<Record<string, PhoneApp>> {
+    const { folderWorkspace } = await orca().call('folderWorkspace.show', { folderWorkspaceId }), links = (folderWorkspace?.externalConversations ?? []) as { source: string; sessionId: string }[]
+    return Object.fromEntries(links.flatMap(({ source, sessionId }) => (source === 'telegram' || source === 'lark' ? [[sessionId, source] as const] : [])))
   }
   const soulOf = (bot: Bot) => join(botHomeFolder(bot), 'SOUL.md')
   const named = (id: string): Bot => {

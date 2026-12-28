@@ -81,6 +81,8 @@ Orca（`stablyai/orca`，Electron 加 TypeScript，MIT）是一个管编程 agen
 - **bot 的模板和打包**：`src/shared/bots/create/bot-templates.ts`、`src/main/bots/create/bot-template-create.ts`、`src/shared/bots/sharing/bot-package.ts`、`src/renderer/src/components/bots/templates/BotTemplateDetail.tsx`。
 - **bot 的做事方式写在开头**：`src/main/bots/turns/bot-preamble.ts`。
 - **谁能找 bot、混着来的要求按谁算**：`src/shared/bots/access/bot-access-request.ts`、`src/main/bots/access/bot-access-host.ts`、`src/main/bots/access/bot-request-askers-of.ts`。
+- **从聊天软件找 bot**：说明在 `docs/connectors/`，两家在 `src/main/telegram/`、`src/main/lark/`，共用的在 `src/main/local-connectors/`、`src/main/external-conversations/`，窗口里一步步带人接的在 `src/renderer/src/components/bots/telegram/`、`lark/`。
+- **bot 记下的话是谁说的**：`src/shared/bots/turns/bot-memory-source.ts`、`src/main/bots/soul-memory/bot-turn-end-memory.ts`。
 - **编排：一轮活、任务、派发、来信、嵌套几层**：`src/main/runtime/orchestration/`、`src/cli/orchestration/`、`src/shared/orchestration/workers/nested-worker-depth.ts`。
 
 ## 设置和其余

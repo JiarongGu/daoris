@@ -9,6 +9,7 @@ import { wantOf, whole as inPlace } from "./calls.ts";
 import { keep, kept, type Marks } from "./kept.ts";
 import { branchName } from "./copies.ts";
 import { readyMakers, type People } from "./people.ts";
+import { phoneOf } from "./phones.ts";
 import { paceAs } from "./running.ts";
 import type { SlashCommand } from "@daoris/refs/orca";
 import { act, call, now, orca, readCompanions, readGroups, readProjects, readSettings, roomIn, type Choice, type Project, type Room, type Run, type Seat, type State, type Waiting } from "./store.ts";
@@ -88,9 +89,9 @@ function standsAt({ seats, last }: Room, asked: boolean) {
 
 /** A room as a line of the list. */
 export function itemOf(room: Room, { waiting, companions, times, ran }: Pick<State, "waiting" | "companions" | "times" | "ran">, marks: Readonly<Record<string, Marks>>, people: People, drafts: Readonly<Record<string, PromptDraft>>, say: Say): ConversationListItem {
-  const [asks] = waitsIn(room, waiting), draft = drafts[roomDraft(room.id)], { state, held } = standsAt(room, !!asks || room.seats.some(({ asks }) => asks)), { pinned = room.isAlways, archived } = marks[room.id] ?? {};
+  const [asks] = waitsIn(room, waiting), phone = phoneOf(room, companions), draft = drafts[roomDraft(room.id)], { state, held } = standsAt(room, !!asks || room.seats.some(({ asks }) => asks)), { pinned = room.isAlways, archived } = marks[room.id] ?? {};
   return {
-    ...room.helps !== undefined ? { origin: say.talk.sentBy(companions.find(({ id }) => id === room.helps)?.name ?? "") } : // One in which it is only told of was begun by somebody.
+    ...room.helps !== undefined ? { origin: say.talk.sentBy(companions.find(({ id }) => id === room.helps)?.name ?? "") } : phone ? { origin: say.phone.from(say.phone.apps[phone]), originIcon: "phone" } : // One in which it is only told of was begun by somebody.
       times.some(({ id, bot }) => bot?.runsIn !== "chat" && ran[id]?.some(({ chatSessionId }) => chatSessionId === room.id)) && { origin: say.talk.timed },
     id: room.id, title: titleOf(room), at: room.last?.at, project: room.project, pinned, archived,
     state, now: asks ? wantOf(asks, room.folder, say) : held ? heldUntil(held, say) : room.isBefore ? say.before.listed : undefined, preview: room.isBefore ? say.before.listed : room.last?.text, unread: isUnread(room, marks) ? 1 : 0, draft: !!draft, draftText: draft && draftText(draft), participants: room.seats.map(people.seat),

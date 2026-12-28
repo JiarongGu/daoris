@@ -79,6 +79,8 @@ export interface MessageData {
   error?: string;
   /** 只对某一位说时写明对谁说。 */
   to?: Participant;
+  /** 不是在这里写的：谁在哪写的，例如“小周 · Telegram”。人的话没有名字，别人写的也要靠它认。 */
+  via?: string;
   /** 从别处交到智能体手里的话：任务说明、另一处对话发来的消息、接手时的交代。它不是这里的人说的，也不是回答，所以单独画成一块。 */
   given?: Given;
   attachments?: Attachment[];

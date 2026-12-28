@@ -26,7 +26,7 @@ Orca 的后台整个打包进来，用它自己的 `backend/core-runtime.ts` 起
 | 账号 | `orcad/account-launch/orcad-account-services.ts` | Claude 和 Codex 的多账号、登录、切换、各自的目录、共用对话记录，按 Orca 自己不带窗口的那套来装。DeepSeek harness 只有 DeepSeek 自己的账号 | 在用 |
 | 登录 | `claude-accounts/sign-in/claude-pasted-code-login.ts`、`codex-accounts/service.ts` | 用它给没有屏幕的服务器准备的那条：登录在后台进行，网址和码交出来，由窗口显示。Windows 上它把这条关了，改开命令行窗口：Claude 的换个接法就能走，Codex 的只能[顶替一个文件](README.md#换掉它们的某个文件)。DeepSeek harness 没有 | 在用 |
 | 各家的程序：装、登录、更新 | `shared/agent-session/lifecycle/launch/agent-session-setup-commands.ts`、`agent-cli-update/`、`preflight/` | 装了哪几家，怎么装，怎么登，有没有新版（`preflight.installedAgents`、`agentCliUpdate.*`）。Windows 上的更新它多半只给一行命令，由人来跑。DeepSeek harness 没有 | 在用 |
-| 代理 | `shared/network/network-proxy.ts` | 设置里一个地址，它启动的程序和自己去问的都走。从哪里读这个设置，要替它接上（`setNetworkProxySettingsSource`），不然登录拿不到 | 在用 |
+| 代理 | `shared/network/network-proxy.ts` | 设置里一个地址，它启动的程序和自己去问的都走。从哪里读这个设置，要替它接上（`setNetworkProxySettingsSource`），不然登录拿不到；它自己去问网上时，没有窗口就只认环境变量，也要替它接上（`setMainHttpClient`）。飞书的长连接只认 http 的代理，socks 的不行 | 在用 |
 | 额度 | `rate-limits/service/rate-limit-service.ts` | 用账号去各家查还剩多少、什么时候恢复，正在用的约 15 分钟一次。它还会查别的十几家，道衍只开这两家。DeepSeek harness 没有 | 在用 |
 | 用完了换账号、等恢复 | `runtime/agent-session/installation/automatic-switch-host-adapters.ts`、`runtime/agent-session/installation/usage-limit-account-usage.ts` | 照人排的先后换，同一段对话接着做；都用完就等到恢复，后台重开也还在等。下一个是谁直接问它的 `providers/accounts/next-account-resolution.ts`，停用、拿掉和卡上写的都用这一个答案。DeepSeek harness 没有 | 在用 |
 | 用量统计 | `usage/host-usage-analytics.ts` | 从各家程序的对话文件里数令牌，照公开标价估费用，另起一个线程数。它读的是主目录，道衍打包时让它改读自己的，[见这里](README.md#换掉它们的某个文件)。DeepSeek harness 没有 | 在用 |
@@ -57,7 +57,7 @@ Orca 的后台整个打包进来，用它自己的 `backend/core-runtime.ts` 起
 | 搜文件 | `ripgrep/bundled-ripgrep-text-search.ts` | 输入框里打 `@` 就是它。要带上 `rg` 程序，打包时一起放好 | 在用 |
 | 看着文件变 | `filesystem/watcher-process/parcel-watcher-process.ts` | 会另起一个进程 | 能打包 |
 | 附件 | 随会话主机；存在 `native-chat/agent-session-attachments/` | 每份一个目录，agent 可以读，按对话清理 | 在用 |
-| 飞书、Telegram | `lark/lark-host-service.ts`、`telegram/telegram-host-service.ts` | 直接连对方。Orca 的 Slack、Linear、GitHub 要经过它自己的云，不用 | 能打包 |
+| 飞书、Telegram | `lark/lark-host-service.ts`、`telegram/telegram-host-service.ts` | 随后台一起来，接上第一个以前什么都不装载。直接连对方，窗口问 `bots.telegram.*`、`bots.lark.*`。主动说话用 `connector.postOwner`，定时的结果用 `resultsTo: 'owner'`。道衍改了几处：来处怎么标、话里提到 Orca 的地方、代理，加了把要人定的事发过去。测试用它自己的假服务器。Orca 的 Slack、Linear、GitHub 要经过它自己的云，不用。DeepSeek harness 没有 Telegram | 在用，没有接过真的账号 |
 | SSH、WSL | `ssh/connection/ssh-connection-manager.ts` | 远端要装它的服务端，等真要用时再定 | 能打包 |
 | 语音 | `speech/stt-service.ts` | 会下载模型，另起一个进程 | 能打包 |
 | 浏览器、电脑操作 | `orcad/browser-providers/orcad-browser-provider.ts`、`computer/computer-provider-lifecycle.ts` | 都要另起进程。DeepSeek harness 有好几种接法，都要 Cordis | 能打包 |
