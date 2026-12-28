@@ -383,7 +383,7 @@ test('a page that is too full gives up its oldest lines and none of the person\'
 }))
 
 test('somebody can have a file that was there before, under the names and numbers it has', async () => {
-  const theirs = fresh('elsewhere'), first = openMemory(theirs, { engine: 'old' })
+  const theirs = fresh('elsewhere'), first = openMemory(theirs, { engine: 'old', now: () => new Date('2026-12-20T20:00') })
   await first.remember({ taskKey: 'me', scope: 'app', content: 'Lives by the harbour', by: 'Lena' })
   await first.remember({ taskKey: 'me', scope: 'app', content: 'I will ask before I book', by: 'Mo' })
   await first.remember({ taskKey: 'other', scope: 'app', kind: 'feeling', content: 'Joy after running' })
