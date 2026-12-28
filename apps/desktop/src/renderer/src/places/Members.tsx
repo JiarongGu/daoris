@@ -1,7 +1,7 @@
 // The companions, what each is on now, and the way to speak to them: in the one conversation that is always there, in a new one, or in any there was.
 import { useEffect, useMemo, useState } from "react";
 import { SearchField } from "@daoris/ui/forms";
-import { Button, Empty, IconButton, Section, Stack, Text, useToast } from "@daoris/ui/foundation";
+import { Button, Empty, IconButton, Row, Stack, Text, useToast } from "@daoris/ui/foundation";
 import { List } from "@daoris/ui/navigation";
 import { CrewLine } from "@daoris/ui/operations";
 import { itemOf, startWith, titleOf, useDesk } from "../core/desk.ts";
@@ -42,5 +42,5 @@ export function Members() {
   };
   const add = (variant: "outline" | "solid") => <Button size="sm" variant={variant} icon="plus" onClick={() => go({ to: "settings", section: "companions", id: "new" })}>{say.people.addCompanion}</Button>;
   if (!companions.length) return <Empty art="chat" title={say.members.none} description={say.members.noneNote} actions={add("solid")} />;
-  return <Section title={say.members.companions} actions={add("outline")}><div>{companions.map(line)}</div></Section>;
+  return <Stack gap={4}><Row justify="end">{add("outline")}</Row><div>{companions.map(line)}</div></Stack>;
 }

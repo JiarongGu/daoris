@@ -55,7 +55,7 @@ export function Side({ list }: { list: RefObject<ConversationListHandle | null> 
         <SidebarItem icon="home" label={say.nav.home} current={here("home")} onSelect={() => go({ to: "home" })} />
         <SidebarItem icon="bell" label={say.nav.inbox} current={here("inbox")} meta={waiting.length ? <Text tone="warning" weight="medium">{waiting.length}</Text> : undefined} onSelect={() => go({ to: "inbox" })} />
         <SidebarItem icon="clock" label={say.nav.times} current={here("times")} onSelect={() => go({ to: "times" })} />
-        <SidebarItem icon="person" label={say.nav.members} current={here("members")} onSelect={() => go({ to: "members" })} />
+        <SidebarItem icon="heart" label={say.nav.members} current={here("members")} onSelect={() => go({ to: "members" })} />
       </ul>
     </Sidebar>
     <ConversationList ref={list} className="side-talks" loading={!isListed} items={items} current={at.to === "room" ? at.room : undefined} preview="active" showCreateButton={false}

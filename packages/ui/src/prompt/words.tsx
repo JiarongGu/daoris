@@ -67,7 +67,7 @@ export const zh = {
   run: { title: "运行设置", wanted: "你选的", ran: "实际用的", unreported: "未报告", differs: "与所选不同", same: "与所选一致", field: { model: "模型", effort: "推理强度", account: "账号", tier: "速度" } },
   permission: { title: "权限", current: (name: string) => `权限：${name}`, cycle: "切换权限", confirm: "确认切换", also: "另外允许", manage: "权限规则" },
   place: { title: "工作位置", folder: "文件夹", branch: "分支", where: "运行在", search: "搜索分支或输入新名字", searchFolder: "搜索文件夹", typeFolder: "搜索，或输入文件夹路径", useFolder: (path: string) => `使用 ${path}`, create: (name: string) => `新建分支“${name}”`, other: "选择文件夹…", none: "不关联文件夹" },
-  to: { title: "发给", all: "所有人", add: "添加收件人", remove: (name: string) => `不发给${name}`, search: "搜索成员", people: (n: number) => `${n} 位`,
+  to: { title: "发给", all: "所有人", add: "添加收件人", remove: (name: string) => `不发给${name}`, search: "搜索名字", people: (n: number) => `${n} 位`,
     also: (name: string) => `也请${name}一起`, leave: (name: string) => `${name}先不参加`, clear: "都不选", how: "点名字是只和这一位，点 ＋ 是几位一起", partOf: (name: string) => `${name}的角色`, parts: "各自的角色", noPart: "选择角色", noParts: "还没有可选的角色", searchPart: "搜索，或输入新的角色" },
   tools: { title: "添加内容与工具", on: "已开启", off: "已关闭", active: (n: number) => `已开启 ${n} 项` },
   queue: {
