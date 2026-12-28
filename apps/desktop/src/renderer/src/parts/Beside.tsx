@@ -88,7 +88,7 @@ export function Beside({ room }: { room: Room }) {
   // Once the side is closed nothing is open in it: the same thing can be opened again, and the side opens on the overview.
   useEffect(() => { if (files && !inspector.open) place("closed"); }, [files, inspector.open, place]);
   // A page has the side to itself, and its tabs have at their ends what this line has.
-  if (side === "pages" && !files) return <div className="beside"><Pages key={room.id} room={room} onStop={seat => { void stop(room, seat); }} onBack={() => show("overview")} onClose={close} /></div>;
+  if (side === "pages" && !files) return <div className="beside"><Pages key={room.id} room={room} onStop={stop} onBack={() => show("overview")} onClose={close} /></div>;
   return <div className="beside">
     <header><Segments size="sm" label={say.beside} value={files ? "files" : side} onChange={tab => { if (tab === "files") return place("side"); show(tab); if (!inspector.over) stay(true); place("closed"); }}
       options={[{ value: "overview", label: say.overview }, ...isWeb ? [{ value: "pages" as const, label: all.pages.title }] : [], { value: "files", label: say.files }, ...project?.kind === "git" ? [{ value: "changes" as const, label: say.changes }] : [], ...tree ? [{ value: "folder" as const, label: say.contents }] : []]} /><IconButton size="sm" icon="close" label={say.closeBeside} onClick={close} /></header>

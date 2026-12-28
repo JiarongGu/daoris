@@ -3,6 +3,14 @@ import { apart, read, type Said } from "@daoris/plugins";
 import { defineWords, useTable } from "@daoris/ui/foundation";
 
 const zh = {
+  site: {
+    unknown: "这一页", allow: "允许", block: "禁止", user: "用户名", password: "密码", cancelDownload: "取消下载",
+    allowSite: (origin: string, what: string) => `允许 ${origin} 使用${what}吗？道衍会记住你的选择。`,
+    permissions: { camera: "摄像头", microphone: "麦克风", location: "位置", notifications: "通知", clipboard: "剪贴板", midi: "MIDI 设备", "window-management": "窗口管理", "idle-detection": "空闲状态检测", "local-network": "本地网络" } as Record<string, string>,
+    signIn: (origin: string, retry: boolean) => retry ? `没有登录到 ${origin}，请再试一次。` : `登录到 ${origin}`,
+    external: (origin: string, app: string) => `${origin} 想打开“${app}”，允许吗？`, always: (origin: string) => `以后都允许 ${origin} 打开`,
+    cookies: (source: string, sites: string, more: number) => `从${source}导入 ${sites}${more ? ` 等网站（另有 ${more} 个）` : ""} 的登录信息吗？`,
+  },
   name: "道衍", me: "你", undone: "没有做成", /** Something that is said in each language elsewhere. */ said: (said: Said) => read(said, "zh-CN"),
   nav: { start: "新对话", home: "首页", inbox: "待办", times: "定时", members: "成员", settings: "设置", search: "搜索", accounts: "账号", hideList: "收起侧栏", showList: "展开侧栏", unread: (n: number) => `${n} 段没看过`, needs: (n: number) => `${n} 件事等你`, lapsedOne: (maker: string) => `${maker} 要重新登录`, lapsed: (n: number) => `${n} 个账号要重新登录`, broken: (n: number) => `插件里有 ${n} 处要你看一下` },
   menu: { all: "菜单", file: "文件", edit: "编辑", view: "视图", help: "帮助", folder: "打开项目文件夹…", undo: "撤销", redo: "重做", cut: "剪切", copy: "复制", paste: "粘贴", selectAll: "全选", back: "后退", forward: "前进", larger: "放大", smaller: "缩小", usual: "原来的大小", list: "显示侧栏", beside: "显示概览", keys: "快捷键", intro: "怎么用道衍" },
@@ -204,6 +212,14 @@ const zh = {
 };
 
 const en: typeof zh = {
+  site: {
+    unknown: "This page", allow: "Allow", block: "Block", user: "Username", password: "Password", cancelDownload: "Cancel download",
+    allowSite: (origin, what) => `Allow ${origin} to use ${what}? Daoris will remember your choice.`,
+    permissions: { camera: "camera", microphone: "microphone", location: "location", notifications: "notifications", clipboard: "clipboard", midi: "MIDI devices", "window-management": "window management", "idle-detection": "idle detection", "local-network": "local network" },
+    signIn: (origin, retry) => retry ? `Sign-in failed. Try signing in to ${origin} again.` : `Sign in to ${origin}`,
+    external: (origin, app) => `Allow ${origin} to open ${app}?`, always: origin => `Always allow ${origin} to open it`,
+    cookies: (source, sites, more) => `Import sign-ins for ${sites}${more ? ` and ${more} more sites` : ""} from ${source}?`,
+  },
   name: "Daoris", me: "You", undone: "That came to nothing", said: said => read(said, "en"),
   nav: { start: "New chat", home: "Home", inbox: "Inbox", times: "Schedule", members: "Members", settings: "Settings", search: "Search", accounts: "Accounts", hideList: "Hide the sidebar", showList: "Show the sidebar", unread: n => `${n} not seen`, needs: n => `${n} waiting for you`, lapsedOne: maker => `Sign in to ${maker} again`, lapsed: n => `${n} accounts to sign in to again`, broken: n => `${n} things to see to in the plugins` },
   menu: { all: "Menu", file: "File", edit: "Edit", view: "View", help: "Help", folder: "Open a project folder…", undo: "Undo", redo: "Redo", cut: "Cut", copy: "Copy", paste: "Paste", selectAll: "Select all", back: "Back", forward: "Forward", larger: "Larger", smaller: "Smaller", usual: "Usual size", list: "Show the sidebar", beside: "Show the overview", keys: "Keyboard shortcuts", intro: "How Daoris works" },

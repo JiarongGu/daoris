@@ -44,7 +44,7 @@ let leaving = false;
 let again = false;
 
 const tell = (channel: string, ...given: unknown[]) => { if (window && !window.isDestroyed()) window.webContents.send(channel, ...given); };
-const pages = holdPages({ window: () => window, kept, proxy: async () => (await host!.call("settings.read", {}) as { proxy: string }).proxy, changed: all => tell("pages.changed", all) });
+const pages = holdPages({ window: () => window, kept, proxy: async signal => (await host!.call("settings.read", {}, signal) as { proxy: string }).proxy, changed: all => tell("pages.changed", all) });
 /** Pages of the web are drawn here too. Whatever one of them might send is not from the window's own. */
 const isOurs = ({ sender }: { sender: WebContents }) => sender === window?.webContents;
 const hear: typeof ipcMain.on = (channel, act) => ipcMain.on(channel, (event, ...given) => { if (isOurs(event)) act(event, ...given); });
@@ -117,7 +117,11 @@ function startHost() {
   host = new Host({
     node: app.isPackaged ? join(beside, process.platform === "win32" ? "node.exe" : "node") : process.env.npm_node_execpath ?? "node",
     entry: join(beside, "main.js"), data,
-    onNotice: (name, params) => tell("host.notice", name, params),
+    onNotice: (name, params) => {
+      if (name === "pages.enable") pages.enable();
+      else if (name === "pages.cancel") pages.cancel((params as { id: string }).id);
+      else tell("host.notice", name, params);
+    },
     onState: state => tell("host.state", state),
     onAsked: async (name, params) => { if (name === "pages.run") return pages.run(params as PageAsked); if (name === "pages.forget") { await pages.forget(); return {}; } throw new Error(`no such thing: ${name}`); },
   });

@@ -32,6 +32,8 @@ export type Notices = {
   'accounts.event': { makers: Awaited<ReturnType<Accounts['list']>> }
   /** One of them stands in another way than it did, or was opened or closed. */
   'plugins.changed': Record<string, never>
+  'pages.enable': Record<string, never>
+  'pages.cancel': { id: string }
 }
 /** What the host asks of the window: it has the pages of the web that somebody here works in. */
 export type Asked = {

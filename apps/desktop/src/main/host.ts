@@ -27,9 +27,9 @@ export class Host {
 
   get state() { return this.#state; }
 
-  async call(name: string, params: object): Promise<unknown> {
+  async call(name: string, params: object, signal?: AbortSignal): Promise<unknown> {
     await this.#ready.promise;
-    return this.#line!.request(name, params);
+    return this.#line!.request(name, params, signal);
   }
 
   /** Another one, once the one before is gone. */

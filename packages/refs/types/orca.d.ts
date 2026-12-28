@@ -69,10 +69,10 @@ export declare function forgetKept(name: string): Promise<void>
 export type Use = { name: string; on: string; session: string | undefined }
 export declare function onUse(hear: (use: Use) => void): void
 /** What an agent wants done with a page of the web, by Orca's name for it, and what came of that. */
-export type PageAsked = { method: string; given: unknown[] }
+export type PageAsked = { method: string; given: unknown[]; session?: string; signal?: { at: number; nested: boolean }; id?: string }
 export type PageAnswer = { got: unknown } | { wrong: { code: string; message: string; data?: unknown } }
 /** Has all that go to whoever shows the pages. Before `startBackendCore`. */
-export declare function handPagesOn(pages: { run(asked: PageAsked, signal: AbortSignal | undefined): Promise<PageAnswer>; forget(): Promise<void> }): void
+export declare function handPagesOn(pages: { enable(): void; run(asked: PageAsked, signal: AbortSignal): Promise<PageAnswer>; forget(): Promise<void> }): void
 /** `chats` are the applications in one of which a companion has to be spoken to for that. Without them it is told to everybody. */
 export declare function setTelling(tells: () => readonly { text: string; chats?: readonly string[] | undefined }[]): void
 /** Who wrote to a bot from a phone, and where: `owner` is the person themself. `app` and `via` are there where an application or a bot of theirs did. */

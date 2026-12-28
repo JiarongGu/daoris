@@ -14,8 +14,12 @@ export { ElectronAppEnvironment } from '../../../refs/orca/src/main/host/electro
 export { browserManager } from '../../../refs/orca/src/main/browser/guest-lifecycle/manager/browser-manager'
 export { browserSessionRegistry } from '../../../refs/orca/src/main/browser/sessions/profiles/browser-session-registry'
 export { initializeBrowserSessionsForApp } from '../../../refs/orca/src/main/browser/sessions/browser-session-startup'
+export { retireDeletedBrowserSessionProfile } from '../../../refs/orca/src/main/browser/sessions/profiles/browser-session-profile-retirement'
+export { forgetBrowserProfileOwnedStores } from '../../../refs/orca/src/main/browser/sessions/profiles/browser-profile-owned-stores'
+export { pendingSnapshotRemovals } from '../../../refs/orca/src/main/browser/cookies/session-restore/browser-session-cookie-tracker'
+export { ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT } from '../../../refs/orca/src/main/window/electron-emitter-listener-budget'
 /** What a site is told it is seen with. Ours stands in for the second: see ../instead/page-user-agent.ts. */
-export { initializeBrowserIdentityModeStore } from '../../../refs/orca/src/main/browser/identity/mode/browser-identity-mode-store'
+export { initializeBrowserIdentityModeStore, isBrowserIdentityModeStoreInitialized } from '../../../refs/orca/src/main/browser/identity/mode/browser-identity-mode-store'
 export { initializeBrowserProcessUserAgent } from '../instead/page-user-agent'
 /** Opens and closes pages where Orca itself has no window. Ours has them in the window: see ../instead/page-in-view.ts. */
 export { OffscreenBrowserBackend } from '../../../refs/orca/src/main/browser/backends/offscreen-browser-backend'
@@ -30,10 +34,12 @@ export { LOCAL_CLI_RPC_CALLER } from '../../../refs/orca/src/main/runtime/rpc/ca
 export { BrowserHostLeaseRegistry } from '../../../refs/orca/src/main/runtime/browser-host/leases/browser-host-lease-registry'
 export { BrowserHostRequestRegistry } from '../../../refs/orca/src/main/runtime/browser-host/leases/browser-host-request-registry'
 export { RuntimeBrowserPageRegistry } from '../../../refs/orca/src/main/runtime/browser/client-pages/runtime-browser-page-registry'
-/** A page's own question to whoever is at it: `alert`, `confirm` and `prompt`. */
-export { answerBrowserJavaScriptDialog, getBrowserJavaScriptDialog, onBrowserJavaScriptDialogOpened } from '../../../refs/orca/src/main/browser/guest-lifecycle/prompts/browser-javascript-dialogs'
+/** The same questions and authentication handlers as in a desktop browser pane. */
+export { respondToBrowserPagePrompt } from '../../../refs/orca/src/main/browser/guest-lifecycle/prompts/browser-page-prompts'
+export { handleBrowserGuestLogin } from '../../../refs/orca/src/main/browser/guest-lifecycle/prompts/browser-http-auth-prompt'
+export { handleElectronProxyLogin } from '../../../refs/orca/src/main/network/electron-proxy-credentials'
 /** An address as somebody writes it. */
-export { normalizeBrowserNavigationUrl } from '../../../refs/orca/src/shared/browser/navigation/browser-url'
+export { isEligibleLocalCertificateHost, normalizeBrowserNavigationUrl } from '../../../refs/orca/src/shared/browser/navigation/browser-url'
 /** What was wrong, by Orca's name for it. */
 export { BrowserError } from '../../../refs/orca/src/main/browser/browser-error'
 /** Through which proxy a page is reached, and that another is to hold from now on. */

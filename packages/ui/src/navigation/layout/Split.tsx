@@ -122,7 +122,7 @@ export function Split({ orientation = "horizontal", defaultLayout, layout: held,
     if (phase === "cancel") { began.current = null; setLive(null); return; }
     const next = drag(start.sizes, specs, start.collapsed, line, delta);
     // A folded pane keeps the size it had, to come back to, and one that nobody has moved goes on with its own.
-    const named = { ...kept.sizes };
+    const named = { ...(held ?? own).sizes };
     specs.forEach((spec, at) => { if (!next.collapsed.includes(spec.id) && (spec.grow || next.sizes[at] !== start.sizes[at])) named[spec.room] = next.sizes[at]!; });
     const made: SplitLayout = { sizes: named, collapsed: next.collapsed };
     if (phase === "end") { began.current = null; setLive(null); keep(made); } else setLive(made);

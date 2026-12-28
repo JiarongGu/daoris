@@ -25,14 +25,24 @@ export interface Page {
   url: string; title: string; isLoading: boolean; canGoBack: boolean; canGoForward: boolean;
   /** An agent is at it, or was until a moment ago. */
   isAgentAt: boolean;
+  session?: string | undefined;
+  security?: "secure" | "insecure" | "local" | undefined;
   /** Why it could not be had. */
   failed?: string;
-  /** The page itself asks something, and waits. `answer` is what stands there to begin with. */
-  asks?: { kind: "alert" | "confirm" | "prompt"; from: string; text: string; answer: string };
+  questions?: readonly Question[];
+  downloads?: readonly Download[];
   /** Small windows that it has opened. */
   popups: readonly { id: string; url: string }[];
 }
-export type PageDoes = { is: "back" | "forward" | "reload" | "stop" | "close" } | { is: "go"; to: string } | { is: "answer"; yes: boolean; text?: string } | { is: "popup"; id: string };
+export type Question = { browserPageId: string; requestId: string } & (
+  | { kind: "javascript-dialog"; details: { type: "alert" | "confirm" | "prompt"; origin: string | null; message: string; defaultPromptText: string } }
+  | { kind: "site-permission"; details: { origin: string; permissions: string[] } }
+  | { kind: "http-auth"; details: { origin: string; retry: boolean } }
+  | { kind: "external-app"; details: { origin: string | null; appName: string | null; scheme: string; rememberSite: string | null } }
+  | { kind: "cookie-import"; details: { sourceLabel: string; sites: string[]; moreSiteCount?: number } }
+);
+export type Download = { browserPageId: string; downloadId: string; filename: string; receivedBytes?: number; totalBytes: number | null };
+export type PageDoes = { is: "back" | "forward" | "reload" | "stop" | "close" } | { is: "go"; to: string } | { is: "answer"; requestId: string; answer: unknown } | { is: "popup" | "cancelDownload"; id: string };
 /** Where in the page of the window, as that counts. */
 export interface Place { x: number; y: number; width: number; height: number }
 

@@ -3,6 +3,7 @@
 import { DATA, OUT, STATE } from './environment.ts'
 import { JsonRpcLineTransport } from '@daoris/refs/deepseek-harness'
 import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
 import type { Worker } from 'node:worker_threads'
 import type { PageAnswer } from '@daoris/refs/orca'
 import type { Asked, Notify } from './actions.ts'
@@ -102,7 +103,16 @@ async function main(): Promise<void> {
   })
   orca = await openOrca({
     data: DATA, state: STATE,
-    pages: { run: (asked, signal) => window.request('pages.run' satisfies keyof Asked, asked, signal) as Promise<PageAnswer>, forget: async () => void (await window.request('pages.forget' satisfies keyof Asked, {})) },
+    pages: {
+      enable: () => notify('pages.enable', {}),
+      async run(asked, signal) {
+        const id = randomUUID(), cancel = () => notify('pages.cancel', { id })
+        signal.addEventListener('abort', cancel, { once: true })
+        try { return await window.request('pages.run' satisfies keyof Asked, { ...asked, id }, signal) as PageAnswer }
+        finally { signal.removeEventListener('abort', cancel) }
+      },
+      forget: async () => void (await window.request('pages.forget' satisfies keyof Asked, {}))
+    },
     settle(store) {
       setNetworkProxySettingsSource(() => store.getSettings())
       // Without a window Orca asks the web itself as the environment has it, and not through the proxy the person set.

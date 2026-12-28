@@ -1,11 +1,30 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from "electron";
-import type { Bridge } from "../bridge.ts";
+import type { Bridge, Download, Page, Question } from "../bridge.ts";
 
 const follow = (channel: string, hear: (...given: any[]) => void) => {
   const heard = (_: IpcRendererEvent, ...given: unknown[]) => hear(...given);
   ipcRenderer.on(channel, heard);
   return () => { ipcRenderer.off(channel, heard); };
 };
+
+// Orca addresses these to the window even when the person is in another conversation.
+const questions = new Map<string, Question>(), downloads = new Map<string, Download>();
+let pages: readonly Page[] = [];
+const listeners = new Set<(pages: readonly Page[]) => void>();
+const list = () => pages.map(page => ({
+  ...page, questions: [...questions.values()].filter(one => one.browserPageId === page.id),
+  downloads: [...downloads.values()].filter(one => one.browserPageId === page.id),
+}));
+const changed = () => { for (const hear of listeners) hear(list()); };
+follow("pages.changed", all => { pages = all; changed(); });
+follow("browser:page-prompt-requested", (one: Question) => { questions.set(one.requestId, one); changed(); });
+follow("browser:page-prompt-closed", ({ requestId }) => { questions.delete(requestId); changed(); });
+follow("browser:download-requested", (one: Download) => { downloads.set(one.downloadId, one); changed(); });
+follow("browser:download-progress", progress => {
+  const was = downloads.get(progress.downloadId);
+  if (was) { Object.assign(was, progress); changed(); }
+});
+follow("browser:download-finished", ({ downloadId }) => { downloads.delete(downloadId); changed(); });
 
 const bridge: Bridge = {
   platform: process.platform,
@@ -29,10 +48,13 @@ const bridge: Bridge = {
     edit: what => ipcRenderer.send("window.edit", what),
   },
   pages: {
-    list: () => ipcRenderer.invoke("pages.list"),
-    onChanged: hear => follow("pages.changed", hear),
+    async list() { const before = pages, all = await ipcRenderer.invoke("pages.list"); if (pages === before) pages = all; return list(); },
+    onChanged(hear) { listeners.add(hear); return () => { listeners.delete(hear); }; },
     open: (workspace, to) => ipcRenderer.invoke("pages.open", workspace, to),
-    act: (page, does) => ipcRenderer.send("pages.act", page, does),
+    act(page, does) {
+      if (does.is === "answer" && questions.delete(does.requestId)) changed();
+      ipcRenderer.send("pages.act", page, does);
+    },
     show: (page, at) => ipcRenderer.send("pages.show", page, at),
     picture: page => ipcRenderer.invoke("pages.picture", page),
   },

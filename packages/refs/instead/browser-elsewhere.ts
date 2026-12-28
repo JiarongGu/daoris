@@ -4,32 +4,37 @@ import type * as theirs from '../../../refs/orca/src/main/orcad/browser-provider
 import { BrowserError } from '../../../refs/orca/src/main/browser/browser-error'
 import type { RuntimeBrowserCommands } from '../../../refs/orca/src/main/runtime/browser/commands/browser-commands'
 import { browserUnavailableError, setRuntimeBrowserCommandsFactory } from '../../../refs/orca/src/main/runtime/browser/installation/runtime-browser-commands-factory'
-import { isAwake } from '../src/asleep'
-import { PAGES, whoHasPages } from '../src/pages-elsewhere'
+import { getActiveRpcAgentSessionId } from '../../../refs/orca/src/main/runtime/rpc/callers/active-call'
+import { isAwake, untilAsleep } from '../src/asleep'
+import { PAGES, whoHasPages, type PageAsked } from '../src/pages-elsewhere'
 
 const isPlain = (one: unknown): one is Record<string, unknown> => typeof one === 'object' && one !== null && !Array.isArray(one)
-/** Whoever asks can lose interest. That is told by itself, and all else is data. */
-function signalIn(given: readonly unknown[]): AbortSignal | undefined {
-  for (const one of given) {
-    if (one instanceof AbortSignal) return one
-    if (isPlain(one) && one.signal instanceof AbortSignal) return one.signal
-  }
-  return undefined
-}
 
 export const startOrcadBrowserProvider: typeof theirs.startOrcadBrowserProvider = () => {
   const isThere = () => isAwake(PAGES) && whoHasPages() !== undefined
   setRuntimeBrowserCommandsFactory((orca) => new Proxy({} as RuntimeBrowserCommands, {
     has: (_, method) => typeof method === 'string' && method !== 'then',
     get: (_, method) => typeof method !== 'string' || method === 'then' ? undefined : async (...given: unknown[]) => {
-      if (!isThere()) throw browserUnavailableError()
+      const closing = untilAsleep(PAGES), pages = whoHasPages()
+      if (!closing || !pages) throw browserUnavailableError()
       // A page that somebody looks at from another computer is drawn over and over. Here the person has it before them.
       if (given.some((one) => typeof one === 'function')) throw new BrowserError('browser_screencast_unavailable', 'A page is only to be seen in the window here.')
-      const signal = signalIn(given), plain = given.flatMap((one) => (one instanceof AbortSignal ? [] : isPlain(one) ? [{ ...one, signal: undefined }] : [one]))
-      const [first] = plain
+      // JSON cannot carry a signal. Keep its exact place in Orca's argument list.
+      const asked: PageAsked = { method, given, session: getActiveRpcAgentSessionId() }
+      let signal = closing
+      for (const [at, one] of given.entries()) {
+        const stop = one instanceof AbortSignal ? one : isPlain(one) ? one.signal : undefined
+        if (!(stop instanceof AbortSignal)) continue
+        asked.signal = { at, nested: !(one instanceof AbortSignal) }
+        signal = AbortSignal.any([closing, stop])
+        given[at] = isPlain(one) && asked.signal.nested ? { ...one, signal: undefined } : null
+        break
+      }
+      const [first] = given
       // Only here is it known which workspace a folder is.
-      if (isPlain(first) && typeof first.worktree === 'string' && first.worktree && first.worktree !== 'all') first.worktree = `id:${(await orca.resolveBrowserWorkspace(first.worktree)).id}`
-      const answer = await whoHasPages()!.run({ method, given: plain }, signal)
+      if (isPlain(first) && typeof first.worktree === 'string' && first.worktree && first.worktree !== 'all') given[0] = { ...first, worktree: `id:${(await orca.resolveBrowserWorkspace(first.worktree)).id}` }
+      signal.throwIfAborted()
+      const answer = await pages.run(asked, signal)
       if ('wrong' in answer) throw new BrowserError(answer.wrong.code, answer.wrong.message, answer.wrong.data)
       return answer.got
     }

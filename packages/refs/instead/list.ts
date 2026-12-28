@@ -37,7 +37,22 @@ export const INSTEAD_IN_PAGES: readonly Instead[] = [
     theirs: 'src/main/browser/backends/offscreen-page-window-lifecycle.ts',
     ours: 'page-in-view.ts',
     why: 'without a window of its own Orca draws a page where nobody sees it, and here the person looks on and takes it over',
-    adds: ['setPageViews']
+    adds: ['setPageViews', 'pageViews']
+  },
+  {
+    theirs: 'src/main/browser/guest-lifecycle/prompts/browser-page-prompts.ts',
+    ours: 'page-questions.ts',
+    why: 'the pages and their popups have a window to ask, even though the offscreen backend has none'
+  },
+  {
+    theirs: 'src/main/browser/guest-lifecycle/manager/downloads/browser-page-downloads.ts',
+    ours: 'page-downloads.ts',
+    why: 'only a window receives progress for downloads'
+  },
+  {
+    theirs: 'src/main/browser/guest-lifecycle/page-activity/browser-agent-activity.ts',
+    ours: 'page-activity.ts',
+    why: 'the session behind a resolved page command is otherwise published only in an Orca pane'
   },
   {
     theirs: 'src/main/browser/agent-browser/helper-process/agent-browser-binary.ts',
@@ -112,7 +127,7 @@ export const INSTEAD: readonly Instead[] = [
   {
     theirs: 'src/cli/skills/bundled-skill-guides.ts',
     ours: 'item-guide.ts',
-    why: 'the guide to items, which a companion can look up, says that as well',
+    why: 'the guide to items says that as well, and the CLI must not direct a companion to a closed plugin',
     adds: ['mustFit'],
     tries: 'mustFit'
   },
@@ -190,6 +205,18 @@ export const INSTEAD: readonly Instead[] = [
     theirs: 'src/main/lark/lark-switch.ts',
     ours: 'lark-switch.ts',
     why: 'the same for Feishu and Lark'
+  },
+  {
+    theirs: 'node:fs',
+    ours: 'picture-folder.ts',
+    only: /\/cli-screenshot-temp-file\.ts$/,
+    why: 'a late CLI reply must not recreate a retired screenshot directory'
+  },
+  {
+    theirs: 'src/main/computer/sidecar-transport/computer-sidecar-launch.ts',
+    ours: 'computer-start.ts',
+    only: /\/computer-sidecar-process\.ts$/,
+    why: 'Orca can finish starting a sidecar after shutdown has already invalidated its queue'
   },
   {
     theirs: 'src/main/computer/sidecar-transport/computer-sidecar-process.ts',
