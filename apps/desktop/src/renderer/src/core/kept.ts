@@ -78,6 +78,10 @@ export function keep<Name extends keyof Kept>(name: Name, value: Kept[Name]) {
   for (const read of readers) read();
 }
 
+/** What is written in the box of a conversation, or put with it, is kept under this. */
+export const roomDraft = (room: string) => `room/${room}`;
+export const isWriting = (room: string) => !!kept("drafts")[roomDraft(room)] || !!kept("files")[roomDraft(room)]?.length;
+
 // Everything that was there before this is not new to the person.
 if (localStorage.getItem("daoris.since") === null) keep("since", first.since);
 // Before Orca kept the rooms, whom new work was with was by numbers that nothing has any more. Its words stay, and so do those of every room: see before.ts.

@@ -51,7 +51,12 @@ export function GoBack({ session, companion, item, onClose, onBegin, onBack }: P
   useEffect(() => choose(false), [session, item]);
   const goBack = async () => {
     const undo = onBegin();
-    await call("talk.rewind", { sessionId: session, itemId: item!, ...withFiles && seen !== undefined && { restoreFiles: true, seen } }).catch((why: Error) => { undo(); throw whyNot(why, all); });
+    await call("talk.rewind", { sessionId: session, itemId: item!, ...withFiles && seen !== undefined && { restoreFiles: true, seen } }).catch((why: Error) => {
+      const told = whyNot(why, all);
+      // Where it is not known that all is still there the words stay in the box: the host can have ended in the middle of it.
+      if (told.message !== say.whyNot.other) undo();
+      throw told;
+    });
     // The conversation can have gone back without them. Then that is asked about over the box.
     if (withFiles) await readHalves();
     onBack();

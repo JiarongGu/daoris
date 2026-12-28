@@ -5,8 +5,8 @@ import { ParticipantMark, ParticipantStack } from "@daoris/ui/conversation";
 import { Button, Heading, IconButton, Section, Text } from "@daoris/ui/foundation";
 import { List } from "@daoris/ui/navigation";
 import { PlacePicker, PromptChip, RecipientPicker, StarterPrompts, type PromptEditorHandle } from "@daoris/ui/prompt";
-import { addToDraft, baseName, begin, callable, filesFor, filesIn, isAtIt, isAway, isUnread, itemOf, mark, pickedIn, roomDraft, setDraft, startWith, useDesk, usualMaker, waitsIn } from "../core/desk.ts";
-import { useKept } from "../core/kept.ts";
+import { addToDraft, baseName, begin, callable, filesFor, filesIn, isAtIt, isAway, isUnread, itemOf, mark, pickedIn, setDraft, startWith, useDesk, usualMaker, waitsIn } from "../core/desk.ts";
+import { roomDraft, useKept } from "../core/kept.ts";
 import { usePeople } from "../core/people.ts";
 import { runsOf } from "../core/running.ts";
 import { homeOf, orca, readIdeas, useStore, type Idea, type Room } from "../core/store.ts";
@@ -58,7 +58,7 @@ function Greeting({ alone }: { alone: boolean }) {
 export function Home({ fresh }: { fresh: boolean }) {
   const say = useSay(), people = usePeople(), { start, go, openFolder } = useDesk(), { place = {} } = start, projects = useStore(state => state.projects), companions = useStore(state => state.companions), everybody = useStore(state => state.settings!.permissions), [marks] = useKept("marks"), rooms = useStore(state => state.rooms), waiting = useStore(state => state.waiting), hasIdeas = useStore(state => state.ideas.length > 0);
   const [drafts] = useKept("drafts"), draft = drafts.start ?? blank, editor = useRef<PromptEditorHandle>(null), [browsing, browse] = useState(false), whom = useWhom();
-  const { offers, ready, needs } = useSignIn(), shown = useMemo(() => rooms.filter(room => !room.helps && !isAway(room, marks) && room.last).sort((a, b) => b.last!.at - a.last!.at), [rooms, marks]);
+  const { offers, ready, needs } = useSignIn(), shown = useMemo(() => rooms.filter(room => !room.helps && !room.isTakenBack && !isAway(room, marks) && room.last).sort((a, b) => b.last!.at - a.last!.at), [rooms, marks]);
   const active = shown.filter(room => isAtIt(room) && !waitsIn(room, waiting).length), back = shown.filter(room => !active.includes(room) && !waitsIn(room, waiting).length);
   const alone = fresh || !shown.length && !waiting.length && !hasIdeas, focus = () => editor.current?.focus("end");
   // Signed in just now, one can go on to say what it is about.

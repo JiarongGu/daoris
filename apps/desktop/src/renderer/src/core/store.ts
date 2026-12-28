@@ -6,6 +6,7 @@ import type { Automation, AutomationRun, Beside, BotItem, BotWorker, Conversatio
 import { previewText } from "@daoris/documents";
 import { saidThere } from "./calls.ts";
 import type { Coming } from "./files.ts";
+import { isWriting } from "./kept.ts";
 import { isReached } from "./plugins.ts";
 import { joinHostModelListingWait, usesModelSpecificAcpEfforts, withoutNativeChatVisualDirectiveLines } from "@daoris/refs/orca-tools";
 
@@ -51,7 +52,7 @@ export interface Cut { sessionId: string; latestPrompt: string; recordedAt: numb
 /** One that went back without its files, as they were to go back too: Daoris was ended in the middle of it, or one of them was held by another program. */
 export type Half = Result<"talk.halves">["halves"][number];
 /** A conversation as a list shows it without opening it. `group` is there where several are in it. */
-export interface Room { /** Whose helper is at work in it: the conversation that sent it off, and who that was. */ helps?: { from: string; name: string; companion?: string | undefined } | undefined; /** Whom somebody here sent off who is not back yet. */ out?: readonly Helper[] | undefined; id: string; group?: Group | undefined; /** One of those its several have begun anew. `id` is its own then. */ thread?: string | undefined; /** From before Orca kept them. It can be read, and nobody goes on with it. */ isBefore?: true | undefined; /** The copy of a repository it was at work in is not there any more. It can be read, and nobody goes on with it. */ isGone?: true | undefined; /** The one that the person always has with a companion. */ isAlways?: true | undefined; name?: string | undefined; first?: string | undefined; folder: string; project?: string | undefined; seats: readonly Seat[]; last?: { at: number; text: string; failed?: boolean } | undefined }
+export interface Room { /** Whose helper is at work in it: the conversation that sent it off, and who that was. */ helps?: { from: string; name: string; companion?: string | undefined } | undefined; /** Whom somebody here sent off who is not back yet. */ out?: readonly Helper[] | undefined; id: string; group?: Group | undefined; /** One of those its several have begun anew. `id` is its own then. */ thread?: string | undefined; /** From before Orca kept them. It can be read, and nobody goes on with it. */ isBefore?: true | undefined; /** The copy of a repository it was at work in is not there any more. It can be read, and nobody goes on with it. */ isGone?: true | undefined; /** The one that the person always has with a companion. */ isAlways?: true | undefined; /** It went back to before its first words, and nothing came of it. */ isTakenBack?: true | undefined; name?: string | undefined; first?: string | undefined; folder: string; project?: string | undefined; seats: readonly Seat[]; last?: { at: number; text: string; failed?: boolean } | undefined }
 /** Something that waits for the person: an approval or a question, in the conversation of `seat`. With `of` it is on something a companion has under way,
  *  who need not be at work meanwhile. With `cut` it is whether that turn is to go on at all, and with `half` whether the files are to go back as well. */
 export interface Waiting { id: string; at: number; room: Room; seat: Seat; item: Item; of?: BotItem | undefined; cut?: Cut | undefined; half?: Half | undefined }
@@ -134,7 +135,7 @@ const soon = 16;
 let due = false;
 function set(change: Partial<State>) {
   state = { ...state, ...change };
-  if (change.statuses || change.groups || change.companions || change.projects || change.settings || change.helpers) state.rooms = roomsOf(state);
+  if (change.statuses || change.groups || change.companions || change.projects || change.settings || change.helpers || change.halves) state.rooms = roomsOf(state);
   if (change.sessions || change.items || change.cuts || change.halves || state.rooms !== roomsWere) { state.waiting = waitingOf(state); roomsWere = state.rooms; }
   if (change.items) wakeItems();
   if (due) return;
@@ -186,7 +187,7 @@ function same(id: string, of: readonly unknown[], make: () => Room): Room {
 /** Another agent asked something there, and has the answer: nothing of it is said to the person. What was handed on to somebody they tell the person of themselves. */
 const ASKED = /^─+ From: .{0,300}?\(question\) ─/;
 /** Those with several are Orca's rooms. Every other conversation has one in it: an agent of some maker's, or a companion wherever they are. */
-function roomsOf({ statuses, groups, companions, helpers, projects, home, copies = "?", makers, settings }: State): readonly Room[] {
+function roomsOf({ statuses, groups, companions, helpers, halves, projects, home, copies = "?", makers, settings }: State): readonly Room[] {
   const helping = new Map(helpers.flatMap(one => one.session ? [[one.session, one.from] as const] : [])), outOf = Map.groupBy(helpers.filter(one => isOut(one, statuses)), ({ from }) => from);
   const at = new Map(companions.map(one => [one.workspace, one])), known = new Map(companions.map(one => [one.id, one])), places = new Map([...projects, ...home ? [home] : []].flatMap(project => // What was begun before Orca had the projects is kept by its folder alone.
     project.workspaces.flatMap(place => [place.id, place.folder].map(key => [key, { project, place }] as const)))), about = (id: string) => { const its = settings?.about?.[id]?.project; return its === undefined ? undefined : projects.find(project => project.id === its); }, named = new Map(settings?.left?.rooms.flatMap(({ name, sessions }) => sessions.map(id => [id, name] as const)));
@@ -204,13 +205,16 @@ function roomsOf({ statuses, groups, companions, helpers, projects, home, copies
   const alone = Object.values(statuses).flatMap((status): Room[] => {
     // A helper can be at work in the home of whoever sent them off, and is not that one.
     const { sessionId, workspaceId } = status, from = helping.get(sessionId), sender = from === undefined ? undefined : statuses[from], whose = sender && at.get(sender.workspaceId), helps = from === undefined ? undefined : whose?.name ?? makers.find(({ agent }) => agent === sender?.agent)?.name ?? "", out = outOf.get(sessionId) ?? [], host = at.get(workspaceId), companion = helps === undefined ? host : undefined, where = places.get(workspaceId), its = companion && about(sessionId), isAlways = companion && sessionId === companion.chat || undefined;
-    // A companion's nights are conversations too, and nobody's to read. What nobody has spoken in yet is none, but for the one that is always there.
-    if (status.status === null && !isAlways || inRooms.has(sessionId) || helps === undefined && (companion ? !companion.chats.includes(sessionId) : workspaceId.startsWith("folder:"))) return [];
+    // What nobody has spoken in yet is none, but for the one that is always there. One that went back to before its first words has them in its box, and maybe
+    // files that did not come along.
+    const isTakenBack = status.status === null && !isAlways || undefined, isNone = isTakenBack && !roomsMade.has(sessionId) && !isWriting(sessionId) && !halves.some(half => half.sessionId === sessionId);
+    // A companion's nights are conversations too, and nobody's to read.
+    if (isNone || inRooms.has(sessionId) || helps === undefined && (companion ? !companion.chats.includes(sessionId) : workspaceId.startsWith("folder:"))) return [];
     const isBefore = !workspaceId.includes("::") && !workspaceId.startsWith("folder:") || undefined, [of, path = ""] = workspaceId.split("::"), isGone = !where && tidy(path).startsWith(`${tidy(copies)}/`) || undefined, mine = isGone && projects.find(({ id }) => id === of);
     return [same(sessionId, [status, companion, from, helps, whose?.id, host, where?.project, its, makers, named.get(sessionId), isGone, mine, ...out], () => ({
-      id: sessionId, helps: helps === undefined ? undefined : { from: from!, name: helps, companion: whose?.id }, out, isBefore, isGone, isAlways, name: isAlways ? companion!.name : isBefore && status.conversationNameSource !== "user" ? named.get(sessionId) || undefined : // So Orca calls what is done at its time.
+      id: sessionId, helps: helps === undefined ? undefined : { from: from!, name: helps, companion: whose?.id }, out, isBefore, isGone, isAlways, isTakenBack, name: isAlways ? companion!.name : isBefore && status.conversationNameSource !== "user" ? named.get(sessionId) || undefined : // So Orca calls what is done at its time.
         status.conversationName?.replace(/ run (\d+)$/, " #$1"), first: isBefore ? saidThere(status.latestPrompt) : status.latestPrompt, folder: its?.folder ?? host?.folder ?? where?.place.folder ?? workspaceId.replace(/^[^:]{2,}::/, ""),
-      project: its?.id ?? mine?.id ?? (where && where.project !== home ? where.project.id : undefined), seats: [seatOf(status, companion, makers)], last: status.status === null ? undefined : { at: status.updatedAt, text: ASKED.test(status.latestPrompt) ? "" : status.lastAssistantMessage ?? "", failed: status.turnOutcome === "failure" },
+      project: its?.id ?? mine?.id ?? (where && where.project !== home ? where.project.id : undefined), seats: [seatOf(status, companion, makers)], last: status.status === null && isAlways ? undefined : { at: status.updatedAt, text: ASKED.test(status.latestPrompt) ? "" : status.lastAssistantMessage ?? "", failed: status.turnOutcome === "failure" },
     }))];
   });
   return [...several, ...alone];

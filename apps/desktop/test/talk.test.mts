@@ -154,6 +154,27 @@ test("what is done with Orca's own command is told by what it is about, unless s
   for (const command of ["orca bot item list && git push", "orca-like bot item", "echo orca bot item"]) assert.equal(says(command), command);
 });
 
+test("a conversation that went back to before its first words is there as long as those are in its box or its files did not come along, and says which", async () => {
+  const { now, readHalves } = await load("store"), { keep } = await load("kept"), { wantOf } = await load("calls"), before = host.call, soon = () => new Promise(next => setTimeout(next, 0));
+  const is = async (...ids: string[]) => { notify("orca.told", { id: "status", event: { type: "status", session: { sessionId: "other", workspaceId: "photos::D:/photos", agent: "one", status: "idle", latestPrompt: "Hello.", updatedAt: 1 } } }); await soon(); assert.deepEqual(now().rooms.map(({ id }: { id: string }) => id).filter((id: string) => id !== "other").sort(), ids); };
+  let halves: object[] = [];
+  host.call = async name => name === "talk.halves" ? { halves } : {};
+  keep("drafts", { "room/written": ["Put them in order."] });
+  notify("orca.told", { id: "status", event: { type: "snapshot", sessions: ["written", "half", "nothing"].map(sessionId => ({ sessionId, workspaceId: "photos::D:/photos", agent: "one", status: null, latestPrompt: "", updatedAt: 1 })) } });
+  await is("written");
+  halves = [{ sessionId: "half", itemId: "a", at: 5 }];
+  await readHalves();
+  await is("half", "written");
+  assert.deepEqual(now().waiting.map((one: object) => wantOf(one, "", { back: { half: { want: "The files too?" } } })), ["The files too?"]);
+  halves = [];
+  await readHalves();
+  await is("half", "written");
+  assert.deepEqual(now().waiting, [], "it is not taken from under whoever is in it");
+  keep("drafts", {});
+  notify("orca.told", { id: "status", event: { type: "removed", sessionIds: ["written", "half", "nothing", "other"] } });
+  host.call = before;
+});
+
 test("a page that an agent drew stands where its answer has it, and the line that stands for it is not told as words, nor while it is being written", async () => {
   const { piecesOf } = await load("visuals"), line = "::orca-visual{file=\"sums.html\" title=\"Sums\"}", code = `\`\`\`\n${line}\n\`\`\`\nThat is all.`;
   const said = (text: string, isLive: boolean) => { const one = read([turn("a", 110, isLive ? "running" : "completed"), row("a", 120, words(text))], isLive ? { since: 110 } : {}).find(({ kind }) => kind === "message") as Extract<ConversationEntry, { kind: "message" }> | undefined; return [one?.message.text.trim(), one && piecesOf(one.id)] as const; };

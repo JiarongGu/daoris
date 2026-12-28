@@ -1,9 +1,9 @@
 // What this window had from before Orca kept the rooms: words the person had not sent, and words that nobody there had heard yet. Those rooms can only be
 // read now, so the words go into a new conversation.
 import { draftText, isBlank, type PromptDraft } from "@daoris/ui/prompt";
-import { addToDraft, roomDraft, setDraft, startWith } from "./desk.ts";
+import { addToDraft, setDraft, startWith } from "./desk.ts";
 import { dropFiles, giveFiles } from "./files.ts";
-import { keep, kept, useKept } from "./kept.ts";
+import { keep, kept, roomDraft, useKept } from "./kept.ts";
 import { useStore, type Room, type Settings } from "./store.ts";
 
 export type Left = NonNullable<Settings["left"]>;

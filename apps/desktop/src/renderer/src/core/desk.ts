@@ -6,7 +6,7 @@ import { draftText, isBlank, tokensIn, type PromptDraft, type PromptSource, type
 import { structuredAgentSessionSendBody } from "@daoris/refs/orca-tools";
 import { imageType } from "@daoris/documents";
 import { wantOf, whole as inPlace } from "./calls.ts";
-import { keep, kept, type Marks } from "./kept.ts";
+import { keep, kept, roomDraft, type Marks } from "./kept.ts";
 import { branchName } from "./copies.ts";
 import { readyMakers, type People } from "./people.ts";
 import { begunElsewhere } from "./plugins.ts";
@@ -49,7 +49,6 @@ export const DeskContext = createContext<Desk | null>(null);
 export const useDesk = () => use(DeskContext)!;
 
 export const baseName = (path: string) => path.replace(/[\\/]+$/, "").split(/[\\/]/).at(-1) || path;
-export const roomDraft = (room: string) => `room/${room}`;
 export const setDraft = (id: string, draft: PromptDraft) => {
   const { [id]: _, ...rest } = kept("drafts");
   keep("drafts", isBlank(draft) ? rest : { ...rest, [id]: draft });
