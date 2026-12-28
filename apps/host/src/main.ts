@@ -86,10 +86,12 @@ async function main(): Promise<void> {
   const { providerAccountOrder, ...before } = accountsBefore(DATA, STATE, settings.now.before)
   let orca: Orca, arranged: Arranged
   // Lyntai brings its file up to date as it is opened, and no earlier version can open it then.
-  await keepBefore(join(DATA, 'memory.db'))
-  const memories = openMemories(join(DATA, 'memory.db'), (owner) => settings.now.memories[owner.replace(/^companion\//, '')] ?? taskOf(settings.now.before, owner))
+  const copy = await keepBefore(join(DATA, 'memory.db')), shut = () => projects.shut()
+  // One that was put where another had been can be of an earlier version.
+  for (const { file } of Object.values(settings.now.memories)) await keepBefore(file, { isOurs: false }).then((copy) => copy && console.error(`${file} was of an earlier version, and is copied to ${copy} as it was`))
+  const memories = openMemories(join(DATA, 'memory.db'), { taskOf: (owner) => taskOf(settings.now.before, owner), placeOf: (owner) => settings.now.memories[owner.replace(/^companion\//, '')], shut })
   open.push(memories.close)
-  const projects = openProjects({ data: DATA, orca: () => orca, settings, memories }), companions = openCompanions({ memories, settings, orca: () => orca, workOf: projects.workOf }), tools = openTools((sessionId) => [...companions.toolsIn(sessionId), ...projects.toolsIn(sessionId)])
+  const projects = openProjects({ data: DATA, orca: () => orca, settings, memories }), companions = openCompanions({ memories, settings, orca: () => orca, workOf: projects.workOf, workAt: projects.workAt, shut }), tools = openTools((sessionId) => [...companions.toolsIn(sessionId), ...projects.toolsIn(sessionId)])
   open.push(tools.close)
   prepareAgents({
     ...places, orca: () => orca, projects, tools, begins: usage.begins,
@@ -145,7 +147,7 @@ async function main(): Promise<void> {
 
   const own = actionsOf({ orca, places, accounts, companions, projects, arranged, plugins, usage, settings, notify }), actions: Record<string, (params: any) => unknown> = own
   // What cannot be brought along now stays where it is, and is tried again at the next start.
-  await bringAlong({ data: DATA, settings, memories, companions, projects, actions: own, save: () => orca.store.flushPendingOrThrowAsync() }).catch((error) => console.error('not all of what was here before could be brought along', error))
+  await bringAlong({ data: DATA, copy, settings, memories, companions, projects, actions: own, save: () => orca.store.flushPendingOrThrowAsync() }).catch((error) => console.error('not all of what was here before could be brought along', error))
   window.onRequest(async (method, params) => {
     const action = actions[method]
     if (!action) throw new Error(`no such method: ${method}`)

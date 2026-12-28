@@ -9,9 +9,11 @@ const SMALL = /^[的了吗呢吧啊呀嘛哦是在我你他她它们这那有没
 const USUAL = new Set('直接 最后 以后 自己 告诉 东西 问题 然后 就是 如果 知道 觉得 需要 应该 一起 开始 继续 几句 几个 几条 这样 那样 一样 比较 非常 特别 一份 一段 一张 一条 一句 一遍 一半 一次 第一 第二 文件 内容 部分 方面 情况 办法 进度 接着 别人 大家 今天 明天 昨天 下周 这周 上次 下次 这次 每次 回来 出来 起来 下来 过来 写好 做好 弄好 改好 写成 写完 做完 改成 整理 处理 安排 准备 有不 不对 对的 的话 不清 清楚 简单 重新 一直 可能 不能 不要 不用 没有 还是 或者 以及 关于 根据 按照 通过 进行 其他 其它 别的 多少'.split(' '))
 /** The words of a text, and of writing without spaces every two characters that stand side by side, without those that say nothing. */
 function termsOf(text: string): Set<string> {
+  // Two letters say something where one of them is a number, such as A4, or both are large, such as HR.
+  const short = [...text.matchAll(/(?<![\p{Script=Latin}\d'-])(?:[A-Za-z]\d|\d[A-Za-z]|[A-Z]{2})(?![\p{Script=Latin}\d'-])/gu)].flatMap(([word]) => (/^(OK|AM|PM|NO)$/.test(word) ? [] : word.toLowerCase()))
   const words = [...text.toLowerCase().matchAll(/[\p{Script=Latin}\p{M}\d][\p{Script=Latin}\p{M}\d'-]{2,}|\d{2}/gu)].map(([word]) => word.replace(/'s$/, '')).filter((word) => !PLAIN.has(word)).map((word) => (/^[a-z]{4,}s$/.test(word) ? word.slice(0, -1) : word))
   const pairs = [...text.matchAll(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]{2,}/gu)].flatMap(([run]) => Array.from({ length: run.length - 1 }, (_, at) => run.slice(at, at + 2))).filter((pair) => !SMALL.test(pair) && !USUAL.has(pair) && !/[一二三四五六七八九十]月|月[初中底份]/.test(pair))
-  return new Set([...words, ...pairs])
+  return new Set([...words, ...short, ...pairs])
 }
 const shared = (one: ReadonlySet<string>, other: ReadonlySet<string>) => [...one].filter((term) => other.has(term))
 

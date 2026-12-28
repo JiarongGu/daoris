@@ -13,10 +13,10 @@ export * from '../../../refs/orca/src/main/bots/soul-memory/bot-memory-tidy-up-r
 /** Whose agent answers, with which model. */
 export type Doer = { agent: string; model?: string | undefined; effort?: string | undefined }
 export type Question = { question: string; by?: Doer | undefined }
-/** By the first question of it, a night that is under way: `next` takes an answer, and gives what is asked after that. */
-type Asking = { by?: Doer | undefined; next(reply: string): Promise<Question | undefined> }
+/** A night that is under way, by the home it is of: two can be asked the very same. `next` takes an answer, and gives what is asked after that. */
+type Asking = Question & { next(reply: string): Promise<Question | undefined> }
 const asking = new Map<string, Asking>()
-export const askOn = (question: string, more: Asking): void => void asking.set(question, more)
+export const askOn = (folder: string, more: Asking): void => void asking.set(folder, more)
 /** A night on which there is nothing to be asked. It costs nothing. */
 export const NOTHING_TO_ASK = 'daoris:nothing-to-ask'
 
@@ -26,8 +26,8 @@ const begun = new WeakMap<RunStart, Begun>()
 const as = (bot: Bot, by: Doer | undefined): Bot => (by ? { ...bot, agent: by.agent as Bot['agent'], launch: { ...(by.model && { model: by.model }), ...(by.effort && { options: { effort: by.effort } }) } as Bot['launch'] } : bot)
 
 export const startTidyUpTurn: typeof theirs.startTidyUpTurn = (watch, deps, gate, bot, sessionId, prompt) => {
-  const night = asking.get(prompt)
-  asking.delete(prompt)
+  const { homeFolder } = deps as typeof deps & Pick<BotTidyUpRunnerDeps, 'homeFolder'>, asked = asking.get(homeFolder(bot)), night = asked?.question === prompt ? asked : undefined
+  asking.delete(homeFolder(bot))
   const quiet = Promise.resolve({ outcome: 'success', message: '' } as Awaited<ReturnType<RunStart['turnEnd']>>)
   const start = prompt === NOTHING_TO_ASK ? { ended: quiet, timedOut: () => false, turnEnd: () => quiet, dispose() {} } : theirs.startTidyUpTurn(watch, deps, gate, as(bot, night?.by), sessionId, prompt)
   begun.set(start, { bot, night })

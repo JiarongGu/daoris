@@ -2,7 +2,7 @@
 // page as it was read, writes it onto the page as it is by then, and keeps every line that leaves it. When a night is due, that it makes way for a
 // conversation, how long it may take and what is told of it are Orca's as well. How it is asked is in ./tidy-up-reply.ts.
 import * as theirs from '../../../refs/orca/src/main/bots/soul-memory/bot-memory-tidy-up-format'
-import { TIDY_UP_FAILURES, TIDY_UP_INDEX_BLOCK, TIDY_UP_MAX_NEW_FACTS, TIDY_UP_REPLACED_BLOCK, TIDY_UP_TARGET_FACTS } from '../../../refs/orca/src/main/bots/soul-memory/bot-memory-tidy-up'
+import { memoryFilesText, TIDY_UP_FAILURES, TIDY_UP_INDEX_BLOCK, TIDY_UP_MAX_NEW_FACTS, TIDY_UP_REPLACED_BLOCK, TIDY_UP_TARGET_FACTS } from '../../../refs/orca/src/main/bots/soul-memory/bot-memory-tidy-up'
 import { applyTidyUpDraft } from '../../../refs/orca/src/main/bots/soul-memory/bot-memory-tidy-up-apply'
 import type { BotMemoryChange } from '../../../refs/orca/src/shared/bot-memory-lines'
 import { WHOSE } from './tidy-up-reads'
@@ -18,8 +18,9 @@ type Night = {
    *  than `leaves` lines go off the page. */
   read(leaves: (lines: number) => number): Promise<{ page: string; replaced: string[]; /** Holds from now on, as far as the page was changed. */ keep(made: BotMemoryChange): Promise<void> }>
 }
-/** Begins one, of the home in that folder and the page as it was read there. */
-type Begins = (folder: string, given: Pick<Given, 'memory' | 'today'> & { fresh: number; /** Without the paths of what is not there any more. */ clean(text: string): Promise<string> }) => Promise<Night>
+/** Begins one, of the home in that folder and the page as it was read there. `notes` is what the bot wrote down in files of its own beside the page, as much of it
+ *  as Orca shows a night. What once left the page is in none of it: that is remembered already. */
+type Begins = (folder: string, given: Pick<Given, 'memory' | 'today'> & { fresh: number; notes: string; /** Without the paths of what is not there any more. */ clean(text: string): Promise<string> }) => Promise<Night>
 let begins: Begins | undefined
 export function setNight(how: Begins): void {
   begins = how
@@ -31,8 +32,9 @@ const leaves = (lines: number) => Math.max(Math.ceil(lines / 5), lines - TIDY_UP
 export const prepareTidyUpFormat: typeof theirs.prepareTidyUpFormat = async (input) => {
   const folder = input.files.find(({ name }) => name === WHOSE)?.text, { memory, today, stripChats } = input
   if (!begins || folder === undefined) return theirs.prepareTidyUpFormat(input)
-  const night = await begins(folder, { memory, today, fresh: TIDY_UP_MAX_NEW_FACTS, clean: async (text) => (stripChats ? stripChats(text) : text) }), first = await night.next()
-  if (first) askOn(first.question, { by: first.by, next: (reply) => night.next(reply) })
+  const { topics: notes } = memoryFilesText(input.files.filter(({ name }) => name !== WHOSE))
+  const night = await begins(folder, { memory, today, notes, fresh: TIDY_UP_MAX_NEW_FACTS, clean: async (text) => (stripChats ? stripChats(text) : text) }), first = await night.next()
+  if (first) askOn(folder, { ...first, next: (reply) => night.next(reply) })
   return {
     prompt: first?.question ?? NOTHING_TO_ASK,
     async apply(deps, run) {

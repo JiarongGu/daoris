@@ -11,8 +11,7 @@ import { changedIn, committedIn, madeAtHome } from './changed.ts'
 import { openCommits } from './commits.ts'
 import type { Companions } from './companions.ts'
 import { conversations, type Orca } from './orca.ts'
-import type { PluginsHere } from './plugins.ts'
-import type { Projects, ProjectSays } from './projects.ts'
+import { folderKey, type Projects, type ProjectSays } from './projects.ts'
 import { previewRewind, rewind } from './rewind.ts'
 import { searchSaid } from './search.ts'
 import type { openSettings } from './settings.ts'
@@ -108,8 +107,8 @@ export function actionsOf({ orca, places, accounts, companions, projects, arrang
 
     /** What the person calls it, what they want of all work there, where what is learned there is kept, and which branch copies begin from. */
     async 'project.change'({ project, name, base, ...says }: { project: string; name?: string; /** Null for the usual one. */ base?: string | null } & ProjectSays): Promise<void> {
-      projects.say(projects.folderOf(project), says)
-      const repo = orca.store.getRepo(project)!
+      const folder = projects.folderOf(project), repo = orca.store.getRepo(project)!
+      await (says.memory === undefined ? projects.say(folder, says) : companions.around(() => projects.say(folder, says), { folder: folderKey(folder), project: name || repo.displayName }))
       // Asked by its name for it, Orca only ever sets a branch, and never goes back to the usual one.
       if (base !== undefined) orca.store.updateRepo(repo, { worktreeBaseRef: base ?? undefined })
 
@@ -123,7 +122,7 @@ export function actionsOf({ orca, places, accounts, companions, projects, arrang
     'project.remembers': projects.remembers,
     'project.keep': projects.keep,
     'project.takeBack': projects.takeBack,
-    'project.about': projects.about,
+    'project.about': (what: Parameters<typeof projects.about>[0]): Promise<void> => companions.around(() => projects.about(what)),
 
     /** What has come into the folder of a conversation or changed there since then: its project's, or the copy of it that it works in, and the homes of the
      *  companions in it. */

@@ -1,6 +1,6 @@
 // The makers and their agents: which there are, what each is started with, what goes ahead of the words to it, and which models it offers.
 import {
-  agentChatPermissionModes, agentSessionInstallCommand, agentSessionInstructionsContext, agentSessionSetupFor, agentSessionSignInCommand, agentSessionSignInEnv, buildLaunchProxyEnv, inTalk, isThePersons, modelName, setHostNeeds, STRUCTURED_AGENT_RUNTIME_METADATA, structuredAgentRuntimeMetadata, tuiAgentDisplayName, wordsByPhone, IN_THEIR_WORDS, WITH_FILES,
+  agentChatPermissionModes, agentSessionInstallCommand, agentSessionInstructionsContext, agentSessionSetupFor, agentSessionSignInCommand, agentSessionSignInEnv, buildLaunchProxyEnv, inTalk, isSaidHere, modelName, setHostNeeds, STRUCTURED_AGENT_RUNTIME_METADATA, structuredAgentRuntimeMetadata, tuiAgentDisplayName, IN_THEIR_WORDS, WITH_FILES,
   type HostNeeds, type Model, type SendBody
 } from '@daoris/refs/orca'
 import { createHash } from 'node:crypto'
@@ -80,7 +80,7 @@ export function prepareAgents({ orca, projects, tools, hasGit, programs, started
         launchUpdate: ahead('launchUpdate'),
         async mentions(sessionId, message) {
           const bot = companionIn(orca(), sessionId), context = contextOf(sessionId), last = brought.get(sessionId)
-          if (bot && !(last?.message === message && last.context === context)) brought.set(sessionId, { message, context, parts: brings(bot, wordsOf(message), { sessionId, context }) })
+          if (bot && !(last?.message === message && last.context === context)) brought.set(sessionId, { message, context, parts: brings(bot, wordsOf(message), { sessionId, context, isTheirs: isSaidHere(message) }) })
           return [await theirs.turnContext.mentions?.(sessionId, message), ...(bot ? await brought.get(sessionId)!.parts : [])].filter(Boolean).join('\n\n') || null
         }
       }

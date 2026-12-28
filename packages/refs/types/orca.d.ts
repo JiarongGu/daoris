@@ -307,7 +307,7 @@ export interface OrcaRuntime {
   readonly parts: {
     readonly host: { readonly accounts: RuntimeAccountController }
     readonly chatHost: { readonly structuredAccountHomes: AccountHomes }
-    readonly bots: { readonly bots: { list(): Bot[] } }
+    readonly bots: { readonly bots: { list(): Bot[]; /** Every change of the page goes through it, or the end of a turn would put back what went. */ readonly memory: { change(botId: string, folder: string, by: MemoryAuthor, make: (page: string) => MemoryChange): Promise<MemoryChange> } } }
   }
   getAutomaticSwitchRuntime(): { adapters: SwitchAdapters }
   /** Installs the session host, or joins the one there is. */
@@ -405,27 +405,45 @@ export type LookAround = { on: boolean; every: 'every-4h' | 'every-2h' | 'twice-
 export type TidyUp = { on: boolean; every: 'night' | 'week'; at: string }
 export declare function botHomeFolder(bot: Pick<Bot, 'folder'>): string
 export declare function isStarterSoul(soul: string): boolean
-export declare function parseBotMemoryFacts(text: string): { line: number; text: string; date: string | null }[]
-/** Who changed what is remembered, and in which conversation where that was the bot itself. */
+/** `source` is whose word it was, where Orca saw that it was not the person's. */
+export declare function parseBotMemoryFacts(text: string): { line: number; text: string; date: string | null; source: string | null }[]
+/** Which facts come and which go from one page to the other. */
+export declare function botMemoryChange(before: string, after: string): MemoryChange
+/** Who changed what is remembered, and in which conversation where that was the bot itself. That is empty where Orca cannot tell which one it was. */
 export type MemoryAuthor = { kind: 'chat' | 'kept' | 'owner' | 'bot' | 'undo' | 'tidy-up'; sessionId?: string }
 export declare function setMemoryHears(hears: (botId: string, by: MemoryAuthor, change: MemoryChange) => void): void
-/** Lines of the page that came, and those that went. */
-export type MemoryChange = { added: readonly { line: string }[]; removed: readonly { line: string }[] }
+/** Lines of the page that came, and those that went, each with the one it stood after. */
+export type MemoryChange = { added: PageLine[]; removed: PageLine[] }
+export type PageLine = { line: string; after: string | null }
 /** Whose agent goes over a night, or over what was made of one, and with which model. */
 export type Doer = { agent: string; model?: string | undefined; effort?: string | undefined }
-/** `memory` is the page as it was read before the night, `fresh` how much a night may put on it, and `leaves` how many of so many lines may go off it. What is
- *  asked goes out by `next` with the answer to the one before, until there is none left, and then `read` says what the page is to become. */
-export declare function setNight(begins: (folder: string, given: { memory: string; today: string; fresh: number; clean(text: string): Promise<string> }) => Promise<{
+/** `memory` is the page as it was read before the night, `notes` what the bot has written down in files beside it, `fresh` by how much a night may make the page
+ *  longer, and `leaves` how many of so many lines may go off it. What is asked goes out by `next` with the answer to the one before, until there is none left, and then `read` says what the page is to become. */
+export declare function setNight(begins: (folder: string, given: { memory: string; today: string; fresh: number; notes: string; clean(text: string): Promise<string> }) => Promise<{
   next(reply?: string): Promise<{ question: string; by?: Doer | undefined } | undefined>
   read(leaves: (lines: number) => number): Promise<{ page: string; replaced: string[]; keep(made: MemoryChange): Promise<void> }>
 }>): void
-/** Those with somebody, the nights left out. `spokenAt` is up to when something may have been said there. */
-export declare function talksOf(runtime: OrcaRuntime, bot: Pick<Bot, 'folderWorkspaceId'>): { sessionId: string; title: string | null; createdAt: number; spokenAt: number }[]
+/** Those with somebody, the nights left out, also where nothing is said any more. */
+export declare function talksOf(runtime: OrcaRuntime, bot: Pick<Bot, 'folderWorkspaceId'>): { sessionId: string; title: string | null }[]
+/** How the last turn of each of these stands: another one after any that began, ended or was taken back, and none where there is no turn. */
+export declare function edgeOf(...sessionIds: readonly string[]): string
+/** In which of them they are at work, or were until then. */
+export declare function atWork(runtime: OrcaRuntime, bot: Pick<Bot, 'folderWorkspaceId'>, since: number): string[]
 /** What stands where others have when they come round, of something that is done once. */
 export declare const EVENT_ONLY_SCHEDULE: { readonly rrule: string; readonly dtstart: number }
-/** What the person said there since then, what the bot answered once each turn was over, and what others wrote to it. `to` is what it was in answer to, and
- *  `isOver` that nobody is at it any more. */
-export declare function linesOf(runtime: OrcaRuntime, sessionId: string, since: number): Promise<{ lines: { id: string; at: number; by: 'person' | 'self' | { name: string }; text: string; to?: string }[]; isOver: boolean }>
+export type SaidLine = { id: string; at: number; by: 'person' | 'self' | { name: string }; text: string; to?: string }
+/** What the person said there since then, what the bot answered them once each turn came to its end by itself, and what others wrote to it. `to` is what it was in
+ *  answer to. `there` are the rows of all that is there, counted or not, and `open` is since when the bot has been at it, where it still is. */
+export type SaidSince = { lines: SaidLine[]; there: string[]; open?: number }
+export declare function linesOf(runtime: OrcaRuntime, sessionId: string, since: number): Promise<SaidSince>
+/** All of an answer in a room, out of the rows of its turn. */
+export declare function wholeReply(rows: readonly Item[]): string | undefined
+/** Whether the person said these words here themselves, and they are neither another agent's nor those of a time that was kept. */
+export declare function isSaidHere(message: object): boolean
+/** What became of something that was to be done once, in the conversation it was to be done in, and nothing where its words have not come there. */
+export declare function cameOf(runtime: OrcaRuntime, sessionId: string, automationId: string, since: number): Promise<'done' | 'going' | 'failed' | undefined>
+/** Whom these conversations sent off to work, each with the one it was: all who are still at it, all who began since then, and those of `also`. */
+export declare function sentOff(runtime: OrcaRuntime, sessionIds: readonly string[], since: number, also: readonly string[]): Promise<{ worker: BotWorker; from: string | undefined }[]>
 /** Whether that is a night, or a look around, and no conversation of theirs. */
 export declare function isTheirRun(runtime: OrcaRuntime, sessionId: string): boolean
 /** Which title a night is told of a conversation, or nothing where it is not to hear of it. */
@@ -463,7 +481,7 @@ export type BotItem = {
 /** Something that came about with it. `data` is what each kind has: `text` of a comment, `to` and `note` of how it stands since. */
 export type BotItemEvent = { id: string; kind: string; actor: { kind: 'owner' | 'bot' | 'agent'; botId?: string }; data: { text?: string; to?: string; note?: string; title?: string; comment?: string }; at: number }
 /** Somebody that a bot sent off to work, in a conversation of their own once that has begun. */
-export type BotWorker = { dispatchId: string; title: string; agent: string; state: string; chatSessionId?: string | null; worktreeId?: string; pendingQuestion?: boolean; summary?: string | null; startedAt: number; settledAt: number | null }
+export type BotWorker = { dispatchId: string; title: string; agent: string; state: string; chatSessionId?: string | null; worktreeId?: string | null; pendingQuestion?: boolean; summary?: string | null; startedAt: number; settledAt: number | null }
 /** Something that is done when its time comes: by a bot, or by an agent alone in a workspace. */
 export type Automation = {
   id: string
@@ -533,7 +551,7 @@ export type Cleanup = { runs: { startedAt: number; rows: { outcome: string; disp
 /** One turn that somebody took in a room. Without `reply` it is still at it, and with null it ended without a word. */
 export type RoomTurn = { operationId: string; botId: string; botName: string; agent: string; sessionId: string; error?: string; reply?: string | null; outcome?: string; durationMs?: number; endedAt?: number; answer?: string; continuedBy?: string; openerKeepsTurn?: true; mailbox?: true; workerDispatchIds?: string[] }
 /** One line in a room: the person's, or a member's that woke others. */
-export type RoomMessage = { id: string; groupId: string; sequence: number; author: { kind: 'owner' } | { kind: 'bot'; id: string; name: string }; text: string; images?: { path: string; name: string }[]; createdAt: number; mentioned?: true; requester?: { id: string; name: string; told?: true }; answeredBy?: { id: string; name: string }; turns: RoomTurn[] }
+export type RoomMessage = { id: string; groupId: string; sequence: number; author: { kind: 'owner' } | { kind: 'bot'; id: string; name: string }; text: string; images?: { path: string; name: string }[]; createdAt: number; /** Each of these is there where the words are not the person's own, or are none to anybody. */ automationRun?: object; memorySource?: string; command?: object; mentioned?: true; requester?: { id: string; name: string; told?: true }; answeredBy?: { id: string; name: string }; turns: RoomTurn[] }
 /** A room of bots and the person. */
 export type Room = { id: string; name: string; revision: number; folderWorkspaceId: string; members: { botId: string; sessionId: string }[]; formerSessionIds?: string[]; createdAt: number; /** The same bots begun anew, without what was said in the room before. Each has a conversation of their own in it. */ threads?: { id: string; title?: string; createdAt: number; members: { botId: string; sessionId: string }[]; formerSessionIds?: string[] }[]; /** Who answers what names nobody there. */ replyMode?: { kind: 'all' | 'mentions' } | { kind: 'bot'; botId: string }; latest?: { text?: string; at?: number } }
 

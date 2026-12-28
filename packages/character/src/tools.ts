@@ -1,15 +1,19 @@
 // What an agent goes through a memory with by itself. The tools are lyntai's: to look something up, to come upon what has to do with it, to read one thing in full,
-// to go back over how something was from its beginning to its end, to note what is not settled, and to say that something does not hold any more. Ours is only the
-// one that asks other projects.
+// to go back over how something was from its beginning to its end, to note what is not settled, and to say that something does not hold any more. Ours is only what
+// became since of words that are found, and the one that asks other projects.
 import { dayOf, inPieces, openMemory, whenOf, type Memory, type MemoryItem, type Tool, type Where } from 'lyntai'
-import { matterTool, type Matters } from 'lyntai/matters'
+import { matterTool } from 'lyntai/matters'
 import { retraceTool } from 'lyntai/retrace'
 import { readingTools, writingTools } from 'lyntai/tools'
-import { isOf, PERSON, record, SCOPE, SELF, type Fact, type Owner } from './index.ts'
+import { isOf, record, SCOPE, type Fact } from './index.ts'
+import { PERSON, SELF, type Its, type Owner } from './places.ts'
+import { laterOf } from './said.ts'
 
-type Its = { memory: Memory; book: Matters; taskKey: string; page(): Promise<readonly Fact[]>; where: Where }
+/** `about` is what goes with something that is noted, and without `isKept` nothing is. `ended` finds what was kept of something like these words and holds no more. */
+type Given = { page(): Promise<readonly Fact[]>; where: Where; about: Record<string, string>; isKept: boolean; ended(words: string): Promise<MemoryItem[]> }
 
-export function ownTools({ memory, book, taskKey, page, where }: Its): Tool[] {
+export function ownTools(its: Its, { page, where, about, isKept, ended }: Given): Tool[] {
+  const { memory, book, taskKey, sideOf, nameOf } = its
   const whose = { taskKey, scope: SCOPE, prefix: 'memory', where }
   const [, end] = writingTools(memory, {
     ...whose,
@@ -19,32 +23,43 @@ export function ownTools({ memory, book, taskKey, page, where }: Its): Tool[] {
         if (isOf(one) === 'matter') continue
         if (!isOf(one)) return 'It was said, and what was said stays'
         if (there.has(one.content!)) return 'It stands on your page. Put it right in MEMORY.md, and this follows'
-        if (one.by === PERSON) return 'The person wrote that themselves. Tell them what you think is wrong with it'
+        if (sideOf(one.by) === PERSON) return 'The person wrote that themselves. Tell them what you think is wrong with it'
       }
       return true
     }
   })
   // Among all searches there are, the scope is only where something is written.
   const { scope: _, ...anywhere } = whose, reading = readingTools(memory, { ...anywhere, show: ['project', 'outcome', 'wanted', 'with'] }), back = retraceTool(memory, { taskKey, name: 'memory_look_back', where })
+  /** Words stay as they were said. What was kept of them and is not so any more is told beside them. */
+  const withLater = (tool: Tool): Tool => ({
+    ...tool, description: `${tool.description} 'later', beside something that was said, is what became of that since: what was kept of it holds no longer, with the reason and what took its place. Go by that, and not by the old words.`,
+    async run(given) {
+      const { items, ...told } = JSON.parse(await tool.run(given)) as { items?: { id: number }[] }, { query, about } = record(given)
+      if (!items?.length) return JSON.stringify({ items, ...told })
+      const found = await memory.entries({ taskKey, ids: items.map(({ id }) => id) }), words = [query, about].find((one) => typeof one === 'string') as string | undefined, later = await laterOf(its, found, found.some(({ kind }) => kind === 'said') ? await ended(words ?? found[0]!.content ?? '') : [])
+      const next = new Map((later.size ? await memory.entries({ taskKey, ids: [...later.values()].flatMap(({ validity }) => validity?.supersededBy ?? []), where }) : []).map((one) => [one.id, one.content]))
+      return JSON.stringify({ ...told, items: items.map((one) => { const over = later.get(one.id); return over ? { ...one, later: { noLongerSo: over.content, since: day(over.validity?.end), why: over.validity?.endedReason, now: next.get(over.validity?.supersededBy ?? -1) } } : one }) })
+    }
+  })
   return [
-    ...reading,
+    ...reading.map(withLater),
     { ...back, description: `${back.description} This is how you know why you once decided or promised something, and what was said to it. Where nothing is found you have not kept it: say so, and make up nothing.` },
-    matterTool(book, { taskKey, scope: SCOPE, name: 'memory_unsettled', stamp: { by: SELF }, where }),
+    ...(isKept ? [matterTool(book, { taskKey, scope: SCOPE, name: 'memory_unsettled', stamp: { by: nameOf(SELF), ...(Object.keys(about).length > 0 && { metadata: about }) }, where })] : []),
     end!
-  ].map((tool) => ({ ...tool, run: async (given) => (await tool.run(given)).replaceAll(`"by":"${SELF}"`, '"by":"you"').replaceAll(`${SELF}: `, 'you: ') }))
+  ].map((tool) => ({ ...tool, run: async (given) => ([[SELF, 'you'], [PERSON, PERSON]] as const).reduce((told, [side, called]) => told.replaceAll(`"by":${JSON.stringify(nameOf(side))}`, `"by":"${called}"`).replaceAll(`${nameOf(side)}: `, `${called}: `), await tool.run(given)) }))
 }
 
 /** A page of a project that keeps what it knows in its own documents. */
 export type Paper = { path: string; text: string; at: Date }
 /** Another project, and where what is known there is. */
-export type Known = { name: string } & ({ owner: Owner } | { papers: readonly Paper[] })
+export type Known = { name: string } & ({ owner: Owner } | { papers(): Promise<readonly Paper[]> })
 
 /** So much is told of one project, and of all of them. */
 const EACH = 4, WHOLE = 12
 /** So long a piece of a document is told. */
 const PIECE = 600
 
-export const asksOthers = (among: () => Promise<readonly Known[]>, of: (owner: Owner) => { memory: Memory; taskKey: string }): Tool => ({
+export const asksOthers = (among: () => readonly Known[], of: (owner: Owner) => { memory: Memory; taskKey: string }): Tool => ({
   name: 'projects_ask',
   description: 'Ask what is known in the other projects here: how something is done, named or decided there. Each keeps its own, and none of it is known to you by itself. Do so before you settle how to do something that another project may have settled already, such as how '
     + 'quotes, dates, names or reports are written, or when the person speaks of another project. Each answer says of which project it is, who said it and on which day, whether it still holds, and what it was before and why it was changed. It holds there, and not here: judge '
@@ -53,11 +68,12 @@ export const asksOthers = (among: () => Promise<readonly Known[]>, of: (owner: O
   async run(given) {
     const { query, project } = record(given), words = typeof query === 'string' ? query.trim() : '', wanted = typeof project === 'string' ? project.trim().toLowerCase() : ''
     if (!words) return JSON.stringify({ error: 'say in \'query\' what to look for' })
-    const all = await among(), asked = wanted ? all.filter(({ name }) => name.toLowerCase() === wanted) : all
+    const all = among(), unread: string[] = [], asked = wanted ? all.filter(({ name }) => name.toLowerCase() === wanted) : all
     if (!asked.length) return JSON.stringify(wanted ? { error: `there is no other project called ${project} that can be asked`, projects: all.map(({ name }) => name) } : { found: [], projects: [] })
-    const found = (await Promise.all(asked.map(async (one) => (await ('owner' in one ? inMemory(of(one.owner), words) : inPapers(one.papers, words))).map((told) => ({ score: told.score, told: { project: one.name, ...told.told } })))))
+    // One that cannot be read keeps nobody from the others.
+    const found = (await Promise.all(asked.map(async (one) => (await ('owner' in one ? inMemory(of(one.owner), words) : one.papers().then((papers) => inPapers(papers, words))).catch(() => { unread.push(one.name); return [] as Told })).map((told) => ({ score: told.score, told: { project: one.name, ...told.told } })))))
       .flat().sort((one, other) => other.score - one.score).slice(0, WHOLE).map(({ told }) => told)
-    return JSON.stringify({ found, asked: asked.map(({ name }) => name) })
+    return JSON.stringify({ found, asked: asked.map(({ name }) => name), ...(unread.length > 0 && { couldNotBeRead: unread }) })
   }
 })
 type Told = { score: number; told: object }[]

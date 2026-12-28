@@ -585,7 +585,7 @@ function claudeStandIn() {
   const roster = (tasks) => say({ type: 'system', subtype: 'background_tasks_changed', tasks })
   const event = (value) => say({ type: 'stream_event', event: value })
   const result = (how, more) =>
-    say({ type: 'result', subtype: how ? 'success' : 'error_during_execution', is_error: false, duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage, modelUsage: {}, permission_denials: [], ...more })
+    say({ type: 'result', subtype: how ? 'success' : 'error_during_execution', is_error: !how, terminal_reason: how ? 'completed' : 'aborted_streaming', duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage, modelUsage: {}, permission_denials: [], ...more })
   const left = new Map()
   /** There while a command goes on that it left running. */
   const leftover = join(folder, `${session}.left`)

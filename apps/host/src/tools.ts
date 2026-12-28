@@ -13,7 +13,7 @@ import type { AddressInfo } from 'node:net'
 import { conversations, type Orca } from './orca.ts'
 
 const NAME = 'daoris'
-/** They change nothing of the person's, and reach nobody outside. */
+/** They write in what is remembered and nowhere else, and reach nobody outside. All that they put otherwise stays as history, and the person can put it back. */
 const annotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
 
 /** `toolsIn` is what the agent of a conversation has now. */
@@ -59,8 +59,8 @@ export function openTools(toolsIn: (sessionId: string) => Tool[]) {
       equipped.add(record.sessionId)
       return withToolServer(has, { name: NAME, url: await listening(), token }, record.provider)
     },
-    /** Nobody is asked for leave to have something remembered, however tight the person has it: it changes none of their files. Claude's program asks all
-     *  the same. */
+    /** Nobody is asked for leave to have something remembered, put otherwise or settled, however tight the person has it: it is only in what is remembered, also where
+     *  that is a file of the person's, and can be put back. Claude's program asks all the same. */
     answerFor(orca: Orca): () => void {
       return orca.follow('agentSession.subscribeStatus', null, (event) => {
         const { sessionId, status } = event.type === 'status' ? event.session : ({} as { sessionId?: string; status?: string })

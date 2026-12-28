@@ -23,7 +23,7 @@ export { setDay } from '../instead/tidy-up-day'
 /** What stands where others have when they come round, of something that is done once. */
 export { EVENT_ONLY_SCHEDULE } from '../../../refs/orca/src/shared/automation-event-triggers'
 /** What was said in a bot's conversations, by both sides. */
-export { isTheirRun, linesOf, talksOf } from './what-was-said'
+export { atWork, cameOf, edgeOf, isSaidHere, isTheirRun, linesOf, sentOff, talksOf, wholeReply } from './what-was-said'
 /** The room that a conversation is a member's of, and nothing for any other. */
 export { botGroupRoomOfSession } from '../../../refs/orca/src/main/bots/groups/bot-group-runtime'
 /** What every agent is told of the person's files where there is no git. */
@@ -38,7 +38,7 @@ export { getOrcadCliLauncherPath, prepareOrcadCliLauncher } from '../../../refs/
 export { botHomeFolder } from '../../../refs/orca/src/main/bots/workspaces/bot-home'
 /** Whether nobody has written anything of who a bot is yet. */
 export { isStarterSoul } from '../../../refs/orca/src/shared/bot-soul'
-export { parseBotMemoryFacts } from '../../../refs/orca/src/shared/bot-memory-lines'
+export { botMemoryChange, parseBotMemoryFacts } from '../../../refs/orca/src/shared/bot-memory-lines'
 /** What the session host is given beside what the runtime gives it. Ours stands in for Orca's: see ../instead/list.ts. */
 export { setHostNeeds } from '../instead/chat-host'
 /** One more tool server for a single conversation. */

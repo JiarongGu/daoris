@@ -6,6 +6,7 @@ import { setDay, setFolderAtHand, setProjectOf, tuiAgentDisplayName } from '@dao
 import { glob, readFile, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { companionIn, conversation, isInRoom, roomOf, type Orca } from './orca.ts'
+import type { Work } from './hearing.ts'
 import type { openSettings } from './settings.ts'
 
 export type ProjectSays = {
@@ -22,8 +23,8 @@ export const folderKey = (folder: string): string => (process.platform === 'win3
 
 const IN_DOCUMENTS = "What has been learned here is in this folder's own AGENTS.md and docs. Read them before you begin. Write down there what others who work here will need, and correct there what no longer holds."
 const NOWHERE = 'The person wants nothing kept of this project: not what is said, decided or learned of it, neither in this folder nor anywhere else.'
-/** What somebody went through is theirs wherever that was. Of the project itself there is nothing in it. */
-const THEIRS = 'What you yourself went through here stays yours all the same: what you were asked for, how it came out, where you went wrong and what you do otherwise since. Once you are done, put that on your own page in a line or two, without anything of the project itself.'
+/** For a companion, who has a page of their own and keeps most things there. */
+const THEIRS = 'That holds for your own memory as well: that you worked here is noted, with the days, and nothing more. Put nothing of it in MEMORY.md, also not what you promise here or how they want you to work. It would be taken off again.'
 const BY_TOOL = 'What will help whoever works in this project next, keep with the tool `project_remember` of `daoris`: a convention you were told, a decision and why, what you learned here that cannot be read in the files. What is about the person, or your own way of working, is not the project\'s. `project_lookup` finds more than you are told by yourself, and `projects_ask` what the other projects here have settled already.'
 
 /** So much of a project's own documents is looked through. */
@@ -71,13 +72,21 @@ export function openProjects({ data, orca, settings, memories }: Parts) {
     const about = aboutOf(sessionId)
     return about && !about.alone && (saysOf(about.folder).memory ?? 'daoris') === 'daoris' ? about.folder : undefined
   }
-  const nameOf = ({ project, folder }: About & { folder: string }): string => orca().store.getRepos().find(({ id }) => id === project)?.displayName ?? folder
+  /** Where the person wants nothing kept, by the name what is said of a project goes under. */
+  const shut = (): string[] => Object.entries(settings.now.projects).flatMap(([folder, { memory }]) => (memory === 'none' ? folder : []))
+  const nameOf = ({ project, folder }: Pick<About, 'project'> & { folder: string }): string => orca().store.getRepos().find(({ id }) => id === project)?.displayName ?? folder
 
   /** What was said in a room or of a project that is gone is of none that can be named: nobody can say any more what the person wanted of it. */
-  function workOf(sessionId: string): { project?: string | undefined; isKept: boolean } | undefined {
+  function workOf(sessionId: string): Work | undefined {
     const about = aboutOf(sessionId)
     if (!about) return saidOf(sessionId) || (isInRoom(sessionId) && !roomOf(orca(), sessionId)) ? undefined : { isKept: true }
-    return { project: nameOf(about), isKept: saysOf(about.folder).memory !== 'none' }
+    return workIn(about)
+  }
+  const workIn = (at: Pick<About, 'project'> & { folder: string }): Work => ({ project: nameOf(at), folder: folderKey(at.folder), isKept: saysOf(at.folder).memory !== 'none' })
+  /** The same of a workspace, which has the project's id ahead of its folder. */
+  function workAt(workspace: string): Work | undefined {
+    const project = workspace.split('::')[0]!, folder = orca().store.getRepo(project)?.path
+    return folder === undefined || isHome(folder) ? undefined : workIn({ project, folder })
   }
   // Where nothing was said but in work of which nothing is to be kept, there is nothing for a night to go over.
   setDay((sessionId, title) => (workOf(sessionId)?.isKept ? title : undefined))
@@ -92,10 +101,10 @@ export function openProjects({ data, orca, settings, memories }: Parts) {
     const here = aboutOf(sessionId)?.folder
     return orca().store.getRepos().flatMap(({ path, displayName: name }) => { const { memory = 'daoris' } = saysOf(path); return isHome(path) || path === here || memory === 'none' ? [] : [{ name, path, inPapers: memory === 'documents' }] })
   }
-  const ask = (sessionId: string): Promise<Known[]> => Promise.all(others(sessionId).map(async ({ name, path, inPapers }) => (inPapers ? { name, papers: await papersIn(path) } : { name, owner: ownerOf(path) })))
+  const ask = (sessionId: string): Known[] => others(sessionId).map(({ name, path, inPapers }) => (inPapers ? { name, papers: () => papersIn(path) } : { name, owner: ownerOf(path) }))
 
   return {
-    saysOf, isHome, folderOf, workOf,
+    saysOf, isHome, folderOf, workOf, workAt, shut,
     say(folder: string, what: ProjectSays): void {
       const { memory, rules } = { ...saysOf(folder), ...what }
       settings.change({ projects: { ...settings.now.projects, [folderKey(folder)]: { ...(memory && memory !== 'daoris' ? { memory } : {}), ...(rules?.trim() ? { rules: rules.trim() } : {}) } } })
