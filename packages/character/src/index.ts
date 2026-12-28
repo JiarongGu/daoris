@@ -166,10 +166,11 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
     async unhears(owner: Owner, talk: string, stay: readonly Line[] = []): Promise<void> {
       const rows = new Set(stay.map(({ id }) => sourceOf(talk, id))), words = new Set(stay.map(({ text }) => text.trim()))
       for (const its of [of(owner), home(owner)]) {
-        const gone = all(its).filter((one) => isOf(one) === undefined && one.metadata.talk === talk && !rows.has(one.metadata.source ?? '') && !words.has(one.content))
+        const gone = all(its).filter((one) => isOf(one) === undefined && one.metadata.talk === talk && !rows.has(one.metadata.source ?? '') && !words.has(one.content)).map(({ id }) => id)
         if (!gone.length) continue
-        dreams.forget(its, gone.map(({ id }) => id))
-        its.graph.delete(its.engine.name, gone.map(({ id }) => id))
+        // Where the second comes to nothing both are done once more, as they are heard next.
+        dreams.wipe(its, gone)
+        its.graph.delete(its.engine.name, gone)
         void dreams.changed(its)
       }
     },

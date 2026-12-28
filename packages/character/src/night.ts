@@ -19,8 +19,9 @@ export type Night = {
 /** One the person took back by itself, and that was no guess. Of a guess the journal notes that it was wrong. Of anything else it lets go only with the whole night. */
 type Over = Record<string, { at: number; why: string }>
 const OVER = 'dreams/over'
-/** Something that was dreamt as it stands in lyntai's journal. */
-type Written = { Evidence: { Key: string }[] }
+/** Something that was dreamt as it stands in lyntai's journal, and what it has there in place of words that are deleted. */
+type Written = { Text: string; Reason: string; Evidence: { Key: string; Quote: string }[] }
+const WIPED = '…'
 const isMade = ({ kind, feedback, callIndex }: DreamChange) => kind !== 'link' && feedback === undefined && callIndex !== undefined
 
 /** Each has a journal of their own, also where two have the same name in one file, under another of lyntai's engines. */
@@ -111,15 +112,13 @@ export function openDreams(now: () => Date) {
         links: one.changes.filter(({ kind }) => kind === 'link').map(({ text, evidence }) => ({ text, between: evidence.map(({ quote }) => quote) }))
       }))
     },
-    /** These words are to be gone, and with them whatever was dreamt of them, in every night there was. Lyntai puts that away, and has it in its journal all the same, with those very words. The journal is in
-     *  a form it shares with its forerunner, and knows by its revision whether somebody else wrote to it. What else went into any of it is for the next night. */
-    forget(its: Its, ids: readonly number[]): void {
-      const gone = new Set(ids.map((id) => `event/${id}`)), stands = ({ Evidence }: Written) => !Evidence.some(({ Key }) => gone.has(Key)), isLeft = (key: string) => !gone.has(key)
+    /** These words are deleted. Lyntai puts away what was dreamt of them, and has the rest of it gone over again, but its journal goes on having the words. So they are wiped there, and what was made of them.
+     *  The journal is in a form it shares with its forerunner, and knows by its revision whether somebody else wrote to it. */
+    wipe(its: Its, ids: readonly number[]): void {
+      const gone = new Set(ids.map((id) => `event/${id}`)), wiped = (one: Written): Written => (one.Evidence.some(({ Key }) => gone.has(Key)) ? { ...one, Text: WIPED, Reason: '', Evidence: one.Evidence.map((cited) => (gone.has(cited.Key) ? { ...cited, Quote: WIPED } : cited)) } : one)
       for (let row = rowOf(its); row; row = rowOf(its)) {
-        const state = JSON.parse(row.content) as { Revision: number; History: { Changes: Written[]; Retained: Written[]; Rebuilds: { Sources: string[] }[]; Deferred: string[] }[] }, went = state.History.flatMap(({ Changes, Retained }) => [...Changes, ...Retained]).filter((one) => !stands(one))
-        if (!went.length) return
-        const History = state.History.map((night, nth, { length }) => ({ ...night, Changes: night.Changes.filter(stands), Retained: night.Retained.filter(stands), Rebuilds: night.Rebuilds.filter(({ Sources }) => Sources.every(isLeft)), ...(nth === length - 1 && { Deferred: [...new Set([...night.Deferred, ...went.flatMap(({ Evidence }) => Evidence.map(({ Key }) => Key))])].filter(isLeft) }) }))
-        if (its.curated.update(row.id, { content: JSON.stringify({ ...state, Revision: state.Revision + 1, History }) }, row.revision) === 'updated') return
+        const state = JSON.parse(row.content) as { Revision: number; History: { Changes: Written[]; Retained: Written[] }[] }, History = state.History.map((night) => ({ ...night, Changes: night.Changes.map(wiped), Retained: night.Retained.map(wiped) }))
+        if (JSON.stringify(History) === JSON.stringify(state.History) || its.curated.update(row.id, { content: JSON.stringify({ ...state, Revision: state.Revision + 1, History }) }, row.revision) === 'updated') return
       }
     },
     /** Takes the last night back, with whatever was said of its guesses since. */
