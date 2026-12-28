@@ -242,7 +242,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
   async function moveTo(companion: string, place: Place | null): Promise<{ copy?: string | undefined }> {
     const bot = named(companion), owner = ownerOf(companion), { [companion]: was, ...others } = settings.now.memories, isOther = keyOf(was) !== keyOf(place ?? undefined)
     if (place && !(await memories.namesIn(place.file)).some(({ task, engine }) => task === place.task && engine === (place.engine ?? 'memory'))) throw new Error('nobody has that name in this file')
-    const copy = place && isOther ? await keepBefore(place.file, { isOurs: false, always: true }) : undefined, have = (one: Place | undefined) => settings.change({ memories: one ? { ...others, [companion]: one } : others })
+    const copy = place && isOther ? await keepBefore(place.file, { always: true }) : undefined, have = (one: Place | undefined) => settings.change({ memories: one ? { ...others, [companion]: one } : others })
     if (isOther) {
       await hear(bot).catch(() => hear(bot, { isLost: true }))
       await memories.note(owner, `page/${keyOf(was)}`, linesIn(await readPage(bot)))

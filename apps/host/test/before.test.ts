@@ -27,10 +27,6 @@ test('what a folder had before is brought along, once, and nobody may do more th
   await memories.changed('companion/8', { added: [{ text: 'Is the other Ann.' }], removed: [], by })
   await memories.learn('project/4', { text: 'No filters.', always: true, by })
   await memories.close()
-  // Whoever wrote it then noted nothing there of the version it was.
-  const old = new DatabaseSync(at('data', 'memory.db'))
-  old.exec('PRAGMA user_version = 0')
-  old.close()
 
   // What is there after the first start is there after the next, and no more of it. The third time it was cut off as Ann had just been made.
   for (const start of ['the first', 'the next', 'one after a cut']) {
@@ -52,5 +48,5 @@ test('what a folder had before is brought along, once, and nobody may do more th
     assert.deepEqual([left.rooms, left.renamed, left.kept], [[{ id: 5, name: 'Dinner', sessions: ['old'], unsaid: [{ text: 'And the wine?', files: [] }] }, { id: 10, name: 'Sort them.', sessions: [], unsaid: [] }], [{ was: 'Ann', name: 'Ann 2' }], { companions: [{ name: 'Ann', permissions: 'ask' }] }], start)
     await host.close()
   }
-  assert.deepEqual(readdirSync(at('data')).filter((name) => name.includes('.before')).sort(), ['daoris.db.before', 'memory.db.before'], 'nothing of it is thrown away')
+  assert.deepEqual(readdirSync(at('data')).filter((name) => name.includes('.before')).sort(), ['daoris.db.before'], 'nothing of it is thrown away')
 })

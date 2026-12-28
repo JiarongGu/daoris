@@ -13,19 +13,24 @@ export type Entry = Omit<GraphNode, 'metadata'> & { metadata: Readonly<Record<st
 
 /** The day by the clock of the computer. */
 export const dayOf = (at: Date): string => [at.getFullYear(), at.getMonth() + 1, at.getDate()].map((part) => String(part).padStart(2, '0')).join('-')
-/** When something was said or happened, where that is noted. Of some only the day is. */
-export function saidAt({ 'moment.at': moment, at = moment, 'said.days': days }: Readonly<Record<string, string | undefined>> = {}): Date | undefined {
-  const text = at ?? days?.split(' ')[0], date = text === undefined ? undefined : new Date(/^\d{4}-\d\d-\d\d$/.test(text) ? `${text}T12:00` : text)
+/** A time as lyntai's feelings write it, by the clock of whoever sits there. Where a thing is gone back over, only what has its time noted so is told with its day and in its place. */
+export function momentOf(at: Date): string {
+  const offset = -at.getTimezoneOffset(), clock = [Math.trunc(Math.abs(offset) / 60), Math.abs(offset) % 60].map((part) => String(part).padStart(2, '0')).join(':')
+  return `${new Date(at.getTime() + offset * 60_000).toISOString().slice(0, -1)}0000${offset < 0 ? '-' : '+'}${clock}`
+}
+/** When something was said or happened, where that is noted. Of what is kept only the day is. */
+export function saidAt({ 'moment.at': moment, at = moment }: Readonly<Record<string, string | undefined>> = {}): Date | undefined {
+  const date = at === undefined ? undefined : new Date(/^\d{4}-\d\d-\d\d$/.test(at) ? `${at}T12:00` : at)
   return date && !Number.isNaN(date.getTime()) ? date : undefined
 }
-export const whenOf = ({ metadata, createdAt }: Pick<Entry, 'metadata' | 'createdAt'>): Date => (metadata.at || metadata['moment.at'] ? saidAt(metadata) : undefined) ?? createdAt
+export const whenOf = ({ metadata, createdAt }: Pick<Entry, 'metadata' | 'createdAt'>): Date => saidAt(metadata) ?? createdAt
 
 const validityOf = ({ validFrom: from, validTo: to, supersededAt }: Partial<Entry>): Validity => ({ ...(from && { from }), ...(to && { to }), ...(supersededAt && { supersededAt }) })
 export const untilOf = (one: Partial<Entry>): Date | undefined => endOf(validityOf(one))
 
-/** What was said is none of what is remembered of it. */
-export const isOf = ({ metadata: { kind, 'said.derived': derived } = {}, recheck }: { metadata?: Readonly<Record<string, string | undefined>> | undefined; recheck?: string | undefined }): Is | undefined =>
-  kind === 'said' ? undefined : recheck?.startsWith('open-matter') ? 'matter' : kind === 'lived' ? 'lived' : kind === 'dream' || derived === '1' ? 'dream' : 'fact'
+/** What was said is none of what is remembered of it. What was dreamt is in lyntai's journal, and no entry. */
+export const isOf = ({ metadata: { kind } = {}, recheck }: { metadata?: Readonly<Record<string, string | undefined>> | undefined; recheck?: string | undefined }): Exclude<Is, 'dream'> | undefined =>
+  kind === 'said' ? undefined : recheck?.startsWith('open-matter') ? 'matter' : kind === 'lived' ? 'lived' : 'fact'
 /** The day something that is not settled is to be brought up again, where it has one. */
 export const opensOf = (recheck: string | undefined): Date | undefined => readMatter({ recheck } as MemoryItem)?.from
 

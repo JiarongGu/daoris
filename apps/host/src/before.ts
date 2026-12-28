@@ -16,8 +16,6 @@ export type Before = {
   accounts?: true | undefined
   companions: Readonly<Record<string, { name: string; id?: string | undefined; done?: true | undefined }>>
   projects: Readonly<Record<string, { folder: string; done?: true | undefined }>>
-  /** Where the memories were copied to as they stood. */
-  copy?: string | undefined
   /** There once all of it is over. */
   left?: Left | undefined
 }
@@ -68,12 +66,11 @@ type Was = {
   queue?: { text: string; files?: string[] }[]
 }
 
-type Parts = { data: string; /** Where the memories were copied to at this start, if they were. */ copy: string | undefined; settings: ReturnType<typeof openSettings>; memories: Memories; companions: Companions; projects: Projects; actions: Actions; /** Orca has it all in its file. */ save(): Promise<void> }
-export async function bringAlong({ data, copy, settings, memories, companions, projects, actions, save }: Parts): Promise<void> {
+type Parts = { data: string; settings: ReturnType<typeof openSettings>; memories: Memories; companions: Companions; projects: Projects; actions: Actions; /** Orca has it all in its file. */ save(): Promise<void> }
+export async function bringAlong({ data, settings, memories, companions, projects, actions, save }: Parts): Promise<void> {
   const note = (what: Partial<Before>) => settings.change({ before: { ...settings.now.before, ...what } }), before = () => settings.now.before
   const file = join(data, 'daoris.db')
   if (!existsSync(file)) return
-  if (copy) note({ copy })
   if (!before().accounts) {
     await save()
     note({ accounts: true })
@@ -137,6 +134,6 @@ export async function bringAlong({ data, copy, settings, memories, companions, p
   }
 
   const rooms = of('room').map(([id, { name, title, queue = [] }]) => ({ id, name: name || title || began.get(id) || '', sessions: seats.flatMap(({ room, session }) => (room === id && session ? session.id : [])), unsaid: queue.map(({ text, files = [] }) => ({ text, files })) }))
-  note({ left: { files: [`${file}.before`, before().copy].filter((one) => one !== undefined), rooms, roles: roles.map(([, { name = '', work = '' }]) => ({ name, work })), kept, renamed, folders } })
+  note({ left: { files: [`${file}.before`], rooms, roles: roles.map(([, { name = '', work = '' }]) => ({ name, work })), kept, renamed, folders } })
   renameSync(file, `${file}.before`)
 }

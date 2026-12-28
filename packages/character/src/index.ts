@@ -5,9 +5,9 @@
 import { renderMemory, type MemoryItem, type MemoryRef, type Tool } from 'lyntai'
 import { renderMatters } from 'lyntai/matters'
 import { randomUUID } from 'node:crypto'
-import { all, dayOf, isOf, KEPT, LIVED, opensOf, SAID, saidAt, untilOf, whenOf, type Entry, type Is } from './entries.ts'
+import { all, dayOf, isOf, KEPT, LIVED, momentOf, opensOf, SAID, saidAt, untilOf, whenOf, type Entry, type Is } from './entries.ts'
 import { openDreams, type Given } from './night.ts'
-import { namesIn, NIGHT, notesOf, openPlaces, PERSON, SELF, type Its, type Owner, type Place } from './places.ts'
+import { namesIn, notesOf, openPlaces, PERSON, SELF, type Its, type Owner, type Place } from './places.ts'
 import { asksOthers, ownTools, projectTools, without, type Known } from './tools.ts'
 
 export type { Tool }
@@ -46,7 +46,7 @@ export type Lived = Work & { id: string; at: Date; text: string; talk?: string |
 /** What something came of: words that were said, with the conversation they stand in and the row there, or what was kept. */
 export type Source = { id: number; isSaid: boolean; text: string; by: string; at: Date; talk?: string; line?: string; title?: string | undefined }
 /** A night: whose agent it was, what it made and which two it tied and why. Only the last can be taken back. */
-export type Dreamt = { id: Id; at: number; by: string; isLast?: true | undefined; undone?: true | undefined; made: Remembered[]; links: { text: string; between: string[] }[] }
+export type Dreamt = { id: string; at: number; by: string; isLast?: true | undefined; made: Remembered[]; links: { text: string; between: string[] }[] }
 /** Something to be remembered, in place of those it replaces, and why. `source` is what it came of. */
 type New = Fact & { by: string; always?: boolean | undefined; why?: string | undefined; replaces?: readonly Id[] | undefined; source?: number | undefined }
 
@@ -64,6 +64,8 @@ const QUIET = 3 * 86_400_000, MORNING = 'T09:00'
 const wordsOf = ({ content, span, headline }: MemoryItem): string => content ?? (span?.contentLength === span?.text.length ? span?.text : undefined) ?? headline
 const numberOf = ({ reference: { id } }: MemoryItem): number => Number(id)
 const sourceOf = (talk: string, line: string) => `talk/${talk}/${line}`
+/** What somebody went through is found by the project it was in as well. */
+const titled = (text: string, { project }: Readonly<Record<string, string>>): { headline?: string } => (project ? { headline: `${project}: ${text}` } : {})
 
 export type Options = {
   /** The name lyntai has for whose it is, in the file of all. */
@@ -81,23 +83,23 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
     const { id, content, metadata, recheck, validFrom, createdAt, supersededBy, endedReason, confirmedAt, of } = one, is = isOf(one)!, until = untilOf(one), { project, outcome, wanted, with: whom } = metadata
     const about = Object.fromEntries(Object.entries({ project, outcome, wanted, with: whom }).filter(([, one]) => one)) as Record<string, string>
     return {
-      id, is, text: content, date: dayOf(whenOf(one)), always: one.grade === 'authoritative', by: is === 'dream' ? NIGHT : sideOf(metadata.by), from: metadata.from, since: validFrom ?? createdAt, until, replacedBy: supersededBy, why: endedReason ?? (metadata.before ? undefined : metadata.why) ?? metadata['said.note'] ?? metadata['dream.reason'], of,
-      ...(is === 'dream' && metadata['dream.hunch'] && { isGuess: true }), ...(is === 'matter' && !until && { opens: opensOf(recheck), raised: confirmedAt }), ...(Object.keys(about).length > 0 && { about }), ...(metadata.worked && { isBare: true })
+      id, is, text: content, date: dayOf(whenOf(one)), always: one.grade === 'authoritative', by: sideOf(metadata.by), from: metadata.from, since: validFrom ?? createdAt, until, replacedBy: supersededBy, why: endedReason ?? (metadata.before ? undefined : metadata.why), of,
+      ...(is === 'matter' && !until && { opens: opensOf(recheck), raised: confirmedAt }), ...(Object.keys(about).length > 0 && { about }), ...(metadata.worked && { isBare: true })
     }
   }
   /** What a line on a page, or something that was learned, can be the same as or take the place of. */
-  const isKnown = (one: Entry) => ['fact', 'dream'].includes(isOf(one) ?? '') && holds(one)
+  const isKnown = (one: Entry) => isOf(one) === 'fact' && holds(one)
 
   /** The same words are one thing remembered, whoever says them. `there` is all there is until then. */
   async function put(its: Its, there: readonly Entry[], { text, date, by, from, always, why, replaces = [], source }: New): Promise<void> {
-    const { engine, task: taskKey, nameOf } = its, held = there.filter(isKnown), same = held.find(({ content }) => content === text), isSame = !!same && isOf(same) === 'fact', others = held.filter((one) => one !== same && replaces.includes(one.id))
-    const { by: was, from: whose, ...noted } = isSame ? same.metadata : {}, theirs = isSame ? whose && from : from, before = others[0]?.content
+    const { engine, task: taskKey, nameOf } = its, held = there.filter(isKnown), same = held.find(({ content }) => content === text), others = held.filter((one) => one !== same && replaces.includes(one.id))
+    const { by: was, from: whose, ...noted } = same?.metadata ?? {}, theirs = same ? whose && from : from, before = others[0]?.content
     await engine.remember({
-      taskKey, scope: isSame ? same.scope : KEPT, content: text, ...(always && { grade: 'authoritative' }),
+      taskKey, scope: same?.scope ?? KEPT, content: text, ...(always && { grade: 'authoritative' }),
       // What was put to an end stays so, and the same words are another entry from then on.
-      occurrence: isSame ? same.occurrence : there.some((one) => one.content === text && one.scope === KEPT) ? randomUUID() : undefined,
-      metadata: { ...noted, by: was !== undefined && by !== PERSON ? was : nameOf(by), at: noted.at ?? date ?? dayOf(isSame ? same.createdAt : now()), ...(theirs && { from: theirs }), ...(why && { why }), ...(before && { before }) },
-      supersedes: [...others, ...(same && !isSame ? [same] : [])].map(({ id }) => refOf(its, id)), ...(source !== undefined && { links: [{ to: refOf(its, source), kind: 'comes-from' }] })
+      occurrence: same ? same.occurrence : there.some((one) => one.content === text && one.scope === KEPT) ? randomUUID() : undefined,
+      metadata: { ...noted, by: was !== undefined && by !== PERSON ? was : nameOf(by), at: noted.at ?? date ?? dayOf(same?.createdAt ?? now()), ...(theirs && { from: theirs }), ...(why && { why }), ...(before && { before }) },
+      supersedes: others.map(({ id }) => refOf(its, id)), ...(source !== undefined && { links: [{ to: refOf(its, source), kind: 'comes-from' }] })
     })
     for (const id of replaces) if (typeof id === 'string') await dreams.end(its, id, why ?? by)
   }
@@ -160,18 +162,18 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
     async unhears(owner: Owner, talk: string, stay: readonly Line[] = []): Promise<void> {
       const rows = new Set(stay.map(({ id }) => sourceOf(talk, id))), words = new Set(stay.map(({ text }) => text.trim()))
       for (const its of [of(owner), home(owner)]) {
-        const there = all(its), gone = new Set(there.filter((one) => isOf(one) === undefined && one.metadata.talk === talk && !rows.has(one.metadata.source ?? '') && !words.has(one.content)).map(({ id }) => id))
-        if (!gone.size) continue
-        // What a night made before there was a journal is an entry, and can be made of another one.
-        for (let size = 0; size !== gone.size;) { size = gone.size; for (const one of there) if (isOf(one) === 'dream' && one.of.some((id) => gone.has(id))) gone.add(one.id) }
-        its.graph.delete(its.engine.name, [...gone])
+        const gone = all(its).filter((one) => isOf(one) === undefined && one.metadata.talk === talk && !rows.has(one.metadata.source ?? '') && !words.has(one.content))
+        if (!gone.length) continue
+        its.graph.delete(its.engine.name, gone.map(({ id }) => id))
         dreams.changed(its)
+        // The journal has the words of its own as well, and lets go of them once it is read.
+        await dreams.made(its)
       }
     },
     /** Keeps what they went through once it is over, whatever project it was in. */
     async lived(owner: Owner, { id: occurrence, at, text, ...about }: Lived): Promise<void> {
       const { engine, task: taskKey, nameOf } = of(owner), metadata = Object.fromEntries(Object.entries({ ...about, story: about.title, title: undefined }).filter(([, one]) => one)) as Record<string, string>
-      await engine.remember({ taskKey, scope: LIVED, content: text, occurrence, metadata: { ...metadata, kind: 'lived', by: nameOf(SELF), at: at.toISOString() } })
+      await engine.remember({ taskKey, scope: LIVED, content: text, ...titled(text, metadata), occurrence, metadata: { ...metadata, kind: 'lived', by: nameOf(SELF), 'moment.at': momentOf(at) } })
     },
     /** That they worked in a project, and on which days. Of one where nothing is to be kept that is all there is. */
     async worked(owner: Owner, { project, folder }: Work, days: readonly Date[]): Promise<void> {
@@ -254,13 +256,7 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
       return true
     },
     /** It was only a guess, and is right. */
-    async confirm(owner: Owner, id: Id): Promise<void> {
-      const its = of(owner), { engine, task: taskKey } = its, one = all(its).find((one) => one.id === id)
-      if (typeof id === 'string') return dreams.confirm(its, id)
-      if (!one || isOf(one) !== 'dream') throw new Error('no dream made that')
-      const { 'dream.hunch': _, ...metadata } = one.metadata
-      await engine.remember({ taskKey, scope: one.scope, content: one.content, occurrence: one.occurrence, metadata: { ...metadata, 'dream.confirmed': 'true' } })
-    },
+    confirm: (owner: Owner, id: Id): Promise<void> => dreams.confirm(of(owner), String(id)),
     /** Everything there ever was, the newest last. */
     async history(owner: Owner): Promise<Remembered[]> {
       const its = of(owner), kept = all(its).filter((one) => isOf(one) !== undefined), byId = new Map(kept.map((one) => [one.id, one])), held = new Set(kept.filter(holds).map(({ content }) => content))
@@ -282,21 +278,16 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
 
     /** Begins to dream over what is new since the last night. Nothing is changed by it until it is kept. */
     night: (owner: Owner, given: Given) => dreams.open(of(owner), given),
-    /** The nights there were, the latest first. Those of before there was a journal can only be looked at. */
-    async nights(owner: Owner): Promise<Dreamt[]> {
-      const its = of(owner), { own, before } = await dreams.nights(its)
-      return [...own, ...before.map(({ entries, ...night }) => ({ ...night, made: entries.map((one) => remembered(its, one)) }))]
-    },
+    /** The nights there were, the latest first. */
+    nights: (owner: Owner): Promise<Dreamt[]> => dreams.nights(of(owner)),
     /** Takes the last night back, and all that was made of it. */
     undoNight: (owner: Owner, night: Id): Promise<boolean> => dreams.undo(of(owner), String(night)),
 
     namesIn,
     /** Whoever is gone for good takes all of it along. A file that was there before they came stays as it is. */
     async forget(owner: Owner): Promise<void> {
-      const { engine, graph, curated, task: taskKey } = home(owner)
+      const { engine, curated, task: taskKey } = home(owner)
       await engine.forget(taskKey)
-      // The earlier lyntai kept other wordings of an entry under this name.
-      graph.forget(`${engine.name}/own`, taskKey, undefined)
       for (const { id } of curated.list({ taskKey, limit: Number.MAX_SAFE_INTEGER })) curated.remove(id)
       dreams.changed(home(owner))
     },
@@ -305,7 +296,7 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
 
   /** The same once more in place of itself, with these things otherwise. */
   async function again(its: Its, { id, scope, content, grade, recheck, metadata, of }: Entry, otherwise: { content?: string; metadata?: Record<string, string> } = {}): Promise<void> {
-    await its.engine.remember({ taskKey: its.task, scope, content, grade, metadata, occurrence: randomUUID(), ...(recheck !== undefined && { recheck }), supersedes: [refOf(its, id)], links: of.map((id) => ({ to: refOf(its, id), kind: 'comes-from' })), ...otherwise })
+    await its.engine.remember({ taskKey: its.task, scope, content, ...(scope === LIVED && titled(otherwise.content ?? content, metadata)), grade, metadata, occurrence: randomUUID(), ...(recheck !== undefined && { recheck }), supersedes: [refOf(its, id)], links: of.map((id) => ({ to: refOf(its, id), kind: 'comes-from' })), ...otherwise })
   }
 }
 export type Memories = ReturnType<typeof openMemories>

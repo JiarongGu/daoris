@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
-import { gunzipSync } from 'node:zlib'
 import { graphMemory, sqliteStores } from 'lyntai'
 import { DatabaseSync } from 'node:sqlite'
-import { keepBefore, openMemories, type Fact, type Given, type Line, type Memories, type Options, type Owner, type Place } from '../src/index.ts'
+import { keepBefore, openMemories, type Fact, type Given, type Line, type Memories, type Options, type Place } from '../src/index.ts'
 
 const folder = join(import.meta.dirname, '..', '..', '..', '_fixtures', 'character')
 const ANN = 'companion/ann', KITCHEN = 'project/kitchen', today = '2026-12-28'
@@ -48,57 +47,22 @@ const PERSON = 'the person', SELF = 'they themselves'
 /** Uses a tool as an agent does. */
 const user = (tools: ReturnType<Memories['ownTools']>) => async (name: string, given: object = {}) => { const told = await tools.find((tool) => tool.name === name)!.run(given); try { return JSON.parse(told) } catch { return told } }
 
-test('a file of the version before is copied as it stands, once, and nothing in it is lost', async () => {
-  const file = fresh('before'), was = JSON.parse(readFileSync(join(import.meta.dirname, 'before-0.3.json'), 'utf8')) as Record<string, any[]>
-  const bytes = gunzipSync(readFileSync(join(import.meta.dirname, 'before-0.3.db.gz')))
-  writeFileSync(file, bytes)
+test('a file of lyntai\'s forerunner is copied as it stands before it is first written to, and no copy is ever written over', async () => {
+  const file = fresh('before')
+  sqliteStores(file).close()
+  // Of what is in such a file that one only lacks what is lyntai's own.
+  const db = new DatabaseSync(file)
+  db.exec('DROP TABLE lyntai_memory_note')
+  db.close()
   // Cut off as it was being copied, it left a part of it.
   writeFileSync(`${file}.before.new`, 'half')
   assert.equal(await keepBefore(file), `${file}.before`)
   assert.ok(!existsSync(`${file}.before.new`))
-  for (const start of ['the first', 'the next']) {
-    const memories = openMemories(file)
-    for (const [owner, all] of Object.entries(was)) assert.deepEqual((await memories.history(owner as typeof ANN)).map(({ id, text, date, always, by, replacedBy, why, until }) => ({ id, text, date, always, by, replacedBy, why, isOver: !!until })), all.map(({ id, text, date, always, by, replacedBy, why, until }) => ({ id, text, date, always, by, replacedBy, why, isOver: !!until })), start)
-    await memories.close()
-    assert.equal(await keepBefore(file), undefined, 'it is of this version now')
-  }
-  // Whatever has the names already, there is a copy.
-  writeFileSync(file, bytes)
-  for (const copy of [`${file}.before-0.3`, `${file}.before-0.3-2`]) assert.equal(await keepBefore(file), copy)
-  const copy = openMemories(`${file}.before`)
-  assert.equal((await copy.history(ANN)).length, was[ANN]!.length)
-  await copy.close()
-})
-
-test('a file that was written before lyntai was another is told as it was then, all of it, and goes on being theirs', async () => {
-  const file = fresh('port'), { said, ...was } = JSON.parse(readFileSync(join(import.meta.dirname, 'before-port.json'), 'utf8')) as { said: { id: number; owner: Owner; content: string }[] } & Record<Owner, any>, plain = (value: unknown) => JSON.parse(JSON.stringify(value))
-  writeFileSync(file, gunzipSync(readFileSync(join(import.meta.dirname, 'before-port.db.gz'))))
-  time = new Date('2026-12-06T12:00')
-  for (const start of ['the first', 'the next']) {
-    const memories = openMemories(file, { now: () => time })
-    for (const [owner, { history, lines, nights, notes }] of Object.entries(was) as [Owner, any][]) {
-      assert.deepEqual(plain(await memories.history(owner)), history, start)
-      for (const [id, words] of Object.entries(lines)) assert.deepEqual(plain(await memories.lines(owner, history.find((one: any) => one.id === Number(id)).of)), words)
-      assert.deepEqual(plain(await memories.nights(owner)), nights)
-      for (const begins of ['heard/', 'done']) assert.deepEqual([...(await memories.allNoted(owner, begins)).values()], Object.entries(notes).flatMap(([name, value]) => (name.startsWith(begins) ? [value] : [])))
-      const words = said.filter((one) => one.owner === owner)
-      assert.deepEqual((await memories.lines(owner, words.map(({ id }) => id))).map(({ id, text }) => [id, text]).toSorted(), words.map(({ id, content }) => [id, content]).toSorted())
-    }
-    await memories.close()
-  }
-  // It is gone on with: what was heard is not heard twice, what a night of then made can be taken back alone, and goes with the words it was made of.
-  const memories = openMemories(file, { now: () => time }), use = user(memories.ownTools(ANN, async () => []))
-  await memories.hears(ANN, { id: 'quotes', title: '报价', lines: [{ id: '1', by: 'person', text: '客户嫌报价看不懂，总价藏在最后。以后先写总价。', at: time }, { id: '7', by: 'person', text: '总价要含税。', at: time }] })
-  const back = await use('memory_look_back', { topic: '总价' })
-  assert.deepEqual([back.match(/总价藏在最后/g).length, back.match(/总价要含税/g).length], [1, 1])
-  assert.equal(await memories.undoNight(ANN, 2), false, 'only the journal takes a night back')
-  const dreams = async () => (await stands(memories)).filter((one) => one.startsWith('dream')).toSorted()
-  assert.deepEqual(await dreams(), ['dream: 写日期先核对日历，再写上星期几。', 'dream: 客户大概总在周末看信。', 'dream: 报价先写总价，寄出前再读一遍。'].toSorted())
-  assert.equal(await memories.end(ANN, (await memories.history(ANN)).find(({ text }) => text === '客户大概总在周末看信。')!.id, PERSON), true)
-  assert.equal((await dreams()).length, 2)
-  await memories.unhears(ANN, 'quotes')
-  assert.deepEqual(await dreams(), [])
-  await memories.close()
+  await openMemories(file).close()
+  assert.equal(await keepBefore(file), undefined, 'it is written to by now')
+  // One that was only just chosen is copied in any case, whatever has the names already.
+  for (const copy of [`${file}.before-2`, `${file}.before-3`]) assert.equal(await keepBefore(file, { always: true }), copy)
+  assert.equal(await keepBefore(join(folder, 'before', 'nowhere.db')), undefined)
 })
 
 test('what has left the page comes back when somebody speaks of it, once, also after a start, and to nobody else', () => opened('left', async (memories, again) => {
@@ -140,7 +104,10 @@ test('what both said is kept once in its own words, and she finds it with whose 
   for (const _ of ['once', 'and again']) await memories.lived(ANN, { id: 'work/1', at: new Date(time.getTime() + 600_000), text: '民宿十二月报价：客户收下了', talk: 'quotes', title: '报价', project: '民宿', outcome: 'done' })
   assert.deepEqual(await stands(memories), ['lived: 民宿十二月报价：客户收下了'], 'what was said is not listed as something remembered')
   const use = user(memories.ownTools(ANN, async () => []))
-  assert.match(await use('memory_look_back', { topic: '总价' }), /2026-12-28 20:01 客户嫌报价看不懂[^\n]*the person, 报价[^\n]*\n[^\n]*20:02 以后报价我先写总价[^\n]*they themselves, 报价[^\n]*\n[^\n]*20:03 我把总价的表也改了。[^\n]*Kai, 报价/)
+  assert.match(await use('memory_look_back', { topic: '总价' }), /2026-12-28 20:01 客户嫌报价看不懂[^\n]*the person, 报价[^\n]*\n[^\n]*20:02 以后报价我先写总价[^\n]*they themselves, 报价[^\n]*\n[^\n]*20:03 我把总价的表也改了。[^\n]*Kai, 报价[^\n]*\n- 2026-12-28 20:10 民宿十二月报价：客户收下了/)
+  // What she went through is found by the project it was in, though its words do not say so.
+  await memories.lived(ANN, { id: 'work/2', at: time, text: '床单订好了', project: '海棠旅馆' })
+  assert.match((await memories.brings(ANN, '海棠旅馆那边怎么样了', { page: [] })).text, /海棠旅馆: 床单订好了 \(you, /)
   assert.deepEqual(await use('memory_look_back', { topic: '合同' }), { found: 'nothing kept is about this' })
   const { items } = await use('memory_lookup', { query: '报价先写总价' }), mine = items.find(({ headline }: any) => headline.startsWith('以后报价我先写总价'))
   assert.deepEqual([mine.metadata.by, mine.metadata.kind, mine.metadata.project], [SELF, 'said', '民宿'])

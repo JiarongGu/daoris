@@ -3,8 +3,7 @@
 import { dreamJournal, keyOf, outputsOf, type DreamAsk, type DreamChange, type DreamMessage } from 'lyntai/dreaming'
 import type { MemoryItem } from 'lyntai'
 import { all, dayOf, isOf, SAID, whenOf } from './entries.ts'
-import type { Before } from './earlier.ts'
-import type { Remembered } from './index.ts'
+import type { Dreamt, Remembered } from './index.ts'
 import { NIGHT, notesOf, SELF, type Its } from './places.ts'
 
 /** Without `check` nobody holds it against the words it is made of. `by` is who goes over it. */
@@ -22,8 +21,10 @@ const OVER = 'dreams/over'
 const numberOf = ({ key }: { key: string }) => Number(key.slice(key.indexOf('/') + 1))
 const isMade = ({ kind, feedback, callIndex }: DreamChange) => kind !== 'link' && feedback === undefined && callIndex !== undefined
 
+/** What is dreamt over: all that was said, each with whose it is. */
+const wordsOf = (its: Its): DreamMessage[] => all(its).filter((one) => isOf(one) === undefined).map((one) => { const by = its.sideOf(one.metadata.by); return { id: String(one.id), seq: one.id, kind: by === SELF ? 'the companion' : by, payload: one.content, createdAt: whenOf(one) } })
+
 export function openDreams(now: () => Date) {
-  const wordsOf = (its: Its): DreamMessage[] => all(its).filter((one) => isOf(one) === undefined).map((one) => { const by = its.sideOf(one.metadata.by); return { id: String(one.id), seq: one.id, kind: by === SELF ? 'the companion' : by, payload: one.content, createdAt: whenOf(one) } })
   const bookOf = ({ curated, task: taskKey }: Its) => curated.list({ kind: 'dream.journal', taskKey, scope: SAID })[0]?.id
   /** What holds of it now. Where words are gone that a night was made of, lyntai has that night hold no more, and those that were built on it, so they are taken back. */
   async function read(its: Its) {
@@ -63,13 +64,12 @@ export function openDreams(now: () => Date) {
       return items.filter(({ metadata: { 'dream.key': key } = {} }) => key !== undefined && !over[key])
     },
     /** The nights there were, the latest first. Only the last can be taken back. */
-    async nights(its: Its) {
-      const there = await readOnce(its), { history = [] } = there?.snapshot ?? {}, last = history.findLast(({ calls }) => calls.length), before = all(its).filter((one) => isOf(one) === 'dream')
-      const own = history.filter(({ calls }) => calls.length).map((one) => ({
-        id: one.id as string | number, at: one.proposedAt.getTime(), by: one.calls.find(({ model }) => model)?.model ?? NIGHT, ...(one === last && { isLast: true as const }), made: one.changes.filter(isMade).map((change) => remembered(change, one.proposedAt, there!)),
+    async nights(its: Its): Promise<Dreamt[]> {
+      const there = await readOnce(its), nights = there?.snapshot.history.filter(({ calls }) => calls.length) ?? [], last = nights.at(-1)
+      return nights.toReversed().map((one) => ({
+        id: one.id, at: one.proposedAt.getTime(), by: one.calls.find(({ model }) => model)?.model ?? NIGHT, ...(one === last && { isLast: true as const }), made: one.changes.filter(isMade).map((change) => remembered(change, one.proposedAt, there!)),
         links: one.changes.filter(({ kind }) => kind === 'link').map(({ text, evidence }) => ({ text, between: evidence.map(({ quote }) => quote) }))
       }))
-      return { own: own.toReversed(), before: [...notesOf(its).all<Before>('night/')].map(([id, night]) => ({ id: Number(id), ...night, entries: before.filter(({ metadata }) => metadata['dream.id'] === id) })).sort((one, other) => other.id - one.id) }
     },
     /** Takes the last night back, with whatever was said of its guesses since. */
     async undo(its: Its, night: string): Promise<boolean> {

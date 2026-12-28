@@ -3,12 +3,12 @@
 import { engineTools, engineWriteTools, graphMemory, memoryGraph, splitChunks, type Approver, type MemoryEngine, type MemoryItem, type Tool } from 'lyntai'
 import { feelingTool, feelingWander } from 'lyntai/feelings'
 import { openMatterTool } from 'lyntai/matters'
-import { dayOf, isOf, KEPT, SAID, saidAt } from './entries.ts'
+import { dayOf, isOf, KEPT, momentOf, SAID, saidAt } from './entries.ts'
 import type { Fact } from './index.ts'
 import { SELF, type Its, type Owner } from './places.ts'
 
 /** What is shown of an entry beside its words. */
-const showMetadata = ['kind', 'by', 'from', 'told', 'at', 'moment.at', 'said.days', 'story', 'project', 'outcome', 'wanted', 'with', 'before', 'why']
+const showMetadata = ['kind', 'by', 'from', 'told', 'at', 'moment.at', 'story', 'project', 'outcome', 'wanted', 'with', 'before', 'why']
 /** So much is told of one thing from its beginning to its end. */
 const BACK = 20
 
@@ -24,7 +24,7 @@ export function without(engine: MemoryEngine, isKnown: (item: MemoryItem) => boo
 /** `about` is what goes with something that is noted, and without `isKept` nothing is. `asker` is who speaks to them just then, where that is not the person. */
 type Given = { page(): Promise<readonly Fact[]>; isKnown(item: MemoryItem): boolean; about: Record<string, string>; isKept: boolean; asker(): string | undefined; now(): Date }
 export function ownTools({ engine, search, book, task: taskKey, nameOf }: Its, { page, isKnown, about, isKept, asker, now }: Given): Tool[] {
-  const place = () => { const from = asker(); return { taskKey, scope: KEPT, metadata: { ...about, by: nameOf(SELF), at: now().toISOString(), ...(from && { from }) } } }
+  const place = () => { const from = asker(); return { taskKey, scope: KEPT, metadata: { ...about, by: nameOf(SELF), 'moment.at': momentOf(now()), ...(from && { from }) } } }
   /** The very words stay, and the page is changed where it is. */
   const approve: Approver = async ({ targets }) => {
     for (const { reference } of targets) {

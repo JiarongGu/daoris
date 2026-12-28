@@ -6,7 +6,6 @@ import { matterBook } from 'lyntai/matters'
 import { existsSync, renameSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { backup, DatabaseSync } from 'node:sqlite'
-import { carry } from './earlier.ts'
 
 /** Whose memory it is. */
 export type Owner = `companion/${string}` | `project/${string}`
@@ -17,20 +16,17 @@ export type Named = { engine: string; task: string; entries: number; by: { name:
 
 export const PERSON = 'the person', SELF = 'they themselves', NIGHT = 'a night'
 
-/** The version of what lyntai writes that a file of ours has, as we note it there: an earlier one cannot open it any more once it was opened by this one. */
-const WRITES = 4
 const columnsOf = (db: DatabaseSync, table: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map(({ name }) => name)
-/** Whether this version would bring a file up to date as it opens it, by what is in it. */
-const isOfToday = (db: DatabaseSync): boolean => !columnsOf(db, 'lyntai_memory_node').includes('entry_kind') && columnsOf(db, 'lyntai_memory_note').length > 0 && columnsOf(db, 'lyntai_version_info').length > 0
-/** Copies a file as it stands before it is opened by this version for the first time, and gives back where to. One that was there before goes by what is in it and not by
- *  our mark, and `always` where it was only just chosen. What was copied before is never written over. */
-export async function keepBefore(file: string, { isOurs = true, always = false }: { isOurs?: boolean; always?: boolean } = {}): Promise<string | undefined> {
+/** Whether a file is of lyntai's forerunner and lyntai has not opened it yet, which adds to it then. */
+const isUntouched = (db: DatabaseSync): boolean => columnsOf(db, 'lyntai_version_info').length > 0 && !columnsOf(db, 'lyntai_memory_note').length
+/** Copies a file that was there before as it stands, before it is first written to, and gives back where to. With `always` it was only just chosen. What was copied before is never written over. */
+export async function keepBefore(file: string, { always = false }: { always?: boolean } = {}): Promise<string | undefined> {
   if (!existsSync(file)) return undefined
   const db = new DatabaseSync(file, { readOnly: true })
   try {
-    if ((isOurs ? (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version >= WRITES : isOfToday(db)) && !always) return undefined
+    if (!always && !isUntouched(db)) return undefined
     let copy = `${file}.before`
-    for (let nth = 1; existsSync(copy); nth++) copy = `${file}.before-0.3${nth > 1 ? `-${nth}` : ''}`
+    for (let nth = 1; existsSync(copy); nth++) copy = `${file}.before-${nth + 1}`
     rmSync(`${copy}.new`, { force: true })
     // In one step: whoever writes to it meanwhile would have it begin anew each time.
     await backup(db, `${copy}.new`, { rate: 2 ** 31 - 1 })
@@ -45,10 +41,9 @@ export async function keepBefore(file: string, { isOurs = true, always = false }
 export async function namesIn(file: string): Promise<Named[]> {
   const db = new DatabaseSync(file, { readOnly: true })
   try {
-    const columns = columnsOf(db, 'lyntai_memory_node'), isTold = `n.engine NOT LIKE '%/own'${columns.includes('standing') ? " AND (n.standing IS NULL OR n.standing = 'beside')" : ''}`
-    if (!columns.length) return []
-    const who = columnsOf(db, 'lyntai_memory_node_meta').length ? (db.prepare(`SELECT n.engine, n.task_key AS task, m.value AS name, count(DISTINCT n.id) AS entries FROM lyntai_memory_node n JOIN lyntai_memory_node_meta m ON m.node_id = n.id AND m.key IN ('said.by', 'moment.by', 'by') WHERE ${isTold} GROUP BY 1, 2, 3 ORDER BY 4 DESC, 3`).all() as { engine: string; task: string; name: string; entries: number }[]) : []
-    return (db.prepare(`SELECT n.engine, n.task_key AS task, count(*) AS entries FROM lyntai_memory_node n WHERE ${isTold} GROUP BY 1, 2 ORDER BY 3 DESC`).all() as { engine: string; task: string; entries: number }[])
+    if (!columnsOf(db, 'lyntai_memory_node').length) return []
+    const who = columnsOf(db, 'lyntai_memory_node_meta').length ? (db.prepare(`SELECT n.engine, n.task_key AS task, m.value AS name, count(DISTINCT n.id) AS entries FROM lyntai_memory_node n JOIN lyntai_memory_node_meta m ON m.node_id = n.id AND m.key = 'by' GROUP BY 1, 2, 3 ORDER BY 4 DESC, 3`).all() as { engine: string; task: string; name: string; entries: number }[]) : []
+    return (db.prepare(`SELECT n.engine, n.task_key AS task, count(*) AS entries FROM lyntai_memory_node n GROUP BY 1, 2 ORDER BY 3 DESC`).all() as { engine: string; task: string; entries: number }[])
       .map(({ engine, task, entries }) => ({ engine, task, entries, by: who.filter((one) => one.engine === engine && one.task === task).slice(0, 20).map(({ name, entries }) => ({ name, entries })) }))
   } finally {
     db.close()
@@ -99,21 +94,18 @@ export function notesOf({ curated, task: taskKey }: Pick<Its, 'curated' | 'task'
 
 /** `taskOf` is the name that lyntai has in our own file for whose it is, and `placeOf` where it is instead. */
 export function openPlaces(file: string, { taskOf, placeOf, now }: { taskOf(owner: Owner): string; placeOf(owner: Owner): Place | undefined; now(): Date }) {
-  const files = new Map<string, Opened>(), carried = new Set<string>(), keyOf = (file: string, engine: string) => `${engine}|${process.platform === 'win32' ? resolve(file).toLowerCase() : resolve(file)}`
+  const files = new Map<string, Opened>(), keyOf = (file: string, engine: string) => `${engine}|${process.platform === 'win32' ? resolve(file).toLowerCase() : resolve(file)}`
   function its(file: string, engine: string, task: string, sides: Sides, isNew = false): Its {
     const at = keyOf(file, engine), key = `${at}|${task}`
     if (!files.has(at) && !isNew && !existsSync(file)) throw new Error(`the file with what they remember is not there any more: ${file}`)
-    const there = files.get(at) ?? openFile(file, engine, now), one = { ...there, ...sides, task, key }
+    const there = files.get(at) ?? openFile(file, engine, now)
     files.set(at, there)
-    if (!carried.has(key)) carry(one)
-    carried.add(key)
-    return one
+    return { ...there, ...sides, task, key }
   }
   /** Their name in our own file, also while they remember in another one. */
   const home = (owner: Owner): Its => its(file, 'memory', taskOf(owner), sidesOf(), true)
-  const { db } = openFile(file, 'memory', now)
-  db.exec(`PRAGMA user_version = ${WRITES}`)
-  db.close()
+  // One that cannot be opened is told of right away. Lyntai leaves it as it is.
+  files.set(keyOf(file, 'memory'), openFile(file, 'memory', now))
   return {
     home,
     of(owner: Owner): Its { const place = placeOf(owner); return place ? its(place.file, place.engine ?? 'memory', place.task, sidesOf(place)) : home(owner) },
