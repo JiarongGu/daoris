@@ -15,7 +15,7 @@
     "test": "node --test \"tests/*.test.ts\""
   },
   "dependencies": {
-    "lyntai": "github:JiarongGu/lyntai#00159742f433928f88f892f49059b27a4c65a8e0"
+    "lyntai": "github:JiarongGu/lyntai#da7875e8a1b089fed4292bef78f82d3fad4a7506"
   },
   "devDependencies": {
     "@types/node": "22.20.1",
