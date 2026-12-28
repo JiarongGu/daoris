@@ -11,7 +11,7 @@ import { treeOf } from "./core/copies.ts";
 import { keep, kept, useKept } from "./core/kept.ts";
 import { awayIn, usePeople } from "./core/people.ts";
 import { isAtPages } from "./core/plugins.ts";
-import { fromWhom, madeIn, readResult, type Came } from "./core/results.ts";
+import { fromWhom, madeIn, placeOf, readResult, type Came } from "./core/results.ts";
 import { stopTask, tasksIn } from "./core/tasks.tsx";
 import { askId, bridge, call, helperStands, isPutOff, now, onStatus, searchSaid, showRoom, useStore, type Helper, type Room, type State } from "./core/store.ts";
 import { entriesOf, type Stands } from "./core/talk.ts";
@@ -95,9 +95,9 @@ function useChanged(room: Room | undefined, entries: readonly ConversationEntry[
     // What a program still writes as it ends is there then too.
     const late = setTimeout(() => {
       const own = call("talk.changed", { project, workspace, companions: whose?.split(",").filter(Boolean), since });
-      const theirs = [...Map.groupBy(there, ({ workspace }) => workspace!)].map(async ([workspace, there]): Promise<Came[]> => (await call("talk.changed", { project: workspace.split("::")[0]!, workspace, since: Math.min(...there.filter(one => sent.includes(one)).map(({ startedAt }) => startedAt)) })).flatMap(one => { const by = fromWhom(one, there); return by && sent.includes(by) ? { ...one, by } : []; }));
+      const theirs = [...Map.groupBy(there, ({ workspace }) => workspace!)].map(async ([workspace, there]): Promise<Came[]> => (await call("talk.changed", { project: workspace.split("::")[0]!, workspace, since: Math.min(...there.filter(one => sent.includes(one)).map(({ startedAt }) => startedAt)) })).flatMap(one => { const [of, at] = workspace.split("::") as [string, string], by = fromWhom(one, at, there.filter(one => sent.includes(one)), there.filter(one => !sent.includes(one))); return by ? { ...one, by, ...of !== project && { folder: at, from: now().projects.find(({ id }) => id === of)?.name } } : []; }));
       // In one folder both tell of the same file, and the one that says whose it is comes last.
-      void Promise.allSettled([own, ...theirs]).then(all => { if (!gone) find({ id, changed: [...new Map(all.flatMap(one => one.status === "fulfilled" ? one.value : []).map((one: Came) => [`${one.path} ${one.at}`, { ...one, path: within(one.path, folder) }])).values()] }); });
+      void Promise.allSettled([own, ...theirs]).then(all => { if (!gone) find({ id, changed: [...new Map(all.flatMap(one => one.status === "fulfilled" ? one.value : []).map((one: Came) => [`${one.folder ?? ""} ${one.path} ${one.at}`, { ...one, path: within(one.path, folder) }])).values()] }); });
     }, 300);
     return () => { gone = true; clearTimeout(late); };
   }, [id, project, workspace, whose, folder, since, done, back]);
@@ -248,7 +248,7 @@ export function App() {
 
   return <DeskContext value={desk}><ConversationProvider faces={faces}>
     <OutputsProvider session={room?.id ?? ""} items={outputs.items} reference={looked} turns={outputs.turns} announces={false} onViewChange={onView} onStop={stopTask} onLoad={(item, { part }) => readResult(item, folder, part)} onReveal={item => flow.current?.toEntry(item.entry ?? item.turn, { mark: true, focus: true }) ?? false}
-      onOpenPlace={({ place = "" }: OutputItem) => bridge.reveal(whole(place, folder))} onOpenFile={path => void bridge.open(whole(path, folder))} onOpenLink={url => window.open(url)} menu={({ place }: OutputItem) => place && canOpen(place) ? [{ id: "open", label: say.talk.open, icon: "external", onSelect: () => void bridge.open(whole(place, folder)) }] : []}>
+      onOpenPlace={(item: OutputItem) => bridge.reveal(placeOf(item, folder))} onOpenFile={path => void bridge.open(whole(path, folder))} onOpenLink={url => window.open(url)} menu={(item: OutputItem) => item.place && canOpen(item.place) ? [{ id: "open", label: say.talk.open, icon: "external", onSelect: () => void bridge.open(placeOf(item, folder)) }] : []}>
       <Workspace className="window" sidebarRoom={{ default: 260 }} inspectorRoom={shown === "one" ? readRoom : isWeb && !shown ? pageRoom : cardRoom} inspectorFrom={1040} sidebarOpen={sidebar} onSidebarOpenChange={setSidebar} inspectorOpen={beside || !!reads[room?.id ?? ""]} onInspectorOpenChange={open => { setBeside(open); if (!open) setReads(room?.id ?? "", undefined); }}
         defaultLayout={kept("layout") ?? undefined} onLayoutChange={layout => keep("layout", layout)} titleBar={<Bar trail={trail} step={step} help={help} />} sidebar={at.to === "settings" ? undefined : <Side list={list} />} inspector={room && <Beside room={room} />}>
         <div ref={sheet} tabIndex={-1} className="sheet">

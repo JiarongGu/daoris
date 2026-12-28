@@ -102,7 +102,7 @@ export function OutputReader({ item, active = true, onBack, steps, tight, more =
           <h3><Truncate at={isFileName(item) ? "middle" : "end"}>{item.title}</Truncate></h3>
           <p>
             {(item.state !== "done" || told) && <span className="du-outputs-nowrap">{item.state !== "done" && <b data-trouble={isTrouble(item) || undefined}>{words.states[item.state]}</b>}{told}</span>}
-            {item.startedAt !== undefined && (live || item.endedAt !== undefined) && <Duration since={item.startedAt} until={live ? undefined : item.endedAt} />}
+            {item.startedAt !== undefined && (live || item.endedAt !== undefined && item.endedAt !== item.startedAt) && <Duration since={item.startedAt} until={live ? undefined : item.endedAt} />}
             {!live && item.endedAt !== undefined && !tight && <Timestamp at={item.endedAt} />}
             {own?.change && <ReviewableChanges named added={own.change.added} removed={own.change.removed} path={own.change.path} onReview={() => open(own.review!.id, own.change!.path)} />}
             {ask && !tight && (can.reveal ? <TextButton tone="neutral" icon="reply" busy={act.busy === "reveal"} hint={words.reveal} aria-label={words.revealed(ask)} onClick={() => void run.reveal()}><span className="du-outputs-ellipsis">{ask}</span></TextButton>

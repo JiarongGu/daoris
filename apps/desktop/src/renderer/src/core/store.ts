@@ -454,7 +454,6 @@ function hearTalk(sessionId: string, event: ConversationEvent) {
   let rows = state.sessions[sessionId];
   if ("page" in event) {
     rows = page.items.toSorted(order);
-    if ((page as HistoryPage).hasOlder) void readOlder(sessionId, (page as HistoryPage).epoch).catch(() => {});
   } else if (page.items.length || page.removedItemIds.length) {
     const all = new Map(rows?.map(row => [row.itemId, row]));
     for (const id of page.removedItemIds) all.delete(id);
@@ -465,8 +464,9 @@ function hearTalk(sessionId: string, event: ConversationEvent) {
   // A page has what became of all, and what comes after it only what is new.
   const sent = "page" in event || submissions.length ? [...new Map([..."page" in event ? [] : state.sent[sessionId] ?? [], ...submissions].map(one => [one.clientMessageId, one])).values()] : undefined;
   set({ ...sent && { sent: { ...state.sent, [sessionId]: sent } }, ...promptSuggestion !== undefined && { hints: { ...state.hints, [sessionId]: promptSuggestion?.text } }, ...rows !== state.sessions[sessionId] && { sessions: { ...state.sessions, [sessionId]: rows! } }, ...backgroundTasks !== undefined && { besides: { ...state.besides, [sessionId]: backgroundTasks } }, ...queuedMessages !== undefined && { queues: { ...state.queues, [sessionId]: queuedMessages } } });
+  if ("page" in event && event.page.hasOlder) void readOlder(sessionId, event.page.epoch).catch(() => {});
 }
-/** What came before the first that was told of, until all of it is there. */
+/** What came before the first that is kept, until all of it is there. */
 async function readOlder(sessionId: string, epoch: string) {
   for (let more = true; more && followed.has(sessionId); ) {
     const first = state.sessions[sessionId]?.[0];

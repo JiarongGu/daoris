@@ -6,10 +6,11 @@ import { ContextRail, RailRow, RailRows, RailSection } from "@daoris/ui/context"
 import { ConversationStateMark, PlanList, TeamPanel } from "@daoris/ui/conversation";
 import { Duration, IconButton, Segments, StatusDot, useToast } from "@daoris/ui/foundation";
 import { MenuButton, useWorkspace } from "@daoris/ui/navigation";
-import { OutputDesk, useOutputs } from "@daoris/ui/outputs";
+import { OutputDesk, outputIcon, useOutputs } from "@daoris/ui/outputs";
 import { seat, speak, stopHelper, useDesk } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
 import { awayIn, makerName, usePeople } from "../core/people.ts";
+import { placeOf as placeOfMade } from "../core/results.ts";
 import { stepsIn } from "../core/steps.ts";
 import { hasPages, isAtPages, pagesIn } from "../core/plugins.ts";
 import { act, bridge, helperStands, isOut, lookAtPages, orca, put, roomIn, useStore, type Room, type Seat, type Side } from "../core/store.ts";
@@ -60,7 +61,7 @@ function Overview({ room }: { room: Room }) {
         actions={isOut(one, statuses) && <IconButton size="xs" icon="stop" label={say.stop} action={() => stopHelper(one.id, words).catch((why: Error) => { toast.show({ title: why.message, tone: "danger" }); })} />} />; })}
     </RailRows></RailSection>}
     {made.length > 0 && <RailSection id="made" title={say.made} count={made.length}><RailRows most={4}>
-      {made.toReversed().map(({ item }) => <RailRow key={item.id} icon="file" label={item.title} detail={item.place === item.title ? undefined : item.place} hint={item.place} onOpen={() => open(item.id)} />)}
+      {made.toReversed().map(({ item }) => <RailRow key={item.id} icon={outputIcon[item.kind]} label={item.title} detail={[item.from, item.place !== item.title && item.place].filter(Boolean).join(" · ") || undefined} hint={item.place && placeOfMade(item, room.folder)} onOpen={() => open(item.id)} />)}
     </RailRows></RailSection>}
     <RailSection id="people" title={say.people} count={room.seats.length} needed={room.seats.some(({ asks }) => asks)} actions={!!room.group && <IconButton size="sm" icon="personAdd" label={say.invite} onClick={() => invite(true)} />}>
       <TeamPanel className="beside-team" heading={false} members={room.seats.map(seat => ({ id: seat.id, who: who.get(seat.id)!, state: seat.asks ? "needs-you" : seat.waits ? "waiting" : seat.since === undefined ? "idle" : "running", since: seat.since, latest: previewText(statuses[seat.session]?.lastAssistantMessage ?? "", 200) }))}

@@ -3,10 +3,12 @@
 .du-conversation-handoff-head > .du-conversation-tool-line[data-brief] { flex: 1 1 154px; width: auto; max-width: max-content; }
 .du-conversation-handoff-words { flex: 0 1 auto; display: flex; align-items: baseline; gap: var(--du-space-2); min-width: 0; }
 .du-conversation-handoff-words > *, .du-conversation-handoff-words > :last-child > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The line is as wide as all in it, so that a part of that would be cut off where there is room. The title gives way first. */
+/* The line is as wide as all in it, so that who has it would be cut off by a share of that where there is room. The title and what is said of it give way first,
+   each down to a few letters, and who it is only after that: a share of the smallest part of a pixel would cut a letter off. */
 .du-conversation-handoff-words > :first-child { flex: 0 1 auto; }
-.du-conversation-handoff-words > b { flex: 0 8 auto; font-weight: var(--du-weight-normal); color: var(--du-ink); }
-.du-conversation-handoff-words > :last-child { flex: 0 0 auto; max-width: 55%; display: flex; align-items: baseline; gap: var(--du-space-2); font-size: var(--du-conversation-small); font-variant-numeric: tabular-nums; }
+.du-conversation-handoff-words > b { flex: 0 100000 auto; min-width: 4em; font-weight: var(--du-weight-normal); color: var(--du-ink); }
+.du-conversation-handoff-words > :last-child, .du-conversation-handoff-words > :last-child > :first-child { min-width: 3em; }
+.du-conversation-handoff-words > :last-child { flex: 0 100000 auto; max-width: 55%; display: flex; align-items: baseline; gap: var(--du-space-2); font-size: var(--du-conversation-small); font-variant-numeric: tabular-nums; }
 .du-conversation-handoff-words > :last-child > :not(:first-child) { flex: none; }
 .du-conversation-handoff-line:is([data-state="failed"], [data-state="declined"]) .du-conversation-handoff-words > :last-child > :first-child { color: var(--du-danger-ink); }
 .du-conversation-handoff-head > .du-conversation-acts { flex: none; gap: var(--du-space-half); margin-left: auto; }

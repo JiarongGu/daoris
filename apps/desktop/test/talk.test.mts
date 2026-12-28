@@ -283,6 +283,24 @@ test("a file written and then changed counts by what is different in the end", (
   assert.deepEqual(items.flatMap(({ changes = [] }) => changes), [{ path: "notice.md", added: 4, removed: 0 }]);
 });
 
+test("what an agent writes down for itself is nothing that it made", () => {
+  const brief = { kind: "tool-call", name: "Write", input: { file_path: `D:\\data\\chat-scratch\\${"0a".repeat(16)}\\brief.md`, content: "Lend the tables." }, state: "completed" } as unknown as ItemBody;
+  const made = madeIn("w", read([turn("a", 110), row("a", 115, asked("A notice, please.")), row("a", 120, brief), row("a", 130, write("completed")), row("a", 150, words("Done."))]));
+  assert.deepEqual(made.items.flatMap(({ kind, title, changes }: { kind: string; title: string; changes?: unknown[] }) => kind === "change" ? [changes!.length] : [title]), [1, "notice.md"]);
+});
+
+test("a conversation longer than what is told of it at first is read to its beginning", async () => {
+  const { now, showRoom } = await load("store"), all = Array.from({ length: 5 }, (_, n) => ({ ...row("t", n, words(`${n}`)), itemId: `row-${n}`, sequence: n + 1 })), asks: number[] = [];
+  host.call = async (name, { method, params } = {}) => { if (method !== "agentSession.history") return { replies: [], workers: [] }; const { sequence } = params.cursor, before = all.filter(one => one.sequence < sequence); asks.push(sequence); return { page: { epoch: "e", items: before.slice(-2), hasOlder: before.length > 2 } }; };
+  notify("orca.told", { id: "status", event: { type: "status", session: { sessionId: "long", workspaceId: "store::D:/store", agent: "one", status: "idle", latestPrompt: "0", updatedAt: 5 } } });
+  showRoom("long");
+  notify("orca.told", { id: "talk/long", event: { type: "snapshot", sessionId: "long", page: { epoch: "e", items: all.slice(-2), hasOlder: true } } });
+  for (let n = 0; n < 5; n++) await new Promise(next => setTimeout(next, 0));
+  assert.deepEqual([now().sessions.long.map(({ itemId }: Item) => itemId), asks], [all.map(({ itemId }) => itemId), [4, 2]]);
+  showRoom(undefined);
+  notify("orca.told", { id: "status", event: { type: "removed", sessionIds: ["long"] } });
+});
+
 test("what a command made is there with the answer it was made for, and nothing that changed while nobody was at work", () => {
   const entries = read([turn("a", 110, "completed", { completedAt: 200 }), row("a", 111, asked("Copy them.")), row("a", 150, write("completed")), row("a", 200, words("Done.")), turn("b", 9000, "completed", { completedAt: 9500 }), row("b", 9001, asked("Brighter.")), row("b", 9500, words("Done."))]);
   const { items } = madeIn("w", entries, [{ path: "moon.png", at: 9400 }, { path: "mine.txt", at: 5000 }, { path: "notice.md", at: 160 }, { path: "old/sea.png", at: 140 }]) as { items: { turn: string; place?: string; kind: string }[] };
@@ -535,12 +553,13 @@ test("whoever sent somebody off is at work until they are back, and who that is,
   const rows = [turn("a", 110, "completed", { completedAt: 210 }), row("a", 111, asked("A fair in March.")), row("a", 190, { kind: "agent-start", dispatchId: "d", worker: { name: "Lend the tables" }, task: "All there are." } as unknown as ItemBody), turn("b", 8010, "completed", { completedAt: 9000 }), row("b", 8500, words("There are 18."))];
   const [{ came: _, ...lent }] = now().helpers, entries = entriesOf({ room: { id: "w", folder: "D:/fair", seats: [seat] }, sessions: { w: rows }, turns: {}, stands: new Map([["d", { ...lent, is: "done", where: "Store" }]]), people, say }) as ConversationEntry[];
   assert.deepEqual(entries.flatMap(entry => entry.kind === "handoff" ? [[entry.handoff.to.name, entry.handoff.title, entry.handoff.state, entry.handoff.outcome]] : []), [["two · Store", "Lend the tables", "returned", "18 of them"]]);
-  const made = madeIn("w", entries, [{ path: "D:/store/lent.csv", at: 5000, by: lent }, { path: "mine.txt", at: 5000 }]) as { items: { turn: string; place?: string }[]; turns: { id: string }[] };
-  assert.deepEqual(made.items.flatMap(({ place, turn }) => place ? [[place, turn === made.turns.at(-1)!.id]] : []), [["D:/store/lent.csv", true]]);
+  const made = madeIn("w", entries, [{ path: "lent.csv", at: 5000, by: lent, folder: "D:/store", from: "Store" }, { path: "mine.txt", at: 5000 }]) as { items: { turn: string; place?: string; from?: string }[]; turns: { id: string }[] }, { placeOf } = await load("results");
+  assert.deepEqual(made.items.flatMap(one => one.place ? [[one.from, placeOf(one, "D:/fair"), one.turn === made.turns.at(-1)!.id]] : []), [["Store", "D:/store/lent.csv", true]]);
 
   // Somebody sent off from another conversation was at work there too, and told what they had made.
-  const others = { ...lent, id: "e", from: "feast", session: "borrow", startedAt: 3000, endedAt: 6000, said: "All is in feast.md." }, { fromWhom } = await load("results"), whose = (path: string, at: number) => fromWhom({ path, at }, [lent, others])?.from;
-  assert.deepEqual([whose("feast.md", 5000), whose("lent.csv", 5000), whose("lent.csv", 60_000)], ["feast", "fair", undefined]);
+  const ours = { ...lent, said: "18 of them, noted in D:\\store\\lent.csv, as the prices.csv has them." }, others = { ...lent, id: "e", from: "feast", session: "borrow", startedAt: 3000, endedAt: 20_000, said: "All is in feast.md, and in lent.csv." }, { fromWhom } = await load("results"), isOurs = (path: string, at: number) => !!fromWhom({ path, at }, "D:/store", [ours], [others]);
+  assert.deepEqual([isOurs("feast.md", 5000), isOurs("lent.csv", 5000), isOurs("else.md", 5000), isOurs("else.md", 60_000)], [false, true, true, false]);
+  assert.deepEqual([isOurs("lent.csv", 19_000), isOurs("prices.csv", 19_000)], [true, false], "what somebody made is theirs also once another has written on in it, and what they only looked at is not");
 
   isAwayNow = true;
   notify("orca.told", { id: "orca", event: { type: "orchestrationSessionWorkersChanged", sessionId: "fair" } });

@@ -3,8 +3,9 @@ import { createElement } from "react";
 import { fromCommas, imageType, isDocument, readPaper, textOf, unbase64 } from "@daoris/documents";
 import { PreviewFrame } from "@daoris/ui/artifacts";
 import { AudioPlayer, VideoPlayer } from "@daoris/ui/media";
-import type { ConversationEntry } from "@daoris/ui/conversation";
+import type { ConversationEntry, ToolCallData } from "@daoris/ui/conversation";
 import { joinOutputs, outputsFromConversation, type OutputItem, type OutputKind, type OutputPiece, type OutputTurn } from "@daoris/ui/outputs";
+import { chatScratchFileAddress } from "@daoris/refs/orca-tools";
 import { whole } from "./calls.ts";
 import { LARGEST } from "./files.ts";
 import { call, type Changed, type Helper } from "./store.ts";
@@ -39,27 +40,36 @@ const adjust = (item: OutputItem): OutputItem => ({ ...item, stoppable: false })
 /** A file is there a moment after whoever made it is done. */
 const settling = 2000;
 const came = new WeakMap<Changed, OutputItem>(), tidy = (path: string) => path.replaceAll("\\", "/").toLowerCase();
-/** Something that came or changed in a folder. With `by` that was the one a helper worked in, while they were at it. */
-export type Came = Changed & { by?: Pick<Helper, "endedAt"> | undefined };
-/** Who of those sent off to a folder a file there is from. Several can be at work there at once, for different conversations: then it is from whoever told of it
- *  when they were back, and where nobody did from the first of them. */
-export function fromWhom({ path, at }: Changed, there: readonly Helper[]): Helper | undefined {
-  const name = path.split(/[\\/]/).at(-1)!, then = there.filter(({ startedAt, endedAt = Infinity }) => at >= startedAt && at <= endedAt + settling);
-  return then.find(({ session }) => there.some(one => one.session === session && one.said?.includes(name))) ?? then[0];
+/** Something that came or changed in a folder. With `by` that was the one a helper worked in, while they were at it. `folder` is that one where it is not the
+ *  conversation's own, and `from` the project it belongs to. */
+export type Came = Changed & { by?: Pick<Helper, "endedAt"> | undefined; folder?: string | undefined; from?: string | undefined };
+/** Where something that was made is, from the folder of its conversation or from the one it was made in. */
+export const placeOf = (item: OutputItem & Pick<Came, "folder">, folder: string) => whole(item.place ?? "", item.folder ?? folder);
+/** Who of `ours` a file is from, in a folder that one conversation sent them off to. `others` were sent there from other ones, and can have been at work at the same
+ *  time: then it is from whoever told of it when they were back, and where nobody did it is told of in each. One of ours can have made it and somebody else have
+ *  written on in it since. It is still theirs where they told of it by the whole of its path, as Orca has everybody name what they made. */
+export function fromWhom({ path, at }: Changed, folder: string, ours: readonly Helper[], others: readonly Helper[]): Helper | undefined {
+  const name = path.split(/[\\/]/).at(-1)!, all = [...ours, ...others], file = tidy(whole(path, folder)), then = all.filter(({ startedAt, endedAt = Infinity }) => at >= startedAt && at <= endedAt + settling);
+  const by = then.find(({ session }) => all.some(one => one.session === session && one.said?.includes(name))) ?? then[0];
+  return by && ours.includes(by) ? by : ours.find(({ startedAt, said = "" }) => at >= startedAt && tidy(said).includes(file));
 }
 /** What came into the folder or changed there while somebody was at work, also where a command did that: it goes with the answer that was given then,
  *  unless a step of that says so already. What a helper made goes with the answer that was given once they were back. */
 function cameIn(room: string, entries: readonly ConversationEntry[], turns: readonly OutputTurn[], told: readonly OutputItem[], changed: readonly Came[]): OutputItem[] {
   const spans = entries.flatMap(entry => entry.kind === "turn" && entry.turn.startedAt !== undefined && entry.turn.endedAt !== undefined ? [[Number(entry.turn.startedAt), Number(entry.turn.endedAt) + settling] as const] : []), known = new Set(told.map(({ turn, place = "" }) => `${turn}/${tidy(place)}`));
   return changed.flatMap(one => {
-    const { path, at, by } = one, own = spans.some(([from, to]) => at >= from && at <= to), then = turns.findLast(turn => turn.at !== undefined && Number(turn.at) <= at)?.id, turn = own || !by ? then : turns.find(turn => Number(turn.at) >= (by.endedAt ?? Infinity) - settling)?.id ?? turns.at(-1)?.id;
-    if (turn === undefined || known.has(`${turn}/${tidy(path)}`) || !own && !by) return [];
-    if (came.get(one)?.turn !== turn) came.set(one, { id: `${turn}/${path}`, session: room, turn, kind: kindOf(path), title: path.split(/[\\/]/).at(-1)!, state: "done", place: path, startedAt: at, endedAt: at, revision: at, series: path });
+    const { path, at, by, folder, from } = one, file = folder === undefined ? path : whole(path, folder), own = spans.some(([from, to]) => at >= from && at <= to), then = turns.findLast(turn => turn.at !== undefined && Number(turn.at) <= at)?.id, turn = own || !by ? then : turns.find(turn => Number(turn.at) >= (by.endedAt ?? Infinity) - settling)?.id ?? turns.at(-1)?.id;
+    if (turn === undefined || known.has(`${turn}/${tidy(file)}`) || !own && !by) return [];
+    if (came.get(one)?.turn !== turn) came.set(one, { id: `${turn}/${file}`, session: room, turn, kind: kindOf(path), title: path.split(/[\\/]/).at(-1)!, state: "done", place: path, ...folder !== undefined && { folder, from }, startedAt: at, endedAt: at, revision: at, series: file } as OutputItem);
     return came.get(one)!;
   });
 }
 
-export function madeIn(room: string, entries: readonly ConversationEntry[], changed: readonly Came[] = []) {
+/** What an agent writes down for itself, such as what a helper is to be told, is nothing that was made for the person. */
+const isOwn = ({ kind, target = "" }: ToolCallData) => (kind === "create" || kind === "edit" || kind === "delete") && !!chatScratchFileAddress(target);
+
+export function madeIn(room: string, all: readonly ConversationEntry[], changed: readonly Came[] = []) {
+  const entries = all.map(entry => entry.kind === "work" && entry.work.calls.some(isOwn) ? { ...entry, work: { ...entry.work, calls: entry.work.calls.filter(call => !isOwn(call)) } } : entry);
   const { items, turns } = outputsFromConversation(room, entries, { adjust }), files = items.flatMap(filesOf);
   return { turns, items: joinOutputs(items, files, cameIn(room, entries, turns, files, changed)) };
 }
@@ -84,14 +94,15 @@ async function readOn(path: string): Promise<Output> {
 }
 
 /** Undefined for what only its own program can show. */
-export async function readResult({ place, kind }: OutputItem, folder: string, part: "preview" | "whole"): Promise<OutputPiece | undefined> {
+export async function readResult(item: OutputItem, folder: string, part: "preview" | "whole"): Promise<OutputPiece | undefined> {
+  const { place, kind } = item, path = placeOf(item, folder);
   if (!place) return undefined;
   if (kind === "command") {
-    const { text, start, lines, size } = await readOn(whole(place, folder)), shown = text.split("\n").length - 1;
+    const { text, start, lines, size } = await readOn(path), shown = text.split("\n").length - 1;
     // All of it, once the person asked for that and as long as it can be read at once.
     if (part === "preview" || size > LARGEST) return { content: { type: "terminal", text, start }, ...start && { extent: { unit: "line", shown, total: lines, part: "tail", tooLarge: size > LARGEST } } };
   }
-  const { base64 } = await call("file.read", { path: whole(place, folder) }), picture = imageType(place), bytes = unbase64(base64);
+  const { base64 } = await call("file.read", { path }), picture = imageType(place), bytes = unbase64(base64);
   if (picture) return { content: { type: "image", src: `data:${picture};base64,${base64}`, alt: place } };
   if (isDocument(place)) { const { paper } = readPaper(place, bytes); return paper && { content: { type: "markdown", text: textOf(paper) } }; }
   const media = played[place.split(".").at(-1)!.toLowerCase()], title = place.split(/[\\/]/).at(-1)!;

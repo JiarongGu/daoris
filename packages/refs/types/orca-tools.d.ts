@@ -81,6 +81,9 @@ export declare function toolInputCommand(input: unknown): string | null
 export declare function joinHostModelListingWait<List extends { listingInProgress?: true | undefined }>(key: string, read: () => Promise<List>, onSettled: (list: List | null) => void): () => void
 export declare function usesModelSpecificAcpEfforts(agent: string): boolean
 
+/** Null for any other file. */
+export declare function chatScratchFileAddress(path: string): object | null
+
 /** From the least to the most. */
 export declare const KNOWN_EFFORT_LEVELS: readonly string[]
 /** One it does not know stays in its place among the others, and `default` goes last. */
