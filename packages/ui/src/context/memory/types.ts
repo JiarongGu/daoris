@@ -1,7 +1,7 @@
 import type { Actor, Origin, Revision, Scope, TimeInput } from "../core/types.ts";
 
-/** note 是没有归类、照原样记下的；matter 还没了结，到时候要再提；feeling 是当时的感受；lived 是经历过的事；dream 是隔一阵自己归出来的。 */
-export type MemoryKind = "preference" | "fact" | "lesson" | "rule" | "method" | "note" | "matter" | "feeling" | "lived" | "dream";
+/** note 是没有归类、照原样记下的；matter 还没了结，到时候要再提；lived 是经历过的事；dream 是隔一阵自己归出来的。 */
+export type MemoryKind = "preference" | "fact" | "lesson" | "rule" | "method" | "note" | "matter" | "lived" | "dream";
 export type MemoryStatus = "active" | "pending" | "questioned" | "superseded" | "withdrawn" | "expired";
 /** 可信程度的来由：亲口说的、做事时看到的、推断的。 */
 export type MemoryTrust = "stated" | "observed" | "inferred";

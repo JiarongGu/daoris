@@ -1,6 +1,6 @@
 // A night: lyntai's dreaming over what was said, kept and gone through since the last one. Pieces are put together, what has to do with one another is tied, and what was
 // dreamt before is bettered, each held against the very words it is made of. All of a night can be taken back. Nobody remembers by it: what matters they write down
-// themselves as it comes up, and neither that nor their page is touched here.
+// themselves as it comes up, and none of that is touched here.
 //
 // Who is asked is for the host to say. A question comes out of here, and the answer goes back in, until there is none left.
 import type { Ask, MemoryEntry } from 'lyntai'

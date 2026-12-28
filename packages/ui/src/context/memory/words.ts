@@ -5,7 +5,7 @@ export const memory = {
   hint: "说过一次的事记在这里，以后的对话会自己用上。",
   search: "搜索记忆",
   add: "记一条",
-  kinds: { preference: "偏好", fact: "事实", lesson: "经验", rule: "规矩", method: "做法", note: "记下的", matter: "没了结的事", feeling: "感受", lived: "经历", dream: "归出来的" } satisfies Record<MemoryKind, string> as Record<MemoryKind, string>,
+  kinds: { preference: "偏好", fact: "事实", lesson: "经验", rule: "规矩", method: "做法", note: "记下的", matter: "没了结的事", lived: "经历", dream: "归出来的" } satisfies Record<MemoryKind, string> as Record<MemoryKind, string>,
   states: { active: "在用", pending: "等你确认", questioned: "有疑问", superseded: "已被取代", withdrawn: "已撤回", expired: "已过期" } satisfies Record<MemoryStatus, string> as Record<MemoryStatus, string>,
   trust: { stated: "你亲口说的", observed: "从做过的事里看到的", inferred: "推断出来的" } satisfies Record<MemoryTrust, string> as Record<MemoryTrust, string>,
   group: "分组",

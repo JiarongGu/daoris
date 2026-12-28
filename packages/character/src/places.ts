@@ -77,7 +77,7 @@ export function openPlaces(file: string, { taskOf, placeOf, now }: { taskOf(owne
     return one
   }
   const own = opened(keyOf({ file }), () => {
-    const memory = openMemory(file, { now, threadKey: 'talk', apart: { feeling: true } }), db = new DatabaseSync(file)
+    const memory = openMemory(file, { now, threadKey: 'talk' }), db = new DatabaseSync(file)
     db.exec(`PRAGMA user_version = ${WRITES}`)
     db.close()
     return memory
@@ -90,7 +90,6 @@ export function openPlaces(file: string, { taskOf, placeOf, now }: { taskOf(owne
       const place = placeOf(owner)
       if (!place) return home(owner)
       const key = keyOf(place)
-      // How it has its kinds is for all in it, so it stays as it is.
       if (!files.has(key) && !existsSync(place.file)) throw new Error(`the file with what they remember is not there any more: ${place.file}`)
       return { ...opened(key, () => openMemory(place.file, { now, threadKey: 'talk', ...(place.engine && { engine: place.engine }) })), ...sidesOf(place), taskKey: place.task, key: `${key}|${place.task}` }
     },

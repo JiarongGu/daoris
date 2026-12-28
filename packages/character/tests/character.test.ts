@@ -191,19 +191,6 @@ test('what is on no page stays what it is when the person puts it otherwise, and
 
 const DAY = { id: 'quotes', title: '报价', lines: [line('1', 'person', '上次那份报价你把日期写错了，写成了周六，我挺失望的。'), line('2', 'self', '对不起，是我没核对日历。我心里很不好受，以后写日期先核一遍日历。', '1'), line('3', 'person', '还有，报价别用附件，直接写在信里。'), line('4', 'self', '记下了。客户周三回信，到时我再改第三段。', '3'), line('5', 'person', '我们搬到巴塞尔了，工作的关系。')] }
 
-test('how something was for them they note as it is, and it comes up beside what it was about', () => opened('felt', async (memories) => {
-  await memories.hears(ANN, DAY)
-  const toolsIn = (talk?: string, isKept = true) => memories.ownTools(ANN, async () => [], { talk, isKept }), use = async (name: string, given: object, tools = toolsIn('quotes')) => JSON.parse(await tools.find((tool) => tool.name === name)!.run(given))
-  const { items: [mistake] } = await use('memory_lookup', { query: '报价日期写错写成周六' }, toolsIn('now'))
-  assert.match((await use('memory_feeling', { felt: '日期写错了，我心里过意不去', about: mistake.id }, toolsIn('now'))).about, /写成了周六/)
-  // Left out, it is about what was last said to them there.
-  assert.match((await use('memory_feeling', { felt: '舍不得他们搬走' })).about, /搬到巴塞尔/)
-  for (const [given, tools] of [[{ felt: ' ' }, toolsIn('quotes')], [{ felt: '不知道为了什么' }, toolsIn()], [{ felt: '没有这一条', about: 999 }, toolsIn('quotes')]] as const) assert.ok((await use('memory_feeling', given, tools)).error)
-  assert.deepEqual((await memories.history(ANN)).map(({ is, text, by }) => [is, text, by]), [['feeling', '日期写错了，我心里过意不去', 'they themselves'], ['feeling', '舍不得他们搬走', 'they themselves']])
-  assert.match((await memories.brings(ANN, '上次报价把日期写错，写成周六的事', { page: [], talk: 'new' })).text, /写成了周六[^]*日期写错了，我心里过意不去 \(how it was for you\)/)
-  assert.ok(!toolsIn('quotes', false).some(({ name }) => name === 'memory_feeling'), 'nothing is noted where nothing is to be kept')
-}))
-
 test('a night puts pieces together and ties what has to do with one another, each by the words it is of, leaves all else as it was, and can be taken back whole', () => opened('night', async (memories) => {
   await memories.changed(ANN, { added: facts('写日期用“12 月 5 日”'), removed: [], by: 'they themselves' })
   await memories.hears(ANN, DAY)
@@ -268,7 +255,6 @@ test('what is gone from a conversation is gone from what was said and from what 
   await memories.changed(ANN, { added: facts('报价直接写在信里'), removed: [], by: 'they themselves', talk: 'quotes' })
   const use = async (name: string, given: object) => memories.ownTools(ANN, async () => [], { talk: 'quotes' }).find((tool) => tool.name === name)!.run(given), look = async (topic: string) => memories.ownTools(ANN, async () => []).find(({ name }) => name === 'memory_look_back')!.run({ topic })
   await use('memory_unsettled', { matter: '等客户回信' })
-  await use('memory_feeling', { felt: '舍不得他们搬走' })
   const noted = await stands(memories)
   await night(memories, (numberOf) => ({ changes: [{ kind: 'rule', text: '信里的日期都先核对。', evidence: [numberOf('先核一遍日历'), numberOf('报价别用附件')] }, { kind: 'rule', text: '日期写错过，所以先核。', evidence: [numberOf('先核一遍日历'), numberOf('我挺失望的')] }] }), { check: false })
   assert.match(await look('报价别用附件'), /报价别用附件/)

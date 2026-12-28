@@ -14,7 +14,7 @@ import type { Result } from "../../../bridge.ts";
 type Kept = Result<"project.remembers">["memories"][number] & Partial<Result<"companion.remembers">["memories"][number]>;
 export type Whose = { is: "companion" | "project"; id: string; name: string };
 const PERSON = "the person";
-export const kindOf: Record<Kept["is"], MemoryKind> = { fact: "note", dream: "dream", matter: "matter", feeling: "feeling", lived: "lived" };
+export const kindOf: Record<Kept["is"], MemoryKind> = { fact: "note", dream: "dream", matter: "matter", lived: "lived" };
 /** Who wrote it down, or whose word it is where that was somebody else's. */
 const whoIs = ({ by: name, from }: Pick<Kept, "by" | "from">, people: People, say: Say) => from ? { id: from, name: from, kind: "person" as const } : name === PERSON ? { id: "me", name: people.me.name, kind: "person" as const } : { id: name, name: say.learn.by[name] ?? name, kind: "agent" as const };
 

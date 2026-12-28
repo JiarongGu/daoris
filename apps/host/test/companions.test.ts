@@ -302,13 +302,8 @@ describe('a companion', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
     await host.close()
   })
 
-  test('notes for herself as it comes up how something was, with no night at all, and a page that is too full lets go of its oldest, which she still knows', async (t) => {
+  test('with a page that is too full lets go of its oldest, which she still knows, and nobody is asked about it', async (t) => {
     const at = place('companion-by-day'), host = await openHost(t, at, played(at)), { bot } = await host.orca('bots.create', { name: 'Ann', agent: 'claude', takingOver: true }), chat = await open(host, bot.id), page = () => readFileSync(pageOf(at), 'utf8')
-    await host.say(chat, 'You had the wrong day on the notice.')
-    await answered(host, chat, 'claude heard: You had the wrong day')
-    await isDone(host, chat)
-    const felt = JSON.parse(await finds(host, at, chat, 'USE[memory_feeling {"felt":"I am sorry for that notice"}]'))
-    assert.match(felt.about, /memory_feeling/, 'it is about what the person said just then')
     await host.orca('bots.memory.edit', { botId: bot.id, text: 'Likes short answers' })
     writeFileSync(at('more.cjs'), "require('fs').appendFileSync('MEMORY.md', Array.from({ length: 62 }, (_, n) => '- 2026-11-' + String(10 + Math.floor(n / 4)) + ' The locker number ' + (100 + n) + ' is ours').join('\\n') + '\\n')")
     await host.say(chat, `RUN["${process.execPath}" "${at('more.cjs')}"]`)
@@ -317,12 +312,12 @@ describe('a companion', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
     await eventually('the oldest to go', host, async () => (page().match(/^- /gm) ?? []).length === 60)
     assert.ok(page().includes('Likes short answers') && !/number 10[0-2] /.test(page()) && page().includes('number 103 '), page())
     const { memories } = await host.call('companion.remembers', { companion: bot.id }), holds = memories.filter(({ until }: any) => !until)
-    assert.deepEqual([holds.filter(({ is }: any) => is === 'fact').length, holds.find(({ is }: any) => is === 'feeling').text], [63, 'I am sorry for that notice'])
+    assert.equal(holds.length, 63)
     const { sessionId } = await host.orca('bots.session.start', { botId: bot.id })
     await host.follow(sessionId)
     await host.say(sessionId, 'Whose is locker number 101?')
     assert.match((await until('her to be told', () => lines(at('acts.jsonl')).find((one) => one.heard?.endsWith('Whose is locker number 101?')))).heard, /which is not in MEMORY\.md[^]*The locker number 101 is ours/)
-    assert.ok(!lines(at('acts.jsonl')).some((one) => /^(Refine memory|Independently)/.test(one.heard)), 'and nobody was asked to dream')
+    assert.ok(!lines(at('acts.jsonl')).some((one) => /^(Refine memory|Independently)/.test(one.heard)), 'and nobody was asked')
     await host.close()
   })
 

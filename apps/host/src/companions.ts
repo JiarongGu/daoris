@@ -31,7 +31,7 @@ function without(page: string, isGone: (text: string) => boolean): MemoryChange 
   return botMemoryChange(page, page.split(/\r?\n/).filter((_, at) => !gone.has(at)).join('\n'))
 }
 /** What has no place on a page. */
-const isApart = (is: Is) => is === 'matter' || is === 'feeling' || is === 'lived'
+const isApart = (is: Is) => is === 'matter' || is === 'lived'
 /** Much of a page is left for what comes, where one is written for somebody who remembers more than fits. */
 const PAGE = { lines: 60, characters: 6_000 }
 /** What is due on a day is looked for so often, and not tried again before so long where it came to nothing. */
@@ -348,8 +348,8 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
     },
     /** The very words that something they remember came of. */
     lines: ({ companion, ids }: { companion: string; ids: readonly number[] }) => memories.lines(ownerOf(companion), ids),
-    /** The person has them remember something, on their page from then on, in place of what they name. What is not settled, was felt or was gone through is on no
-     *  page, and stays what it is. */
+    /** The person has them remember something, on their page from then on, in place of what they name. What is not settled or was gone through is on no page,
+     *  and stays what it is. */
     async keep({ companion, text, why, replaces: id }: { companion: string; text: string; why?: string; replaces?: number }): Promise<void> {
       const owner = ownerOf(companion), fact = id === undefined ? undefined : await holding(companion, id)
       if (fact && isApart(fact.is)) return void (fact.text === text || (await memories.reword(owner, id!, { text, why, by: PERSON })))

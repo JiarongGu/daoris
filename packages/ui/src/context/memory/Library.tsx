@@ -25,7 +25,7 @@ import { Timestamp } from "../../foundation/Time.tsx";
 import { Highlight } from "../../foundation/Text.tsx";
 import "./memory.css";
 
-export const memoryIcon: Record<MemoryKind, IconName> = { preference: "heart", fact: "info", lesson: "bulb", rule: "flag", method: "tool", note: "bookmark", matter: "clock", feeling: "heart", lived: "history", dream: "moon" };
+export const memoryIcon: Record<MemoryKind, IconName> = { preference: "heart", fact: "info", lesson: "bulb", rule: "flag", method: "tool", note: "bookmark", matter: "clock", lived: "history", dream: "moon" };
 /** 一组先放这么多，其余的按一下再出来：几千条一起画会卡住。 */
 const atOnce = 50;
 const statusTone: Record<MemoryStatus, Tone> = { active: "neutral", pending: "accent", questioned: "warning", superseded: "neutral", withdrawn: "neutral", expired: "neutral" };
