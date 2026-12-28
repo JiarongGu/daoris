@@ -33,8 +33,6 @@ Orca 有的，照它自己的窗口问它的名字和参数，原样转过去，
 | `makers.list`、`makers.models` | 无；`agent`，可省的 `model`、`waitForListing`、`relist` | 有哪几家；一家有哪些模型。单子怎么读、什么时候算没读到，都照 Orca：`listingInProgress` 是还在读，`unread` 是没读到，`unavailable` 是知道的原因 |
 | `file.read`、`file.readOn`、`file.keep` | 见类型 | 读一个文件，超过 50 MB 不读；接着读还在写的；存下要跟话一起给的附件 |
 | `talk.rewindCheckpoint`、`talk.rewind` | `sessionId`、`itemId` | 见[退回](#退回和删除) |
-| `talk.wentBack` | `sessionId`、`itemId` | 退到那一句之前，退成了没有。没有等到答复的，例如中途断了，用它问 |
-| `talk.halves`、`talk.finishRewind` | 无；`sessionId`，加 `seen` 或 `stay` | 退到一半的有哪些；把文件也退回去，或者不退了 |
 | `talk.changed` | `since`，可省的 `project`、`workspace`、`companions` | 从那时起，项目的文件夹（在副本里做的是那份副本）和这几位伙伴家里多了、改了哪些文件。仓库里是还没提交的，和从那时起提交了的，家里不算它自己的那几份（性子、记忆、技能）。看的是文件自己的时间，所以命令生成的、复制来的也在里面，不说是谁做的 |
 | `talk.spent` | `sessionId` | 每一次回答用了多少令牌，哪一家、哪个模型、多大力度。只有 Claude 和 Codex 有 |
 | `companion.list`、`add`、`change`、`remove` | 见类型 | 伙伴。拿掉一位，记得的一起没有，文件夹留着 |
@@ -298,11 +296,11 @@ $env:XDG_DATA_HOME = '<数据目录>\accounts\opencode\data'; opencode auth logi
 1. `talk.rewindCheckpoint` 答 `files`，每个有 `path` 和 `change`：`overwritten` 改回去，`deleted` 删掉，`brought back` 找回来。人在这之后自己改的也在里面。`path` 从工作区算起；工作区是仓库里的一个子目录时，只退这个子目录。退不了时 `canRestoreFiles` 是 `false`，`reason` 说为什么，例如 `non-git`、`no-checkpoint`、`workspace-busy`。
 2. `talk.rewind` 带上它答的 `seen`。从看过到按下，文件又变了就不退，要重新看。核对完到真正写回还有一小段，文件多时几秒，这中间保存的会被盖掉：Orca 自己退回时也不管这一段，这里不另补。
 
-对话先退，文件后退，照 Orca 的做法。所以会有对话退了、文件没退成的时候，例如有个文件被别的程序占着，工作区里有目录链接，或者子模块里有新的提交。这时答的 `filesRestored` 是 `false`，这句话也不能再退一次。文件还是退之前的样子，除非答里还有 `filesPartlyRestored`：那是可能只退了一部分，`folder` 是哪个目录，`backupDir` 是原来那些文件的备份。
+对话先退，文件后退，照 Orca 的做法。所以会有对话退了、文件没退成的时候，例如有个文件被别的程序占着，或者子模块里有新的提交。这时答的 `filesRestored` 是 `false`，这句话也不能再退一次。文件还是退之前的样子，除非答里还有 `filesPartlyRestored`：那是可能只退了一部分，`folder` 是哪个目录，`backupDir` 是原来那些文件的备份。
 
-**退到一半的，记着，等人说。** 正常关窗时，后台先等手上的退回做完，最多 8 秒。被强行结束、断电，或者像上面那样文件没退成的，Orca 记着对话退了、文件没有，那时的点也替它留着，但下次打开既不接着退，也不说：中间人可能又改过文件。所以 `talk.halves` 把这些列出来，窗口放进待办和那段对话里。人看过哪些文件会变，`talk.finishRewind` 带上 `talk.rewindCheckpoint` 答的 `seen`，就照 Orca 平常的做法把文件也退回去；带 `stay` 就留着现在的样子，那个点也不留了。Orca 只记最后一次退回，再退别的会把这一件顶掉，所以没定之前，`talk.rewindCheckpoint` 看别的答 `half-way`，`talk.rewind` 也不做。
+窗口照 Orca 自己的窗口，把这两种当场告诉人。以后不再提，也不接着退，Orca 就做到这里。正常关窗时，后台先等手上的退回做完，最多 8 秒。被强行结束或者断电的，可能对话退了、文件没有，下次打开不说。
 
-看的时候在的还找得回来：那时的样子存成 `refs/orca/checkpoints/<会话>/now`，在工作区里用 `git show <这个引用>:./<文件>` 就能看，下一次看才换掉。接着退那一半时另存成 `half`，退之前的那份不动。git 忽略的文件不存也不动，也不列出来。工作区里另外的 git 仓库也一样，除非是子模块。分支和暂存区不变。Codex 很早以前开的对话退不了，会说明原因。
+看的时候在的还找得回来：那时的样子存成 `refs/orca/checkpoints/<会话>/now`，在工作区里用 `git show <这个引用>:./<文件>` 就能看，下一次看才换掉。git 忽略的文件不存也不动，也不列出来。工作区里另外的 git 仓库也一样，除非是子模块。分支和暂存区不变。Codex 很早以前开的对话退不了，会说明原因。
 
 点存成 `refs/orca/checkpoints/<会话>/turn-<轮>` 这样的引用，两段都是哈希，`<会话>` 是会话号的 SHA-256 的前 24 位。平常的 `git push` 不会推出去。不是 git 仓库的目录不存。每个会话留最近的 30 个，再多就删最旧的，删会话时一起删。
 

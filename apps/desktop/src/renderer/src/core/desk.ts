@@ -65,15 +65,12 @@ export function addToDraft(id: string, words: PromptDraft) {
   const had = kept("drafts")[id] ?? [];
   if (!isBlank(words)) setDraft(id, isBlank(had) ? words : [...had, "\n\n", ...words]);
 }
-/** Asked whether a conversation went back, wherever that was cut off. Its words are in the box then, ahead of whatever is being written there, and are let go of where it
- *  did not. */
-export async function endBack(room: string) {
-  const one = kept("goingBack")[room];
-  if (!one) return;
-  const did = await call("talk.wentBack", { sessionId: room, itemId: one.item }), { [room]: still, ...rest } = kept("goingBack"), draft = roomDraft(room), had = kept("drafts")[draft] ?? [];
-  if (still !== one) return;
-  if (did) { setDraft(draft, [one.text, ...isBlank(had) ? [] : ["\n\n", ...had]]); giveFiles(draft, one.files); }
-  keep("goingBack", rest);
+/** Puts words that were said already, and what came with them, behind those that are being written in a conversation. Gives back how to undo that. */
+export function putBack(room: string, text: string, files: readonly string[]) {
+  const id = roomDraft(room), words = kept("drafts")[id] ?? [], had = kept("files")[id] ?? [];
+  addToDraft(id, [text]);
+  giveFiles(id, files);
+  return () => { setDraft(id, words); keep("files", { ...kept("files"), [id]: had }); };
 }
 /** Where something stands that was said in a conversation, by the row it was heard as: see the host's companions.ts. Nothing where that conversation is gone. */
 export function placeOf(talk: string, line?: string): Extract<Stop, { to: "room" }> | undefined {

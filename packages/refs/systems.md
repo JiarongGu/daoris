@@ -21,7 +21,7 @@ Orca 的后台整个打包进来，用它自己的 `backend/core-runtime.ts` 起
 | 接各家 agent | `runtime/agent-session/installation/structured-agent-session-runtime.ts` | 会话主机登记了 28 种 agent，其中 23 种走 ACP。道衍从同目录的 `structured-agent-runtime-metadata.ts` 读名单。DeepSeek harness 也有 ACP、Claude、Codex 三个客户端，但只跑一次就结束，许可由写死的规则回答，不问人 | 在用 |
 | 会话和历史 | 同上 | 随会话主机一起来，存在 SQLite 里。DeepSeek harness 的存法绑在它自己的事件格式上 | 在用 |
 | 许可和问话 | 随会话主机；各家的模式在 `../shared/agent-launch/permissions/` | 每家 agent 自己的许可模式都对上了。人没有选过时用哪一档，也读它的设置 `../shared/settings/default-native-chat-settings.ts`。DeepSeek harness 的许可服务只认它自己的会话；它的预设（`packages/interaction/permission-presets`）把“在哪能动”和“问不问”配成一档，人只看见一个选择，道衍各档的说明照这个写法 | 在用 |
-| 退回 | 随会话主机；存点在 `native-chat/checkpoints/` | 每轮开始前用 git 存一个点，写在项目仓库的 `refs/orca/checkpoints` 下，退回时对话和文件可以分开退。它退之前只问文件退不退，不说会动哪些，这一步是道衍加的：用它存点的函数把现在也存一份，两份一比。退到一半断了的，它记着、留着点，但不说也不接着退，道衍拿它记的问人，再用它的函数把文件退回去。DeepSeek harness 里没找到 | 在用 |
+| 退回 | 随会话主机；存点在 `native-chat/checkpoints/` | 每轮开始前用 git 存一个点，写在项目仓库的 `refs/orca/checkpoints` 下，退回时对话和文件可以分开退。它退之前只问文件退不退，不说会动哪些，这一步是道衍加的：用它存点的函数把现在也存一份，两份一比。文件没有跟着退的，它当场说，道衍照着说。DeepSeek harness 里没找到 | 在用 |
 | 删除对话 | `native-chat/chat-deletion/orca-chat-delete.ts` | 停下 agent，记录、文件和回退点一起删。整个后台都交给了它，所以它自己查得到是不是哪位伙伴的 | 在用 |
 | 账号 | `orcad/account-launch/orcad-account-services.ts` | Claude 和 Codex 的多账号、登录、切换、各自的目录、共用对话记录，按 Orca 自己不带窗口的那套来装。DeepSeek harness 只有 DeepSeek 自己的账号 | 在用 |
 | 登录 | `claude-accounts/sign-in/claude-pasted-code-login.ts`、`codex-accounts/service.ts` | 用它给没有屏幕的服务器准备的那条：登录在后台进行，网址和码交出来，由窗口显示。Windows 上它把这条关了，改开命令行窗口：Claude 的换个接法就能走，Codex 的只能[顶替一个文件](README.md#换掉它们的某个文件)。DeepSeek harness 没有 | 在用 |

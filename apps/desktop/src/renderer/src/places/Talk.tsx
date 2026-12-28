@@ -6,7 +6,7 @@ import { ConfirmDialog, useWorkspace } from "@daoris/ui/navigation";
 import { outputOfCall, OutputTasks, useOutputs } from "@daoris/ui/outputs";
 import { ComposerNotice, PromptChip, RecipientPicker, type PromptDraft, type PromptEditorHandle, type QueuedPrompt } from "@daoris/ui/prompt";
 import { goOnFrom, hasUnsent, useUnsent } from "../core/before.ts";
-import { beginAnew, branch, callable, calling, commandsFor, endBack, filesFor, filesIn, goOn, isAway, isUnread, keptFrom, letAnswer, mark, optionsOf, pickedIn, remove, rename, setDraft, setPlace, speak, tellTalk, titleOf, useDesk, waitsIn } from "../core/desk.ts";
+import { beginAnew, branch, callable, calling, commandsFor, filesFor, filesIn, goOn, isAway, isUnread, keptFrom, letAnswer, mark, optionsOf, pickedIn, putBack, remove, rename, setDraft, setPlace, speak, tellTalk, titleOf, useDesk, waitsIn } from "../core/desk.ts";
 import { treeOf } from "../core/copies.ts";
 import { giveFiles } from "../core/files.ts";
 import { keep, kept, roomDraft, useKept } from "../core/kept.ts";
@@ -17,6 +17,7 @@ import { stepsIn } from "../core/steps.ts";
 import { act, bridge, helperStands, lookAtPages, orca, readCommands, readCompanions, readRun, useStore, type Choice, type Helper, type Room, type Seat } from "../core/store.ts";
 import { doing, homeOf, retryIn } from "../core/talk.ts";
 import { useSay } from "../core/words.ts";
+import type { Result } from "../../../bridge.ts";
 import { backTo } from "@daoris/refs/orca-tools";
 import { stop } from "../parts/Beside.tsx";
 import { Box } from "../parts/Box.tsx";
@@ -58,11 +59,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
   const isAt = ({ session }: Seat) => { const at = plugins.flatMap(({ isOpen, at = [] }) => isOpen ? at : []).find(one => one.session === session); return at && say.said(at.text); };
   const working = room.seats.filter(({ since }) => since !== undefined),   // A turn that was cut off says itself that it can go on, and other words are as good.
     // What a page asks is on that page, for whoever looks at it.
-    // What went back half way stands before all else, since nothing goes back before that is settled.
-    [first, ...later] = waitsIn(room, waiting).filter(({ cut, asked }) => !cut && !(asked && isPages)).toSorted((one, other) => Number(!!other.half) - Number(!!one.half));
-  // Cut off in the middle of going back, it is found out here what came of it, and where the words are to be.
-  const isUp = useStore(state => state.host.phase === "ready");
-  useEffect(() => { if (isUp) void endBack(id).catch(() => {}); }, [id, isUp]);
+    [first, ...later] = waitsIn(room, waiting).filter(({ cut, asked }) => !cut && !(asked && isPages));
 
   const toast = useToast(), [lesson, teach] = useState<Lesson>(), failed = (why: Error) => { toast.show({ title: why.message, tone: "danger" }); };
   /** Somebody can be told to remember something of any words here, whoever said them, and so can the project. Those who are here come first. */
@@ -99,13 +96,14 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
   const alone = room.group ? undefined : room.seats[0], companion = alone?.companion === undefined ? undefined : alone.name, [nexts] = useKept("next"), next = alone && nexts[id], run = useStore(state => state.runs[alone?.session ?? ""]), rows = useStore(state => state.sessions[alone?.session ?? ""]), runs = alone && runsOf(alone, next, everybody, run), filling = useMemo(() => fillingOf(rows, run, say), [rows, run, say]), queued = useStore(state => state.queues[alone?.session ?? ""]);
   /** The words it can go back to before, as Orca has it. Where another maker's agent took over, not every one can go back to before that. */
   const sent = useStore(state => state.sent[alone?.session ?? ""]), goes = useMemo(() => backTo({ items: rows ?? [], submissions: sent ?? [] }, { maker: alone?.maker ?? "", portable: run?.rewind?.supported === true && !!run.rewind.portable, switchedAt: rows?.findLast(({ body }) => body.kind === "status" && !!body.harnessSwitch)?.sequence ?? -1 }), [rows, sent, alone?.maker, run?.rewind]);
-  // Cut off in the middle of it, Orca cannot tell before it has looked how far that came. The host has it look.
+  // Cut off in the middle of it, how far that came is found out by Orca as the conversation is opened, which it may have been since this was read.
   const never = run?.rewind?.supported === false && run.rewind.reason !== "outcome-unknown" ? run.rewind.reason : undefined;
   const whyNotBack = (item: string) => goes.theirs.has(item) ? say.back.behindSwitch : working.length ? say.back.whyNot.busy : never !== undefined ? say.back.whyNot[never] ?? say.back.whyNot.unsupported : !goes.can.has(item) ? say.back.whyNot["invalid-target"] : undefined;
-  const back = (item: string, text: string, files: readonly string[]) => {
-    if (!first?.half) return goBack({ item, text, files });
-    toast.show({ title: say.back.whyNot["half-way"]! });
-    document.querySelector<HTMLElement>(".talk [data-request]")?.focus();
+  /** The conversation is back, and the files may not be. Orca tells of that once, and so it is told here: where some are and some are not, until the person has read it. */
+  const wentBack = ({ filesRestored, filesPartlyRestored: left }: Result<"talk.rewind">) => {
+    editor.current?.focus("end");
+    if (left) toast.show({ title: say.back.partly(left.folder, left.backupDir), tone: "danger", duration: 0 });
+    else if (filesRestored === false) toast.show({ title: say.back.behind, tone: "danger" });
   };
   // What can be written with a sign: who is here, a file of what this is about, and what the agent can be told by its name.
   const commands = useStore(state => state.commands[alone?.session ?? ""]), hint = useStore(state => state.hints[alone?.session ?? ""]), session = alone && !isOver ? alone.session : undefined, isIdle = !working.length;
@@ -196,7 +194,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
           from.kind !== "person" && !!session && run?.forkSupport !== "unsupported" && state !== "streaming" && { id: "branch", label: words.message.branch, icon: "branch", disabled: !isIdle, onSelect: () => void branch(room, item, say).then(room => go({ to: "room", room }), failed) },
           learners.length > 0 && state !== "streaming" && { id: "learn", label: say.learn.menu, icon: "bulb", onSelect: () => teach({ whose: learners, quote: text }) },
           // Orca goes back in a conversation with one of them. In a room each has their own, and what was written on a phone stays there as well.
-          from.kind === "person" && !via && !!alone && !isOver && { id: "back", label: say.back.menu, icon: "undo", disabledReason: whyNotBack(item), onSelect: () => back(item, text, attachments?.map(({ id }) => id) ?? []) },
+          from.kind === "person" && !via && !!alone && !isOver && { id: "back", label: say.back.menu, icon: "undo", disabledReason: whyNotBack(item), onSelect: () => goBack({ item, text, files: attachments?.map(({ id }) => id) ?? [] }) },
         ]}
         onHandoff={handoff => { const row = rowsHere.find(({ itemId }) => itemId === handoff)?.body, there = row?.kind === "agent-start" ? helpers.find(({ id }) => id === row.dispatchId)?.session : row?.kind === "status" ? companions.find(({ id }) => id === row.botRequest?.toBotId)?.chat : undefined; if (there) go({ to: "room", room: there }); }}
         empty={<ConversationEmpty title={say.talk.empty} />}>
@@ -204,8 +202,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
         {!sidebar.over && <ConversationOutline flow={flow} entries={entries} />}
       </ConversationFlow>
     </Conversation>
-    <GoBack session={id} companion={companion} item={going?.item} onClose={() => goBack(undefined)} onBack={() => editor.current?.focus("end")}
-      onBegin={() => keep("goingBack", { ...kept("goingBack"), [id]: going! })} onEnd={() => endBack(id)} />
+    <GoBack session={id} companion={companion} item={going?.item} onClose={() => goBack(undefined)} onBegin={() => putBack(id, going!.text, going!.files)} onBack={wentBack} />
     <ConfirmDialog open={asking === "remove"} onOpenChange={() => ask(undefined)} tone="danger" title={room.group ? say.remove.askRoom : say.remove.askTalk} description={room.group ? say.remove.noteRoom : say.remove.noteTalk(companion)} confirmLabel={say.remove.talk} onConfirm={async () => { await remove(room, say); go({ to: "home" }); }} />
     <ConfirmDialog open={asking === "clear"} onOpenChange={() => ask(undefined)} title={say.box.askClear} description={say.box.noteClear} confirmLabel={say.box.clear} onConfirm={() => tellTalk(id, "clear")} />
     <ConfirmDialog open={asking === "fresh"} onOpenChange={() => ask(undefined)} title={say.talk.askFresh} description={say.talk.noteFresh} confirmLabel={say.talk.fresh} onConfirm={async () => { const { sessionId } = await orca<{ sessionId: string }>("bots.chat.reset", { botId: alone!.companion }); await readCompanions(); go({ to: "room", room: sessionId }); }} />

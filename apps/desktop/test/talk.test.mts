@@ -205,23 +205,15 @@ test("a page that wants the person waits in the conversation it was opened from,
   notify("orca.told", { id: "status", event: { type: "removed", sessionIds: ["old", "new"] } });
 });
 
-test("a conversation that went back to before its first words is there as long as those are in its box or its files did not come along, and says which", async () => {
-  const { now, readHalves, showRoom } = await load("store"), { keep } = await load("kept"), { wantOf } = await load("calls"), before = host.call, soon = () => new Promise(next => setTimeout(next, 0));
+test("a conversation that went back to before its first words is there as long as those are in its box or somebody is in it", async () => {
+  const { now, showRoom } = await load("store"), { keep } = await load("kept"), before = host.call, soon = () => new Promise(next => setTimeout(next, 0));
   const is = async (...ids: string[]) => { notify("orca.told", { id: "status", event: { type: "status", session: { sessionId: "other", workspaceId: "photos::D:/photos", agent: "one", status: "idle", latestPrompt: "Hello.", updatedAt: 1 } } }); await soon(); assert.deepEqual(now().rooms.map(({ id }: { id: string }) => id).filter((id: string) => id !== "other").sort(), ids); };
-  let halves: object[] = [];
-  host.call = async name => name === "talk.halves" ? { halves } : { replies: [], workers: [] };
+  host.call = async () => ({ replies: [], workers: [] });
   keep("drafts", { "room/written": ["Put them in order."] });
-  notify("orca.told", { id: "status", event: { type: "snapshot", sessions: ["written", "half", "nothing"].map(sessionId => ({ sessionId, workspaceId: "photos::D:/photos", agent: "one", status: null, latestPrompt: "", updatedAt: 1 })) } });
+  notify("orca.told", { id: "status", event: { type: "snapshot", sessions: ["written", "read", "nothing"].map(sessionId => ({ sessionId, workspaceId: "photos::D:/photos", agent: "one", status: null, latestPrompt: "", updatedAt: 1 })) } });
   await is("written");
-  halves = [{ sessionId: "half", itemId: "a", at: 5 }];
-  await readHalves();
-  await is("half", "written");
-  assert.deepEqual(now().waiting.map((one: object) => wantOf(one, "", { back: { half: { want: "The files too?" } } })), ["The files too?"]);
-  showRoom("half");
-  halves = [];
-  await readHalves();
-  await is("half", "written");
-  assert.deepEqual(now().waiting, [], "it is not taken from under whoever is in it");
+  showRoom("read");
+  await is("read", "written");
   showRoom("written");
   await is("written");
   keep("drafts", {});
@@ -229,36 +221,27 @@ test("a conversation that went back to before its first words is there as long a
   showRoom(undefined);
   await is();
   // While it is still open, Orca tells it as one that rests. One whose agent forgot all of it is told so too.
-  for (const [id, items] of [["written", []], ["half", [{ itemId: "c", sequence: 1, observedAt: 1, revision: 1, body: { kind: "status", text: "", contextClear: {} } }]]] as const) {
+  for (const [id, items] of [["written", []], ["read", [{ itemId: "c", sequence: 1, observedAt: 1, revision: 1, body: { kind: "status", text: "", contextClear: {} } }]]] as const) {
     notify("orca.told", { id: "status", event: { type: "status", session: { sessionId: id, workspaceId: "photos::D:/photos", agent: "one", status: "idle", latestPrompt: "", updatedAt: 2 } } });
     showRoom(id);
     notify("orca.told", { id: `talk/${id}`, event: { type: "reset", sessionId: id, page: { items, submissions: [], removedItemIds: [], epoch: "e", hasOlder: false } } });
   }
   showRoom(undefined);
-  await is("half");
-  notify("orca.told", { id: "status", event: { type: "removed", sessionIds: ["written", "half", "nothing", "other"] } });
+  await is("read");
+  notify("orca.told", { id: "status", event: { type: "removed", sessionIds: ["written", "read", "nothing", "other"] } });
   host.call = before;
 });
 
-test("the words that a conversation goes back to before are in its box only once it did, ahead of what is being written there", async () => {
-  const { endBack } = await load("desk"), { keep, kept } = await load("kept"), before = host.call, going = { item: "a", text: "Two lamps.", files: ["D:\\kept\\plan.png"] };
-  let answer: () => Promise<unknown> = async () => { throw new Error("no host"); };
-  host.call = async name => name === "talk.wentBack" ? answer() : {};
-  const box = () => [kept("drafts")["room/w"], kept("files")["room/w"]?.map(({ path }: { path: string }) => path), !!kept("goingBack").w];
+test("the words that a conversation goes back to before come behind what is being written there, and are out of it again where it did not go back", async () => {
+  const { putBack } = await load("desk"), { keep, kept } = await load("kept"), plan = { id: "a", name: "plan.png", path: "D:\\kept\\plan.png" }, box = () => [kept("drafts")["room/w"], (kept("files")["room/w"] ?? []).map(({ path }: { path: string }) => path)];
   keep("drafts", { "room/w": ["And cups"] });
-  keep("goingBack", { w: going });
-  await assert.rejects(endBack("w"));
-  assert.deepEqual(box(), [["And cups"], undefined, true], "nobody knows yet, and it is asked again");
-  answer = async () => false;
-  await endBack("w");
-  assert.deepEqual(box(), [["And cups"], undefined, false]);
-  answer = async () => true;
-  keep("goingBack", { w: going });
-  await Promise.all([endBack("w"), endBack("w")]);
-  assert.deepEqual(box(), [["Two lamps.", "\n\n", "And cups"], going.files, false]);
+  keep("files", { "room/w": [plan] });
+  const undo = putBack("w", "Two lamps.", ["D:\\kept\\lamp.png"]);
+  assert.deepEqual(box(), [["And cups", "\n\n", "Two lamps."], [plan.path, "D:\\kept\\lamp.png"]]);
+  undo();
+  assert.deepEqual(box(), [["And cups"], [plan.path]]);
   keep("drafts", {});
   keep("files", {});
-  host.call = before;
 });
 
 test("a conversation goes back to before what Orca offers, and past another maker's agent only where the one that is there can", async () => {

@@ -49,14 +49,11 @@ export interface Helper { id: string; from: string; title: string; maker: string
 /** A turn that was cut off as Daoris was closed and that Orca does not go on with by itself, or could not, for the `reason` it gives. `prompts` are what it
  *  waited to be told then. */
 export interface Cut { sessionId: string; latestPrompt: string; recordedAt: number; activity?: { state: string; prompts: { kind: "approval" | "question"; label: string }[] }; reason?: string }
-/** One that went back without its files, as they were to go back too: Daoris was ended in the middle of it, or one of them was held by another program. */
-export type Half = Result<"talk.halves">["halves"][number];
 /** A conversation as a list shows it without opening it. `group` is there where several are in it. */
 export interface Room { /** Whose helper is at work in it: the conversation that sent it off, and who that was. */ helps?: { from: string; name: string; companion?: string | undefined } | undefined; /** Whom somebody here sent off who is not back yet. */ out?: readonly Helper[] | undefined; id: string; group?: Group | undefined; /** One of those its several have begun anew. `id` is its own then. */ thread?: string | undefined; /** From before Orca kept them. It can be read, and nobody goes on with it. */ isBefore?: true | undefined; /** The copy of a repository it was at work in is not there any more. It can be read, and nobody goes on with it. */ isGone?: true | undefined; /** The one that the person always has with a companion. */ isAlways?: true | undefined; /** It went back to before its first words, and nothing came of it. */ isTakenBack?: true | undefined; name?: string | undefined; first?: string | undefined; folder: string; project?: string | undefined; seats: readonly Seat[]; last?: { at: number; text: string; failed?: boolean } | undefined }
 /** Something that waits for the person: an approval or a question, in the conversation of `seat`. With `of` it is on something a companion has under way,
- *  who need not be at work meanwhile. With `cut` it is whether that turn is to go on at all, and with `half` whether the files are to go back as well. With `asked`
- *  a page of the web asks it, and is answered there. */
-export interface Waiting { id: string; at: number; room: Room; seat: Seat; item: Item; of?: BotItem | undefined; cut?: Cut | undefined; half?: Half | undefined; asked?: Question | undefined }
+ *  who need not be at work meanwhile. With `cut` it is whether that turn is to go on at all. With `asked` a page of the web asks it, and is answered there. */
+export interface Waiting { id: string; at: number; room: Room; seat: Seat; item: Item; of?: BotItem | undefined; cut?: Cut | undefined; asked?: Question | undefined }
 
 export interface State {
   host: HostState;
@@ -81,7 +78,6 @@ export interface State {
   hasOlderItems: boolean;
   helpers: readonly Helper[];
   cuts: readonly Cut[];
-  halves: readonly Half[];
   ideas: readonly Idea[];
   looked: Readonly<Record<string, Looked | undefined>>;
   /** The tools from elsewhere that every agent can use. */
@@ -131,15 +127,15 @@ export type Side = "overview" | "changes" | "folder" | "pages";
 
 /** The conversation on screen. It is followed as long as it is, and so is every one that waits for the person. */
 let shown: string | undefined;
-let state: State = { host: { phase: "starting" }, companions: [], projects: [], makers: [], accounts: [], statuses: {}, groups: [], items: [], hasOlderItems: false, helpers: [], cuts: [], halves: [], ideas: [], looked: {}, tools: [], rooms: [], waiting: [], times: [], ran: {}, lines: {}, sessions: {}, turns: {}, besides: {}, queues: {}, runs: {}, commands: {}, hints: {}, sent: {}, spent: {}, models: {}, coming: {}, plugins: [], pages: [], side: "overview" };
+let state: State = { host: { phase: "starting" }, companions: [], projects: [], makers: [], accounts: [], statuses: {}, groups: [], items: [], hasOlderItems: false, helpers: [], cuts: [], ideas: [], looked: {}, tools: [], rooms: [], waiting: [], times: [], ran: {}, lines: {}, sessions: {}, turns: {}, besides: {}, queues: {}, runs: {}, commands: {}, hints: {}, sent: {}, spent: {}, models: {}, coming: {}, plugins: [], pages: [], side: "overview" };
 const readers = new Set<() => void>();
 /** An agent that writes is told of many times a second. The page is drawn once for all that came meanwhile, so that something else gets its turn too. */
 const soon = 16;
 let due = false;
 function set(change: Partial<State>) {
   state = { ...state, ...change };
-  if (change.statuses || change.groups || change.companions || change.projects || change.settings || change.helpers || change.halves) state.rooms = roomsOf(state);
-  if (change.sessions || change.items || change.cuts || change.halves || change.pages || state.rooms !== roomsWere) { state.waiting = waitingOf(state); roomsWere = state.rooms; }
+  if (change.statuses || change.groups || change.companions || change.projects || change.settings || change.helpers) state.rooms = roomsOf(state);
+  if (change.sessions || change.items || change.cuts || change.pages || state.rooms !== roomsWere) { state.waiting = waitingOf(state); roomsWere = state.rooms; }
   if (change.items) wakeItems();
   if (due) return;
   due = true;
@@ -193,7 +189,7 @@ const ASKED = /^─+ From: .{0,300}?\(question\) ─/;
  *  without words. So it tells one as well whose agent was made to forget all of it: that has a row to say so. */
 const isEmpty = ({ sessionId, status, latestPrompt, lastAssistantMessage }: ConversationStatus, sessions: State["sessions"]) => status === null || status === "idle" && !latestPrompt && !lastAssistantMessage && !!sessions[sessionId]?.every(({ body }) => body.kind === "status" && !("contextClear" in body));
 /** Those with several are Orca's rooms. Every other conversation has one in it: an agent of some maker's, or a companion wherever they are. */
-function roomsOf({ statuses, sessions, groups, companions, helpers, halves, projects, home, copies = "?", makers, settings }: State): readonly Room[] {
+function roomsOf({ statuses, sessions, groups, companions, helpers, projects, home, copies = "?", makers, settings }: State): readonly Room[] {
   const helping = new Map(helpers.flatMap(one => one.session ? [[one.session, one.from] as const] : [])), outOf = Map.groupBy(helpers.filter(one => isOut(one, statuses)), ({ from }) => from);
   const at = new Map(companions.map(one => [one.workspace, one])), known = new Map(companions.map(one => [one.id, one])), places = new Map([...projects, ...home ? [home] : []].flatMap(project => // What was begun before Orca had the projects is kept by its folder alone.
     project.workspaces.flatMap(place => [place.id, place.folder].map(key => [key, { project, place }] as const)))), about = (id: string) => { const its = settings?.about?.[id]?.project; return its === undefined ? undefined : projects.find(project => project.id === its); }, named = new Map(settings?.left?.rooms.flatMap(({ name, sessions }) => sessions.map(id => [id, name] as const)));
@@ -211,9 +207,9 @@ function roomsOf({ statuses, sessions, groups, companions, helpers, halves, proj
   const alone = Object.values(statuses).flatMap((status): Room[] => {
     // A helper can be at work in the home of whoever sent them off, and is not that one.
     const { sessionId, workspaceId } = status, from = helping.get(sessionId), sender = from === undefined ? undefined : statuses[from], whose = sender && at.get(sender.workspaceId), helps = from === undefined ? undefined : whose?.name ?? makers.find(({ agent }) => agent === sender?.agent)?.name ?? "", out = outOf.get(sessionId) ?? [], host = at.get(workspaceId), companion = helps === undefined ? host : undefined, where = places.get(workspaceId), its = companion && about(sessionId), isAlways = companion && sessionId === companion.chat || undefined;
-    // What nobody has spoken in yet is none, but for the one that is always there. One that went back to before its first words has them in its box, and maybe
-    // files that did not come along, and is not taken from under whoever is in it.
-    const isTakenBack = !isAlways && isEmpty(status, sessions) || undefined, isNone = isTakenBack && sessionId !== shown && !isWriting(sessionId) && !halves.some(half => half.sessionId === sessionId);
+    // What nobody has spoken in yet is none, but for the one that is always there. One that went back to before its first words has them in its box, and is
+    // not taken from under whoever is in it.
+    const isTakenBack = !isAlways && isEmpty(status, sessions) || undefined, isNone = isTakenBack && sessionId !== shown && !isWriting(sessionId);
     // A companion's nights are conversations too, and nobody's to read.
     if (isNone || inRooms.has(sessionId) || helps === undefined && (companion ? !companion.chats.includes(sessionId) : workspaceId.startsWith("folder:"))) return [];
     const isBefore = !workspaceId.includes("::") && !workspaceId.startsWith("folder:") || undefined, [of, path = ""] = workspaceId.split("::"), isGone = !where && tidy(path).startsWith(`${tidy(copies)}/`) || undefined, mine = isGone && projects.find(({ id }) => id === of);
@@ -245,13 +241,11 @@ function waitsOn(of: BotItem, rooms: readonly Room[], companions: readonly Compa
   const seat: Seat = { id: of.chat.id, session: of.chat.id, companion: whose.id, name: whose.name, maker: whose.maker, folder: whose.folder };
   return [{ id: item.itemId, at: item.observedAt, item, of, ...seatIn(of.chat.id) ?? seatIn(whose.chat) ?? { room: { id: whose.chat ?? of.chat.id, name: whose.name, folder: whose.folder, seats: [seat] }, seat } }];
 }
-const leftMade = new WeakMap<Cut | Half, Item>();
-/** What was left as it was in a conversation where nobody is at work now. */
-function waitsLeft(what: { cut: Cut } | { half: Half }, rooms: readonly Room[]): Waiting[] {
-  const [one, name, at, title] = "cut" in what ? [what.cut, "cut", what.cut.recordedAt, what.cut.latestPrompt] as const : [what.half, "half", what.half.at, ""] as const;
-  const item = leftMade.get(one) ?? { itemId: `${name}/${one.sessionId}`, revision: 1, sequence: 0, observedAt: at, body: { kind: "approval", title, detail: null, options: [], resolution: { state: "pending" } } } satisfies Item;
-  leftMade.set(one, item);
-  return rooms.flatMap(room => room.isGone ? [] : room.seats.flatMap(seat => seat.session === one.sessionId && seat.since === undefined ? [{ id: item.itemId, at, room, seat, item, ...what }] : [])).slice(0, 1);
+const cutsMade = new WeakMap<Cut, Item>();
+function waitsCut(cut: Cut, rooms: readonly Room[]): Waiting[] {
+  const { sessionId, latestPrompt, recordedAt } = cut, item = cutsMade.get(cut) ?? { itemId: `cut/${sessionId}`, revision: 1, sequence: 0, observedAt: recordedAt, body: { kind: "approval", title: latestPrompt, detail: null, options: [], resolution: { state: "pending" } } } satisfies Item;
+  cutsMade.set(cut, item);
+  return rooms.flatMap(room => room.isGone ? [] : room.seats.flatMap(seat => seat.session === sessionId && seat.since === undefined ? [{ id: item.itemId, at: recordedAt, room, seat, item, cut }] : [])).slice(0, 1);
 }
 /** What a page asks waits in the conversation it was opened from. A companion has their pages in all of theirs: it is the one that somebody works in the page out of, or
  *  else where they are at work, or were last. There it stays. */
@@ -263,8 +257,8 @@ function waitsOnPage({ workspace, session }: Page, asked: Question, { rooms, wai
 }
 /** What each one that waits for the person is waiting to be told. Its conversation is followed for as long as it does. */
 function waitingOf(state: State): readonly Waiting[] {
-  const { rooms, sessions, waiting, items, cuts, halves, pages, companions } = state;
-  const all = [...pages.flatMap(page => page.questions?.filter(isForPerson).flatMap(asked => waitsOnPage(page, asked, state)) ?? []), ...items.flatMap(one => waitsOn(one, rooms, companions)), ...cuts.flatMap(cut => waitsLeft({ cut }, rooms)), ...halves.flatMap(half => waitsLeft({ half }, rooms)), ...rooms.flatMap(room => room.seats.flatMap(seat => seat.asks ? (sessions[seat.session] ?? []).flatMap((item): Waiting[] => (item.body.kind === "approval" || item.body.kind === "question") && item.body.resolution.state === "pending" ? [{ id: item.itemId, at: item.observedAt, room, seat, item }] : []) : []))].sort((one, other) => one.at - other.at);
+  const { rooms, sessions, waiting, items, cuts, pages, companions } = state;
+  const all = [...pages.flatMap(page => page.questions?.filter(isForPerson).flatMap(asked => waitsOnPage(page, asked, state)) ?? []), ...items.flatMap(one => waitsOn(one, rooms, companions)), ...cuts.flatMap(one => waitsCut(one, rooms)), ...rooms.flatMap(room => room.seats.flatMap(seat => seat.asks ? (sessions[seat.session] ?? []).flatMap((item): Waiting[] => (item.body.kind === "approval" || item.body.kind === "question") && item.body.resolution.state === "pending" ? [{ id: item.itemId, at: item.observedAt, room, seat, item }] : []) : []))].sort((one, other) => one.at - other.at);
   const next = all.map(one => waiting.find(was => was.item === one.item && was.room === one.room) ?? one);
   return next.length === waiting.length && next.every((one, at) => one === waiting[at]) ? waiting : next;
 }
@@ -335,11 +329,6 @@ export const readOlderItems = () => { pages++; return readItems(); };
 export async function readCuts() {
   const { sessions, failed } = await orca<{ sessions: Cut[]; failed: Cut[] }>("agentSession.restartResumable", {});
   set({ cuts: [...new Map([...sessions, ...failed].map(one => [one.sessionId, one])).values()] });
-}
-/** Those that went back without their files. */
-export async function readHalves() {
-  const { halves } = await call("talk.halves"), same = halves.map(one => state.halves.find(was => JSON.stringify(was) === JSON.stringify(one)) ?? one);
-  if (same.length !== state.halves.length || same.some((one, at) => one !== state.halves[at])) set({ halves: same });
 }
 /** What is done when its time comes, with the last few times of each. */
 export async function readTimes() {
@@ -442,8 +431,6 @@ function readMore({ sessionId, status, model, effort, permissionMode, updatedAt 
   }
   if (status !== "idle" || counted.get(sessionId) === updatedAt) return;
   counted.set(sessionId, updatedAt);
-  // Some makers' agents have to be started before it is known that one was left half way.
-  void readHalves().catch(() => {});
   // What was known already stays the same object, so what is drawn of it is not drawn again.
   void call("talk.spent", { sessionId }).then(({ replies }) => { const before = state.spent[sessionId]; set({ spent: { ...state.spent, [sessionId]: replies.map((one, at) => { const was = before?.[at]; return was?.at === one.at && was.output === one.output ? was : one; }) } }); }, () => counted.delete(sessionId));
 }
@@ -556,7 +543,7 @@ async function begin() {
   await Promise.all([call("orca.follow", { id: "status", method: "agentSession.subscribeStatus" }), call("orca.follow", { id: "orca", method: "runtime.clientEvents.subscribe", params: {} })]);
   showRoom(shown);
   // Orca goes on by itself with what was only at work, and answers once that is settled.
-  void orca("agentSession.restartLaunchSettled", {}).then(() => Promise.all([readCuts(), readHalves()])).catch(() => {});
+  void orca("agentSession.restartLaunchSettled", {}).then(readCuts).catch(() => {});
 }
 function stands(host: HostState) {
   set({ host });

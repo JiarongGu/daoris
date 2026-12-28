@@ -8,11 +8,10 @@ import { cutAt, givenTo, isReadable, leaveIn, leaveOf } from "../core/calls.ts";
 import { keep, kept, useKept } from "../core/kept.ts";
 import { usePeople } from "../core/people.ts";
 import { askedAbout, type Asked } from "../core/questions.ts";
-import { act, call, orca, readCuts, readHalves, readItems, useStore, type Cut, type Half, type Waiting } from "../core/store.ts";
+import { act, call, orca, readCuts, readItems, useStore, type Cut, type Waiting } from "../core/store.ts";
 import type { Question as PageAsks } from "../../../bridge.ts";
 import { aroundAsked, botItemAnswersText } from "@daoris/refs/orca-tools";
 import { useSay, type Say } from "../core/words.ts";
-import { Changing, useWouldChange, whyNot } from "./GoBack.tsx";
 import { askedBy, useToPages } from "./Pages.tsx";
 
 /** What is longer is told by its beginning on the card, and whole below it. */
@@ -45,7 +44,7 @@ function useReply(id: string) {
 const none: readonly Item[] = [];
 
 interface CardProps { wait: Waiting; more?: number; about?: ReactNode; overComposer?: boolean; drafted?: boolean }
-export const WaitingCard = (props: CardProps) => props.wait.cut ? <CutOff {...props} cut={props.wait.cut} /> : props.wait.half ? <HalfBack {...props} half={props.wait.half} /> : props.wait.asked ? <OnPage {...props} asked={props.wait.asked} /> : props.wait.item.body.kind === "question" ? <Asks {...props} body={props.wait.item.body} /> : <Leave {...props} item={props.wait.item as Item & { body: Approval }} />;
+export const WaitingCard = (props: CardProps) => props.wait.cut ? <CutOff {...props} cut={props.wait.cut} /> : props.wait.asked ? <OnPage {...props} asked={props.wait.asked} /> : props.wait.item.body.kind === "question" ? <Asks {...props} body={props.wait.item.body} /> : <Leave {...props} item={props.wait.item as Item & { body: Approval }} />;
 
 /** A turn that ended as Daoris was closed. What it asked then is gone with it: told to go on, it asks again. */
 function CutOff({ wait: { id, seat }, cut, more, about }: CardProps & { cut: Cut }) {
@@ -54,23 +53,6 @@ function CutOff({ wait: { id, seat }, cut, more, about }: CardProps & { cut: Cut
   return <RequestCard from={from} title={title} waiting={more} about={about} onKeyDown={useChoiceKeys(id)}>
     {(said || reason) && <p>{[said && say.said(said), reason && say.failed(reason)].filter(Boolean).join(" ")}</p>}
     <RequestChoices label={title} choices={[{ id: "on", label: say.on }, { id: "drop", label: say.drop }]} disabled={busy} onSelect={choice => void answer(choice)} />
-  </RequestCard>;
-}
-
-/** It went back, and its files did not. They still can, once the person has seen what that would change. */
-function HalfBack({ wait: { id, seat }, half: { sessionId, itemId, partly }, more, about }: CardProps & { half: Half }) {
-  const all = useSay(), say = all.back, from = usePeople().seat(seat), { isKnown, isLater, files, seen, again } = useWouldChange(sessionId, itemId), [busy, begin] = useState(false), isUnread = isKnown && !files, title = say.half.title;
-  const answer = async (choice: string) => {
-    // How they were may be there again in a moment. Only the person lets go of it.
-    if (choice === "again") return again();
-    begin(true);
-    try { await call("talk.finishRewind", { sessionId, ...choice === "on" ? { seen } : { stay: true } }); await readHalves(); } catch (why) { again(); throw whyNot(why as Error, all); } finally { begin(false); }
-  };
-  return <RequestCard from={from} title={title} waiting={more} about={about} onKeyDown={useChoiceKeys(id)}>
-    {partly && <p>{say.half.partly(partly.folder, partly.backupDir)}</p>}
-    <Text as="p" size="sm" tone="subtle">{!isKnown ? say.looking : isLater ? say.half.later : isUnread ? say.half.unread : files!.length ? say.filesNote : say.same}</Text>
-    {!!files?.length && <Changing files={files} />}
-    <RequestChoices label={title} choices={[isUnread ? { id: "again", label: say.again } : { id: "on", label: say.half.on, disabled: !isKnown }, { id: "drop", label: say.half.drop }]} disabled={busy} onSelect={choice => void answer(choice)} />
   </RequestCard>;
 }
 
