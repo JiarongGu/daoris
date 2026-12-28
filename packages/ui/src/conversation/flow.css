@@ -3,11 +3,13 @@
 .du-conversation-flow-head { flex: 0 1 auto; display: flex; flex-direction: column; min-height: 0; max-height: 60%; }
 .du-conversation-flow-stage { position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .du-conversation-flow-room { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overflow-anchor: none; overscroll-behavior: contain; scrollbar-gutter: stable both-edges; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--du-ink) 20%, transparent) transparent; outline: none; }
-.du-conversation-flow-column { container: du-conversation / inline-size; width: 100%; max-width: calc(var(--du-conversation-measure) + 35px); min-height: 100%; margin-inline: auto; padding: var(--du-space-3h) var(--du-space-4) var(--du-space-8); display: flex; flex-direction: column; }
+.du-conversation-flow-column { container: du-conversation / inline-size; isolation: isolate; width: 100%; max-width: calc(var(--du-conversation-measure) + 35px); min-height: 100%; margin-inline: auto; padding: var(--du-space-3h) var(--du-space-4) var(--du-space-8); display: flex; flex-direction: column; }
 .du-conversation-flow-top { display: flex; justify-content: center; min-height: 3.5px; font-size: var(--du-conversation-small); color: var(--du-subtle); }
 .du-conversation-flow-top > span { display: inline-flex; align-items: center; gap: var(--du-space-1h); min-height: 22.75px; }
 /* The height of each row is known before the many of them are skipped while out of sight, so nothing shrinks to a guess at that moment. */
 .du-conversation-flow-row { position: relative; contain-intrinsic-size: auto 126px; }
+/* What can be done with a message can hang out of its row. It lies over the next one then, which would take the pointer from it otherwise. */
+.du-conversation-flow-row:is(:hover, :focus-within, :has([aria-expanded="true"][aria-haspopup])) { z-index: 1; }
 .du-conversation-flow-row[data-gap="near"] { padding-top: var(--du-space-2); }
 .du-conversation-flow-row[data-gap="far"] { padding-top: var(--du-conversation-gap); }
 .du-conversation-flow-row[data-gap="near"]:is([data-joined="above"], [data-joined="both"]) { padding-top: var(--du-space-half); }
@@ -24,7 +26,8 @@
 .du-conversation-flow-row article[data-anchor]::before { content: ""; position: absolute; z-index: -1; inset: -5.25px -10.5px; border-radius: var(--du-radius-lg); pointer-events: none; transition: background var(--du-slow); }
 .du-conversation-flow-row article[data-anchor]:focus-visible::before { box-shadow: 0 0 0 2px color-mix(in srgb, var(--du-accent) 62%, transparent); }
 .du-conversation-flow-row article[data-marked]::before { background: var(--du-accent-soft); transition-duration: var(--du-fast); }
-[data-many] > .du-conversation-flow-group > .du-conversation-flow-row:not([data-trail]) { content-visibility: auto; margin-inline: calc(var(--du-space-3h) * -1); padding-inline: var(--du-space-3h); }
+/* A row that can be skipped is cut off at its edge, and this is the room for what hangs out of it. */
+[data-many] > .du-conversation-flow-group > .du-conversation-flow-row:not([data-trail]) { content-visibility: auto; overflow-clip-margin: var(--du-space-12); margin-inline: calc(var(--du-space-3h) * -1); padding-inline: var(--du-space-3h); }
 .du-conversation-flow-day, .du-conversation-flow-unread, .du-conversation-flow-step > :is(span, button) { font-size: var(--du-conversation-small); color: var(--du-subtle); }
 .du-conversation-flow-day { padding: calc(var(--du-conversation-gap) * 1.1) 0 var(--du-conversation-gap); text-align: center; font-variant-numeric: tabular-nums; }
 .du-conversation-flow-group:first-child > .du-conversation-flow-row:first-child > .du-conversation-flow-day { padding-top: var(--du-space-1); }

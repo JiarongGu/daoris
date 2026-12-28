@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useRef, useState } from "react";
-import { expect, fn, waitFor, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { IconButton } from "../foundation/index.ts";
 import { Sidebar, SidebarItem, TitleBar, useWorkspace, Workspace } from "../navigation/index.ts";
 import { Conversation, ConversationFlow, ConversationHeader, ConversationList, useReadingPlace, type ConversationEntry, type ConversationFlowHandle } from "./index.ts";
@@ -18,14 +18,16 @@ let turn: (how: (now: readonly ConversationEntry[]) => ConversationEntry[]) => v
 const write = (id: string, text: string, state?: "streaming") => turn((now) => [...now.filter((one) => one.id !== id), said(id, bot, text, state)]);
 const follows = fn();
 
-function Talk({ start }: { start: readonly ConversationEntry[] }) {
+function Talk({ start, width = 640, onRemember }: { start: readonly ConversationEntry[]; width?: number; onRemember?: (message: string) => void }) {
   const [entries, setEntries] = useState<ConversationEntry[]>([...start]);
   turn = (how) => setEntries((now) => how(now));
-  return <div style={{ height: 480, width: 640, display: "grid" }}><Conversation><ConversationFlow entries={entries} onFollowingChange={follows} /></Conversation></div>;
+  return <div style={{ height: 480, width, display: "grid" }}><Conversation><ConversationFlow entries={entries} onFollowingChange={follows} onQuote={onRemember && fn()} menu={onRemember && (({ id }) => [{ id: "remember", label: "记住这句", onSelect: () => onRemember(id) }])} /></Conversation></div>;
 }
 
 const view = (canvasElement: HTMLElement) => canvasElement.querySelector<HTMLElement>(".du-conversation-flow-room")!;
 const left = (room: HTMLElement) => Math.round(room.scrollHeight - room.clientHeight - room.scrollTop);
+/** 许多行第一次量高时，整段还会挪动。等它站住，鼠标才放得准。 */
+const still = async (room: HTMLElement) => { for (let was = "", frames = 0; frames < 12;) { const now = `${room.scrollHeight} ${room.scrollTop}`; frames = now === was ? frames + 1 : 0; was = now; await new Promise(requestAnimationFrame); } };
 /** 滚轮往上转：先有滚轮，再有滚动，和真的一样。 */
 const up = (room: HTMLElement, by: number) => { room.dispatchEvent(new WheelEvent("wheel", { deltaY: -by, bubbles: true, cancelable: true })); room.scrollTop -= by; };
 
@@ -80,6 +82,26 @@ export const 下面的输入栏变高变矮还跟着: Story = {
     await canvas.findByText(/写到第 11 段/);
     await waitFor(() => expect(left(room)).toBeLessThan(2), { timeout: 3000 });
     await expect(follows).not.toHaveBeenCalledWith(false);
+  },
+};
+
+const remember = fn();
+/** 用真的鼠标，经过浏览器自己的命中判断。故事自带的 `userEvent` 把事件直接交给按钮，按钮被别的盖住了也点得着。 */
+export const 窄的地方一句话的操作点得着: Story = {
+  render: () => <Talk width={380} start={[]} onRemember={remember} />,
+  play: async ({ canvas, canvasElement }) => {
+    const { userEvent: mouse } = await import("vitest/browser");
+    // 长的对话里，每一行还会裁掉伸到外面的
+    for (const count of [2, 70]) {
+      remember.mockClear();
+      turn(() => past("旧话", count));
+      const bubble = await canvas.findByText(`旧话 的第 ${count - 1} 问`), acts = within(bubble.closest("article")!);
+      await still(view(canvasElement));
+      await mouse.hover(bubble);
+      await mouse.click(acts.getByRole("button", { name: "更多" }), { timeout: 3000 });
+      await mouse.click(await screen.findByRole("menuitem", { name: "记住这句" }), { timeout: 3000 });
+      await expect(remember).toHaveBeenCalledExactlyOnceWith(`旧话${count - 1}q`);
+    }
   },
 };
 
