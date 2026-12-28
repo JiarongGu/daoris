@@ -6,7 +6,7 @@
 // new: see ./night.ts. What an agent has to look through all of this by itself is in ./tools.ts.
 //
 // It knows nothing of Orca, nor of any maker's agent. Who asks here is apps/host/src/companions.ts and projects.ts.
-import { dayOf, inTime, openMemory, whenOf, type Amendment, type Changes, type Memory, type MemoryItem, type Tool } from 'lyntai'
+import { dayOf, inTime, openMemory, whenOf, type Amendment, type Changes, type Memory, type MemoryItem, type Tool, type Where } from 'lyntai'
 import { dreaming, dreamOf } from 'lyntai/dreaming'
 import { feelings } from 'lyntai/feelings'
 import { matterOf, openMatters, tellMatters, type Matters } from 'lyntai/matters'
@@ -63,6 +63,8 @@ const ALWAYS = 8000
 const JUST = 3_600_000
 /** What is not settled is brought up again after so many days, and where nobody speaks to them not before nine on its day. */
 const QUIET = 3, MORNING = 9 * 3_600_000
+/** After so long what has no day is brought up by itself as well. */
+const LONG = 7 * 86_400_000
 /** No more are told of what something came of. */
 const SOURCES = 40
 /** So much of one thing that was said is kept, its beginning and its end. All of it stands in the conversation. */
@@ -225,10 +227,16 @@ export function openMemories(file: string, at: (owner: Owner) => string | Place 
      *  is due comes with it, and is not brought up again for a while. `ids` are what was told. */
     brings: (owner: Owner, words: string, { page, knows = new Set(), talk }: { page: readonly Fact[]; knows?: ReadonlySet<number> | undefined; talk?: string | undefined }): Promise<{ text: string; ids: number[] }> =>
       inTurn(owner, async (its) => {
-        const { memory, book, taskKey } = its, there = new Set(page.map(({ text }) => text)), due = await book.due({ taskKey, quietDays: QUIET })
-        const { items } = await memory.recall({ taskKey, query: words, lens: 'lookup', derived: 'itself', detail: 'full', limit: BROUGHT.among, where: (one) => !there.has(one.content) && !knows.has(one.id) && isOf(one) !== 'matter' && (talk === undefined || one.metadata?.talk !== talk) })
+        const { memory, book, taskKey } = its, there = new Set(page.map(({ text }) => text)), open = await book.due({ taskKey, quietDays: QUIET }), spokenOf = sureOf(words, open)
+        // What has its day comes back then, whatever is spoken of. What has none comes when it is spoken of, or once nobody has for long.
+        const due = open.filter((one) => one.opens || spokenOf.includes(one) || (one.raised ?? one.written).getTime() < now().getTime() - LONG)
+        // What she keeps and what was said are looked for apart: a day of talk has the same words many times over, and would leave no room for what came of it.
+        const isNews = (one: Parameters<Where>[0]) => !there.has(one.content) && !knows.has(one.id) && isOf(one) !== 'matter' && (talk === undefined || one.metadata?.talk !== talk)
+        const items = (await Promise.all([true, false].map((isSaid) => memory.recall({ taskKey, query: words, lens: 'lookup', derived: 'itself', detail: 'full', limit: BROUGHT.among, where: (one) => (one.kind === 'said') === isSaid && isNews(one) })))).flatMap(({ items }) => items)
         // What a night made of some words says it all in fewer, so none of those come as well.
-        const sure = sureOf(words, items), made = new Set(sure.flatMap((one) => (one.derived ? (one.from ?? []) : []))), few = sure.filter(({ id }) => !made.has(id)).slice(0, BROUGHT.limit)
+        const sure = sureOf(words, items), made = new Set((sure.length ? await memory.entries({ taskKey, ids: sure.flatMap((one) => (one.derived ? one.id : [])) }) : []).flatMap(({ from = [] }) => from)), chosen = sure.filter(({ id }) => !made.has(id)).slice(0, BROUGHT.limit)
+        // Looked for by themselves they do not tell what they came of.
+        const whole = new Map((chosen.length ? await memory.entries({ taskKey, ids: chosen.map(({ id }) => id) }) : []).map((one) => [one.id, one])), few = chosen.map((one) => ({ ...one, from: whole.get(one.id)?.from }))
         const felt = few.length ? await feelings(memory).beside({ taskKey, items: [...few, ...few.flatMap(({ from = [] }) => from.map((id) => ({ id })))], limit: 1 }) : []
         for (const one of due) await book.raised(one)
         const told = tellItems([...few, ...felt].map((one) => ({ ...dated(one), ...(one.by === PERSON || !isOf(one) ? { by: one.by === SELF ? 'you' : one.by } : { by: undefined }), grade: 'associative' as const })), { characters: BROUGHT.characters, headings: { recalled: 'You also remember this, which is not in MEMORY.md, each by its number:' }, remark: (one) => remarkOf(one) }).text

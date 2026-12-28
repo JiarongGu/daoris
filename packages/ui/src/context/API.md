@@ -153,7 +153,7 @@ const { MemoryLibrary } = Context;
 
 |组件|做什么|
 |---|---|
-|`MemoryLibrary` `MemoryCard`|记忆库：按范围、类别或时间分组，改正、撤回、恢复、改范围|
+|`MemoryLibrary` `MemoryCard`|记忆库：按范围、类别或时间分组，改正、撤回、恢复、改范围；一组先放五十条，其余的按一下再出来|
 |`MemoryReview`|新学到的逐条确认，会取代谁、与谁冲突都写在上面|
 |`MemoryNotice`|对话里的一行“已记住”，可以撤销|
 |`MemorySummary`|它对人的整体了解，直接说要改什么|
@@ -164,6 +164,8 @@ const { MemoryLibrary } = Context;
 |`SelfRuleReview`|智能体给自己立的规矩，管得太宽可以放宽或撤掉|
 
 改正和撤回都不是删除：宿主应当留下一条 `Revision`，让人看得到改过什么、为什么。只有 `onForget` 是彻底删除。`trust` 区分亲口说的、做事时看到的和推断的，请如实填写。
+
+`kind` 除了偏好、事实、经验、规矩和做法，还有没归类的 `note`、没了结的 `matter`（配 `dueAt` 哪天再提、`raisedAt` 上次提起）、感受 `feeling`、经历 `lived`，和隔一阵自己归出来的 `dream`。`trail` 可以给一个函数，展开那一条时才去取；函数换了就重取，请让同一条一直是同一个函数。`Origin.still` 是只给看、没有别处可开的一步。
 
 ```tsx
 <MemoryLibrary

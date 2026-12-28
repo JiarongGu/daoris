@@ -251,7 +251,7 @@ describe('a companion', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
     await host.close()
   })
 
-  test('woken with the person\'s choice she is told one thing only: to say what came of it in the conversation', async (t) => {
+  test('woken with the person\'s choice she is told one thing only: to say what came of it in the conversation, and once it is over it is something she went through', async (t) => {
     const at = place('companion-woken'), host = await openHost(t, at, played(at)), { bot } = await host.orca('bots.create', { name: 'Ann', agent: 'codex', takingOver: true }), chat = await open(host, bot.id)
     const run = async (command: string) => { await host.say(chat, `RUN[${command}]`); await until(command, () => lines(at('acts.jsonl')).find((one) => one.command === command)) }
     await run('orca bot item add --title "Notice" --done-means "Sent"')
@@ -261,6 +261,11 @@ describe('a companion', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
     const { heard, told } = await until('her to be woken', () => lines(at('acts.jsonl')).find((one) => one.heard?.includes('answered your question')), 30_000)
     assert.match(heard, /if this needs an answer, give it in this conversation/)
     for (const words of [heard, told]) assert.doesNotMatch(words, /give it on the item|Answer item mail on the item/)
+    await isDone(host, chat)
+    // Once it is over she has gone through it: what it was, what was wanted, and how it came out.
+    await run('orca bot item done 1 --note "Sent on Friday"')
+    const { memories } = await host.call('companion.remembers', { companion: bot.id })
+    assert.deepEqual(memories.map(({ is, text, about }: any) => [is, text, about]), [['lived', 'Notice — Sent on Friday', { outcome: 'done', wanted: 'Sent' }]])
     await host.close()
   })
 

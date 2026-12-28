@@ -124,6 +124,12 @@ describe('a room', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
     const { heard } = await until('Lou to be told', () => lines(at('acts.jsonl')).find((one) => one.heard?.endsWith('what did you hear?')))
     assert.match(heard, /Ann to Codex: The notice/)
     assert.doesNotMatch(heard, /Ann to Codex: The other notice/)
+    // Once that helper is through, Ann remembers what somebody else did for her, and how it came out.
+    const { activity: { workers: [{ worker }] } } = await host.orca('bots.activity', { botId }), lived = async () => (await host.call('companion.remembers', { companion: botId })).memories.filter(({ is }: any) => is === 'lived')
+    assert.deepEqual(await lived(), [], 'it is still under way')
+    await host.orca('orchestration.workerStop', { dispatch: worker.dispatchId })
+    for (const deadline = Date.now() + 20_000; !(await lived()).length; await delay(100)) assert.ok(Date.now() < deadline, host.log())
+    assert.deepEqual((await lived()).map(({ text, about }: any) => [text, about]), [['notice', { outcome: 'stopped', with: 'Codex', project: 'workspace' }]])
     await host.close()
   })
 

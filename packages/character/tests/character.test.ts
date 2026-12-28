@@ -133,6 +133,15 @@ test('what is not settled comes back on its day, is quiet once it was brought up
   later(30)
   assert.equal(await due(), '')
   assert.deepEqual((await memories.history(ANN)).map(({ is, until }) => [is, !!until]), [['matter', true]])
+  // One without a day comes when it is spoken of, or once nobody has for long.
+  await use('memory_unsettled', { matter: '画册用纸定了雅粉，要告诉印厂' })
+  const about = async (words: string) => (await memories.brings(ANN, words, { page: [] })).text
+  assert.equal(await about('Good morning'), '')
+  assert.match(await about('印厂那边怎么样了'), /要告诉印厂$/)
+  later(5)
+  assert.equal(await about('Good morning'), '')
+  later(3)
+  assert.match(await about('Good morning'), /要告诉印厂$/)
   // Her page she changes by hand, and what the person wrote is theirs.
   await memories.changed(ANN, { added: facts('Likes tea'), removed: [], by: 'they themselves' })
   await memories.learn(ANN, { text: 'Has two sons', by: PERSON })

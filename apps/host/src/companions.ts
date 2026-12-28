@@ -144,7 +144,7 @@ export function openCompanions({ memories, settings, orca, workOf }: { memories:
   async function writePage(companion: string): Promise<void> {
     const file = join(botHomeFolder(named(companion)), 'MEMORY.md'), page = await readFile(file, 'utf8').catch(() => '# Memory\n')
     if (factsOf(page).length) return
-    const held = (await memories.history(ownerOf(companion))).filter(({ until, is }) => until === undefined && (is === 'fact' || is === 'dream')).toReversed().sort((one, other) => Number(other.always) - Number(one.always))
+    const held = (await memories.history(ownerOf(companion))).filter(({ until, is }) => until === undefined && !isApart(is)).toReversed().sort((one, other) => Number(other.always) - Number(one.always))
     let room = PAGE.characters
     const lines = held.slice(0, PAGE.lines).map(({ text, date }) => lineOf({ text: text.replace(/\s*\n\s*/g, ' '), date })).filter((line) => (room -= line.length) >= 0)
     await writeFile(`${file}.new`, `${page.trimEnd()}\n\n${lines.join('\n')}\n`)

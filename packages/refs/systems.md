@@ -17,7 +17,7 @@ Orca 的后台整个打包进来，用它自己的 `backend/core-runtime.ts` 起
 | 整个后台 | `backend/core-runtime.ts` | Orca 的桌面版自己也是这样：后台单独一个进程，窗口按名字问它。约 1.8 万个源文件，打出来 105 MB，一秒内起好。DeepSeek harness 的 Host 架在 Cordis 上 | 在用 |
 | 会议室 | `bots/groups/` | 它的群聊：几位各有自己的对话，答复里 `@名字` 叫醒那一位，按停，在座的都停，它们请来的帮手接着做完。谁接话先问内核。DeepSeek harness 没有 | 在用 |
 | 派活、问话、请帮手 | `runtime/orchestration/`，agent 用 `orca` 命令 | 每句话都写进它的留言表，帮手干完叫醒派它的那一位。交给谁、什么时候开始先问内核。DeepSeek harness 的只管它自己的 agent | 在用 |
-| 伙伴 | `bots/` | 它的 bot：家、性子、随身的一页、几段对话、夜里整理、手上的事和要人决定的问题。开头那段话前面加几句，夜里问的换成道衍的，核对和写页面还是它的；经历存在灵台 | 在用 |
+| 伙伴 | `bots/` | 它的 bot：家、性子、随身的一页、几段对话、夜里整理、手上的事和要人决定的问题。开头那段话前面加几句，夜里问的换成灵台的做梦、由谁来做能选，核对页面和写页面还是它的；两边说过的话和经历存在灵台 | 在用 |
 | 接各家 agent | `runtime/agent-session/installation/structured-agent-session-runtime.ts` | 26 种 agent 同一套动作，能边写边出、能问人、能停、能接着聊。DeepSeek harness 也有 ACP、Claude、Codex 三个客户端，但只跑一次就结束，许可由写死的规则回答，不问人 | 在用 |
 | 会话和历史 | 同上 | 随会话主机一起来，存在 SQLite 里。DeepSeek harness 的存法绑在它自己的事件格式上 | 在用 |
 | 许可和问话 | 随会话主机；各家的模式在 `../shared/agent-launch/permissions/` | 每家 agent 自己的许可模式都对上了。人没有选过时用哪一档，也读它的设置 `../shared/settings/default-native-chat-settings.ts`。DeepSeek harness 的许可服务只认它自己的会话；它的预设（`packages/interaction/permission-presets`）把“在哪能动”和“问不问”配成一档，人只看见一个选择，道衍各档的说明照这个写法 | 在用 |
@@ -34,7 +34,7 @@ Orca 的后台整个打包进来，用它自己的 `backend/core-runtime.ts` 起
 | 终端 | `providers/local-pty/local-pty-provider.ts` | 能在我们的进程里直接跑，不必起守护进程，代价是后台重启后终端不在了。DeepSeek harness 的也用 `node-pty`，但要 Cordis | 能打包 |
 | 人的 shell 里才有的 PATH | `startup/shell-environment/hydrate-shell-path.ts` | 启动时运行一次人的 shell，只并进 PATH。它还能把整份环境带进来，道衍不用那一半，配置里的变量会把账号的目录指到别处。DeepSeek harness 在 Windows 上不读，在别处取整份环境 | 在用 |
 | 设置 | `persistence/profile-state/startup/profile-state-startup-authority.ts` | 随后台一起来，在 `state/profiles`。道衍自己的设置另放 | 在用 |
-| 给会话带 MCP 工具 | `mcp-servers/session-mcp-tools.ts` | 随后台一起来。道衍自己的只有项目记忆那五个，是灵台的，每段对话各带一份（`apps/host/src/tools.ts`）；问同事用 `orca` 命令，伙伴自己的记在它那一页。人自己的 MCP 服务名单还没接到窗口 | 在用 |
+| 给会话带 MCP 工具 | `mcp-servers/session-mcp-tools.ts` | 随后台一起来。道衍自己的是灵台的那几个，每段对话各带一份（`apps/host/src/tools.ts`）：项目记忆的五个，伙伴翻自己记忆的六个，和去问别的项目的一个；问同事用 `orca` 命令。人自己的 MCP 服务名单还没接到窗口 | 在用 |
 | 一轮的答复 | `../shared/structured-agent-session-send-turn.ts`、`../shared/agent-session/requests/structured-agent-session-turn-reply.ts` | 说得出哪句话由哪一轮答的、最后说了什么，也分得出一句是答复还是边做边说。中途插话各家做法不同，也由会话主机处理 | 在用 |
 | 有哪些模型 | `native-chat/agent-model-catalog/`，随会话主机 | 启动各家的程序去问，记住答案，按账号分开，下次打开先给上次的。没读到就隔 30 秒、一分钟地往后歇，人按重新读取时不歇。答的那一份从哪来，它自己说：`origin` 是 `unknown` 就是没读到。有几家只说得出正在跑的那一个模型有哪几档力度，带着 `selectedModel` 问，它就为那一个再去看。力度谁轻谁重用它的 `effort-level-order.ts`。窗口等着读完，用它的 `joinHostModelListingWait`。DeepSeek harness 列的是它自己的 agent 能调用的，不问别家的 | 在用 |
 | 排着的话 | `native-chat/agent-session-wire/delivery/` | 干活时说的先排着，停下、失败或重启后还没送的退回给人。会议室里的由它的群聊管 | 在用 |
