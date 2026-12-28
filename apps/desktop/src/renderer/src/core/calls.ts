@@ -139,8 +139,9 @@ const pageAsks = /\b(?:The page opened a|A) JavaScript \w+(?: is open on this pa
 
 /** A change that its maker's program tells as a patch: of one file or of several, each by the whole of its path. */
 function patchOf({ path, paths = [path], patch: { head } }: Extract<Made, { kind: "diff" }>, folder: string): Pick<ToolCallData, "kind" | "target" | "files" | "output"> {
-  const names = paths.map(path => within(path, folder)), patch = head.replace(/^(?:diff --git|---|\+\+\+|rename (?:from|to)) .*$/gm, line => paths.reduce((line, path, at) => line.replaceAll(path, names[at]!), line)), from = [...patch.matchAll(/^--- (.+)$/gm)];
-  return { kind: from.length > 0 && from.every(([, path]) => path === "/dev/null") ? "create" : "edit", target: names[0], files: names.length > 1 ? names.length : undefined, output: { type: "diff", path: names[0], patch } };
+  const names = paths.map(path => within(path, folder)), patch = head.replace(/^(?:diff --git|---|\+\+\+|rename (?:from|to)) .*$/gm, line => paths.reduce((line, path, at) => line.replaceAll(path, names[at]!), line));
+  const all = (sign: "---" | "+++") => { const own = [...patch.matchAll(sign === "---" ? /^--- (.+)$/gm : /^\+\+\+ (.+)$/gm)]; return own.length > 0 && own.every(([, path]) => path === "/dev/null"); };
+  return { kind: all("---") ? "create" : all("+++") ? "delete" : "edit", target: names[0], files: names.length > 1 ? names.length : undefined, output: { type: "diff", path: names[0], patch } };
 }
 /** What a tool of Daoris's own does, and a skill that is taken up, said as anybody would. Claude and Codex put the server before a tool each in their own way. */
 function toolSays(name: string, given: unknown, say: Say): string | undefined {
@@ -148,13 +149,16 @@ function toolSays(name: string, given: unknown, say: Say): string | undefined {
   return name === "Skill" && typeof skill === "string" ? say.own.skill!(skill.split(":").at(-1)!) : tool ? say.own[tool]?.(typeof matter === "string" ? previewText(matter, 60) : "") : undefined;
 }
 /** What a command does that is Orca's own, by what it is about. Agents keep what they have under way, their times and their helpers with it, and nobody who reads
- *  along knows it. Of several in one line the first that has words of its own is told. Undefined where the line runs anything else as well, but for what only
- *  shows less of what came out. */
+ *  along knows it. Of several in one line the first that has words of its own is told. Undefined where the line runs anything else as well or writes a file, but for
+ *  what only shows less of what came out. */
 function orcaSays(command: string, say: Say): string | undefined {
-  // What is only told to it can have any sign in it.
+  // What is only told to it can have any sign in it, but for one that has something run in its place.
+  if (/\$\(|`[^`\n]+`/.test(command.replace(/"(?:\\[^]|[^"\\])*"|'[^']*'|<<-?\s*["'](\w+)["'][^\n]*\n[^]*?\n\s*\1(?=\s|$)/g, one => one.startsWith("\"") ? one : " "))) return undefined;
   const bare = command.replace(/(["'])[^"']*[\\/](orca)(?:\.\w+)?\1/gi, "$2").replace(/<<-?\s*(["']?)(\w+)\1[^\n]*\n[^]*?\n\s*\2(?=\s|$)/g, " ").replace(/'[^']*'|"(?:\\[^]|[^"\\])*"/g, "_")
-    .replace(/(?<!\|)\|\s*(?:Select-(?:String|Object)|ConvertFrom-Json|Out-String|findstr|grep|head|tail|jq)(?=\s|$)[^|;&\n]*/gi, " ");
-  const runs = bare.split(/&&|\|\||[;|\n]/).map(one => /^\s*(?:&\s*)?(?:orca(?:\.\w+)?(?:\s+([a-z-]+))?(?:\s+([a-z-]+))?(?=\s|$)|$)/i.exec(one));
+    .replace(/(?<!\|)\|\s*(?:Select-(?:String|Object)|ConvertFrom-Json|Out-String|findstr|grep|head|tail|jq)(?=\s|$)[^|;&\n]*/gi, " ")
+    .replace(/\d?>{1,2}\s*(?:&\d|\/dev\/null|\$null)/g, " ");
+  if (/[<>]/.test(bare)) return undefined;
+  const runs = bare.split(/&&|\|\||[;|&\n]/).map(one => /^\s*(?:&\s*)?(?:orca(?:\.\w+)?(?:\s+([a-z-]+))?(?:\s+([a-z-]+))?(?=\s|$)|$)/i.exec(one));
   const its = runs.flatMap(one => one?.[0].trim() ? [say.own[`orca ${one[1]} ${one[2]}`] ?? say.own[`orca ${one[1]}`]] : []);
   return runs.every(one => one) && its.length ? (its.find(one => one) ?? say.own["orca"])?.("") : undefined;
 }
@@ -176,14 +180,14 @@ export function callOf(item: CallItem, folder: string, say: Say, home?: string):
 
 function read({ itemId: id, observedAt: startedAt, body }: CallItem, folder: string, say: Say, home: string | undefined): ToolCallData {
   // By which file it was it is known that one that went wrong was done again.
-  const asOwn = (paths: readonly string[]) => { const own = ownOf(paths, home); return own && { kind: "tool" as const, name: undefined, target: within(paths[0]!, folder), files: undefined, delta: undefined, says: say.own[own]?.("") }; };
-  if (body.kind === "diff") return { id, startedAt, state: "done", ...patchOf(body, folder), ...asOwn(body.paths ?? [body.path]) };
+  const asOwn = (paths: readonly string[], isGone = false) => { const own = ownOf(paths, home); return own && { kind: "tool" as const, name: undefined, target: within(paths[0]!, folder), files: undefined, delta: undefined, says: (isGone ? say.own[`gone ${own}`] : undefined)?.("") ?? say.own[own]?.("") }; };
+  if (body.kind === "diff") { const patch = patchOf(body, folder); return { id, startedAt, state: "done", ...patch, ...asOwn(body.paths ?? [body.path], patch.kind === "delete") }; }
   const { name, input, state, endedAs, output, editPatch } = body, about = aboutCall(name, input, folder), cut = endedAs === "interrupted" || closedOn.test(output?.head ?? ""), text = cut ? "" : output?.head ?? "", given = normalizeToolInput(input);
   // What is done on a page of the web is a command too, and Orca counts it with the pages.
   const isPage = about.kind === "web" && isCommand(name, given), command = about.kind === "command" ? about.target : isPage ? commandOf(given) ?? undefined : undefined, line = command && briefly(command, folder), isAsked = isPage && pageAsks.test(text);
   const files = editFilesFromToolPair({ name, input: normalizeToolInput(input), state, result: { output: text, isError: state === "failed", editPatch } });
   const base: ToolCallData = { id, startedAt, ...about, ...line && { target: line, says: saysOf(given) ?? orcaSays(line, say) ?? (isPage ? say.own["orca browser"]?.("") : undefined) }, ...about.kind === "tool" && { says: toolSays(name, given, say) }, state: state === "running" ? "running" : state === "completed" || isAsked ? "done" : cut ? "stopped" : "failed" };
-  const at = toolFilePath(given), own = files?.length ? asOwn(files.map(({ path }) => path)) : about.kind === "edit" && at ? asOwn([at]) : undefined, looked = about.kind === "read" && at ? ownOf([at], home) : undefined;
+  const at = toolFilePath(given), own = files?.length ? asOwn(files.map(({ path }) => path), files.every(({ changeKind }) => changeKind === "deleted")) : about.kind === "edit" && at ? asOwn([at]) : undefined, looked = about.kind === "read" && at ? ownOf([at], home) : undefined;
   if (files?.length) {
     const all = (kind: string) => files.every(({ changeKind }) => changeKind === kind);
     // Of a new file too long for Orca the call itself has all.

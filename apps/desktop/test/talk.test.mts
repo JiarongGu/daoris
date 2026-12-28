@@ -145,6 +145,8 @@ test("what a companion changes of their own is nothing that they made, and is to
   assert.deepEqual(entries.flatMap(entry => entry.kind === "work" ? entry.work.calls.map(({ says, target }) => says ?? target) : []), ["Their nature", "Their memory", "Their memory", "D:\\ann\\notice.md", "memory\\plan.md"]);
   assert.deepEqual(madeIn("w", entries).items.flatMap(({ kind, place }: { kind: string; place?: string }) => kind !== "tool" && place ? place : []), ["D:\\ann\\notice.md", "memory\\plan.md"]);
   assert.equal(madeIn("w", read(rows(change("D:\\ann\\SOUL.md")))).items.length > 1, true, "to anybody else it is a file as any other");
+  const gone = (path: string) => ({ kind: "diff", path, patch: { head: `--- ${path}\n+++ /dev/null\n@@ -1 +0,0 @@\n-Tea` } }) as unknown as ItemBody;
+  assert.deepEqual(read(rows(gone("D:\\work\\old.md"))).flatMap(entry => entry.kind === "work" ? entry.work.calls.map(({ kind, target }) => [kind, target]) : []), [["delete", "old.md"]]);
   // One that went wrong and was done again calls nobody.
   const { wrongIn } = await vite.ssrLoadModule(`/@fs/${import.meta.dirname.replaceAll("\\", "/")}/../../../packages/ui/src/conversation/ToolCard.tsx`), missed = { kind: "tool-call", name: "Edit", input: { file_path: "D:\\ann\\MEMORY.md", old_string: "Te", new_string: "Tea" }, state: "failed", output: { head: "String to replace not found in file." } } as unknown as ItemBody;
   const callsOf = (...bodies: ItemBody[]) => read(rows(...bodies), ann).flatMap(entry => entry.kind === "work" ? entry.work.calls : []);
@@ -156,7 +158,8 @@ test("what is done with Orca's own command is told by what it is about, unless s
   const says = (command: string) => read([turn("a", 110), row("a", 120, { kind: "tool-call", name: "Bash", input: { command }, state: "completed" } as unknown as ItemBody)]).flatMap(entry => entry.kind === "work" ? entry.work.calls.map(({ says, target }) => says ?? target) : [])[0];
   for (const command of ["orca bot item set 2 --status needs-you --comment 'Saturday; or | Sunday?'", "cd D:/work && orca bot item add --title \"A && B\"", "& 'C:\\Program Files\\orca.cmd' bot item list; orca bot item show 2", "orca bot item set 2 --comment-file - <<'EOF'\nrm -rf is only said\nEOF"]) assert.equal(says(command), "What is under way", command);
   assert.equal(says("orca status --json"), "In Daoris");
-  for (const command of ["orca bot item list && git push", "orca-like bot item", "echo orca bot item", "orca bot item list | Remove-Item a.txt"]) assert.equal(says(command), command);
+  for (const command of ["orca bot item list && git push", "orca-like bot item", "echo orca bot item", "orca bot item list | Remove-Item a.txt", "orca bot item list & git push", "orca status > report.txt", "orca bot item add --title \"it's $(git push) don't\""]) assert.equal(says(command), command);
+  assert.equal(says("orca bot item add --title '$(only said) > a' 2>&1"), "What is under way");
   // Codex tells it with the shell around it. Of several the one that says the most is told. Whoever has to allow it sees all of it.
   const inShell = (script: string) => `"C:\\WINDOWS/System32/WindowsPowerShell/v1.0\\powershell.exe" -Command ${script}`;
   assert.equal(says(inShell("\"orca worktree ps | Select-String 'fair ·'; orca bot item comment 1 --text 'done'\"")), "What is under way");
