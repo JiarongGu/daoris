@@ -12,6 +12,9 @@ export interface Remark { id: string; file: string; anchor: { side: "old" | "new
 /** What the person has marked a conversation with. `read` is up to when they have seen it. */
 export interface Marks { pinned?: boolean | undefined; archived?: boolean | undefined; read?: number | undefined; /** Nothing that comes there is told of while the window is not in front. */ quiet?: boolean | undefined }
 
+/** What one field was as the person began to change it, and what they made of it. */
+export interface Change { from: unknown; to: unknown }
+
 export interface Kept {
   language: "system" | "zh-CN" | "en";
   marks: Readonly<Record<string, Marks>>;
@@ -41,6 +44,8 @@ export interface Kept {
   sendKey: "enter" | "mod+enter";
   /** What the person has written somewhere and not handed in, by where that is, with how it was there before. */
   unsaid: Readonly<Record<string, { from: string; value: unknown }>>;
+  /** What they have changed of something that is set up and not saved, field by field: see useChanges. */
+  changed: Readonly<Record<string, Readonly<Record<string, Change>>>>;
   /** The projects whose skills the person has taken from a companion, who does not learn them again by working there. */
   unlearned: Readonly<Record<string, readonly string[]>>;
   /** Answers that were begun, by the id of what they answer. */
@@ -59,7 +64,7 @@ export interface Kept {
 }
 
 const first: Kept = {
-  language: "system", marks: {}, since: Date.now(), next: {}, tells: { needs: true, done: true }, awake: true, stays: false, staysHere: false, near: "", drafts: {}, before: { done: [] }, start: { people: [] }, quotes: {}, remarks: {}, sendKey: "enter", unsaid: {}, unlearned: {}, replies: {}, files: {}, places: {}, list: { groupBy: "time", sort: "recent", show: "all", projects: [] }, folded: {}, sidebar: true, beside: false, rail: {}, layout: null,
+  language: "system", marks: {}, since: Date.now(), next: {}, tells: { needs: true, done: true }, awake: true, stays: false, staysHere: false, near: "", drafts: {}, before: { done: [] }, start: { people: [] }, quotes: {}, remarks: {}, sendKey: "enter", unsaid: {}, changed: {}, unlearned: {}, replies: {}, files: {}, places: {}, list: { groupBy: "time", sort: "recent", show: "all", projects: [] }, folded: {}, sidebar: true, beside: false, rail: {}, layout: null,
 };
 const held = new Map<keyof Kept, unknown>(), readers = new Set<() => void>();
 
@@ -91,6 +96,24 @@ export function useKept<Name extends keyof Kept>(name: Name): [Kept[Name], (valu
   const value = useSyncExternalStore(read => { readers.add(read); return () => { readers.delete(read); }; }, () => kept(name));
   return [value, useCallback(next => keep(name, next), [name])];
 }
+const same = (one: unknown, other: unknown) => JSON.stringify(one ?? null) === JSON.stringify(other ?? null), bare = (one: unknown) => typeof one === "string" ? one.trim() : one;
+const putChanged = (id: string, all: Readonly<Record<string, Change>>) => { const { [id]: _, ...rest } = kept("changed"); keep("changed", Object.keys(all).length ? { ...rest, [id]: all } : rest); };
+/** What the person has changed of something that is set up, as it is `now`. Only that is theirs to save, and all else is shown as it is, whoever changed it. `others`
+ *  are the fields that somebody else has changed as well since the person began. It is there again however they left it. */
+export function changesOf<What extends object>(id: string, now: What) {
+  const all = kept("changed")[id] ?? {}, is = now as Record<string, unknown>, mine = Object.keys(all).filter(key => !same(all[key]!.to, is[key]));
+  return { draft: { ...now, ...Object.fromEntries(mine.map(key => [key, all[key]!.to ?? undefined])) } as What, mine: mine as (keyof What)[], others: mine.filter(key => !same(bare(all[key]!.from), bare(is[key]))) as (keyof What)[] };
+}
+export const changeOf = {
+  set<What extends object>(id: string, now: What, next: Partial<What>) { const all = { ...kept("changed")[id] }, is = now as Record<string, unknown>; for (const [key, to] of Object.entries(next)) if (same(to, is[key])) delete all[key]; else all[key] = { from: all[key] ? all[key].from : is[key] ?? null, to: to ?? null }; putChanged(id, all); },
+  /** These were saved. What was written on in one of them meanwhile is still to be saved. */
+  saved(id: string, sent: object) { const all = { ...kept("changed")[id] }; for (const [key, to] of Object.entries(sent)) if (all[key]) { if (same(all[key].to, to)) delete all[key]; else all[key] = { ...all[key], from: to ?? null }; } putChanged(id, all); },
+  /** The person has seen what they are now, and keeps their own. */
+  mine<What extends object>(id: string, now: What) { putChanged(id, Object.fromEntries(Object.entries(kept("changed")[id] ?? {}).map(([key, one]) => [key, { ...one, from: (now as Record<string, unknown>)[key] ?? null }]))); },
+  drop: (id: string) => putChanged(id, {}),
+};
+export function useChanges<What extends object>(id: string, now: What) { useKept("changed"); return changesOf(id, now); }
+
 /** Something that is being written, there again however the person left it. Nothing is kept of it once it is as it was at `first`, or given up with
  *  `undefined`. Where that is not what it was any more, what was written was about something else and is not brought back. */
 export function useUnsaid<What>(id: string, first: What): [What, (value: What | undefined) => void] {

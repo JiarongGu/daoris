@@ -166,8 +166,10 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
   }
   const soulOf = (bot: Bot) => join(botHomeFolder(bot), 'SOUL.md')
   /** What Orca has no name for: who they are is in a file of theirs, which they can change themselves, and a picture goes in by itself. */
-  async function shape(bot: Bot, { name = bot.name, nature, face }: Said): Promise<void> {
+  async function shape(bot: Bot, { name = bot.name, nature, face }: Said, isNamed = false): Promise<void> {
     if (nature !== undefined) await writeFile(soulOf(bot), `# ${name}\n\n${nature.trim()}\n`)
+    // They may have written on in it themselves: only the line with their name is another.
+    else if (isNamed) { const soul = await readFile(soulOf(bot), 'utf8').catch(() => ''); if (/^# /.test(soul) && !isStarterSoul(soul)) await writeFile(soulOf(bot), soul.replace(/^# .*/, () => `# ${name}`)) }
     if (face) await orca().call('bots.avatar.upload', { botId: bot.id, png: (await readFile(face)).toString('base64') })
   }
   /** One that still holds, and whether it is on the page. */
@@ -313,7 +315,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
       const updates = { ...(name === undefined ? {} : { name }), ...(isOther ? { agent: maker } : {}), ...(launch === undefined ? {} : { launch }), ...(permissions === undefined ? {} : { permissionMode: permissions }) }
       if (nights) settings.change({ nights: { ...settings.now.nights, [id]: nights } })
       if (Object.keys(updates).length) await orca().call('bots.update', { botId: id, updates })
-      await shape(named(id), said)
+      await shape(named(id), said, name !== undefined)
     },
     /** What a companion remembers that matters to these words, and is neither on the page they have with them nor was told to them in this context. What waits to be brought
      *  up comes where the person themself speaks to them alone. `asker` is who speaks where that is somebody else, from their phone. */

@@ -117,6 +117,16 @@ describe('a companion', { concurrency: AT_ONCE }, () => {
     await host.close()
   })
 
+  test('called something else she is as she was, also in what she wrote of herself meanwhile', async (t) => {
+    const at = place('companion-named'), host = await openHost(t, at), { id } = await host.call('companion.add', { name: 'Ann', nature: 'Calm.', maker: 'claude' }), find = async () => (await host.call('companion.list')).find((one: any) => one.id === id)
+    const soul = join((await find()).folder, 'SOUL.md')
+    writeFileSync(soul, readFileSync(soul, 'utf8').replace('Calm.', 'Calm. Likes tea.'))
+    await host.call('companion.change', { id, name: 'Anna' })
+    const { name, nature } = await find()
+    assert.deepEqual([name, nature, readFileSync(soul, 'utf8').split('\n')[0]], ['Anna', 'Calm. Likes tea.', '# Anna'])
+    await host.close()
+  })
+
   test('looks around and dreams only once the person wants it, has the tools there are for everybody, and stays as the person has it', async (t) => {
     const at = place('companion-begins'), host = await openHost(t, at, played(at)), { id } = await host.call('companion.add', { name: 'Ann', maker: 'claude' })
     // Another way in, as one that another of them proposed.

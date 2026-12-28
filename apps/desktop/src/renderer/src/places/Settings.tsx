@@ -1,5 +1,5 @@
 // The person's own window, and who works here on what. Their accounts have a page of their own in here.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Field, Segmented, Select, Switch, TextArea, TextField } from "@daoris/ui/forms";
 import { Button, Empty, InlineMessage, Row, Stack, Text, useTheme } from "@daoris/ui/foundation";
 import { ParticipantMark } from "@daoris/ui/conversation";
@@ -7,7 +7,7 @@ import { ConfirmDialog } from "@daoris/ui/navigation";
 import { SettingsDraft, SettingsEntry, SettingsPart, SettingsRow, SettingsRows, SettingsShell } from "@daoris/ui/preferences";
 import { lapsedIn } from "../core/accounts.ts";
 import { startWith, useDesk, usualMaker } from "../core/desk.ts";
-import { useKept, useUnsaid } from "../core/kept.ts";
+import { changeOf, useChanges, useKept } from "../core/kept.ts";
 import { agentOf, usePeople } from "../core/people.ts";
 import { choicesOf, mayOf, modesOf, readingOf } from "../core/running.ts";
 import { bridge, call, changeSettings, letRest, now, orca, readCompanions, readInstalled, readModels, readProjects, readSettings, setCompanion, useStore, type Companion, type Project, type State } from "../core/store.ts";
@@ -81,35 +81,43 @@ export function settingsIn(say: Say, { plugins, companions }: Pick<State, "plugi
 
 type Draft = Pick<Companion, "name" | "nature" | "maker" | "model" | "effort" | "face">;
 const partOf = ({ name, nature, maker, model, effort, face }: Draft): Draft => ({ name, nature, maker, model, effort, face });
+/** Those of them that were changed, as they are said to the host. */
+const sentOf = <What extends object>(draft: What, mine: readonly (keyof What)[]) => Object.fromEntries(mine.map(key => [key, draft[key] ?? null])) as { [Name in keyof What]?: What[Name] };
 
-/** Who one of them is, saved whole. That is what most people come for, and all that is asked of somebody new. */
+/** What of a form somebody else has changed since the person began to. They see what it is now before theirs takes its place. */
+function useMeanwhile<What extends object>(id: string, now: What, others: readonly (keyof What)[], named: { [Name in keyof What]?: [label: string, value?: string] }) {
+  const say = useSay().settings;
+  return others.length ? { blocked: say.lookFirst, conflict: { title: say.meanwhile, now: others.map(key => { const [label, value = String(now[key] ?? "")] = named[key] ?? [String(key)]; return others.length > 1 ? `${label}\n${value}` : value; }).join("\n\n"), onKeep: () => changeOf.mine(id, now) } } : {};
+}
+
+/** Who one of them is. What was changed is saved at once, and nothing else: they change their nature themselves too. That is what most people come for, and all that
+ *  is asked of somebody new. */
 function CompanionForm({ was, part, done }: { was?: Companion | undefined; /** What else of theirs the person came for. */ part?: string | undefined; done: () => void }) {
-  const all = useSay(), say = all.cast, { go } = useDesk(), makers = useStore(state => state.makers), models = useStore(state => state.models), readings = useStore(state => state.readings), [before, begin] = useState<Draft>(() => was ? partOf(was) : { name: "", nature: "", maker: usualMaker(), model: undefined, effort: undefined, face: undefined });
-  const [draft, change] = useUnsaid(`companion/${was?.id ?? "new"}`, before), set = (next: Partial<Draft>) => change({ ...draft, ...next }), [busy, work] = useState(false), [error, fail] = useState<string>();
-  const dirty = JSON.stringify(draft) !== JSON.stringify(before), read = readingOf(draft.maker, { models, readings }, all);
+  const all = useSay(), say = all.cast, { go } = useDesk(), makers = useStore(state => state.makers), models = useStore(state => state.models), readings = useStore(state => state.readings), [blank] = useState((): Draft => ({ name: "", nature: "", maker: usualMaker(), model: undefined, effort: undefined, face: undefined }));
+  const id = `companion/${was?.id ?? "new"}`, is = was ? partOf(was) : blank, { draft, mine, others } = useChanges(id, is), set = (next: Partial<Draft>) => changeOf.set(id, is, next), [busy, work] = useState(false), [error, fail] = useState<string>();
+  const dirty = mine.length > 0, read = readingOf(draft.maker, { models, readings }, all), named = (id: string) => makers.find(({ agent }) => agent === id)?.name ?? id;
+  const meanwhile = useMeanwhile(id, is, was ? others : [], { name: [say.name], nature: [say.nature], maker: [say.maker, named(is.maker)], model: [say.model, is.model ?? say.modelDefault], face: [say.face, ""] });
   useEffect(() => readModels(draft.maker, true), [draft.maker]);
   // One can have been installed meanwhile.
   useEffect(() => void readInstalled().catch(() => {}), []);
-  // It stays open once it was saved. What is not being written is shown as it is now: they change their nature themselves too.
-  useLayoutEffect(() => { if (was && !dirty) begin(partOf(was)); }, [was, dirty]);
   const installed = useStore(state => state.installed), isHere = ({ agent }: { agent: string }) => !installed || installed.includes(agent);
   const save = async () => {
     work(true);
     fail(undefined);
     // Asked now: once there is one, Orca says so before it answers whoever added it.
-    const isFirst = !was && !now().companions.length, { name, nature, maker, model = null, effort = null, face } = draft, said = { nature, maker, model, effort, ...face !== before.face && face !== undefined && { face } };
+    const isFirst = !was && !now().companions.length, sent = sentOf(draft, mine), { name, face, ...said } = was ? sent : draft, own = { ...said, ...face && { face } };
     try {
-      if (was) await call("companion.change", { id: was.id, ...said, ...name !== before.name && { name: name.trim() } });
-      const added = was ? undefined : await call("companion.add", { ...said, name: name.trim() });
+      if (was) await call("companion.change", { id: was.id, ...own, ...name !== undefined && { name: name.trim() } });
+      const added = was ? undefined : await call("companion.add", { ...own, name: name!.trim() });
       await readCompanions();
-      change(undefined);
+      changeOf.saved(id, sent);
       if (!was) done();
       // With the first of all what comes next is to say something to them.
       if (added && isFirst) { startWith({ people: [added.id] }); go({ to: "start" }); }
     } catch (why) { fail((why as Error).message); } finally { work(false); }
   };
   return <>
-    <SettingsDraft standing={!!was} dirty={dirty} busy={busy} blocked={!draft.name.trim() ? say.needsName : undefined} onSave={() => void save()} onDiscard={() => { change(undefined); if (!was || !dirty) done(); }}><Stack gap={4}>
+    <SettingsDraft standing={!!was} dirty={dirty} busy={busy} blocked={!draft.name.trim() ? say.needsName : undefined} {...meanwhile} onSave={() => void save()} onDiscard={() => { changeOf.drop(id); if (!was || !dirty) done(); }}><Stack gap={4}>
       <Row gap={5} align="end"><Field className="grows" label={say.name}><TextField value={draft.name} onChange={name => set({ name })} /></Field><FacePicker who={{ id: `companion/${was?.id ?? ""}`, name: draft.name || " " }} face={draft.face} onChange={face => set({ face })} /></Row>
       <Field label={say.nature} description={say.natureHelp}><TextArea minRows={3} maxRows={20} value={draft.nature} onChange={nature => set({ nature })} /></Field>
       <Row gap={4} align="start" className="halves"><Field label={say.maker}><Select value={draft.maker} onChange={maker => { if (maker) set({ maker, model: undefined, effort: undefined }); }} options={makers.toSorted((one, other) => Number(isHere(other)) - Number(isHere(one))).map(one => ({ value: one.agent, label: one.name, ...!isHere(one) && { description: say.notHere } }))} /></Field>
@@ -182,18 +190,18 @@ function useBases({ id, kind }: Project) {
   return found;
 }
 
-/** A project: what it is called and what is wanted of all work there is saved whole, as with a companion, and the rest takes a line each. */
+/** A project: what it is called and what is wanted of all work there is saved as with a companion, and the rest takes a line each. */
 function ProjectForm({ was, done }: { was: Project; done: () => void }) {
-  const all = useSay(), say = all.cast, partOf = () => ({ name: was.name, rules: was.rules ?? "" }), [before, begin] = useState(partOf), [draft, change] = useUnsaid(`project/${was.id}`, before), set = (next: Partial<typeof before>) => change({ ...draft, ...next }), [busy, work] = useState(false), [error, fail] = useState<string>(), [removing, ask] = useState(false), { fold } = useFolds(), { error: trouble, done: doing } = useDone(), bases = useBases(was), copies = was.workspaces.filter(({ isMain }) => !isMain).length, dirty = JSON.stringify(draft) !== JSON.stringify(before);
-  useLayoutEffect(() => { if (!dirty) begin(partOf()); }, [was, dirty]);
+  const all = useSay(), say = all.cast, id = `project/${was.id}`, is = { name: was.name, rules: was.rules ?? "" }, { draft, mine, others } = useChanges(id, is), set = (next: Partial<typeof is>) => changeOf.set(id, is, next), meanwhile = useMeanwhile(id, is, others, { name: [say.name], rules: [say.rules] }), [busy, work] = useState(false), [error, fail] = useState<string>(), [removing, ask] = useState(false), { fold } = useFolds(), { error: trouble, done: doing } = useDone(), bases = useBases(was), copies = was.workspaces.filter(({ isMain }) => !isMain).length, dirty = mine.length > 0;
   const save = async () => {
     work(true);
     fail(undefined);
-    try { await call("project.change", { project: was.id, rules: draft.rules, ...draft.name !== before.name && { name: draft.name.trim() } }); await readProjects(); change(undefined); } catch (why) { fail((why as Error).message); } finally { work(false); }
+    const sent = sentOf(draft, mine), { name, rules } = sent;
+    try { await call("project.change", { project: was.id, ...rules !== undefined && { rules }, ...name !== undefined && { name: name.trim() } }); await readProjects(); changeOf.saved(id, sent); } catch (why) { fail((why as Error).message); } finally { work(false); }
   };
   const put = (what: { memory: Project["memory"] } | { base: string | null }) => doing(async () => { await call("project.change", { project: was.id, ...what }); await readProjects(); })();
   return <>
-    <SettingsDraft standing dirty={dirty} busy={busy} blocked={!draft.name.trim() ? say.needsName : undefined} onSave={() => void save()} onDiscard={() => { change(undefined); if (!dirty) done(); }}><Stack gap={4}>
+    <SettingsDraft standing dirty={dirty} busy={busy} blocked={!draft.name.trim() ? say.needsName : undefined} {...meanwhile} onSave={() => void save()} onDiscard={() => { changeOf.drop(id); if (!dirty) done(); }}><Stack gap={4}>
       <Field label={say.name}><TextField value={draft.name} onChange={name => set({ name })} /></Field>
       <Field label={say.rules} description={say.rulesHelp}><TextArea minRows={2} maxRows={20} value={draft.rules} onChange={rules => set({ rules })} /></Field>
       {error && <InlineMessage tone="danger">{error}</InlineMessage>}

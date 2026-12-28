@@ -217,6 +217,22 @@ test("a conversation that went back to before its first words is there as long a
   host.call = before;
 });
 
+test("only what the person changed is saved, what they write meanwhile stays, and what somebody else changed as well is known", async () => {
+  const { changeOf, changesOf, kept } = await load("kept"), id = "companion/ann", was = { name: "Ann", nature: "Calm.", model: undefined as string | undefined };
+  const stands = (now: object) => { const { draft, mine, others } = changesOf(id, now); return [draft.name, draft.nature, mine, others]; };
+  changeOf.set(id, was, { name: "Anna" });
+  const wrote = { ...was, nature: "Calm. Likes tea." };
+  assert.deepEqual(stands(wrote), ["Anna", "Calm. Likes tea.", ["name"], []], "she wrote that herself since");
+  changeOf.set(id, wrote, { nature: "Calm, and dry" });
+  changeOf.saved(id, { name: "Anna", nature: "Calm, and" });
+  assert.deepEqual(stands({ ...was, name: "Anna", nature: "Calm, and" }), ["Anna", "Calm, and dry", ["nature"], []], "written on after it was sent");
+  assert.deepEqual(stands({ ...was, name: "Anna", nature: "Lively." })[3], ["nature"]);
+  changeOf.mine(id, { ...was, name: "Anna", nature: "Lively." });
+  assert.deepEqual(stands({ ...was, name: "Anna", nature: "Lively." }).slice(1), ["Calm, and dry", ["nature"], []]);
+  changeOf.set(id, { ...was, nature: "Lively." }, { nature: "Lively." });
+  assert.deepEqual(kept("changed"), {}, "as it is anyway");
+});
+
 test("a page that an agent drew stands where its answer has it, and the line that stands for it is not told as words, nor while it is being written", async () => {
   const { piecesOf } = await load("visuals"), line = "::orca-visual{file=\"sums.html\" title=\"Sums\"}", code = `\`\`\`\n${line}\n\`\`\`\nThat is all.`;
   const said = (text: string, isLive: boolean) => { const one = read([turn("a", 110, isLive ? "running" : "completed"), row("a", 120, words(text))], isLive ? { since: 110 } : {}).find(({ kind }) => kind === "message") as Extract<ConversationEntry, { kind: "message" }> | undefined; return [one?.message.text.trim(), one && piecesOf(one.id)] as const; };
@@ -587,10 +603,10 @@ test("words that were not sent go along where a conversation can only be read, b
 });
 
 test("what is written and not handed in is there again, unless what it was about has changed", async () => {
-  const { kept, leaveUnsaid, unsaidAt } = await load("kept"), was = { nature: "Calm" }, write = (value: unknown) => leaveUnsaid("companion/ann", JSON.stringify(was), value);
+  const { kept, leaveUnsaid, unsaidAt } = await load("kept"), was = { nature: "Calm" }, write = (value: unknown) => leaveUnsaid("time/ann", JSON.stringify(was), value);
   write({ nature: "Calm, and dry" });
-  assert.deepEqual(unsaidAt("companion/ann", was), { nature: "Calm, and dry" });
-  assert.deepEqual(unsaidAt("companion/ann", { nature: "Calm. Likes tea" }), { nature: "Calm. Likes tea" }, "she changed it herself since");
+  assert.deepEqual(unsaidAt("time/ann", was), { nature: "Calm, and dry" });
+  assert.deepEqual(unsaidAt("time/ann", { nature: "Calm. Likes tea" }), { nature: "Calm. Likes tea" }, "she changed it herself since");
   write({ nature: "Calm" });
   assert.deepEqual(kept("unsaid"), {});
   write({ nature: "" });
