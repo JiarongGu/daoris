@@ -93,7 +93,7 @@ const chineseArtifacts = {
   },
   server: { none: "还没有配置预览服务。", stopped: "没启动", starting: "正在启动", running: "运行中", failed: "没启动起来", unhealthy: "没有回应", start: "启动", stop: "停下", restart: "重启", logs: "看日志", configure: "设置预览服务" },
   agent: {
-    assistant: "助手", states: { working: (name: string) => `${name}正在操作`, waiting: (name: string) => `${name}在等你`, handed: () => "现在由你操作", done: (name: string) => `${name}做完了` }, takeOver: "我来操作", handBack: "交还给助手", stop: "叫停",
+    assistant: "助手", states: { working: (name: string) => `${name}正在操作`, waiting: (name: string) => `${name}在等你`, handed: () => "现在由你操作", done: (name: string) => `${name}做完了` }, takeOver: "我来操作", handBack: "交还给助手", stop: "停下",
     activity: "助手做过的事", noActions: "还没有动作", waiting: "等你确认", denied: "你没有允许", openShot: "看当时的画面",
     kinds: { open: "打开", click: "点击", type: "输入", select: "选择", scroll: "滚动", read: "阅读", shot: "截图", wait: "等待", submit: "提交", upload: "上传", download: "下载", script: "运行脚本", tab: "切换标签" },
   },

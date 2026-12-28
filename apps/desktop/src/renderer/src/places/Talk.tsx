@@ -1,6 +1,5 @@
 // A conversation: what was said and done, what waits for the person, and the box to speak in.
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { ControlBanner } from "@daoris/ui/artifacts";
 import { ActivityBar, Conversation, ConversationEmpty, ConversationFind, ConversationFlow, ConversationHeader, ConversationOutline, useConversationFind, useConversationSettings, useReadingPlace, type ConversationEntry, type ConversationFlowHandle, type Quote, type ReadingPlace } from "@daoris/ui/conversation";
 import { Button, Callout, IconButton, useToast } from "@daoris/ui/foundation";
 import { ConfirmDialog, useWorkspace } from "@daoris/ui/navigation";
@@ -12,10 +11,10 @@ import { treeOf } from "../core/copies.ts";
 import { dropFiles, giveFiles } from "../core/files.ts";
 import { keep, kept, useKept } from "../core/kept.ts";
 import { usePeople } from "../core/people.ts";
-import { begunElsewhere, pagesIn } from "../core/plugins.ts";
+import { begunElsewhere, isAtPages, pagesIn } from "../core/plugins.ts";
 import { fillingOf, paceOf, runsOf, type Runs } from "../core/running.ts";
 import { stepsIn } from "../core/steps.ts";
-import { act, bridge, orca, put, readCommands, readCompanions, readRun, useStore, type Choice, type Room, type Seat } from "../core/store.ts";
+import { act, bridge, lookAtPages, orca, readCommands, readCompanions, readRun, useStore, type Choice, type Room, type Seat } from "../core/store.ts";
 import { doing } from "../core/talk.ts";
 import { useSay } from "../core/words.ts";
 import { stop } from "../parts/Beside.tsx";
@@ -28,23 +27,24 @@ import { Told } from "../parts/Told.tsx";
 import { answerWith } from "../parts/Visual.tsx";
 import { WaitingCard } from "../parts/Waiting.tsx";
 
-/** The one line that says what goes on now, over the box. */
-function AtWork({ seat, folder }: { seat: Seat; folder: string }) {
+/** The one line that says what goes on now, over the box. With `at` that is something of the person's, such as another program, and they can have it left alone there. */
+function AtWork({ seat, folder, at, onStop }: { seat: Seat; folder: string; at: string | undefined; onStop: () => Promise<unknown> }) {
   const say = useSay(), { words } = useConversationSettings(), people = usePeople(), rows = useStore(state => state.sessions[seat.session]), now = useMemo(() => doing(rows, folder, say, words), [rows, folder, say, words]), plan = useMemo(() => stepsIn(rows), [rows]);
-  return <ActivityBar activity={{ id: seat.id, who: people.seat(seat), state: "running", now, startedAt: seat.since, plan }} />;
+  return <ActivityBar activity={{ id: seat.id, who: people.seat(seat), state: "running", now: at === undefined ? now : say.isAt(at), startedAt: seat.since, plan }} onStop={at === undefined ? undefined : async () => { await onStop(); }} />;
 }
 
 export function Talk({ room, entries, flow, entry }: { room: Room; entries: ConversationEntry[]; flow: RefObject<ConversationFlowHandle | null>; entry?: string }) {
   /** It can be read, and nobody goes on with it. */
   const isOver = !!room.isBefore || !!room.isGone;
-  const say = useSay(), { words } = useConversationSettings(), people = usePeople(), { go } = useDesk(), { sidebar, inspector } = useWorkspace()!, { items, open, place, made } = useOutputs(), { id } = room, [marks] = useKept("marks"), { archived, quiet } = marks[id] ?? {};
+  const say = useSay(), { words } = useConversationSettings(), people = usePeople(), { go } = useDesk(), { sidebar, inspector } = useWorkspace()!, { items, open, place, made, view: { placement } } = useOutputs(), { id } = room, [marks] = useKept("marks"), { archived, quiet } = marks[id] ?? {};
   const waiting = useStore(state => state.waiting), project = useStore(state => state.projects.find(one => one.id === room.project)), isRead = useStore(state => room.group ? !!state.lines[id] : !!state.sessions[id]), everybody = useStore(state => state.settings?.permissions), companions = useStore(state => state.companions);
   const [drafts] = useKept("drafts"), draftId = roomDraft(id), draft = drafts[draftId], editor = useRef<PromptEditorHandle>(null), finding = useConversationFind(flow);
   const [places] = useState(() => new Map<string, ReadingPlace>(Object.entries(kept("places")))), folds = useReadingPlace(flow, id, { ready: isRead, skip: !!entry, places, onRest: (at, id) => setPlace(id, at) });
   // Begun in another application. What is written here stays here.
-  const plugins = useStore(state => state.plugins), elsewhere = begunElsewhere(room, { companions, plugins }), [isTold, putAway] = useKept("staysHere"), pages = useStore(state => pagesIn(room, state).length);
+  const plugins = useStore(state => state.plugins), elsewhere = begunElsewhere(room, { companions, plugins }), [isTold, putAway] = useKept("staysHere"), pages = useStore(state => pagesIn(room, state).length), isPages = useStore(state => isAtPages(room, state)) && inspector.open && placement !== "side";
+  const toPages = () => { place("closed"); lookAtPages(id); inspector.setOpen(true); };
   /** What they are at outside of here just now, such as another program. */
-  const hands = room.seats.filter(({ since }) => since !== undefined).flatMap(seat => plugins.flatMap(({ id, isOpen, at = [] }) => isOpen ? at.filter(({ session }) => session === seat.session).map(({ text }) => ({ id: `${id} ${seat.id}`, seat, text: say.said(text) })) : []));
+  const isAt = ({ session }: Seat) => { const at = plugins.flatMap(({ isOpen, at = [] }) => isOpen ? at : []).find(one => one.session === session); return at && say.said(at.text); };
   const working = room.seats.filter(({ since }) => since !== undefined),   // A turn that was cut off says itself that it can go on, and other words are as good.
     [first, ...later] = waitsIn(room, waiting).filter(({ cut }) => !cut);
 
@@ -126,7 +126,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
     <Conversation header={
       <ConversationHeader title={titleOf(room)} people={room.seats.map(people.seat)} onRename={name => rename(room, name)}
         menu={[
-          { id: "find", label: say.talk.search, icon: "search", shortcut: "Mod+F", onSelect: () => finding.show() }, made.length > 0 && { id: "made", label: say.talk.results, icon: "layers", onSelect: () => place("side") }, { type: "separator" },
+          { id: "find", label: say.talk.search, icon: "search", shortcut: "Mod+F", onSelect: () => finding.show() }, made.length > 0 && { id: "made", label: say.talk.results, icon: "layers", onSelect: () => place("side") }, pages > 0 && { id: "pages", label: say.pages.title, icon: "globe", onSelect: toPages }, { type: "separator" },
           !!room.folder && !room.isGone && { id: "folder", label: say.talk.folder, icon: "folderOpen", onSelect: () => void bridge.open(room.folder) },
           !!room.group && { id: "anew", label: say.talk.anew, icon: "edit", onSelect: () => void beginAnew(room).then(room => go({ to: "room", room }), failed) },
           // A companion remembers, whichever conversation it is in. The one they always have is begun again in its place.
@@ -138,7 +138,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
         ]}>
         <Told />
         <span className="talk-ways">
-          {pages > 0 && <Button size="sm" variant="ghost" icon="globe" onClick={() => { place("closed"); put({ side: "pages" }); inspector.setOpen(true); }}>{say.pages.title} {pages}</Button>}
+          {pages > 0 && <Button size="sm" variant="ghost" icon="globe" aria-expanded={isPages} onClick={() => { if (isPages) inspector.setOpen(false); else toPages(); }}>{say.pages.title} {pages}</Button>}
           {made.length > 0 && <Button size="sm" variant="ghost" icon="layers" onClick={() => place("side")}>{say.talk.results} {made.length}</Button>}
           <IconButton size="sm" icon="search" label={say.talk.search} shortcut="Mod+F" hintSide="bottom" pressed={finding.open} onClick={() => finding.show()} />
         </span>
@@ -146,8 +146,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
       </ConversationHeader>}
       dock={<>
         <OutputTasks />
-        {hands.map(({ id, seat, text }) => <ControlBanner key={id} className="hands" state="working" actor={{ name: people.seat(seat).name }} doing={text} onStop={() => stop(room, seat)} />)}
-        {!first && working.map(seat => !seat.waits && <AtWork key={seat.id} seat={seat} folder={room.folder || seat.folder} />)}
+        {!first && working.map(seat => !seat.waits && <AtWork key={seat.id} seat={seat} folder={room.folder || seat.folder} at={isAt(seat)} onStop={() => stop(room, seat)} />)}
         {!first && alone && next?.maker && <Next room={id} seat={alone} maker={next.maker} />}
         {isOver ? <Callout icon="archive" title={room.isGone ? say.copies.gone : say.before.readOnly} actions={<Button size="sm" variant="outline" onClick={() => { goOnFrom(room, unsent); go({ to: "start" }); }}>{say.before.goOn}</Button>}>{hasUnsent(room, unsent) ? say.before.withWords : undefined}</Callout> : <Box key={id} draftId={draftId} editorRef={editor} placeholder={elsewhere !== undefined ? say.elsewhere.onlyHere : say.talk.placeholder} run={runs} still={still} now={alone?.maker} choice={next ?? alone} who={alone?.name} filling={filling}
           onRun={choice => { void runOn(choice).catch(failed); }}

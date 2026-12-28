@@ -29,21 +29,23 @@ export interface ControlBannerProps extends RootProps {
   /** 交还给助手继续。 */
   onHandBack?: (() => unknown) | undefined;
   onStop?: (() => unknown) | undefined;
+  /** bar 自己占一行。inline 放进地址栏的 `tools`，不另占一行；那里放不下名字时，只留图标和按钮。 */
+  layout?: "bar" | "inline" | undefined;
 }
 
-/** 画面上方的一条：现在是谁在操作，随时可以接过来或叫停。 */
-export function ControlBanner({ state, actor, doing, onTakeOver, onHandBack, onStop, className, style, ref }: ControlBannerProps) {
+/** 画面上方的一条：现在是谁在操作，随时可以接过来或停下。 */
+export function ControlBanner({ state, actor, doing, onTakeOver, onHandBack, onStop, layout = "bar", className, style, ref }: ControlBannerProps) {
   const t = useArtifactWords();
   const act = useAct((work: () => unknown) => work());
   const name = actor?.name ?? t.agent.assistant;
   return (
-    <div style={style} ref={ref} className={cx("du-artifacts-control-banner", className)} data-state={state}>
+    <div style={style} ref={ref} className={cx("du-artifacts-control-banner", className)} data-state={state} data-layout={layout}>
       <Icon name={state === "handed" ? "person" : state === "waiting" ? "circlePause" : state === "done" ? "check" : "sparkle"} size="md" />
       <span role="status"><b>{t.agent.states[state](name)}</b>{doing && <span className={state === "working" ? "du-artifacts-shimmer" : undefined}>{doing}</span>}</span>
       {act.error && <span role="alert">{act.error}</span>}
       {(state === "working" || state === "waiting") && onTakeOver && <Button size="xs" onClick={() => void act.run(onTakeOver)}>{t.agent.takeOver}</Button>}
       {state === "handed" && onHandBack && <Button size="xs" variant="solid" onClick={() => void act.run(onHandBack)}>{t.agent.handBack}</Button>}
-      {(state === "working" || state === "waiting") && onStop && <IconButton icon="stop" label={t.agent.stop} size="xs" busy={act.busy} onClick={() => void act.run(onStop)} />}
+      {(state === "working" || state === "waiting") && onStop && <Button size="xs" variant="ghost" icon="stop" busy={act.busy} onClick={() => void act.run(onStop)}>{t.agent.stop}</Button>}
     </div>
   );
 }

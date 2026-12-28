@@ -250,6 +250,8 @@ await window.hostApp.call("storage.set", { key: "books", value: "[]" });
 
 `BrowserWorkbench` 是外框：`tabs` 放 `BrowserTabs`，`address` 放 `AddressBar`，`banner` 放 `ControlBanner` 或 `DeviceBar`，`panels` 是底部的开发面板，`side` 是右侧。
 
+它站在对话旁边时，画面上面只留标签和地址两行：回哪里去、关上，放进 `BrowserTabs` 的 `start` 和 `end`；谁在操作用 `ControlBanner` 的 `layout="inline"`，放进 `AddressBar` 的 `tools`。
+
 中间放 `ViewportFrame`，管设备大小、缩放和拖边。里面可以是 `PreviewFrame`，也可以是宿主自己的浏览器画面。`PreviewFrame` 打不开禁止内嵌的网站，真正上网的浏览器要由宿主提供画面。
 
 开发面板有 `ConsolePanel`、`NetworkPanel`、`ServerList`、`ShotStrip`。点选之后的详情用 `ElementInspector`。`commonDevices` 是几个常用尺寸。

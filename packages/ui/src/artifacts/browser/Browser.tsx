@@ -32,10 +32,13 @@ export interface BrowserTabsProps extends RootProps {
   onClose?: ((id: string) => void) | undefined;
   onAdd?: (() => void) | undefined;
   menuFor?: ((tab: BrowserTab) => MenuEntryList) | undefined;
+  /** 两端：浏览器是旁边的一栏时，回哪里去、关上，都放在这一行，不另起一行标题。 */
+  start?: ReactNode;
+  end?: ReactNode;
 }
 
 /** 浏览器的标签条。助手在用的标签有一圈主色，等你确认的有一个点。 */
-export function BrowserTabs({ tabs, value, onChange, onClose, onAdd, menuFor, className, style, ref }: BrowserTabsProps) {
+export function BrowserTabs({ tabs, value, onChange, onClose, onAdd, menuFor, start, end, className, style, ref }: BrowserTabsProps) {
   const t = useArtifactWords();
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => { revealWithin(row.current, row.current?.querySelector("[aria-selected=true]")); }, [value, tabs.length]);
@@ -51,10 +54,12 @@ export function BrowserTabs({ tabs, value, onChange, onClose, onAdd, menuFor, cl
   };
   return (
     <div style={style} ref={ref} className={cx("du-artifacts-browser-tabs", className)}>
+      {start && <span data-end="start">{start}</span>}
       <div ref={row} role="tablist" aria-label={t.browser.tabs}>
         {tabs.map((tab, index) => <TabItem key={tab.id} tab={tab} on={tab.id === value} onSelect={() => onChange(tab.id)} onClose={onClose && (() => onClose(tab.id))} entries={menuFor?.(tab) ?? []} onKeyDown={(event) => step(event, index)} />)}
       </div>
       {onAdd && <IconButton icon="plus" label={t.browser.newTab} size="xs" onClick={onAdd} />}
+      {end && <span data-end="end">{end}</span>}
     </div>
   );
 }

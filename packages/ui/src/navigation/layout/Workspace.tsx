@@ -35,7 +35,14 @@ export const Top = createContext<{ hold: (place: HTMLElement | null) => void; si
 /** The place in the title bar for the head of a page: null until it is there, and undefined where a page has its head over itself. */
 export const HeadPlace = createContext<HTMLElement | null | undefined>(undefined);
 
-export interface PaneRoom { default?: number; min?: number; max?: number }
+export interface PaneRoom {
+  default?: number; min?: number; max?: number;
+  /** For a side in which now this stands and now that: what its width is kept under, so that each is as wide as it was left. */
+  name?: string;
+  /** For what wants all the width there is, such as a page of the web. Until its edge is moved it takes all but this much, which is left to the page beside it, and
+   *  in place of `default`. Over the page it takes nearly all. */
+  leaves?: number;
+}
 /** The least that is kept for the page. A sidebar gives way before that does. */
 const PAGE = 320;
 
@@ -96,6 +103,8 @@ export function Workspace({
   // Where a page brings a column of its own in place of the sidebar, that can be as wide as the sidebar is, and nothing moves.
   const [sizes, setSizes] = useState(defaultLayout?.sizes), side = { default: sidebarRoom?.default ?? 264, min: sidebarRoom?.min ?? 200, max: sidebarRoom?.max ?? 420 };
   const stands = Math.max(side.min, Math.min(side.max, sizes?.sidebar ?? side.default, width - PAGE));
+  const info = { name: inspectorRoom?.name ?? "inspector", default: inspectorRoom?.default ?? 320, min: inspectorRoom?.min ?? 240, max: inspectorRoom?.max ?? 560 }, leaves = inspectorRoom?.leaves;
+  if (leaves !== undefined && width) info.default = Math.max(info.min, Math.min(info.max, width - (sidebar && !narrow ? sideOpen ? stands : rail : 0) - leaves));
   if (over === "sidebar" && !narrow || over === "inspector" && !tight) setOver(null);
 
   useLayoutEffect(() => {
@@ -141,7 +150,7 @@ export function Workspace({
   }, []);
 
   const drawer = (name: "sidebar" | "inspector", keeper: Keeper | undefined, room: PaneRoom | undefined) => body && <Drawer open={over === name} onOpenChange={open => setOver(open ? name : null)}
-    side={name === "sidebar" ? "left" : "right"} label={labels[name]} container={body} bare defaultBreadth={Math.min(room?.default ?? 288, 360)}><Outlet keeper={keeper} className="du-navigation-workspace-outlet" /></Drawer>;
+    side={name === "sidebar" ? "left" : "right"} label={labels[name]} container={body} bare breadth={room?.leaves === undefined ? Math.min(room?.default ?? 288, 360) : room.max ?? width}><Outlet keeper={keeper} className="du-navigation-workspace-outlet" /></Drawer>;
 
   return <View value={view}><Top value={top}><HeadPlace value={titleBar ? head : undefined}>
     <div ref={root} className={cx("du-navigation-scope du-navigation-workspace", className)} data-size={own} data-narrow={narrow ? "" : undefined} style={{ "--du-nav-sidebar": `${stands}px` } as CSSProperties}>
@@ -155,7 +164,7 @@ export function Workspace({
           <SplitPanel id="main" label={labels.main} grow min={PAGE}>
             <main ref={main} id={`${id}-main`} tabIndex={-1} data-du-nav-region="" className="du-navigation-workspace-main">{children}</main>
           </SplitPanel>
-          {inspector && !tight && <SplitPanel id="inspector" label={labels.inspector} defaultSize={inspectorRoom?.default ?? 320} min={inspectorRoom?.min ?? 240} max={inspectorRoom?.max ?? 560} collapsible
+          {inspector && !tight && <SplitPanel id="inspector" room={info.name} label={labels.inspector} defaultSize={info.default} min={info.min} max={info.max} collapsible
             collapsed={!infoOpen} onCollapsedChange={folded => change("inspector", !folded)} className="du-navigation-workspace-inspector"><Outlet keeper={right} className="du-navigation-workspace-outlet" /></SplitPanel>}
         </Split>
         {sidebar && narrow && drawer("sidebar", left, sidebarRoom)}

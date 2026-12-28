@@ -2,6 +2,8 @@
 
 export interface PaneSpec {
   id: string;
+  /** What its size is kept under. */
+  room: string;
   min: number;
   max: number;
   /** Its size before anyone moved a line. Null: it starts with an even part of what is left. */
@@ -40,10 +42,10 @@ export function share(amount: number, parts: readonly Share[]): number[] {
 export function solve(total: number, specs: readonly PaneSpec[], layout: SplitLayout): number[] {
   const folded = specs.map(spec => layout.collapsed.includes(spec.id));
   const even = total / Math.max(specs.length, 1);
-  const wanted = specs.map((spec, at) => folded[at] ? spec.rail : Math.min(Math.max(layout.sizes[spec.id] ?? spec.initial ?? even, spec.min), spec.max));
+  const wanted = specs.map((spec, at) => folded[at] ? spec.rail : Math.min(Math.max(layout.sizes[spec.room] ?? spec.initial ?? even, spec.min), spec.max));
   const growing = specs.map((spec, at) => spec.grow && !folded[at]);
   const rest = total - wanted.reduce((sum, size, at) => sum + (growing[at] ? 0 : size), 0);
-  const parts = specs.map((spec, at) => ({ at, weight: layout.sizes[spec.id] || spec.initial || even, min: spec.min, max: spec.max })).filter(({ at }) => growing[at]);
+  const parts = specs.map((spec, at) => ({ at, weight: layout.sizes[spec.room] || spec.initial || even, min: spec.min, max: spec.max })).filter(({ at }) => growing[at]);
   share(Math.max(rest, 0), parts).forEach((size, i) => { wanted[parts[i]!.at] = size; });
 
   let short = wanted.reduce((sum, size) => sum + size, 0) - total;

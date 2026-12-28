@@ -7,6 +7,10 @@
 .du-artifacts-control-banner b { flex: none; font-weight: var(--du-weight-medium); }
 .du-artifacts-control-banner > span > span { overflow: hidden; opacity: 0.85; text-overflow: ellipsis; white-space: nowrap; }
 .du-artifacts-control-banner > [role="alert"] { color: var(--du-danger); }
+.du-artifacts-control-banner[data-layout="inline"] { flex: 0 1 auto; gap: var(--du-space-1h); min-width: 0; max-width: 260px; min-height: var(--du-control-sm); padding: 0 var(--du-space-half) 0 var(--du-space-2h); border: 0; border-radius: var(--du-radius-full); }
+.du-artifacts-control-banner[data-layout="inline"] > .du-foundation-button { border-radius: var(--du-radius-full); }
+/* 名字最多占地址栏排完别的还剩的；连一个短名字都放不下（不到 490）就整个收起，不留半个字，读屏仍念得到。 */
+.du-artifacts-control-banner[data-layout="inline"] b { flex: 0 1 auto; max-width: clamp(0px, (100cqi - 490px) * 999, 100cqi - 410px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .du-artifacts-agent-pointer { position: absolute; z-index: 5; pointer-events: none; transition: left var(--du-slow) var(--du-ease), top var(--du-slow) var(--du-ease); }
 .du-artifacts-agent-pointer > svg { display: block; filter: drop-shadow(0 2px 4px var(--du-scrim)); }

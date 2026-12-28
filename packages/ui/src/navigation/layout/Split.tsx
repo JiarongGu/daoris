@@ -15,6 +15,8 @@ export interface SplitPanelProps {
   id: string;
   /** Its name, for the line that sizes it. */
   label?: string;
+  /** What its size is kept under, where now this stands in it and now that, and each is to be as wide as it was left. Without it that is its id. */
+  room?: string;
   /** Pixels. A pane that grows may leave it out. */
   defaultSize?: number;
   min?: number;
@@ -65,7 +67,7 @@ export interface SplitProps {
 }
 
 const specOf = (props: SplitPanelProps, last: boolean, lonely: boolean): PaneSpec => ({
-  id: props.id, min: props.min ?? 80, max: props.max ?? Infinity, initial: props.defaultSize ?? null, grow: props.grow ?? (lonely && last),
+  id: props.id, room: props.room ?? props.id, min: props.min ?? 80, max: props.max ?? Infinity, initial: props.defaultSize ?? null, grow: props.grow ?? (lonely && last),
   collapsible: !!props.collapsible, rail: props.collapsedSize ?? 0,
 });
 
@@ -119,9 +121,9 @@ export function Split({ orientation = "horizontal", defaultLayout, layout: held,
     if (!start) return;
     if (phase === "cancel") { began.current = null; setLive(null); return; }
     const next = drag(start.sizes, specs, start.collapsed, line, delta);
-    // A folded pane keeps the size it had, to come back to.
+    // A folded pane keeps the size it had, to come back to, and one that nobody has moved goes on with its own.
     const named = { ...kept.sizes };
-    specs.forEach((spec, at) => { if (!next.collapsed.includes(spec.id)) named[spec.id] = next.sizes[at]!; });
+    specs.forEach((spec, at) => { if (!next.collapsed.includes(spec.id) && (spec.grow || next.sizes[at] !== start.sizes[at])) named[spec.room] = next.sizes[at]!; });
     const made: SplitLayout = { sizes: named, collapsed: next.collapsed };
     if (phase === "end") { began.current = null; setLive(null); keep(made); } else setLive(made);
   };

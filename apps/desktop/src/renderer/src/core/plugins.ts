@@ -21,5 +21,8 @@ export function pagesIn(room: Room, { pages, ...state }: Pick<State, "pages" | "
   const theirs = new Set(room.seats.map(seat => workspaceOf(seat, state)));
   return pages.filter(({ workspace }) => workspace !== undefined && theirs.has(workspace));
 }
+/** Pages stand beside it: it has some, or the person went there to open one, or was there as the last was closed. */
+export const isAtPages = (room: Room, { side, pagesOf, ...state }: Pick<State, "side" | "pagesOf" | "plugins" | "pages" | "statuses" | "companions">) =>
+  side === "pages" && hasPages(state.plugins) && !room.isBefore && !room.isGone && (pagesOf === room.id || pagesIn(room, state).length > 0);
 /** The person wrote it themselves, and no application or bot of theirs. */
 export const isMe = ({ role, app, via }: PhoneAsker) => role === "owner" && !app && !via;

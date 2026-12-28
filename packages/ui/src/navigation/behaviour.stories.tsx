@@ -3,7 +3,7 @@ import { useState } from "react";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { Button } from "../foundation/Button.tsx";
 import { TextField } from "../forms/index.ts";
-import { Breadcrumbs, ConfirmDialog, ContextMenu, Dialog, List, Menu, MenuAt, Menubar, MenubarMenu, MenuButton, NavigationProvider, Popover, TabStrip, TitleBar, Tree, Workspace, type MenuEntryList, type TreeNode } from "./index.ts";
+import { Breadcrumbs, ConfirmDialog, ContextMenu, Dialog, List, Menu, MenuAt, Menubar, MenubarMenu, MenuButton, NavigationProvider, Popover, TabStrip, TitleBar, Tree, useWorkspace, Workspace, type MenuEntryList, type TreeNode } from "./index.ts";
 
 export default { title: "组织/导航与浮层/行为", decorators: [(Story) => <NavigationProvider><Story /></NavigationProvider>] } satisfies Meta;
 type Story = StoryObj;
@@ -70,6 +70,42 @@ export const 顶替侧栏的一列和它一样宽: Story = {
     for (const button of canvas.getAllByRole("button", { name: "设置" })) await userEvent.click(button);
     await waitFor(() => expect(canvas.getAllByText("自带的一列")).toHaveLength(3));
     await expect(wide()).toEqual([420, 420, 410, 420, 420, 410]);
+  },
+};
+
+/** 旁边一会儿是几张小卡片，一会儿是一张网页。 */
+function Shifting({ width }: { width: number }) {
+  const [isPage, turn] = useState(false);
+  return <div style={{ width, height: 200 }}><Workspace defaultInspectorOpen inspectorFrom={900} sidebarRoom={{ default: 200 }} sidebar={<div>侧栏</div>} inspectorRoom={isPage ? { name: "page", leaves: 400, min: 300, max: 2000 } : { default: 260 }}
+    inspector={<div data-testid="旁边"><button type="button">里面</button></div>}><Button onClick={() => turn(!isPage)}>换一样</Button><Open /></Workspace></div>;
+}
+const Open = () => { const { inspector } = useWorkspace()!; return <Button onClick={() => inspector.setOpen(true)}>打开旁边</Button>; };
+export const 旁边各样东西各有各的宽: Story = {
+  render: () => <Shifting width={1200} />,
+  play: async ({ canvas, userEvent }) => {
+    const wide = () => Math.round(canvas.getByTestId("旁边").getBoundingClientRect().width), turn = canvas.getByRole("button", { name: "换一样" }), [left, right] = canvas.getAllByRole("separator");
+    await waitFor(() => expect(wide()).toBe(260));
+    await userEvent.click(turn);
+    await waitFor(() => expect(wide()).toBe(600));
+    // 没有人拖过它，侧栏宽了它就让出来
+    left!.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(wide()).toBe(584));
+    right!.focus();
+    await userEvent.keyboard("{ArrowRight}{ArrowRight}");
+    await waitFor(() => expect(wide()).toBe(552));
+    await userEvent.click(turn);
+    await waitFor(() => expect(wide()).toBe(260));
+    await userEvent.click(turn);
+    await waitFor(() => expect(wide()).toBe(552));
+  },
+};
+export const 窄了几乎整个盖住: Story = {
+  render: () => <Shifting width={700} />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "换一样" }));
+    await userEvent.click(canvas.getByRole("button", { name: "打开旁边" }));
+    await waitFor(() => expect(Math.round(canvas.getByTestId("旁边").getBoundingClientRect().width)).toBe(660));
   },
 };
 

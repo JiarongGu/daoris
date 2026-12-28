@@ -11,8 +11,8 @@ import { seat, speak, stopHelper, useDesk } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
 import { usePeople } from "../core/people.ts";
 import { stepsIn } from "../core/steps.ts";
-import { hasPages, pagesIn } from "../core/plugins.ts";
-import { act, bridge, helperStands, orca, put, roomIn, useStore, type Room, type Seat, type Side } from "../core/store.ts";
+import { hasPages, isAtPages, pagesIn } from "../core/plugins.ts";
+import { act, bridge, helperStands, lookAtPages, orca, put, roomIn, useStore, type Room, type Seat, type Side } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
 import { branchName, placeOf, treeOf } from "../core/copies.ts";
 import { Changes, useWays } from "./Changes.tsx";
@@ -79,15 +79,19 @@ function Overview({ room }: { room: Room }) {
 /** What stands there, beside the files that are open to be read. */
 export function Beside({ room }: { room: Room }) {
   const all = useSay(), say = all.talk, { inspector } = useWorkspace()!, [, stay] = useKept("beside"), { view: { placement }, place } = useOutputs(), files = placement === "side", close = () => inspector.setOpen(false);
-  const wanted = useStore(state => state.side), show = (side: Side) => put({ side }), isWeb = useStore(state => hasPages(state.plugins)) && !room.isBefore && !room.isGone, project = useStore(state => placeOf(room, state)), tree = useStore(state => treeOf(room, state, project)), side = wanted === "pages" ? isWeb ? wanted : "overview" : wanted === "changes" && project?.kind !== "git" || !tree ? "overview" : wanted;
+  const wanted = useStore(state => state.side), show = (side: Side) => side === "pages" ? lookAtPages(room.id) : put({ side }), isAt = useStore(state => isAtPages(room, state)), isWeb = useStore(state => hasPages(state.plugins)) && !room.isBefore && !room.isGone, project = useStore(state => placeOf(room, state)), tree = useStore(state => treeOf(room, state, project)), side = isAt ? "pages" : wanted === "pages" || wanted === "changes" && project?.kind !== "git" || !tree ? "overview" : wanted;
   // The first page that somebody opens here is looked at where nothing else is.
-  const isAny = useStore(state => pagesIn(room, state).length > 0), had = useRef(isAny);
-  useEffect(() => { if (isAny && !had.current && wanted === "overview" && !files) put({ side: "pages" }); had.current = isAny; }, [isAny, wanted, files]);
+  const isAny = useStore(state => pagesIn(room, state).length > 0), had = useRef({ id: room.id, isAny });
+  useEffect(() => { if (isAny && !had.current.isAny && had.current.id === room.id && wanted === "overview" && !files) lookAtPages(room.id); had.current = { id: room.id, isAny }; }, [room.id, isAny, wanted, files]);
+  // It stays as wide as it is while whoever works there closes one page and opens another.
+  useEffect(() => { if (isAt) lookAtPages(room.id); }, [isAt, room.id]);
   // Once the side is closed nothing is open in it: the same thing can be opened again, and the side opens on the overview.
   useEffect(() => { if (files && !inspector.open) place("closed"); }, [files, inspector.open, place]);
+  // A page has the side to itself, and its tabs have at their ends what this line has.
+  if (side === "pages" && !files) return <div className="beside"><Pages key={room.id} room={room} onStop={seat => { void stop(room, seat); }} onBack={() => show("overview")} onClose={close} /></div>;
   return <div className="beside">
     <header><Segments size="sm" label={say.beside} value={files ? "files" : side} onChange={tab => { if (tab === "files") return place("side"); show(tab); if (!inspector.over) stay(true); place("closed"); }}
       options={[{ value: "overview", label: say.overview }, ...isWeb ? [{ value: "pages" as const, label: all.pages.title }] : [], { value: "files", label: say.files }, ...project?.kind === "git" ? [{ value: "changes" as const, label: say.changes }] : [], ...tree ? [{ value: "folder" as const, label: say.contents }] : []]} /><IconButton size="sm" icon="close" label={say.closeBeside} onClick={close} /></header>
-    <div className="beside-room">{files ? <OutputDesk onLeave={close} /> : side === "overview" ? <Overview room={room} /> : side === "pages" ? <Pages key={room.id} room={room} onStop={seat => { void stop(room, seat); }} /> : side === "changes" ? <Changes key={tree!.id} project={project!} tree={tree!} room={room} /> : <Folder key={tree!.id} room={room} tree={tree!} />}</div>
+    <div className="beside-room">{files ? <OutputDesk onLeave={close} /> : side === "overview" || side === "pages" ? <Overview room={room} /> : side === "changes" ? <Changes key={tree!.id} project={project!} tree={tree!} room={room} /> : <Folder key={tree!.id} room={room} tree={tree!} />}</div>
   </div>;
 }

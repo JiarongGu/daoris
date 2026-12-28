@@ -10,6 +10,7 @@ import { DeskContext, filesIn, findFiles, findLines, startWith, titleOf, useDesk
 import { treeOf } from "./core/copies.ts";
 import { keep, kept, useKept } from "./core/kept.ts";
 import { usePeople } from "./core/people.ts";
+import { isAtPages } from "./core/plugins.ts";
 import { madeIn, readResult } from "./core/results.ts";
 import { stopTask, tasksIn } from "./core/tasks.tsx";
 import { askId, bridge, call, helperStands, isPutOff, now, onStatus, searchSaid, showRoom, useStore, type Changed, type Room, type State } from "./core/store.ts";
@@ -164,6 +165,8 @@ function badgeOf(count: number) {
   return canvas.toDataURL();
 }
 
+/** What is known of a conversation is small and stands in a narrow column. A page of the web is made for a window, and is given all but what the conversation wants. */
+const cardRoom = { default: 340, max: 900 }, pageRoom = { name: "pages", leaves: 460, min: 420, max: 1600 };
 const faces = (who: ComponentProps<typeof Face>["who"], size: ComponentProps<typeof Face>["size"]) => <Face who={who} size={size} />;
 
 export function App() {
@@ -189,6 +192,7 @@ export function App() {
   const [looked, look] = useState<OutputItem>();
   const desk = useMemo((): Desk => ({ at, go, start, openFolder, look, search: () => seek(true), back: trail.at ? () => step(trail.at - 1) : undefined, forward: trail.at < trail.stops.length - 1 ? () => step(trail.at + 1) : undefined }), [at, go, start, openFolder, step, trail]);
   const room = at.to === "room" ? rooms.find(({ id }) => id === at.room) : undefined, { entries, outputs } = useTalk(room), folder = room?.folder ?? "";
+  const isWeb = useStore(state => !!room && isAtPages(room, state)) && !reads[room!.id];
   const waiting = useStore(state => state.waiting), isTold = useStore(state => state.rooms.length > 0 && state.rooms.every(({ seats }) => seats.every(({ asks, session }) => !asks || !!state.sessions[session])));
   // What was begun as an answer goes with what it was to answer, once it is known what waits.
   const items = useStore(state => state.items);
@@ -233,7 +237,7 @@ export function App() {
   return <DeskContext value={desk}><ConversationProvider faces={faces}>
     <OutputsProvider session={room?.id ?? ""} items={outputs.items} reference={looked} turns={outputs.turns} announces={false} onViewChange={onView} onStop={stopTask} onLoad={(item, { part }) => readResult(item, folder, part)} onReveal={item => flow.current?.toEntry(item.entry ?? item.turn, { mark: true, focus: true }) ?? false}
       onOpenPlace={({ place = "" }: OutputItem) => bridge.reveal(whole(place, folder))} onOpenFile={path => void bridge.open(whole(path, folder))} onOpenLink={url => window.open(url)} menu={({ place }: OutputItem) => place && canOpen(place) ? [{ id: "open", label: say.talk.open, icon: "external", onSelect: () => void bridge.open(whole(place, folder)) }] : []}>
-      <Workspace className="window" sidebarRoom={{ default: 260 }} inspectorRoom={{ default: 340, max: 900 }} inspectorFrom={1040} sidebarOpen={sidebar} onSidebarOpenChange={setSidebar} inspectorOpen={beside || !!reads[room?.id ?? ""]} onInspectorOpenChange={open => { setBeside(open); if (!open) setReads(room?.id ?? "", false); }}
+      <Workspace className="window" sidebarRoom={{ default: 260 }} inspectorRoom={isWeb ? pageRoom : cardRoom} inspectorFrom={1040} sidebarOpen={sidebar} onSidebarOpenChange={setSidebar} inspectorOpen={beside || !!reads[room?.id ?? ""]} onInspectorOpenChange={open => { setBeside(open); if (!open) setReads(room?.id ?? "", false); }}
         defaultLayout={kept("layout") ?? undefined} onLayoutChange={layout => keep("layout", layout)} titleBar={<Bar trail={trail} step={step} help={help} />} sidebar={at.to === "settings" ? undefined : <Side list={list} />} inspector={room && <Beside room={room} />}>
         <div ref={sheet} tabIndex={-1} className="sheet">
           {host.phase === "gone" ? <Center><ErrorState title={host.kept ? say.host.closed : say.host.gone} detail={host.why} onRetry={() => void bridge.host.restart()} retryLabel={say.host.again} /></Center>

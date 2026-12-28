@@ -118,6 +118,8 @@ export interface State {
   pages: readonly Page[];
   /** What stands beside a conversation, where that is not a file. */
   side: Side;
+  /** The conversation beside which the person looks at pages, for as long as they do, whether one is open there or not. */
+  pagesOf?: string;
 }
 export type Side = "overview" | "changes" | "folder" | "pages";
 
@@ -143,7 +145,8 @@ function wakeItems() {
   const next = Math.min(...state.items.filter(isPutOff).map(({ snoozedUntil }) => snoozedUntil!));
   if (Number.isFinite(next)) alarm = setTimeout(() => set({ items: [...state.items] }), Math.min(Math.max(next - Date.now(), 0), 60_000));
 }
-export const put = (change: Pick<Partial<State>, "coming" | "side">) => set(change);
+export const put = (change: Pick<Partial<State>, "coming" | "side" | "pagesOf">) => set(change);
+export const lookAtPages = (room: string) => put({ side: "pages", pagesOf: room });
 const follow = (read: () => void) => { readers.add(read); return () => { readers.delete(read); }; };
 
 export const now = () => state;

@@ -2,7 +2,7 @@ import { VersionHistory } from "../../files/VersionHistory.tsx";
 import { useState } from "react";
 import { Button } from "../core/foundation.ts";
 import {
-  ArtifactCard, ArtifactStage, ArtifactTabs, BrowserActivity, ControlBanner, QuickExport, RevisionList, SiteActionRequest,
+  AddressBar, ArtifactCard, ArtifactStage, ArtifactTabs, BrowserActivity, ControlBanner, QuickExport, RevisionList, SiteActionRequest,
   type ArtifactKind, type ArtifactSummary, type SiteAction,
 } from "../index.ts";
 import { ago, helper } from "./content.ts";
@@ -69,6 +69,7 @@ export function StatesScene() {
         </div>
         <div className="du-artifacts-demo-banners">
           {(["working", "waiting", "handed", "done"] as const).map((state) => <ControlBanner key={state} state={state} actor={helper} doing={state === "working" ? "正在填写收货地址" : state === "waiting" ? "要不要提交订单" : undefined} onTakeOver={() => log("onTakeOver")} onHandBack={() => log("onHandBack")} onStop={() => log("onStop")} />)}
+          <AddressBar address="http://localhost:5173/orders" security="local" onNavigate={(to) => log("onNavigate", to)} onReload={() => log("onReload")} tools={<ControlBanner layout="inline" state="working" actor={helper} onStop={() => log("onStop")} />} />
         </div>
       </Part>
 
