@@ -2,9 +2,8 @@
 import { timeFrom, toInstant, toWall, localZone, minutesOf } from "@daoris/ui/calendar";
 import type { RuleCheck, ScheduleDraft, ScheduleOutcome, ScheduleRule } from "@daoris/ui/operations";
 import type { Automation, AutomationRun } from "@daoris/refs/orca";
-import { nextAutomationOccurrenceAfter, parseSchedule } from "@daoris/refs/orca-tools";
-import { isReached } from "./plugins.ts";
-import type { Companion, Project, State } from "./store.ts";
+import { EVENT_ONLY_SCHEDULE, nextAutomationOccurrenceAfter, parseSchedule } from "@daoris/refs/orca-tools";
+import type { Project, State } from "./store.ts";
 import type { Say } from "./words.ts";
 
 type Weekday = NonNullable<Extract<ScheduleRule, { kind: "daily" }>["weekdays"]>[number];
@@ -50,7 +49,7 @@ export function toldOf(next: ScheduleDraft, was: { one: Automation; draft: Sched
   if (isNew("rule") || isNew("zone")) {
     const kept = rule.kind === "other" ? undefined : keptAs(rule, timezone, say);
     if (kept && "error" in kept) return kept;
-    Object.assign(updates, kept, { timezone }, kept && { dtstart: Date.now() });
+    Object.assign(updates, kept && { dtstart: Date.now() }, kept, { timezone });
   }
   // Whoever does not reach the person elsewhere has no way to tell them anything there.
   const resultsTo = companion && tellsOf(companion, plugins, say).some(({ id }) => id === next.tell) ? next.tell : "chat";
@@ -59,7 +58,7 @@ export function toldOf(next: ScheduleDraft, was: { one: Automation; draft: Sched
   return { updates };
 }
 
-type Kept = Pick<Automation, "rrule" | "once">;
+type Kept = Pick<Automation, "rrule" | "once"> & { /** Only of what does not come round. */ dtstart?: number };
 /** The same as Orca keeps it, or why it cannot keep that: it knows the hours of a day and one minute for all of them. */
 export function keptAs(rule: ScheduleRule, zone: string, say: Say, now = Date.now()): Kept | { error: string } {
   const why = say.times.cannot, days = "weekdays" in rule && rule.weekdays ? rule.weekdays.length ? [...rule.weekdays].sort().join() : "" : "*";
@@ -68,7 +67,7 @@ export function keptAs(rule: ScheduleRule, zone: string, say: Say, now = Date.no
     case "once": {
       if (!rule.at) return { error: why.noTime };
       const by = toInstant(rule.at, zone);
-      return by <= now ? { error: why.past } : by > now + 360 * 86_400_000 ? { error: why.far } : { rrule: "FREQ=DAILY;BYHOUR=9;BYMINUTE=0", once: { by } };
+      return by <= now ? { error: why.past } : by > now + 360 * 86_400_000 ? { error: why.far } : { ...EVENT_ONLY_SCHEDULE, once: { by } };
     }
     case "daily": case "monthly": {
       const times = rule.times.filter(Boolean).map(minutesOf), minutes = new Set(times.map(time => time % 60));

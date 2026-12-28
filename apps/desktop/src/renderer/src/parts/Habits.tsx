@@ -1,7 +1,7 @@
 // What a companion does by themselves, and what they have to do it with: looking around for what waits for the person, going over what they remember at
-// night, the skills they wrote for themselves or have from a project, and tools from elsewhere. All of it holds as soon as it is changed.
+// night (see ./Nights.tsx), the skills they wrote for themselves or have from a project, and tools from elsewhere. All of it holds as soon as it is changed.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import type { LookAround, OwnTool, Skill, Tidied, TidyUp } from "@daoris/refs/orca";
+import type { LookAround, OwnTool, Skill } from "@daoris/refs/orca";
 import { Field, Select, Switch, TextField } from "@daoris/ui/forms";
 import { Markdown } from "@daoris/ui/documents";
 import { Button, IconButton, InlineMessage, Loading, Row, Stack, Text, Timestamp, Truncate } from "@daoris/ui/foundation";
@@ -11,17 +11,13 @@ import { keep, kept } from "../core/kept.ts";
 import { makerName } from "../core/people.ts";
 import { bridge, call, orca, setCompanion, useStore, type Companion } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
+import { useDone } from "./Done.tsx";
+import { Nights } from "./Nights.tsx";
 import { unbase64 } from "@daoris/documents";
 
-const looks = ["every-4h", "every-2h", "twice-daily", "mornings"] as const, halves = Array.from({ length: 48 }, (_, at) => `${`${Math.floor(at / 2)}`.padStart(2, "0")}:${at % 2 ? "30" : "00"}`);
+const looks = ["every-4h", "every-2h", "twice-daily", "mornings"] as const;
 /** Only their agents are given nothing but leave to read, which looking around needs. */
 const looksAround = ["claude", "codex"];
-
-/** Something that takes a moment, with why it came to nothing. */
-function useDone() {
-  const say = useSay().habits, [error, fail] = useState<string>();
-  return { error: error !== undefined && <InlineMessage tone="danger">{error}</InlineMessage>, done: (act: () => Promise<unknown>) => async () => { fail(undefined); try { await act(); } catch (why) { const said = (why as Error).message; fail(say.notNow[/_now_(\w+)/.exec(said)?.[1] ?? ""] ?? said); } } };
-}
 
 /** Some of what was looked for is written, and kept once the person goes on from there. */
 function Written({ value, onKeep, ...field }: { value: string; onKeep: (text: string) => unknown; label: string; placeholder: string }) {
@@ -39,24 +35,6 @@ function Looks({ of: { id, maker, lookAround, rests } }: { of: Companion }) {
       <Written label={say.focus} placeholder={say.focusHint} value={now.focus} onKeep={focus => set({ focus })} />
       <Row gap={3} justify="between"><Text size="sm" tone="subtle">{state?.running ? say.looking : state?.lastLookedAt ? <>{say.lastLooked} <Timestamp at={state.lastLookedAt} />{state.error && ` · ${state.error}`}</> : say.neverLooked}</Text><Button size="sm" variant="outline" icon="search" busy={!!state?.running} disabled={rests} action={done(() => orca("bots.lookAround.lookNow", { botId: id }))}>{say.lookNow}</Button></Row>
     </>}
-    {error}
-  </Stack>;
-}
-
-function Nights({ of: { id, rests } }: { of: Companion }) {
-  const all = useSay(), say = all.habits, [now, tell] = useState<{ setting: TidyUp; last: Tidied | null; running: boolean; turnedOff: string | null; error: string | null }>(), { error, done } = useDone();
-  const again = useCallback(async () => { const { tidyUp } = await orca<{ tidyUp: NonNullable<typeof now> }>("bots.tidyUp.get", { botId: id }); tell(tidyUp); return tidyUp; }, [id]), set = async (tidyUp: Partial<TidyUp>) => { await setCompanion(id, { tidyUp }); await again(); };
-  useEffect(() => { void again().catch(() => {}); }, [again]);
-  // It is asked after while they are at it. Nobody tells of the end of it where nothing has changed.
-  useEffect(() => { if (!now?.running) return; const later = setTimeout(() => void again().catch(() => {}), 1500); return () => clearTimeout(later); }, [now, again]);
-  if (!now) return null;
-  const { setting: { on, every, at }, last } = now, changes = last ? last.learned.length + last.replaced.length + last.moved + last.merged + last.filed.reduce((sum, { count }) => sum + count, 0) : 0;
-  return <Stack gap={2}>
-    <Switch side label={say.nights} description={say.nightsNote} checked={on} onChange={on => set({ on })} />
-    {on && <Row gap={2} className="halves"><Select size="sm" aria-label={say.when} value={every} options={[{ value: "night", label: say.nightly }, { value: "week", label: say.weekly }]} onChange={every => { if (every) void set({ every }); }} /><Select size="sm" aria-label={say.from} value={at} options={[...new Set([...halves, at])].sort().map(value => ({ value, label: say.fromAt(value) }))} onChange={at => { if (at) void set({ at }); }} /></Row>}
-    <Row gap={3} justify="between"><Text size="sm" tone="subtle">{now.running ? say.tidying : last ? <><Timestamp at={last.at} /> {last.undone ? say.undone : say.tidied(changes)}</> : say.neverTidied}</Text>
-      <Row gap={1}>{last?.rowId && !last.undone && <Button size="sm" variant="ghost" icon="undo" action={done(async () => { await orca("bots.tidyUp.undo", { botId: id, rowId: last.rowId }); await again(); })}>{say.undo}</Button>}<Button size="sm" variant="outline" icon="moon" busy={now.running} disabled={rests} action={done(async () => { await orca("bots.tidyUp.now", { botId: id }); await again(); })}>{say.tidyNow}</Button></Row></Row>
-    {now.turnedOff && <InlineMessage tone="warning">{say.turnedOff}</InlineMessage>}
     {error}
   </Stack>;
 }

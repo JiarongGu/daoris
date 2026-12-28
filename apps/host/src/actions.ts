@@ -195,6 +195,7 @@ export function actionsOf({ orca, places, accounts, companions, projects, arrang
     'companion.remembers': companions.remembers,
     'companion.keep': companions.keep,
     'companion.takeBack': companions.takeBack,
+    'companion.restore': companions.restore,
     'companion.confirm': companions.confirm,
     'companion.lines': companions.lines,
     'companion.nights': companions.nights,

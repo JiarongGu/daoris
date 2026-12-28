@@ -47,6 +47,8 @@ export { latestNativeChatOrcaStopCut as cutShort } from '../../../refs/orca/src/
 /** What the program of a maker that judges for itself refused its own agent, and whether the person can let it have that once. */
 export { readCodexAutoReviewDenialFrame } from '../../../refs/orca/src/shared/agent-session/requests/approvals/codex-auto-review-denial'
 /** When a time that is kept comes round, read from what it is kept as, and the next one after some moment. */
+/** What stands where others have when they come round, of something that is done once. */
+export { EVENT_ONLY_SCHEDULE } from '../../../refs/orca/src/shared/automation-event-triggers'
 export { parseSchedule } from '../../../refs/orca/src/shared/automations/scheduling/automation-schedule-parsing'
 export { nextAutomationOccurrenceAfter } from '../../../refs/orca/src/shared/automations/scheduling/automation-schedule-occurrences'
 /** A proxy as everything Orca starts is given it, or what is wrong with it. */

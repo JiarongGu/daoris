@@ -65,6 +65,11 @@ export function addToDraft(id: string, words: PromptDraft) {
   const had = kept("drafts")[id] ?? [];
   if (!isBlank(words)) setDraft(id, isBlank(had) ? words : [...had, "\n\n", ...words]);
 }
+/** Where something stands that was said in a conversation, by the row it was heard as: see the host's companions.ts. Nothing where that conversation is gone. */
+export function placeOf(talk: string, line?: string): Extract<Stop, { to: "room" }> | undefined {
+  const { rooms } = now(), room = rooms.find(({ id, seats }) => id === talk || seats.some(({ session }) => session === talk)) ?? rooms.find(({ group }) => group?.formerSessionIds?.includes(talk));
+  return room && { to: "room", room: room.id, ...line !== undefined && { entry: !room.group ? line : line.startsWith("turn/") ? `turn-${line.slice(5)}` : `said-${line}` } };
+}
 /** What a conversation is called: as the person or Orca named it, or how it began. */
 export function titleOf(room: Room | undefined): string {
   const [line] = (room?.name || room?.first || "").trim().split("\n");

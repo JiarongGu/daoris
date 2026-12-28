@@ -19,7 +19,7 @@ import { Copies } from "../parts/Copies.tsx";
 import { Fresh } from "../parts/Fresh.tsx";
 import { Habits, NightsFirst } from "../parts/Habits.tsx";
 import { Learned } from "../parts/Learned.tsx";
-import { PluginsOf } from "../parts/Plugin.tsx";
+import { MemoryFile } from "../parts/Nights.tsx";
 import { FacePicker } from "../parts/Somebody.tsx";
 import { normalizeProxyUrl } from "@daoris/refs/orca-tools";
 import { brokenIn } from "../core/plugins.ts";
@@ -77,7 +77,7 @@ export function settingsIn(say: Say, plugins: State["plugins"]): readonly { sect
 }
 
 type Draft = Pick<Companion, "name" | "nature" | "maker" | "model" | "effort" | "permissions" | "face"> & { /** Of somebody new. */ nights?: boolean };
-const partOf = ({ name, nature, maker, model, effort, permissions, face }: Draft): Draft => ({ name, nature, maker, model, effort, permissions, face });
+const partOf = ({ name, nature, maker, model, effort, permissions, face }: Omit<Draft, "nights">): Draft => ({ name, nature, maker, model, effort, permissions, face });
 
 /** One of them while it is written, saved whole. Beside that stands what is theirs already. */
 function CompanionForm({ was, done }: { was?: Companion | undefined; done: () => void }) {
@@ -122,6 +122,7 @@ function CompanionForm({ was, done }: { was?: Companion | undefined; done: () =>
       <PluginsOf of={was} />
       <Habits of={was} />
       <Listens whose={was.id} />
+      <MemoryFile of={was} />
       <Learned whose={{ is: "companion", id: was.id, name: was.name }} />
       <Row justify="end"><Button size="sm" variant="ghost" tone="danger" icon="trash" onClick={() => ask(true)}>{all.remove.action}</Button></Row>
       <ConfirmDialog open={removing} onOpenChange={ask} tone="danger" title={all.remove.ask(was.name)} description={all.remove.note(talks, times)} confirmLabel={all.remove.action} onConfirm={async () => { await call("companion.remove", { companion: was.id }); await readCompanions(); done(); }}>

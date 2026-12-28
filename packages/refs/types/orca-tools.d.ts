@@ -91,6 +91,8 @@ export declare function undelivered(submissions: readonly Submission[], commands
 /** Null for any other frame. Without `event` there is no letting it. */
 export declare function readCodexAutoReviewDenialFrame(frame: object | undefined): { summary: string; rationale: string | null; event: object | null } | null
 
+/** What stands where others have when they come round, of something that is done once. */
+export declare const EVENT_ONLY_SCHEDULE: { readonly rrule: string; readonly dtstart: number }
 /** Throws for what is neither five fields of cron nor a rule it knows. */
 export declare function parseSchedule(schedule: string):
   | { kind: 'rrule'; freq: 'HOURLY' | 'DAILY' | 'WEEKLY'; byDay: string[]; byHour: number; byMinute: number }

@@ -111,7 +111,8 @@ function noteOf(text: string, say: Say): string {
 function lineOf({ itemId, body }: Item, say: Say): string {
   const says = say.talk.kept, title = (text: string, most = 90) => previewText(text.trim().split("\n")[0]!, most);
   switch (body.kind) {
-    case "automation-saved": return says.time(body.automation.name, body.change === "created", body.automation.nextRunAt ? when(body.automation.nextRunAt) : "");
+    // Of what is done once the next time is that one, whatever Orca has beside it.
+    case "automation-saved": { const { name, nextRunAt, once } = body.automation, next = once ? once.by : nextRunAt; return says.time(name, body.change === "created", next ? when(next) : ""); }
     case "wait-ended": return says.waited[body.ending.kind](body.automation.name);
     case "automation-run-not-started": return says.notBegun(body.run.automation.name, title(body.error));
     case "tool-added": return says.tool(body.tool.name);
@@ -224,7 +225,7 @@ function aloneIn(rows: readonly Item[], seat: Seat, spent: readonly Spent[], aro
         const answered = saidOnItems(text).map(({ title, said }) => say.talk.kept.said(true, title, previewText(said, 200))).join(say.talk.kept.and);
         return { kind: "step", id: item.itemId, at: item.observedAt, title: asks || answered || (automationRun ? say.talk.kept.due(automationRun.automation.name) : sender ? say.talk.cameFrom(sender) : say.talk.came), from: people.seat(seat), wakes: true };
       }));
-      else found.push(personSays(item, item.itemId, item.observedAt, around.isBefore ? saidThere(text) : text, item.body.blocks.flatMap(({ path }) => path ?? []), people.me, undefined, unsent.has(item.itemId) ? whyNot(item.itemId) : undefined));
+      else found.push(personSays(item, item.itemId, item.observedAt, around.isBefore ? saidThere(text) : text, item.body.blocks.flatMap(({ path }) => path ?? []), people.me, undefined, unsent.has(item.itemId) ? noteOf(whyNot(item.itemId), say) : undefined));
     } else if (is(item, "status") && item.body.harnessSwitch) {
       close();
       found.push(once(item, [seat, say], () => ({ kind: "step", id: item.itemId, at: item.observedAt, title: say.talk.switched(people.seat({ ...seat, maker: item.body.harnessSwitch!.fromAgent ?? "", model: undefined }).maker ?? "", people.seat({ ...seat, maker: item.body.harnessSwitch!.toAgent ?? seat.maker, model: undefined }).maker ?? ""), from: whoAt(item) })));

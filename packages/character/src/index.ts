@@ -6,7 +6,7 @@
 // new: see ./night.ts. What an agent has to look through all of this by itself is in ./tools.ts.
 //
 // It knows nothing of Orca, nor of any maker's agent. Who asks here is apps/host/src/companions.ts and projects.ts.
-import { dayOf, openMemory, whenOf, type Amendment, type Changes, type Memory, type MemoryItem, type Tool } from 'lyntai'
+import { dayOf, inTime, openMemory, whenOf, type Amendment, type Changes, type Memory, type MemoryItem, type Tool } from 'lyntai'
 import { dreaming, dreamOf } from 'lyntai/dreaming'
 import { feelings } from 'lyntai/feelings'
 import { matterOf, openMatters, tellMatters, type Matters } from 'lyntai/matters'
@@ -49,6 +49,8 @@ export type Line = { id: string; at: Date; by: 'person' | 'self' | { name: strin
 export type Talk = { id: string; title?: string | undefined; project?: string | undefined; lines: readonly Line[] }
 /** A piece of work that is over: what it was, what was wanted of it, how it came out and what they said to that. */
 export type Lived = { id: string; at: Date; text: string; talk?: string | undefined; title?: string | undefined; project?: string | undefined; outcome?: string | undefined; wanted?: string | undefined; with?: string | undefined }
+/** What something came of: words that were said, with the conversation they stand in and the row there, or what was kept. */
+export type Source = { id: number; isSaid: boolean; text: string; by: string; at: Date; talk?: string; line?: string; title?: string | undefined }
 /** Something to be remembered, in place of those it replaces, and why. */
 type New = Fact & { by: string; always?: boolean | undefined; why?: string | undefined; replaces?: readonly number[] | undefined; from?: readonly number[] | undefined }
 
@@ -59,8 +61,10 @@ const COMES = { limit: 20, charBudget: 6000 }
 const ALWAYS = 8000
 /** What was said so lately is not looked up in the conversation it was said in. */
 const JUST = 3_600_000
-/** What is not settled is brought up again after so many days. */
-const QUIET = 3
+/** What is not settled is brought up again after so many days, and where nobody speaks to them not before nine on its day. */
+const QUIET = 3, MORNING = 9 * 3_600_000
+/** No more are told of what something came of. */
+const SOURCES = 40
 /** So much of one thing that was said is kept, its beginning and its end. All of it stands in the conversation. */
 const SAID = 2400
 
@@ -230,12 +234,14 @@ export function openMemories(file: string, at: (owner: Owner) => string | Place 
         const told = tellItems([...few, ...felt].map((one) => ({ ...dated(one), ...(one.by === PERSON || !isOf(one) ? { by: one.by === SELF ? 'you' : one.by } : { by: undefined }), grade: 'associative' as const })), { characters: BROUGHT.characters, headings: { recalled: 'You also remember this, which is not in MEMORY.md, each by its number:' }, remark: (one) => remarkOf(one) }).text
         return { text: [told, tellMatters(due, 'Not settled yet. Bring up now what it is time for, by yourself and in a few words, and leave the rest:')].filter(Boolean).join('\n\n'), ids: [...few, ...felt, ...due].map(({ id }) => id) }
       }),
-    /** What is to be brought up today and has not been since that day came, with nobody speaking to them. It counts as brought up. */
-    dueToday: (owner: Owner): Promise<{ id: number; text: string }[]> =>
+    /** What is to be brought up since the morning of its day, and has not been since that day came, with nobody speaking to them. It counts as brought up once
+     *  `bring` has seen to it, and is there the next time where that came to nothing. */
+    dueToday: (owner: Owner, bring: (due: { id: number; text: string }[]) => Promise<unknown>): Promise<void> =>
       inTurn(owner, async ({ book, taskKey }) => {
-        const due = (await book.all({ taskKey })).filter(({ opens, raised }) => opens && opens <= now() && (!raised || raised < opens))
+        const due = (await book.all({ taskKey })).filter(({ opens, raised }) => opens && opens.getTime() + MORNING <= now().getTime() && (!raised || raised < opens))
+        if (!due.length) return
+        await bring(due.map(({ id, content = '' }) => ({ id, text: content })))
         for (const one of due) await book.raised(one)
-        return due.map(({ id, content = '' }) => ({ id, text: content }))
       }),
 
     /** Keeps something, in place of what it replaces. */
@@ -291,13 +297,44 @@ export function openMemories(file: string, at: (owner: Owner) => string | Place 
 
     /** Holds no longer. Nothing happens where it did not any more. */
     end: (owner: Owner, id: number, why: string): Promise<boolean> => inTurn(owner, (its) => over(its, id, why)),
+    /** Puts something otherwise that is on no page, as somebody says it: it goes on being what it is, of the day it is of, and is brought up when it was to be. */
+    reword: (owner: Owner, id: number, { text, why, by }: { text: string; why?: string | undefined; by: string }): Promise<void> =>
+      inTurn(owner, async ({ memory, book, taskKey }) => {
+        const [one] = await memory.entries({ taskKey, ids: [id], validity: 'current' })
+        if (!one) throw new Error('that does not hold any more')
+        const { scope, kind, metadata, story, from, foundBy } = one, opens = matterOf(one, now())?.opens
+        const write = { taskKey, scope, content: text, by, at: whenOf(one), supersedes: [id], ...(why && { reason: why }), ...(kind && { kind }), ...(metadata && { metadata }), ...(story && { story }), ...(from?.length && { from }), ...(foundBy?.length && { foundBy }) }
+        await (isOf(one) === 'matter' ? book.open(write, opens ? { from: opens } : {}) : memory.remember(write))
+      }),
+    /** What was put to an end, and by nothing else, holds again as it was. */
+    restore: (owner: Owner, id: number): Promise<boolean> =>
+      inTurn(owner, ({ memory, taskKey }) => memory.change((change) => {
+        const one = change.entry(id)
+        if (one?.taskKey !== taskKey || !one.validity?.end || one.validity.supersededBy !== undefined) return false
+        change.reopen(id, { taskKey })
+        return true
+      })),
     /** It was only a guess, and is right. */
     confirm: (owner: Owner, id: number): Promise<void> => inTurn(owner, ({ memory, taskKey }) => dreaming(memory, { ask: async () => '' }).judge(id, { taskKey, outcome: 'confirmed' })),
     /** Everything there ever was, the newest last. */
     history: (owner: Owner): Promise<Remembered[]> => inTurn(owner, (its) => all(its, 'history')),
-    /** The very words that something came of, or that were said around it, each with where it stands: a conversation and the row in it. */
-    lines: (owner: Owner, ids: readonly number[]): Promise<{ id: number; text: string; by: string; at: Date; talk?: string; line?: string; title?: string | undefined }[]> =>
-      inTurn(owner, async ({ memory, taskKey }) => (await memory.entries({ taskKey, ids: [...ids] })).map((one) => { const [, talk, line] = /^talk\/([^/]+)\/([^]+)$/.exec(one.source ?? '') ?? []; return { id: one.id, text: one.content ?? '', by: one.by ?? '', at: whenOf(one), title: one.story, ...(talk && line && { talk, line }) } })),
+    /** The very words that something came of, each with where it stands: a conversation and the row in it. What was made of something that was made itself is
+     *  followed to where that came from. Where that is nowhere, it is what was kept. */
+    lines: (owner: Owner, ids: readonly number[]): Promise<Source[]> =>
+      inTurn(owner, async ({ memory, taskKey }) => {
+        const found = new Map<number, MemoryItem>(), seen = new Set(ids)
+        for (let next = [...seen]; next.length && found.size < SOURCES; ) {
+          const here = await memory.entries({ taskKey, ids: next })
+          next = []
+          for (const one of here) {
+            // What somebody said is in answer to something, but does not come of it.
+            const from = one.kind === 'said' ? [] : (one.from ?? [])
+            if (!from.length) found.set(one.id, one)
+            for (const id of from) if (!seen.has(id)) seen.add(id), next.push(id)
+          }
+        }
+        return inTime([...found.values()]).map((one) => { const [, talk = one.metadata?.talk, line] = /^talk\/([^/]+)\/([^]+)$/.exec(one.source ?? '') ?? []; return { id: one.id, isSaid: one.kind === 'said', text: one.content ?? '', by: one.by ?? '', at: whenOf(one), title: one.story, ...(talk && { talk }), ...(line && { line }) } })
+      }),
     /** Says of everything that is there what was only noted beside it before: who said it, when, and why. */
     restate: (owner: Owner, say: (noted: Readonly<Record<string, string>>, written: Date) => Pick<Amendment, 'by' | 'at' | 'note'>): Promise<void> =>
       inTurn(owner, async (its) => {
@@ -314,7 +351,7 @@ export function openMemories(file: string, at: (owner: Owner) => string | Place 
         return openNight(its, given, { now, step: (work) => inTurn(owner, work) })
       }),
     /** The nights there were, the latest first, each with what it made and whether that was taken back. */
-    nights: (owner: Owner) => inTurn(owner, async (its) => { const made = await all(its, 'history'); return (await nightsOf(its)).map(({ wrote, ended, ...one }) => ({ ...one, made: made.filter(({ id }) => wrote.includes(id)), over: made.filter(({ id }) => ended.includes(id)) })) }),
+    nights: (owner: Owner) => inTurn(owner, async (its) => { const made = await all(its, 'history'); return (await nightsOf(its)).map(({ wrote, ended, settled, ...one }) => ({ ...one, made: made.filter(({ id }) => wrote.includes(id)), over: made.filter(({ id }) => ended.includes(id) || settled.includes(id)) })) }),
     /** Takes a whole night back, and all that was made of it since. What it had put to an end holds again. */
     undoNight: (owner: Owner, night: number): Promise<boolean> => inTurn(owner, (its) => undoNight(its, night)),
 
@@ -329,8 +366,8 @@ export function openMemories(file: string, at: (owner: Owner) => string | Place 
         db.close()
       }
     },
-    /** Whoever is gone for good takes all of it along. What was there before they came stays. */
-    forget: (owner: Owner): Promise<number> => (typeof at(owner) === 'string' ? inTurn(owner, ({ memory, taskKey }) => memory.forget(taskKey)) : Promise.resolve(0)),
+    /** Whoever is gone for good takes all of it along. A file that was there before they came stays as it is. */
+    forget: (owner: Owner): Promise<number> => inTurn(owner, () => { const place = at(owner); return own.memory.forget(typeof place === 'string' ? place : owner) }),
     async close(): Promise<void> {
       await Promise.all(going.values())
       for (const one of files.values()) one.close()

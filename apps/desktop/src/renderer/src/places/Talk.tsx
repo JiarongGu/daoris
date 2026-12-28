@@ -14,7 +14,7 @@ import { usePeople } from "../core/people.ts";
 import { begunElsewhere } from "../core/plugins.ts";
 import { fillingOf, paceOf, runsOf, type Runs } from "../core/running.ts";
 import { stepsIn } from "../core/steps.ts";
-import { act, bridge, readCommands, readRun, useStore, type Choice, type Room, type Seat } from "../core/store.ts";
+import { act, bridge, orca, readCommands, readCompanions, readRun, useStore, type Choice, type Room, type Seat } from "../core/store.ts";
 import { doing } from "../core/talk.ts";
 import { useSay } from "../core/words.ts";
 import { stop } from "../parts/Beside.tsx";
@@ -49,7 +49,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
   /** Somebody can be told to remember something of any words here, whoever said them, and so can the project. Those who are here come first. */
   const here = new Set(room.seats.map(({ companion }) => companion)), learners = [...companions.toSorted((one, other) => Number(here.has(other.id)) - Number(here.has(one.id))).map(({ id, name }) => ({ is: "companion" as const, id, name })), ...project?.memory === "daoris" ? [{ is: "project" as const, id: project.id, name: project.name }] : []];
   const helpers = useStore(state => state.helpers), sessions = useStore(state => state.sessions), rowsHere = room.seats.flatMap(({ session }) => sessions[session] ?? []);
-  const [asking, ask] = useState<"remove" | "clear">(), unsent = useUnsent(), [backTo, goBack] = useState<{ item: string; text: string; files: readonly string[] }>();
+  const [asking, ask] = useState<"remove" | "clear" | "fresh">(), unsent = useUnsent(), [backTo, goBack] = useState<{ item: string; text: string; files: readonly string[] }>();
 
   // What was new when the person came is marked, and with that they have seen it.
   const [readTo] = useState(() => isUnread(room, marks) ? marks[id]?.read ?? kept("since") : undefined), unreadFrom = readTo === undefined ? undefined : entries.find(({ kind, at = 0 }) => kind !== "turn" && Number(at) > readTo)?.id;
@@ -126,7 +126,8 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
           { id: "find", label: say.talk.search, icon: "search", shortcut: "Mod+F", onSelect: () => finding.show() }, made.length > 0 && { id: "made", label: say.talk.results, icon: "layers", onSelect: () => place("side") }, { type: "separator" },
           !!room.folder && !room.isGone && { id: "folder", label: say.talk.folder, icon: "folderOpen", onSelect: () => void bridge.open(room.folder) },
           !!room.group && { id: "anew", label: say.talk.anew, icon: "edit", onSelect: () => void beginAnew(room).then(room => go({ to: "room", room }), failed) },
-          !!run?.conversationCommands?.includes("clear") && !isOver && { id: "clear", label: say.box.clear, icon: "refresh", disabled: !isIdle, onSelect: () => ask("clear") },
+          // A companion remembers, whichever conversation it is in. The one they always have is begun again in its place.
+          alone?.companion !== undefined && !isOver ? { id: "fresh", label: say.talk.fresh, icon: "refresh", disabled: !isIdle, onSelect: () => { if (room.isAlways) return ask("fresh"); goOnFrom(room, unsent); go({ to: "start" }); } } : !!run?.conversationCommands?.includes("clear") && !isOver && { id: "clear", label: say.box.clear, icon: "refresh", disabled: !isIdle, onSelect: () => ask("clear") },
           { id: "quiet", label: quiet ? say.talk.loud : say.talk.quiet, icon: quiet ? "bell" : "bellOff", onSelect: () => mark([id], { quiet: !quiet }) },
           { id: "unread", label: say.talk.unread, icon: "circleDot", disabled: !room.last, onSelect: () => { go({ to: "home" }); mark([id], { read: 0 }); } }, { type: "separator" },
           { id: "archive", label: archived ? say.talk.unarchive : say.talk.archive, icon: "archive", onSelect: () => { mark([id], { archived: !archived }); if (!archived) go({ to: "home" }); } },
@@ -173,6 +174,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
     <GoBack session={id} item={backTo?.item} onClose={() => goBack(undefined)} onBack={() => { setDraft(draftId, [backTo!.text]); dropFiles(draftId); giveFiles(draftId, backTo!.files); editor.current?.focus("end"); }} />
     <ConfirmDialog open={asking === "remove"} onOpenChange={() => ask(undefined)} tone="danger" title={room.group ? say.remove.askRoom : say.remove.askTalk} description={room.group ? say.remove.noteRoom : say.remove.noteTalk} confirmLabel={say.remove.talk} onConfirm={async () => { await remove(room, say); go({ to: "home" }); }} />
     <ConfirmDialog open={asking === "clear"} onOpenChange={() => ask(undefined)} title={say.box.askClear} description={say.box.noteClear} confirmLabel={say.box.clear} onConfirm={() => tellTalk(id, "clear")} />
+    <ConfirmDialog open={asking === "fresh"} onOpenChange={() => ask(undefined)} title={say.talk.askFresh} description={say.talk.noteFresh} confirmLabel={say.talk.fresh} onConfirm={async () => { const { sessionId } = await orca<{ sessionId: string }>("bots.chat.reset", { botId: alone!.companion }); await readCompanions(); go({ to: "room", room: sessionId }); }} />
     <Teach lesson={lesson} onClose={() => teach(undefined)} onKept={() => toast.show({ title: say.learn.kept })} />
   </div>;
 }

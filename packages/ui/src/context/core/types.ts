@@ -47,6 +47,8 @@ export interface Origin {
   href?: string;
   /** 原始内容已经不在，只剩记录。 */
   missing?: boolean;
+  /** 只给看，没有别处可以打开。 */
+  still?: boolean;
 }
 
 export type RevisionAction = "created" | "corrected" | "confirmed" | "merged" | "withdrawn" | "restored" | "moved";

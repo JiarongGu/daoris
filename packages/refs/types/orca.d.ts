@@ -421,6 +421,8 @@ export declare function setNight(begins: (folder: string, given: { memory: strin
 }>): void
 /** Those with somebody, the nights left out. `spokenAt` is up to when something may have been said there. */
 export declare function talksOf(runtime: OrcaRuntime, bot: Pick<Bot, 'folderWorkspaceId'>): { sessionId: string; title: string | null; createdAt: number; spokenAt: number }[]
+/** What stands where others have when they come round, of something that is done once. */
+export declare const EVENT_ONLY_SCHEDULE: { readonly rrule: string; readonly dtstart: number }
 /** What the person said there since then, what the bot answered once each turn was over, and what others wrote to it. `to` is what it was in answer to, and
  *  `isOver` that nobody is at it any more. */
 export declare function linesOf(runtime: OrcaRuntime, sessionId: string, since: number): Promise<{ lines: { id: string; at: number; by: 'person' | 'self' | { name: string }; text: string; to?: string }[]; isOver: boolean }>

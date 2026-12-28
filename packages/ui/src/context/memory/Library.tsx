@@ -1,5 +1,5 @@
 import { PickMark } from "../../foundation/Check.tsx";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Empty } from "../../foundation/Empty.tsx";
 import { Badge } from "../../foundation/Status.tsx";
 import { Button, IconButton } from "../../foundation/Button.tsx";
@@ -25,7 +25,9 @@ import { Timestamp } from "../../foundation/Time.tsx";
 import { Highlight } from "../../foundation/Text.tsx";
 import "./memory.css";
 
-export const memoryIcon: Record<MemoryKind, IconName> = { preference: "heart", fact: "info", lesson: "bulb", rule: "flag", method: "tool" };
+export const memoryIcon: Record<MemoryKind, IconName> = { preference: "heart", fact: "info", lesson: "bulb", rule: "flag", method: "tool", note: "bookmark", matter: "clock", feeling: "heart", lived: "history", dream: "moon" };
+/** 一组先放这么多，其余的按一下再出来：几千条一起画会卡住。 */
+const atOnce = 50;
 const statusTone: Record<MemoryStatus, Tone> = { active: "neutral", pending: "accent", questioned: "warning", superseded: "neutral", withdrawn: "neutral", expired: "neutral" };
 
 export interface MemoryActions {
@@ -55,6 +57,8 @@ export interface MemoryCardProps extends MemoryActions, RootProps<HTMLElement> {
   onOpenChange?: (open: boolean) => void;
   selected?: boolean;
   onSelect?: (range: boolean) => void;
+  /** 旁边已经写着的，这里不再写一遍。 */
+  hides?: { kind?: boolean; scope?: boolean };
   /** 展开后追加的内容，例如受影响的工作。 */
   children?: ReactNode;
 }
@@ -63,7 +67,7 @@ type Pane = "origin" | "revisions";
 
 /** 一条记忆：说了什么、管到哪里、从哪来、改过几次。改正和撤回都留得下痕迹。 */
 export function MemoryCard({
-  memory, scopes = [], query, open, defaultOpen = false, onOpenChange, selected, onSelect, onCorrect, onWithdraw, onRestore, onConfirm, onPin, onScopeChange, onForget, onOpenOrigin, onResolve, children, className, style, ref,
+  memory, scopes = [], query, open, defaultOpen = false, onOpenChange, selected, onSelect, hides, onCorrect, onWithdraw, onRestore, onConfirm, onPin, onScopeChange, onForget, onOpenOrigin, onResolve, children, className, style, ref,
 }: MemoryCardProps) {
   const { memory: w, common } = useContextWords();
   const [ownOpen, setOwnOpen] = useState(defaultOpen);
@@ -80,7 +84,14 @@ export function MemoryCard({
     if (!editing || !onCorrect || !editing.text.trim() || editing.text.trim() === memory.text) return;
     void task.run(() => onCorrect(memory, { text: editing.text.trim(), reason: editing.reason.trim() })).then((done) => { if (done) setEditing(undefined); });
   };
-  const trail = memory.trail ?? (memory.origin ? [memory.origin] : []);
+  const { trail: steps } = memory, [fetched, setFetched] = useState<{ of: unknown; steps?: readonly Origin[]; error?: string }>();
+  useEffect(() => {
+    if (!shown || typeof steps !== "function") return;
+    let gone = false;
+    steps().then((found) => { if (!gone) setFetched({ of: steps, steps: found }); }, (cause: unknown) => { if (!gone) setFetched({ of: steps, error: cause instanceof Error ? cause.message : String(cause) }); });
+    return () => { gone = true; };
+  }, [shown, steps]);
+  const known = typeof steps !== "function" ? steps ?? (memory.origin ? [memory.origin] : []) : fetched?.of === steps ? fetched.steps : undefined;
   const others = scopes.filter((scope) => scope.kind !== memory.scope.kind || scope.id !== memory.scope.id);
   return (
     <article style={style} ref={ref} className={cx("du-context", "du-context-memory", className)} data-pick-row data-live={live || undefined} data-status={status} data-picked={selected || undefined} aria-label={memory.text}>
@@ -105,12 +116,13 @@ export function MemoryCard({
             </form>
           ) : <button type="button" className="du-context-memory-text" aria-expanded={shown} onClick={flip}><Highlight query={query}>{memory.text}</Highlight></button>}
           <Meta>
-            <span>{w.kinds[memory.kind]}</span>
-            <ScopeTag scope={memory.scope} />
+            {!hides?.kind && <span>{w.kinds[memory.kind]}</span>}
+            {!hides?.scope && <ScopeTag scope={memory.scope} />}
             {status !== "active" && <Badge tone={statusTone[status]}>{w.states[status]}</Badge>}
             {memory.pinned && <Badge tone="accent" icon="pin">{w.pinned}</Badge>}
             {memory.origin && <span className="du-context-clip"><Icon name={originIcon[memory.origin.kind]} size="sm" />{memory.origin.title}</span>}
             {memory.updatedAt !== undefined && <Timestamp at={memory.updatedAt} />}
+            {live && memory.dueAt !== undefined && <Timestamp at={memory.dueAt} format="date" prefix={`${w.due} `} />}
           </Meta>
         </div>
         <div className="du-context-row">
@@ -137,14 +149,15 @@ export function MemoryCard({
             {memory.used !== undefined && <span>{memory.used ? w.used(memory.used) : w.unused}</span>}
             {memory.usedAt !== undefined && <Timestamp at={memory.usedAt} prefix={`${w.lastUsed} `} />}
             {memory.expiresAt !== undefined && <Timestamp at={memory.expiresAt} prefix={`${w.expires} `} />}
+            {memory.raisedAt !== undefined && <Timestamp at={memory.raisedAt} prefix={`${w.raised} `} />}
           </Meta>
           {memory.reason && status !== "questioned" && <p className="du-context-note">{w.reasonOf}：{memory.reason}</p>}
           <div className="du-context-tabs" role="tablist" aria-label={common.details} onKeyDown={(event) => { if (event.key === "ArrowLeft" || event.key === "ArrowRight") { event.preventDefault(); setPane(pane === "origin" ? "revisions" : "origin"); (event.currentTarget.querySelector("[aria-selected='false']") as HTMLElement | null)?.focus(); } }}>
-            {([["origin", w.origin, trail.length], ["revisions", w.revisions, memory.revisions?.length ?? 0]] as const).map(([value, label, count]) => <button key={value} type="button" role="tab" aria-selected={pane === value} tabIndex={pane === value ? 0 : -1} onClick={() => setPane(value)}>{label}<span className="du-context-count">{count}</span></button>)}
+            {([["origin", w.origin, known?.length], ["revisions", w.revisions, memory.revisions?.length ?? 0]] as const).map(([value, label, count]) => <button key={value} type="button" role="tab" aria-selected={pane === value} tabIndex={pane === value ? 0 : -1} onClick={() => setPane(value)}>{label}{count !== undefined && <span className="du-context-count">{count}</span>}</button>)}
           </div>
           <div role="tabpanel" aria-label={pane === "origin" ? w.origin : w.revisions}>
             {pane === "origin"
-              ? <ProvenanceTrail steps={trail} onOpen={onOpenOrigin && ((origin) => onOpenOrigin(origin, memory))} />
+              ? <Load loading={!fetched?.error} filled={!!known} error={known ? undefined : fetched?.error}><ProvenanceTrail steps={known ?? []} onOpen={onOpenOrigin && ((origin) => onOpenOrigin(origin, memory))} /></Load>
               : <RevisionHistory revisions={memory.revisions ?? []} onRestore={onRestore && editable ? (revision) => onRestore(memory, revision) : undefined} onOpenOrigin={onOpenOrigin && ((origin) => onOpenOrigin(origin, memory))} />}
           </div>
           {children}
@@ -193,6 +206,7 @@ export function MemoryLibrary({ memories, scopes, loading, error, onRetry, onAdd
   const [kind, setKind] = useState<MemoryKind | "all">("all");
   const [group, setGroup] = useState(defaultGroup);
   const [old, setOld] = useState(false);
+  const [more, setMore] = useState<Readonly<Record<string, number>>>({});
   const [withdrawing, setWithdrawing] = useState(false);
   const found = useMemo(() => memories.filter((memory) => (kind === "all" || memory.kind === kind) && matches(query, memory.text, memory.reason, memory.origin?.title, memory.scope.label))
     .sort((a, b) => Number(b.pinned ?? false) - Number(a.pinned ?? false) || toTime(b.updatedAt ?? b.createdAt) - toTime(a.updatedAt ?? a.createdAt)), [memories, kind, query]);
@@ -202,9 +216,17 @@ export function MemoryLibrary({ memories, scopes, loading, error, onRetry, onAdd
   const selection = useSelection(useMemo(() => found.filter((memory) => isLive(memory) && !memory.locked).map((memory) => memory.id), [found]));
   const chosen = live.filter((memory) => selection.has(memory.id));
   const kinds = [...new Set(memories.map((memory) => memory.kind))];
+  const oneScope = new Set(memories.map(({ scope }) => `${scope.kind}/${scope.id ?? scope.label ?? ""}`)).size < 2;
   const card = (memory: Memory) => (
-    <li key={memory.id}><MemoryCard {...actions} memory={memory} scopes={scopes} query={query} selected={selection.has(memory.id)} onSelect={actions.onWithdraw && ((range) => selection.toggle(memory.id, range))}>{renderDetails?.(memory)}</MemoryCard></li>
+    <li key={memory.id}><MemoryCard {...actions} memory={memory} scopes={scopes} query={query} hides={{ kind: group === "kind" && isLive(memory), scope: oneScope || (group === "scope" && isLive(memory)) }} selected={selection.has(memory.id)} onSelect={actions.onWithdraw && ((range) => selection.toggle(memory.id, range))}>{renderDetails?.(memory)}</MemoryCard></li>
   );
+  const lines = (key: string, items: Memory[]) => {
+    const shown = items.slice(0, more[key] ?? atOnce), rest = items.length - shown.length;
+    return <>
+      <ul className="du-context-lines">{shown.map(card)}</ul>
+      {rest > 0 && <div><Button size="sm" variant="ghost" end="chevronDown" onClick={() => setMore({ ...more, [key]: shown.length + atOnce })}>{w.rest(rest)}</Button></div>}
+    </>;
+  };
   return (
     <Section className={className} title={w.title} description={w.hint} actions={onAdd && <Button size="sm" icon="plus" onClick={onAdd}>{w.add}</Button>}>
       {notice}
@@ -223,14 +245,14 @@ export function MemoryLibrary({ memories, scopes, loading, error, onRetry, onAdd
         </div>
       )}
       <Load loading={loading} filled={memories.length > 0} error={error} onRetry={onRetry}>
-        {groups.map(([title, items]) => <div key={title} className="du-context-stack du-context-stack-tight"><h3 className="du-context-label">{title}<span className="du-context-count"> {items.length}</span></h3><ul className="du-context-lines">{items.map(card)}</ul></div>)}
+        {groups.map(([title, items]) => <div key={title} className="du-context-stack du-context-stack-tight"><h3 className="du-context-label">{title}<span className="du-context-count"> {items.length}</span></h3>{lines(title, items)}</div>)}
         {live.length === 0 && (memories.length > 0 && (query || kind !== "all")
           ? past.length === 0 && <Empty art={<Icon name="search" size="xl" />} title={common.nothingFound(query)} description={common.tryOther} actions={<Button size="sm" onClick={() => { setQuery(""); setKind("all"); }}>{common.clearFilters}</Button>} />
           : <Empty art={<Icon name="bookmark" size="xl" />} title={w.empty} description={w.emptyHint} actions={onAdd && <Button size="sm" icon="plus" onClick={onAdd}>{w.add}</Button>} />)}
         {past.length > 0 && (
           <div className="du-context-stack du-context-stack-tight">
             <div><Button size="sm" variant="ghost" aria-expanded={old} end={old ? "chevronUp" : "chevronDown"} onClick={() => setOld(!old)}>{old ? w.hideOld : w.showOld(past.length)}</Button></div>
-            {old && <ul className="du-context-lines">{past.map(card)}</ul>}
+            {old && lines("", past)}
           </div>
         )}
       </Load>

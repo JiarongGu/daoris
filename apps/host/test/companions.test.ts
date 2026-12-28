@@ -1,6 +1,7 @@
 // A companion: what they are told goes on being remembered after a start and with another maker's model, comes back once it has left the page, and a night
 // puts it in order.
 import assert from 'node:assert/strict'
+import { openMemories } from '@daoris/character'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
@@ -175,6 +176,45 @@ describe('a companion', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
     await host.call('companion.keep', { companion: bot.id, text: 'Likes to hear all of it', replaces: id, why: 'short ones left too much out' })
     const now = (await host.call('companion.remembers', { companion: bot.id })).memories, next = now.find(({ text }: any) => text === 'Likes to hear all of it')
     assert.deepEqual(now.filter(({ text }: any) => /^Likes/.test(text)).map(({ text, replacedBy, why, isOnPage }: any) => [text, replacedBy, why, isOnPage]), [['Likes short answers', next.id, 'short ones left too much out', false], ['Likes to hear all of it', undefined, undefined, true]])
+    await host.close()
+  })
+
+  test('comes back to what is not settled on its day by herself, once', async (t) => {
+    const at = place('companion-due'), host = await openHost(t, at, played(at)), { bot } = await host.orca('bots.create', { name: 'Ann', agent: 'claude', takingOver: true }), chat = await open(host, bot.id)
+    const yesterday = new Date(Date.now() - 86_400_000).toLocaleDateString('sv')
+    await host.say(chat, `USE[memory_unsettled {"matter":"Wait for the letter, then change part three","from":"${yesterday}"}]`)
+    await until('it to be noted', () => lines(at('acts.jsonl')).findLast((one) => one.used))
+    await isDone(host, chat)
+    await host.close()
+    const again = await openHost(t, at, played(at)), times = async () => (await again.orca('automation.list')).automations
+    for (const deadline = Date.now() + 10_000; !(await times()).length; await new Promise((next) => setTimeout(next, 50))) assert.ok(Date.now() < deadline, again.log())
+    const [{ bot: whose, once, prompt }] = await times()
+    assert.deepEqual([whose, once.by > Date.now() - 60_000], [{ botId: bot.id, runsIn: 'chat', resultsTo: 'chat' }, true])
+    assert.match(prompt, /- \[\d+\] Wait for the letter, then change part three/)
+    await again.close()
+    const third = await openHost(t, at, played(at))
+    await third.call('companion.remembers', { companion: bot.id })
+    assert.ok((await third.orca('automation.list')).automations.length < 2)
+    await third.close()
+  })
+
+  test('goes on with a memory that was there before, in the file it is in, and has her own again once the person wants that', async (t) => {
+    const at = place('companion-moves-in'), host = await openHost(t, at, played(at)), file = at('theirs.db'), before = openMemories(file, () => ({ file, task: 'steward', engine: 'old' }))
+    await before.learn('companion/x', { text: 'Quotes begin with the total', by: 'the person', always: true })
+    await before.close()
+    const { bot } = await host.orca('bots.create', { name: 'Ann', agent: 'claude', takingOver: true }), holds = async () => (await host.call('companion.remembers', { companion: bot.id })).memories.map(({ id, text, isOnPage }: any) => [id, text, isOnPage])
+    assert.deepEqual(await host.call('companion.memoryNames', { file }), { names: [{ engine: 'old', task: 'steward', entries: 1 }] })
+    await assert.rejects(host.call('companion.haveMemory', { companion: bot.id, place: { file, task: 'somebody', engine: 'old' } }), /nobody has that name/)
+    await host.call('companion.haveMemory', { companion: bot.id, place: { file, task: 'steward', engine: 'old' } })
+    assert.deepEqual(await holds(), [[1, 'Quotes begin with the total', true]])
+    const chat = await open(host, bot.id)
+    await host.say(chat, 'We moved to Basel.')
+    await answered(host, chat, 'claude heard')
+    await isDone(host, chat)
+    await holds()
+    assert.equal((await host.call('companion.memoryNames', { file })).names[0].entries, 3, 'what is said now is kept there')
+    await host.call('companion.haveMemory', { companion: bot.id, place: null })
+    assert.deepEqual((await holds()).map(([, text]: any) => text), [])
     await host.close()
   })
 

@@ -20,6 +20,8 @@ export { setHelpers } from '../instead/who-does-the-work'
 export { setMemoryHears } from '../instead/memory-record'
 export { setNight } from '../instead/tidy-up'
 export { setDay } from '../instead/tidy-up-day'
+/** What stands where others have when they come round, of something that is done once. */
+export { EVENT_ONLY_SCHEDULE } from '../../../refs/orca/src/shared/automation-event-triggers'
 /** What was said in a bot's conversations, by both sides. */
 export { isTheirRun, linesOf, talksOf } from './what-was-said'
 /** The room that a conversation is a member's of, and nothing for any other. */
