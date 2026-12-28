@@ -30,6 +30,7 @@ describe('a conversation begins at once, wherever it is to be', { concurrency: A
     await said(host, sessionId, 'claude heard: and now?')
     const heard = lines(at('acts.jsonl')).flatMap((one) => one.heard?.includes('nothing brings back a file') ?? [])
     assert.deepEqual(heard, [true, false, false], 'it is told once')
+    assert.match(lines(at('acts.jsonl')).find((one) => one.heard).heard, /With `orca` on the command line you can have other agents work for you/)
     // The same folder is the same project.
     assert.equal((await host.call('project.open', { path: at('pictures') })).workspace, workspace)
     await until('it to have a name', () => host.names.get(sessionId))

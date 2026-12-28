@@ -16,7 +16,7 @@ const { entriesOf } = await load("talk"), { madeIn } = await load("results"), { 
 
 
 const seat = { id: "w", session: "w", name: "Writer", maker: "one", folder: "D:/work" }, checker = { id: "c", session: "c", companion: "c", name: "Checker", maker: "two", folder: "D:/work" };
-const people = { me: { id: "me", name: "You", kind: "person" }, seat: ({ name, maker, companion }: { name: string; maker?: string; companion?: string }) => (known[`${name}/${maker}`] ??= { id: companion ? `companion/${companion}` : name, name, maker }), app: (source: string) => `the ${source} app` }, known: Record<string, object> = {};
+const people = { me: { id: "me", name: "You", kind: "person" }, seat: ({ name, maker, companion }: { name: string; maker?: string; companion?: string }) => (known[`${name}/${maker}`] ??= { id: companion ? `companion/${companion}` : name || maker, name: name || maker, maker }), app: (source: string) => `the ${source} app` }, known: Record<string, object> = {};
 const kept = { closed: { quit: "Closed here" }, and: "; ", due: (name: string) => `Time for ${name}`, time: (name: string, isNew: boolean) => `${isNew ? "New" : "Changed"} time: ${name}`, came: (name: string, isDone: boolean, what: string) => `${name} ${isDone ? "done" : "not done"}: ${what}`, tool: (name: string) => `Tool ${name}`, stands: (title: string, to: string) => `${title}: ${to}`, said: (_: boolean, title: string, text: string) => `You on ${title}: ${text}`, took: (title: string) => `Takes on ${title}`, short: (before: number, after: number) => `Shorter: ${before} to ${after}` };
 const say = { cast: { permissions: { ask: ["Asks every time"] } }, work: { states: { working: "Under way" } }, talk: { kept, commands: { compact: "Put it in short" }, notes: [], failed: "It came to nothing.", helper: "A helper", cameFrom: (who: string) => `From ${who}`, came: "By itself", inFolder: (path: string) => `In ${path}`, room: "A room", unchanged: (why: string) => `Nobody chosen: ${why}`, switched: (from: string, to: string) => `${from} -> ${to}`, facts: { input: "in", cached: "cached", output: "out" }, fromNext: (mode: string) => `From your next words: ${mode}`, noAuto: (maker: string) => `${maker} asks every time` }, run: { efforts: { high: "High" } }, elsewhere: { mine: (app: string) => `on your phone, ${app}`, theirs: (who: string, app: string) => `${who}, ${app}`, answered: "you, on your phone", answeredBy: (who: string) => `${who}, on their phone` }, leave: { line: { command: (what: string) => `Run ${what}`, edit: (what: string) => `Change ${what}`, read: (what: string) => `Read ${what}`, plan: (what: string) => `Go by ${what}`, page: (what: string) => `Open ${what}` }, answers: { Allow: "Yes" } } };
 
@@ -100,10 +100,22 @@ test("a companion who has nothing to say says nothing, also while that is still 
   assert.deepEqual(told(read(rows("NO_REPLY"), { since: 110 })), ["Writer: I have it.\n\nNO_REPLY", "Writer: NO_REPLY…"], "to anybody else it is a word as any other");
 });
 
+test("what one companion is asked by another stands as asked until their answer is there, and what they were given to do as theirs", async () => {
+  const request = (more: object) => ({ kind: "status", text: "Asked Kai: The page", presentation: "bot-request", botRequest: { toBotId: "kai", toBotName: "Kai", subject: "The page", purpose: "question", messageId: "m", ...more } }) as unknown as ItemBody, answer = row("b", 401, asked("It is there.", { from: { senders: [{ name: "Kai" }] } }));
+  const rows = [turn("a", 110), row("a", 111, asked("A fair in March.")), row("a", 120, request({})), row("a", 130, request({ purpose: "handoff", subject: "The songs" })), row("a", 140, request({ messageId: undefined, subject: "The wine" })), turn("b", 400)], are = (all: Item[]) => told(read(all)).filter(line => line.includes(" asks "));
+  assert.deepEqual(are(rows), ["Writer asks Kai: The page (working)", "Writer asks Kai: The songs (accepted)", "Writer asks Kai: The wine (failed)"]);
+  answer.sequence = ++sequence;
+  assert.equal(are([...rows, answer])[0], "Writer asks Kai: The page (returned)");
+
+  const { now } = await load("store"), { isUnread } = await load("desk"), asks = (how: string) => { notify("orca.told", { id: "status", event: { type: "status", session: { sessionId: "kai", workspaceId: "photos::D:/photos", agent: "one", status: "idle", latestPrompt: `──── From: ORCA_SESSION_ID:9 (orca_session_id:9) (${how}) ──── Subject: The page`, lastAssistantMessage: "Drawn.", updatedAt: Date.now() + 1000 } } }); return isUnread(now().rooms.find(({ id }: { id: string }) => id === "kai"), {}); };
+  assert.deepEqual([asks("question"), asks("handoff")], [false, true], "the answer is whoever asked's to read, and what came of something handed on the person's");
+  notify("orca.told", { id: "status", event: { type: "removed", sessionIds: ["kai"] } });
+});
+
 test("nothing that Orca wrote into a conversation is left out in silence, and what it asked by itself is not told as the person's", () => {
   const is = (body: object) => body as unknown as ItemBody, offer = { botId: "ann", offerId: "1", proposal: { name: "Kai", purpose: "Looks after the garden" } };
   const entries = read([turn("a", 110), row("a", 111, asked("Every morning at nine.")),
-    row("a", 120, is({ kind: "automation-saved", change: "created", automation: { id: "t", name: "Morning" } })), row("a", 121, is({ kind: "bot-item-note", by: "bot", entries: [{ uid: "u", title: "Book the hall", event: "linked", status: "planned" }, { uid: "u", title: "Book the hall", event: "status", status: "working" }, { uid: "v", title: "Bake", event: "made", status: "planned" }, { uid: "v", title: "Bake", event: "edited", status: "planned" }] })), row("a", 122, is({ kind: "tool-added", botId: "ann", tool: { name: "maps", detail: "" } })),
+    row("a", 120, is({ kind: "automation-saved", change: "created", automation: { id: "t", name: "Morning" } })), row("a", 121, is({ kind: "bot-item-note", by: "bot", entries: [{ uid: "u", title: "Book the hall", event: "linked", status: "planned" }, { uid: "w", title: "Sing", event: "linked", status: "planned" }, { uid: "u", title: "Book the hall", event: "status", status: "working" }, { uid: "v", title: "Bake", event: "made", status: "planned" }, { uid: "v", title: "Bake", event: "edited", status: "planned" }] })), row("a", 122, is({ kind: "tool-added", botId: "ann", tool: { name: "maps", detail: "" } })),
     row("a", 123, is({ kind: "status", text: "Ann suggests a new bot", presentation: "bot-create-offer", botCreateOffer: offer })), row("a", 124, is({ kind: "status", text: "Something new of Orca's", presentation: "not-known-here" })), row("a", 125, is({ kind: "status", text: "1. Look\n2. Do", presentation: "plan-document" })),
     turn("b", 300), row("b", 301, asked("/compact", { command: { name: "compact", idle: true } })), row("b", 302, is({ kind: "status", text: "Context compacted", presentation: "compaction", compaction: { tokensBefore: 9, tokensAfter: 2 } })),
     turn("c", 400), row("c", 401, asked("Water them.", { automationRun: { automation: { name: "Morning" } } })), row("c", 402, words("Done."))]);
@@ -474,19 +486,70 @@ test("what was put off asks again once its time has come though nobody tells of 
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
   const { now, readCompanions } = await load("store"), ann = { id: "ann", name: "Ann", maker: "one", folder: "D:/ann", workspace: "folder:ann", chat: "home", chats: ["home"], ...nowhere }, item = { uid: "u", owner: { botId: "ann" }, title: "Dinner", status: "needs_you", chat: { id: "home" }, lastActivityAt: 5, snoozedUntil: 1_090_000, question: { eventId: "e2", text: "Pear?" } };
   let isAway = false;
-  host.call = async (name, { method } = {}) => { if (name === "companion.list") return [ann]; if (isAway) throw new Error("away"); return method === "bots.activity" ? { activity: { workers: [{ kind: "worker", worker: { dispatchId: "d", title: "Bake", agent: "one", state: "stopped", startedAt: 1, settledAt: 2 } }], completed: [] } } : { items: [item] }; };
+  host.call = async (name, { method } = {}) => { if (name === "companion.list") return [ann]; if (isAway) throw new Error("away"); return method === "bots.activity" ? { activity: {} } : { items: [item] }; };
   await readCompanions();
-  assert.deepEqual([now().waiting.length, now().helpers.map(({ came }: { came: string }) => came)], [0, ["stopped"]]);
+  assert.equal(now().waiting.length, 0);
   t.mock.timers.tick(60_000);
   assert.equal(now().waiting.length, 0);
   t.mock.timers.tick(30_000);
   assert.equal(now().waiting.length, 1);
   isAway = true;
   await readCompanions();
-  assert.deepEqual([now().items.length, now().helpers.length], [1, 1]);
+  assert.equal(now().items.length, 1);
   host.call = async name => name === "companion.list" ? [] : {};
   await readCompanions();
-  assert.deepEqual([now().items.length, now().helpers.length], [0, 0]);
+  assert.equal(now().items.length, 0);
+});
+
+test("whoever sent somebody off is at work until they are back, and who that is, where they work and what came of it is told there and not in the list", async () => {
+  const { now, readCompanions, readProjects } = await load("store"), { isAtIt, isAway, isUnread } = await load("desk"), { awayIn } = await load("people"), ann = { id: "ann", name: "Ann", maker: "one", folder: "D:/ann", workspace: "folder:ann", chat: "home", chats: ["home", "fair"], ...nowhere }, soon = () => new Promise(next => setTimeout(next, 0));
+  const helper = (more: object) => ({ dispatchId: "d", title: "Lend the tables", agent: "two", state: "working", chatSessionId: "lend", worktreeId: "store::D:/store", startedAt: 200, settledAt: null, summary: null, ...more });
+  let workers: object[] = [helper({})], isAwayNow = false;
+  host.call = async (name, { method, params } = {}) => name === "companion.list" ? [ann] : name === "project.list" ? { projects: [{ id: "store", name: "Store", folder: "D:/store", workspaces: [{ id: "store::D:/store", folder: "D:/store", isMain: true }] }] } : method === "orchestration.sessionWorkers" ? isAwayNow ? Promise.reject(new Error("away")) : { workers: params.session === "fair" ? workers : [] } : { activity: {}, items: [] };
+  await Promise.all([readCompanions(), readProjects()]);
+  const status = (sessionId: string, workspaceId: string, more: object) => ({ sessionId, workspaceId, agent: "one", status: "idle", latestPrompt: "A fair in March.", lastAssistantMessage: "I sent for the tables.", updatedAt: Date.now() + 1000, ...more });
+  notify("orca.told", { id: "status", event: { type: "snapshot", sessions: [status("fair", "folder:ann", {}), status("lend", "store::D:/store", { agent: "two", status: "working" })] } });
+  await soon();
+  const room = (id: string) => now().rooms.find((one: { id: string }) => one.id === id), are = () => ["fair", "lend"].map(id => [isAtIt(room(id)), isUnread(room(id), {}), isAway(room(id), {})]);
+  assert.deepEqual([room("lend").helps, awayIn(now().helpers[0], now().projects, room("fair"))], [{ from: "fair", name: "Ann", companion: "ann" }, "Store"]);
+  assert.deepEqual(are(), [[true, false, false], [true, false, false]], "she has said something, and is not done");
+
+  // Daoris was closed meanwhile, and Orca has them go on only after that was asked. It does not tell of that.
+  workers = [helper({ state: "stopped" })];
+  notify("orca.told", { id: "orca", event: { type: "orchestrationSessionWorkersChanged", sessionId: "fair" } });
+  notify("orca.told", { id: "status", event: { type: "status", session: status("lend", "store::D:/store", { agent: "two" }) } });
+  await soon();
+  assert.equal(isAtIt(room("fair")), false);
+  notify("orca.told", { id: "status", event: { type: "status", session: status("lend", "store::D:/store", { agent: "two", status: "working" }) } });
+  await soon();
+  assert.equal(isAtIt(room("fair")), true);
+
+  workers = [helper({ state: "completed", settledAt: 8000, summary: "18 of them" })];
+  notify("orca.told", { id: "status", event: { type: "status", session: status("lend", "store::D:/store", { agent: "two" }) } });
+  notify("orca.told", { id: "orca", event: { type: "orchestrationSessionWorkersChanged", sessionId: "fair" } });
+  await soon();
+  assert.deepEqual(are(), [[false, true, false], [false, false, true]], "the one word to be read is hers");
+  assert.equal(isAway(room("lend"), { lend: { archived: false } }), false, "unless the person wants it in the list");
+
+  // What was made there goes with what she said once they were back. What came to it later is somebody else's.
+  const rows = [turn("a", 110, "completed", { completedAt: 210 }), row("a", 111, asked("A fair in March.")), row("a", 190, { kind: "agent-start", dispatchId: "d", worker: { name: "Lend the tables" }, task: "All there are." } as unknown as ItemBody), turn("b", 8010, "completed", { completedAt: 9000 }), row("b", 8500, words("There are 18."))];
+  const [{ came: _, ...lent }] = now().helpers, entries = entriesOf({ room: { id: "w", folder: "D:/fair", seats: [seat] }, sessions: { w: rows }, turns: {}, stands: new Map([["d", { ...lent, is: "done", where: "Store" }]]), people, say }) as ConversationEntry[];
+  assert.deepEqual(entries.flatMap(entry => entry.kind === "handoff" ? [[entry.handoff.to.name, entry.handoff.title, entry.handoff.state, entry.handoff.outcome]] : []), [["two · Store", "Lend the tables", "returned", "18 of them"]]);
+  const made = madeIn("w", entries, [{ path: "D:/store/lent.csv", at: 5000, by: lent }, { path: "mine.txt", at: 5000 }]) as { items: { turn: string; place?: string }[]; turns: { id: string }[] };
+  assert.deepEqual(made.items.flatMap(({ place, turn }) => place ? [[place, turn === made.turns.at(-1)!.id]] : []), [["D:/store/lent.csv", true]]);
+
+  // Somebody sent off from another conversation was at work there too, and told what they had made.
+  const others = { ...lent, id: "e", from: "feast", session: "borrow", startedAt: 3000, endedAt: 6000, said: "All is in feast.md." }, { fromWhom } = await load("results"), whose = (path: string, at: number) => fromWhom({ path, at }, [lent, others])?.from;
+  assert.deepEqual([whose("feast.md", 5000), whose("lent.csv", 5000), whose("lent.csv", 60_000)], ["feast", "fair", undefined]);
+
+  isAwayNow = true;
+  notify("orca.told", { id: "orca", event: { type: "orchestrationSessionWorkersChanged", sessionId: "fair" } });
+  await soon();
+  assert.equal(now().helpers.length, 1, "what cannot be read now is not gone");
+  notify("orca.told", { id: "status", event: { type: "removed", sessionIds: ["fair", "lend"] } });
+  assert.equal(now().helpers.length, 0);
+  host.call = async name => name === "companion.list" ? [] : { projects: [] };
+  await Promise.all([readCompanions(), readProjects()]);
 });
 
 test("a turn that waited for the person as Daoris was closed waits for them still, until it is gone on with", async () => {
@@ -521,8 +584,10 @@ test("nothing of several is deleted where one of them cannot be, and a helper th
   await assert.rejects(stopHelper("d", words), /1 too/);
   host.call = async () => ({ state: "stopping", lastError: "no answer" });
   await assert.rejects(stopHelper("d", words), /still at it no answer/);
-  host.call = async () => ({ state: "stopped" });
+  let starting = 2;
+  host.call = async () => { if (starting--) throw new Error("Dispatch d cannot stop from starting."); return { state: "stopped" }; };
   await stopHelper("d", words);
+  assert.equal(starting, -1, "one who is still starting is stopped once they have begun");
 });
 
 test("steps are read whole, or one by one as Claude's newer programs tell them, and go when something else is asked", () => {

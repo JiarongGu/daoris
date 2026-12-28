@@ -7,7 +7,7 @@ import type { ConversationEntry } from "@daoris/ui/conversation";
 import { joinOutputs, outputsFromConversation, type OutputItem, type OutputKind, type OutputPiece, type OutputTurn } from "@daoris/ui/outputs";
 import { whole } from "./calls.ts";
 import { LARGEST } from "./files.ts";
-import { call, type Changed } from "./store.ts";
+import { call, type Changed, type Helper } from "./store.ts";
 
 const kinds: [RegExp, OutputKind][] = [[/\.(xlsx|ods|csv|tsv)$/i, "sheet"], [/\.(pptx|odp)$/i, "slides"], [/\.html?$/i, "page"], [/\.(md|txt|rtf)$/i, "document"]];
 const kindOf = (path: string): OutputKind => imageType(path) ? "image" : kinds.find(([ending]) => ending.test(path))?.[1] ?? (isDocument(path) ? "document" : "file");
@@ -39,19 +39,27 @@ const adjust = (item: OutputItem): OutputItem => ({ ...item, stoppable: false })
 /** A file is there a moment after whoever made it is done. */
 const settling = 2000;
 const came = new WeakMap<Changed, OutputItem>(), tidy = (path: string) => path.replaceAll("\\", "/").toLowerCase();
+/** Something that came or changed in a folder. With `by` that was the one a helper worked in, while they were at it. */
+export type Came = Changed & { by?: Pick<Helper, "endedAt"> | undefined };
+/** Who of those sent off to a folder a file there is from. Several can be at work there at once, for different conversations: then it is from whoever told of it
+ *  when they were back, and where nobody did from the first of them. */
+export function fromWhom({ path, at }: Changed, there: readonly Helper[]): Helper | undefined {
+  const name = path.split(/[\\/]/).at(-1)!, then = there.filter(({ startedAt, endedAt = Infinity }) => at >= startedAt && at <= endedAt + settling);
+  return then.find(({ session }) => there.some(one => one.session === session && one.said?.includes(name))) ?? then[0];
+}
 /** What came into the folder or changed there while somebody was at work, also where a command did that: it goes with the answer that was given then,
- *  unless a step of that says so already. */
-function cameIn(room: string, entries: readonly ConversationEntry[], turns: readonly OutputTurn[], told: readonly OutputItem[], changed: readonly Changed[]): OutputItem[] {
+ *  unless a step of that says so already. What a helper made goes with the answer that was given once they were back. */
+function cameIn(room: string, entries: readonly ConversationEntry[], turns: readonly OutputTurn[], told: readonly OutputItem[], changed: readonly Came[]): OutputItem[] {
   const spans = entries.flatMap(entry => entry.kind === "turn" && entry.turn.startedAt !== undefined && entry.turn.endedAt !== undefined ? [[Number(entry.turn.startedAt), Number(entry.turn.endedAt) + settling] as const] : []), known = new Set(told.map(({ turn, place = "" }) => `${turn}/${tidy(place)}`));
   return changed.flatMap(one => {
-    const { path, at } = one, turn = turns.findLast(turn => turn.at !== undefined && Number(turn.at) <= at)?.id;
-    if (turn === undefined || known.has(`${turn}/${tidy(path)}`) || !spans.some(([from, to]) => at >= from && at <= to)) return [];
+    const { path, at, by } = one, own = spans.some(([from, to]) => at >= from && at <= to), then = turns.findLast(turn => turn.at !== undefined && Number(turn.at) <= at)?.id, turn = own || !by ? then : turns.find(turn => Number(turn.at) >= (by.endedAt ?? Infinity) - settling)?.id ?? turns.at(-1)?.id;
+    if (turn === undefined || known.has(`${turn}/${tidy(path)}`) || !own && !by) return [];
     if (came.get(one)?.turn !== turn) came.set(one, { id: `${turn}/${path}`, session: room, turn, kind: kindOf(path), title: path.split(/[\\/]/).at(-1)!, state: "done", place: path, startedAt: at, endedAt: at, revision: at, series: path });
     return came.get(one)!;
   });
 }
 
-export function madeIn(room: string, entries: readonly ConversationEntry[], changed: readonly Changed[] = []) {
+export function madeIn(room: string, entries: readonly ConversationEntry[], changed: readonly Came[] = []) {
   const { items, turns } = outputsFromConversation(room, entries, { adjust }), files = items.flatMap(filesOf);
   return { turns, items: joinOutputs(items, files, cameIn(room, entries, turns, files, changed)) };
 }

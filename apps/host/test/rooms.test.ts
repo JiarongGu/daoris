@@ -137,7 +137,9 @@ describe('a room', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
     const start = (more: string) => host.say(sessionId, `RUN[orca orchestration worker-start --worktree name:workspace ${more}--task-title notice --spec "The notice"]`)
     const helpers = () => lines(at('acts.jsonl')).filter(({ cwd, heard }) => cwd === at('workspace') && heard.includes('The notice'))
     await start('--agent codex ')
-    assert.equal((await until('the helper to be told', () => helpers()[0], 30_000)).agent, 'codex')
+    const sent = await until('the helper to be told', () => helpers()[0], 30_000)
+    assert.equal(sent.agent, 'codex')
+    assert.doesNotMatch(sent.heard, /have other agents work for you/, 'whoever was sent off does it themselves')
     await until('Ann to hear of it', () => lines(at('acts.jsonl')).find(({ heard, cwd }) => cwd?.endsWith('ann') && !heard.includes('RUN[') && /notice/.test(heard)), 30_000)
     // Whoever listens hears of that one, and nothing of one that never began.
     await host.say(sessionId, 'RUN[orca orchestration worker-start --worktree name:nowhere --agent codex --spec "The other notice"]')

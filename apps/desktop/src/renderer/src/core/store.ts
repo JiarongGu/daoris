@@ -42,13 +42,14 @@ export interface Seat {
 export interface Idea extends Suggestion { companion: string }
 /** How that went last, and when. */
 export interface Looked { running: boolean; lastLookedAt?: number; error?: string }
-/** One that a companion sent off. `session` is where they work, once they are at it, and `came` how that ended. */
-export interface Helper { id: string; companion: string; title: string; maker: string; session?: string | undefined; startedAt: number; endedAt?: number | undefined; came?: "done" | "failed" | "stopped" | undefined }
+/** One that was sent off `from` a conversation. `session` is where they work, once they are at it, `workspace` the folder of it, `came` how that ended and `said`
+ *  what they gave back. */
+export interface Helper { id: string; from: string; title: string; maker: string; session?: string | undefined; workspace?: string | undefined; startedAt: number; endedAt?: number | undefined; came?: "done" | "failed" | "stopped" | undefined; said?: string | undefined }
 /** A turn that was cut off as Daoris was closed and that Orca does not go on with by itself, or could not, for the `reason` it gives. `prompts` are what it
  *  waited to be told then. */
 export interface Cut { sessionId: string; latestPrompt: string; recordedAt: number; activity?: { state: string; prompts: { kind: "approval" | "question"; label: string }[] }; reason?: string }
 /** A conversation as a list shows it without opening it. `group` is there where several are in it. */
-export interface Room { /** Whose helper is at work in it. */ helps?: string | undefined; id: string; group?: Group | undefined; /** One of those its several have begun anew. `id` is its own then. */ thread?: string | undefined; /** From before Orca kept them. It can be read, and nobody goes on with it. */ isBefore?: true | undefined; /** The copy of a repository it was at work in is not there any more. It can be read, and nobody goes on with it. */ isGone?: true | undefined; /** The one that the person always has with a companion. */ isAlways?: true | undefined; name?: string | undefined; first?: string | undefined; folder: string; project?: string | undefined; seats: readonly Seat[]; last?: { at: number; text: string; failed?: boolean } | undefined }
+export interface Room { /** Whose helper is at work in it: the conversation that sent it off, and who that was. */ helps?: { from: string; name: string; companion?: string | undefined } | undefined; /** Whom somebody here sent off who is not back yet. */ out?: readonly Helper[] | undefined; id: string; group?: Group | undefined; /** One of those its several have begun anew. `id` is its own then. */ thread?: string | undefined; /** From before Orca kept them. It can be read, and nobody goes on with it. */ isBefore?: true | undefined; /** The copy of a repository it was at work in is not there any more. It can be read, and nobody goes on with it. */ isGone?: true | undefined; /** The one that the person always has with a companion. */ isAlways?: true | undefined; name?: string | undefined; first?: string | undefined; folder: string; project?: string | undefined; seats: readonly Seat[]; last?: { at: number; text: string; failed?: boolean } | undefined }
 /** Something that waits for the person: an approval or a question, in the conversation of `seat`. With `of` it is on something a companion has under way,
  *  who need not be at work meanwhile, and with `cut` it is whether that turn is to go on at all. */
 export interface Waiting { id: string; at: number; room: Room; seat: Seat; item: Item; of?: BotItem | undefined; cut?: Cut | undefined }
@@ -179,31 +180,34 @@ function same(id: string, of: readonly unknown[], make: () => Room): Room {
   roomsMade.set(id, { of, room });
   return room;
 }
+/** Another agent asked something there, and has the answer: nothing of it is said to the person. What was handed on to somebody they tell the person of themselves. */
+const ASKED = /^─+ From: .{0,300}?\(question\) ─/;
 /** Those with several are Orca's rooms. Every other conversation has one in it: an agent of some maker's, or a companion wherever they are. */
 function roomsOf({ statuses, groups, companions, helpers, projects, home, copies = "?", makers, settings }: State): readonly Room[] {
-  const helping = new Map(helpers.flatMap(one => one.session ? [[one.session, one.companion] as const] : []));
+  const helping = new Map(helpers.flatMap(one => one.session ? [[one.session, one.from] as const] : [])), outOf = Map.groupBy(helpers.filter(one => isOut(one, statuses)), ({ from }) => from);
   const at = new Map(companions.map(one => [one.workspace, one])), known = new Map(companions.map(one => [one.id, one])), places = new Map([...projects, ...home ? [home] : []].flatMap(project => // What was begun before Orca had the projects is kept by its folder alone.
     project.workspaces.flatMap(place => [place.id, place.folder].map(key => [key, { project, place }] as const)))), about = (id: string) => { const its = settings?.about?.[id]?.project; return its === undefined ? undefined : projects.find(project => project.id === its); }, named = new Map(settings?.left?.rooms.flatMap(({ name, sessions }) => sessions.map(id => [id, name] as const)));
   const several = groups.flatMap(group => [{ ...group, title: group.name, thread: undefined }, ...(group.threads ?? []).map(one => ({ ...one, title: one.title ?? group.name, thread: one.id }))].map(({ id, thread, title, createdAt, members: all }) => {
     const members = all.map(({ botId, sessionId }) => ({ companion: known.get(botId), status: statuses[sessionId], botId, sessionId }));
     const its = about(group.id);
-    return same(id, [group, makers, its, ...members.flatMap(({ companion, status }) => [companion, status])], () => {
+    const out = members.flatMap(({ sessionId }) => outOf.get(sessionId) ?? []);
+    return same(id, [group, makers, its, ...members.flatMap(({ companion, status }) => [companion, status]), ...out], () => {
       const seats = members.map(({ companion, status, botId, sessionId }): Seat => status ? { ...seatOf(status, companion, makers), id: botId } : { id: botId, session: sessionId, companion: botId, name: companion?.name ?? botId, maker: companion?.maker ?? "", folder: companion?.folder ?? "", model: companion?.model, effort: companion?.effort, permissions: companion?.permissions });
       const latest = members.flatMap(({ status }) => status?.lastAssistantMessage ? status : []).sort((one, other) => other.updatedAt - one.updatedAt)[0];
-      return { id, group, thread, name: title, folder: its?.folder ?? "", project: its?.id, seats, last: { at: Math.max(createdAt, ...members.map(({ status }) => status?.updatedAt ?? 0)), text: latest?.lastAssistantMessage ?? "", failed: latest?.turnOutcome === "failure" } };
+      return { id, group, thread, out, name: title, folder: its?.folder ?? "", project: its?.id, seats, last: { at: Math.max(createdAt, ...members.map(({ status }) => status?.updatedAt ?? 0)), text: latest?.lastAssistantMessage ?? "", failed: latest?.turnOutcome === "failure" } };
     });
   }));
   const inRooms = new Set(groups.flatMap(({ threads = [], ...group }) => [group, ...threads]).flatMap(({ members, formerSessionIds = [] }) => [...members.map(({ sessionId }) => sessionId), ...formerSessionIds]));
   const alone = Object.values(statuses).flatMap((status): Room[] => {
     // A helper can be at work in the home of whoever sent them off, and is not that one.
-    const { sessionId, workspaceId } = status, helps = helping.get(sessionId), host = at.get(workspaceId), companion = helps === undefined ? host : undefined, where = places.get(workspaceId), its = companion && about(sessionId), isAlways = companion && sessionId === companion.chat || undefined;
+    const { sessionId, workspaceId } = status, from = helping.get(sessionId), sender = from === undefined ? undefined : statuses[from], whose = sender && at.get(sender.workspaceId), helps = from === undefined ? undefined : whose?.name ?? makers.find(({ agent }) => agent === sender?.agent)?.name ?? "", out = outOf.get(sessionId) ?? [], host = at.get(workspaceId), companion = helps === undefined ? host : undefined, where = places.get(workspaceId), its = companion && about(sessionId), isAlways = companion && sessionId === companion.chat || undefined;
     // A companion's nights are conversations too, and nobody's to read. What nobody has spoken in yet is none, but for the one that is always there.
     if (status.status === null && !isAlways || inRooms.has(sessionId) || helps === undefined && (companion ? !companion.chats.includes(sessionId) : workspaceId.startsWith("folder:"))) return [];
     const isBefore = !workspaceId.includes("::") && !workspaceId.startsWith("folder:") || undefined, [of, path = ""] = workspaceId.split("::"), isGone = !where && tidy(path).startsWith(`${tidy(copies)}/`) || undefined, mine = isGone && projects.find(({ id }) => id === of);
-    return [same(sessionId, [status, companion, helps, host, where?.project, its, makers, named.get(sessionId), isGone, mine], () => ({
-      id: sessionId, helps, isBefore, isGone, isAlways, name: isAlways ? companion!.name : isBefore && status.conversationNameSource !== "user" ? named.get(sessionId) || undefined : // So Orca calls what is done at its time.
+    return [same(sessionId, [status, companion, from, helps, whose?.id, host, where?.project, its, makers, named.get(sessionId), isGone, mine, ...out], () => ({
+      id: sessionId, helps: helps === undefined ? undefined : { from: from!, name: helps, companion: whose?.id }, out, isBefore, isGone, isAlways, name: isAlways ? companion!.name : isBefore && status.conversationNameSource !== "user" ? named.get(sessionId) || undefined : // So Orca calls what is done at its time.
         status.conversationName?.replace(/ run (\d+)$/, " #$1"), first: isBefore ? saidThere(status.latestPrompt) : status.latestPrompt, folder: its?.folder ?? host?.folder ?? where?.place.folder ?? workspaceId.replace(/^[^:]{2,}::/, ""),
-      project: its?.id ?? mine?.id ?? (where && where.project !== home ? where.project.id : undefined), seats: [seatOf(status, companion, makers)], last: status.status === null ? undefined : { at: status.updatedAt, text: status.lastAssistantMessage ?? "", failed: status.turnOutcome === "failure" },
+      project: its?.id ?? mine?.id ?? (where && where.project !== home ? where.project.id : undefined), seats: [seatOf(status, companion, makers)], last: status.status === null ? undefined : { at: status.updatedAt, text: ASKED.test(status.latestPrompt) ? "" : status.lastAssistantMessage ?? "", failed: status.turnOutcome === "failure" },
     }))];
   });
   return [...several, ...alone];
@@ -241,25 +245,36 @@ function waitingOf({ rooms, sessions, waiting, items, cuts, companions }: State)
   return next.length === waiting.length && next.every((one, at) => one === waiting[at]) ? waiting : next;
 }
 
-export const readCompanions = async () => { set({ companions: await call("companion.list") }); await Promise.all([readItems(), readHelpers()]); };
+export const readCompanions = async () => { set({ companions: await call("companion.list") }); await Promise.all([readItems(), readIdeas()]); };
 /** One that stands as it did stays the same object. */
 async function readPlugins() {
   const read = await call("plugin.list"), plugins = read.map(one => { const was = state.plugins.find(({ id }) => id === one.id); return was && JSON.stringify(was) === JSON.stringify(one) ? was : one; });
   if (plugins.length !== state.plugins.length || plugins.some((one, at) => one !== state.plugins[at])) set({ plugins });
 }
-/** How one of them stands, by the conversation they are at work in. */
-export function helperStands({ session, came }: Helper, statuses: State["statuses"]) {
-  const status = session ? statuses[session]?.status : undefined;
-  return status === "attention" ? "needs-you" as const : came ?? (status === "working" ? "running" as const : "waiting" as const);
+/** How one of them stands, by the conversation they are at work in. One whose program went as Daoris was closed counts as stopped, without an end. Once Orca has
+ *  them go on only that conversation tells of it. */
+export function helperStands({ session, came, endedAt }: Helper, statuses: State["statuses"]) {
+  const status = session ? statuses[session]?.status : undefined, goesOn = status === "working" && came === "stopped" && endedAt === undefined;
+  return status === "attention" ? "needs-you" as const : came && !goesOn ? came : status === "working" ? "running" as const : "waiting" as const;
 }
-type Activity = { workers: object[]; completed: object[]; upNext?: { state: Looked; items: Suggestion[] } };
-/** Whom the companions sent off, at work and done, and what they thought could be done next. */
-export async function readHelpers() {
-  const told = await Promise.all(state.companions.map(({ id: botId }) => orca<{ activity: Activity }>("bots.activity", { botId }).then(({ activity }) => ({ botId, activity }), () => undefined))), known = told.filter(one => one !== undefined), unread = state.helpers.filter(({ companion }) => state.companions.some(({ id }) => id === companion) && !known.some(({ botId }) => botId === companion));
+/** They are not back yet. */
+export const isOut = (helper: Helper, statuses: State["statuses"]) => ["needs-you", "running", "waiting"].includes(helperStands(helper, statuses));
+/** What the companions thought could be done next. */
+export async function readIdeas() {
+  const told = await Promise.all(state.companions.map(({ id: botId }) => orca<{ activity: { upNext?: { state: Looked; items: Suggestion[] } } }>("bots.activity", { botId }).then(({ activity }) => ({ botId, activity }), () => undefined))), known = told.filter(one => one !== undefined);
   const ideas = known.flatMap(({ botId, activity: { upNext } }) => upNext?.items.map((one): Idea => ({ ...one, companion: botId })) ?? []), looked = Object.fromEntries(known.map(({ botId, activity: { upNext } }) => [botId, upNext?.state]));
   if (JSON.stringify([ideas, looked]) !== JSON.stringify([state.ideas, state.looked])) set({ ideas, looked });
-  const all = known.map(({ botId, activity: { workers, completed } }) => (([...workers, ...completed] as { kind: string; worker: BotWorker }[]).filter(({ kind, worker }) => kind === "worker" && worker)).map(({ worker }): Helper => ({ id: worker.dispatchId, companion: botId, title: worker.title, maker: worker.agent, session: worker.chatSessionId ?? undefined, startedAt: worker.startedAt, endedAt: worker.settledAt ?? undefined, ...worker.settledAt !== null && { came: /^(stopped|abandoned)$/.test(worker.state) ? "stopped" : /fail|lost|unverif/.test(worker.state) ? "failed" : "done" } }))), helpers = [...new Map([...unread, ...all.flat()].map(one => [one.id, one])).values()];
-  if (JSON.stringify(helpers) !== JSON.stringify(state.helpers)) set({ helpers });
+}
+/** Whom somebody sent off from that conversation, the latest first. */
+async function readSent(from: string) {
+  const { workers } = await orca<{ workers: BotWorker[] }>("orchestration.sessionWorkers", { session: from }), was = state.helpers.filter(one => one.from === from);
+  const sent = workers.map(({ dispatchId, title, agent, chatSessionId, worktreeId, summary, startedAt, settledAt, state }): Helper => ({ id: dispatchId, from, title, maker: agent ?? "", session: chatSessionId ?? undefined, workspace: worktreeId ?? undefined, startedAt, endedAt: settledAt ?? undefined, said: summary ?? undefined, came: state === "completed" ? "done" : state === "failed" || state === "stopped" ? state : undefined }));
+  if (JSON.stringify(sent) !== JSON.stringify(was)) set({ helpers: [...sent, ...state.helpers.filter(one => one.from !== from)] });
+}
+/** Each conversation is asked for that once, the latest first. From then on Orca tells of every one in which it has changed. */
+const senders = new Set<string>();
+async function readSenders() {
+  for (const { sessionId } of Object.values(state.statuses).toSorted((one, other) => other.updatedAt - one.updatedAt)) if (!senders.has(sessionId)) { senders.add(sessionId); await readSent(sessionId).catch(() => {}); }
 }
 /** Something of a companion that is not written with the rest of them, but holds at once. */
 export const setCompanion = async (botId: string, updates: object) => { await orca("bots.update", { botId, updates }); await readCompanions(); };
@@ -474,7 +489,8 @@ function hearStatus(event: StatusEvent) {
   // The last that was said is told in lists, on a line, without marks and pages.
   for (const one of news) statuses[one.sessionId] = one.lastAssistantMessage ? { ...one, lastAssistantMessage: previewText(withoutNativeChatVisualDirectiveLines(one.lastAssistantMessage)) } : one;
   for (const { sessionId, conversationName } of names) { const one = statuses[sessionId]; if (one) statuses[sessionId] = { ...one, conversationName: conversationName ?? undefined }; }
-  set({ statuses, isListed: true });
+  set({ statuses, isListed: true, ...sessionIds.length && { helpers: state.helpers.filter(({ from }) => !sessionIds.includes(from)) } });
+  if (event.type === "snapshot" && news.length) void readSenders();
   // One that a companion has begun meanwhile, by themselves or with somebody.
   if (news.filter(({ sessionId, workspaceId, status }) => { const one = state.companions.find(({ workspace }) => workspace === workspaceId); return one && (!one.chats.includes(sessionId) || status !== null && !one.elsewhere[sessionId] && isReached(one, state.plugins) && !placed.has(`${sessionId} ${status}`) && placed.add(`${sessionId} ${status}`)); }).length) void readCompanions();
   if (state.cuts.some(({ sessionId }) => sessionIds.includes(sessionId) || news.some(one => one.sessionId === sessionId))) void readCuts();
@@ -482,13 +498,14 @@ function hearStatus(event: StatusEvent) {
   for (const hear of others) for (const status of event.type === "status" ? news : []) hear(status);
 }
 /** What Orca tells its own window of what has changed. */
-function hearOrca(event: { type: string; kinds?: string[]; groupIds?: string[] }) {
+function hearOrca(event: { type: string; kinds?: string[]; groupIds?: string[]; sessionId?: string }) {
   if (event.type === "reposChanged" || event.type === "worktreesChanged") void readProjects();
   if (event.type === "automationsChanged") void readTimes();
   if (event.type === "mcpServersChanged") void readTools();
+  if (event.type === "orchestrationSessionWorkersChanged") void readSent(event.sessionId!).catch(() => {});
   if (event.type !== "botsChanged") return;
   if (!event.kinds || event.kinds.includes("bot") || event.kinds.includes("settings")) void readCompanions();
-  else { if (event.kinds.includes("items")) void readItems(); if (event.kinds.includes("workers") || event.kinds.includes("lookAround")) void readHelpers(); }
+  else { if (event.kinds.includes("items")) void readItems(); if (event.kinds.includes("lookAround")) void readIdeas(); }
   if (event.kinds && !event.kinds.includes("groups")) return;
   void readGroups();
   const group = state.rooms.find(({ id }) => id === shown)?.group;
@@ -501,7 +518,7 @@ const others = new Set<Heard>();
 export const onStatus = (hear: Heard) => { others.add(hear); return () => { others.delete(hear); }; };
 
 async function begin() {
-  for (const known of [followed, stood, counted]) known.clear();
+  for (const known of [followed, stood, counted, senders]) known.clear();
   set({ statuses: {}, isListed: false });
   await Promise.all([readSettings(), readPlugins(), readCompanions(), readProjects(), readGroups(), readTimes(), readMakers(), call("accounts.subscribe").then(accounts => hearAccounts(accounts, true))]);
   void Promise.all([readInstalled(), readTools()]).catch(() => {});

@@ -76,8 +76,12 @@ export function titleOf(room: Room | undefined): string {
   return line!.length > 80 ? `${line!.slice(0, 80)}…` : line!;
 }
 export const waitsIn = (room: Room, waiting: readonly Waiting[]) => waiting.filter(one => one.room.id === room.id);
-/** What was there before this window kept any marks is not new. */
-export const isUnread = ({ id, last, seats }: Room, marks: Readonly<Record<string, Marks>>) => !!last?.text && !seats.some(({ since }) => since !== undefined) && last.at > (marks[id]?.read ?? kept("since"));
+/** Somebody there is at work, or whoever they sent off is. */
+export const isAtIt = ({ seats, out }: Room) => seats.some(({ since }) => since !== undefined) || !!out?.length;
+/** Put away. A helper's own conversation is as soon as they are done: what came of it is told by whoever sent them off, and there it is opened from. */
+export const isAway = (room: Room, marks: Readonly<Record<string, Marks>>) => marks[room.id]?.archived ?? (!!room.helps && !isAtIt(room));
+/** What was there before this window kept any marks is not new, nor is what a helper said to whoever sent them off. */
+export const isUnread = (room: Room, marks: Readonly<Record<string, Marks>>) => !!room.last?.text && !room.helps && !isAtIt(room) && room.last.at > (marks[room.id]?.read ?? kept("since"));
 
 /** When somebody whose accounts are used up goes on. */
 export function heldUntil(waits: NonNullable<Seat["waits"]>, say: Say) {
@@ -87,19 +91,19 @@ export function heldUntil(waits: NonNullable<Seat["waits"]>, say: Say) {
 export const goesOnAt = ({ switchResetAt = Infinity, continueAt, resetsAt }: NonNullable<Seat["waits"]>) => Math.min(switchResetAt, continueAt ?? resetsAt);
 
 /** How a room stands. Where everybody at work in it waits for an account, `held` says until when. */
-function standsAt({ seats, last }: Room, asked: boolean) {
-  const working = seats.filter(({ since }) => since !== undefined), held = working.every(({ waits }) => waits) ? working[0]?.waits : undefined;
-  return { state: asked ? "needs-you" as const : held ? "waiting" as const : working.length ? "running" as const : last?.failed ? "failed" as const : "idle" as const, held };
+function standsAt(room: Room, asked: boolean) {
+  const { seats, last } = room, working = seats.filter(({ since }) => since !== undefined), held = working.every(({ waits }) => waits) ? working[0]?.waits : undefined;
+  return { state: asked ? "needs-you" as const : held ? "waiting" as const : isAtIt(room) ? "running" as const : last?.failed ? "failed" as const : "idle" as const, held };
 }
 
 /** A room as a line of the list. */
 export function itemOf(room: Room, { waiting, companions, plugins, times, ran }: Pick<State, "waiting" | "companions" | "plugins" | "times" | "ran">, marks: Readonly<Record<string, Marks>>, people: People, drafts: Readonly<Record<string, PromptDraft>>, say: Say): ConversationListItem {
-  const [asks] = waitsIn(room, waiting), elsewhere = begunElsewhere(room, { companions, plugins }), draft = drafts[roomDraft(room.id)], { state, held } = standsAt(room, !!asks || room.seats.some(({ asks }) => asks)), { pinned = room.isAlways, archived } = marks[room.id] ?? {};
+  const [asks] = waitsIn(room, waiting), elsewhere = begunElsewhere(room, { companions, plugins }), draft = drafts[roomDraft(room.id)], { state, held } = standsAt(room, !!asks || room.seats.some(({ asks }) => asks)), { pinned = room.isAlways } = marks[room.id] ?? {};
   return {
-    ...room.helps !== undefined ? { origin: say.talk.sentBy(companions.find(({ id }) => id === room.helps)?.name ?? "") } : elsewhere !== undefined ? { origin: say.elsewhere.from(people.app(elsewhere)), originIcon: "phone" } : // One in which it is only told of was begun by somebody.
+    ...room.helps !== undefined ? { origin: say.talk.sentBy(room.helps.name) } : elsewhere !== undefined ? { origin: say.elsewhere.from(people.app(elsewhere)), originIcon: "phone" } : // One in which it is only told of was begun by somebody.
       times.some(({ id, bot }) => bot?.runsIn !== "chat" && ran[id]?.some(({ chatSessionId }) => chatSessionId === room.id)) && { origin: say.talk.timed },
-    id: room.id, title: titleOf(room), at: room.last?.at, project: room.project, pinned, archived,
-    state, now: asks ? wantOf(asks, room.folder, say) : held ? heldUntil(held, say) : room.isBefore ? say.before.listed : undefined, preview: room.isBefore ? say.before.listed : room.last?.text, unread: isUnread(room, marks) ? 1 : 0, draft: !!draft, draftText: draft && draftText(draft), participants: room.seats.map(people.seat),
+    id: room.id, title: titleOf(room), at: room.last?.at, project: room.project, pinned, archived: isAway(room, marks),
+    state, now: asks ? wantOf(asks, room.folder, say) : held ? heldUntil(held, say) : room.out?.length ? say.talk.out(room.out.map(({ title }) => title)) : room.isBefore ? say.before.listed : undefined, preview: room.isBefore ? say.before.listed : room.last?.text, unread: isUnread(room, marks) ? 1 : 0, draft: !!draft, draftText: draft && draftText(draft), participants: room.seats.map(people.seat),
   };
 }
 
@@ -145,9 +149,12 @@ export async function beginAnew(room: Room): Promise<string> {
   await readGroups();
   return threadId;
 }
-/** Has somebody who was sent off stop, with whomever they sent off themselves. What did not stop is said. */
+/** Has somebody who was sent off stop, with whomever they sent off themselves. One who is still starting cannot be stopped yet, and is as soon as they have begun.
+ *  What did not stop is said. */
 export async function stopHelper(dispatch: string, say: Say) {
-  const { state, lastError, helperStopError, helpers = [] } = await orca<{ state: string; lastError?: string | null; helperStopError?: string; helpers?: { outcome: string }[] }>("orchestration.workerStop", { dispatch });
+  type Stopped = { state: string; lastError?: string | null; helperStopError?: string; helpers?: { outcome: string }[] };
+  const stop = async (tries = 30): Promise<Stopped> => { try { return await orca<Stopped>("orchestration.workerStop", { dispatch }); } catch (why) { if (!tries || !/cannot stop from starting/.test((why as Error).message)) throw why; await new Promise(next => setTimeout(next, 500)); return stop(tries - 1); } };
+  const { state, lastError, helperStopError, helpers = [] } = await stop();
   const isOver = /^(succeeded|failed|stopped|abandoned)$/.test(state), left = helpers.filter(({ outcome }) => !/^(stopped|already_finished)$/.test(outcome)).length, why = lastError || helperStopError;
   if (!isOver || left || helperStopError) throw new Error([!isOver && say.overview.unstopped, (left > 0 || helperStopError) && say.overview.unstoppedToo(left), why].filter(Boolean).join(" "));
 }

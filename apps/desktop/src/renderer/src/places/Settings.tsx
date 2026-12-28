@@ -88,7 +88,7 @@ function CompanionForm({ was, done }: { was?: Companion | undefined; done: () =>
   useEffect(() => readModels(draft.maker, true), [draft.maker]);
   // One can have been installed meanwhile.
   useEffect(() => void readInstalled().catch(() => {}), []);
-  const talks = useStore(state => state.rooms.filter(({ group, last, helps, seats }) => !group && last && (helps === was?.id || seats.some(({ companion }) => companion === was?.id))).length), times = useStore(state => state.times.filter(({ bot }) => bot && bot.botId === was?.id).length);
+  const talks = useStore(state => state.rooms.filter(({ group, last, helps, seats }) => !group && last && (helps?.companion !== undefined && helps.companion === was?.id || seats.some(({ companion }) => companion === was?.id))).length), times = useStore(state => state.times.filter(({ bot }) => bot && bot.botId === was?.id).length);
   const installed = useStore(state => state.installed), isHere = ({ agent }: { agent: string }) => !installed || installed.includes(agent);
   const save = async () => {
     work(true);

@@ -27,6 +27,7 @@ export { atWork, cameOf, edgeOf, isSaidHere, isTheirRun, linesOf, sentOff, talks
 export { botGroupRoomOfSession } from '../../../refs/orca/src/main/bots/groups/bot-group-runtime'
 /** What every agent is told of the person's files where there is no git. */
 export { IN_THEIR_WORDS, WITH_FILES } from './with-files'
+export { BY_ORCA, WITH_OTHERS } from './with-others'
 /** How many tokens the makers' files say were used, by day and by model, and what that would cost at the makers' prices. */
 export { invokeHostUsageAnalytics } from '../../../refs/orca/src/main/usage/host-usage-analytics'
 export { RpcDispatcher } from '../../../refs/orca/src/main/runtime/rpc/dispatcher'

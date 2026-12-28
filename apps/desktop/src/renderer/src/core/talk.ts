@@ -15,7 +15,7 @@ import { isMe } from "./plugins.ts";
 import { keepsSteps } from "./steps.ts";
 import { piecesOf, wordsOf } from "./visuals.ts";
 import { spentIn, tookOf } from "./spent.ts";
-import type { helperStands, Room, Seat, Spent, State } from "./store.ts";
+import type { Helper, helperStands, Room, Seat, Spent, State } from "./store.ts";
 import type { Say } from "./words.ts";
 
 type Row<Kind extends ItemBody["kind"]> = Item & { body: Extract<ItemBody, { kind: Kind }> };
@@ -117,7 +117,8 @@ function lineOf({ itemId, body }: Item, say: Say): string {
     case "automation-run-not-started": return says.notBegun(body.run.automation.name, title(body.error));
     case "tool-added": return says.tool(body.tool.name);
     // All that was done with one of them at once is one thing to say, by what tells the most.
-    case "bot-item-note": return [...new Set(body.entries.map(({ uid }) => uid))].map(uid => {
+    // Whom it was linked to stands there by themselves.
+    case "bot-item-note": return [...new Set(body.entries.flatMap(({ uid, event }) => event === "linked" ? [] : uid))].map(uid => {
       const last = (which: string) => body.entries.findLast(one => one.uid === uid && one.event === which), { title: name } = body.entries.findLast(one => one.uid === uid)!, stood = last("status"), wrote = last("commented"), words = title(wrote?.question?.text ?? wrote?.text ?? stood?.note ?? "");
       return last("made") ? says.took(name) : stood ? says.stands(name, say.work.states[stood.status], words) : wrote ? says.said(body.by === "owner", name, words) : says.changed(name);
     }).join(says.and);
@@ -130,19 +131,26 @@ function lineOf({ itemId, body }: Item, say: Say): string {
   }
 }
 
-/** How each that was sent off stands, by the dispatch. */
-export type Stands = ReadonlyMap<string, ReturnType<typeof helperStands>>;
+/** Each that was sent off, by the dispatch: how it stands, and the project it works in where that is another one. */
+export type Stands = ReadonlyMap<string, Pick<Helper, "maker" | "said" | "endedAt"> & { is: ReturnType<typeof helperStands>; where?: string | undefined }>;
 const handedOn = { "needs-you": "needs-you", running: "working", waiting: "waiting", done: "returned", failed: "failed", stopped: "failed" } as const;
-interface Around { stands?: Stands | undefined; folder: string; files?: string | undefined; people: People; say: Say; isBefore?: true | undefined; sent?: readonly Submission[] | undefined }
+interface Around { rows?: readonly Item[]; stands?: Stands | undefined; folder: string; files?: string | undefined; people: People; say: Say; isBefore?: true | undefined; sent?: readonly Submission[] | undefined }
 
 /** The rows that are more than words and steps: what was asked of the person and how they answered, and what somebody was sent off to do. */
-const othersOf = (from: Participant, { folder, people, say, stands }: Around, session = "") => (item: Item, put: (item: Item, entry: ConversationEntry) => void, close: () => void): boolean => {
+const othersOf = (from: Participant, { folder, people, say, stands, rows = [] }: Around, session = "") => (item: Item, put: (item: Item, entry: ConversationEntry) => void, close: () => void): boolean => {
   const told = (entry: () => ConversationEntry) => { close(); put(item, once(item, [from, say], entry)); return true; };
   const later = is(item, "status") ? readAgentPermissionNextMessageFrame(item.body.providerFrame) : null;
   if (later) return told(() => ({ kind: "step", id: item.itemId, at: item.observedAt, title: say.talk.fromNext(say.cast.permissions[later.mode]?.[0] ?? later.mode), from }));
   const stand = is(item, "agent-start") ? stands?.get(item.body.dispatchId ?? "") : undefined;
-  if (is(item, "agent-start")) { close(); put(item, once(item, [from, say, stand], () => ({ kind: "handoff", id: item.itemId, at: item.observedAt, handoff: { id: item.itemId, from, // Orca names a helper by what it is to do.
-    to: { id: item.itemId, name: say.talk.helper }, title: item.body.worker.name || previewText(item.body.task ?? "", 90), note: item.body.task, state: stand ? handedOn[stand] : "accepted", actions: stand ? ["open"] : [] } }))); return true; }
+  if (is(item, "agent-start")) { close(); put(item, once(item, [from, say, people, stand?.is, stand?.maker, stand?.where, stand?.said, stand?.endedAt], () => { const who = stand?.maker ? people.seat({ name: "", maker: stand.maker }) : { id: item.itemId, name: say.talk.helper }; return { kind: "handoff", id: item.itemId, at: item.observedAt, handoff: { id: item.itemId, from, // Orca names a helper by what it is to do.
+    to: stand?.where ? { ...who, name: `${who.name} · ${stand.where}` } : who, title: item.body.worker.name || previewText(item.body.task ?? "", 90), note: item.body.task, state: stand ? handedOn[stand.is] : "accepted", outcome: stand?.said, at: item.observedAt, endedAt: stand?.endedAt, actions: stand ? ["open"] : [] } }; })); return true; }
+  if (is(item, "status") && item.body.botRequest) {
+    // One companion was asked by another agent, or has it from there on. What they answered comes back as words of theirs.
+    const { toBotId, toBotName: name, subject, purpose, messageId } = item.body.botRequest, asks = purpose === "question", back = asks ? rows.find(row => row.sequence > item.sequence && isTold(row) && row.body.from?.senders?.some(sender => sender.name === name)) : undefined;
+    close();
+    put(item, once(item, [from, say, people, back], () => ({ kind: "handoff", id: item.itemId, at: item.observedAt, handoff: { id: item.itemId, from, to: people.seat({ name, companion: toBotId, maker: "" }), title: subject, asks, state: !messageId ? "failed" : !asks ? "accepted" : back ? "returned" : "working", at: item.observedAt, endedAt: back?.observedAt, actions: ["open"] } })));
+    return true;
+  }
   if (is(item, "approval")) {
     const { options, resolution: { state, selectedOptionId, feedback, resolvedAt, resolvedBy } } = item.body, choice = options.find(({ id }) => id === selectedOptionId), there = answeredElsewhere(resolvedBy);
     // What still waits stands over the box. Nobody answered one that was withdrawn: where the agent was only cut off, it asks again.
@@ -179,8 +187,8 @@ function endOf(turn: Turn, from: Participant, replies: readonly Spent[], { say }
 const shownIn = (rows: readonly Item[]) => rows.filter(item => !item.agentId && !isTold(item));
 
 /** With one agent, whichever maker's it was meanwhile. */
-function aloneIn(rows: readonly Item[], seat: Seat, spent: readonly Spent[], around: Around): ConversationEntry[] {
-  const { people, say, sent = [] } = around, found: ConversationEntry[] = [], turns = new Map<string, Turn>(), switches = rows.filter((item): item is Row<"status"> => is(item, "status") && !!item.body.harnessSwitch);
+function aloneIn(rows: readonly Item[], seat: Seat, spent: readonly Spent[], about: Around): ConversationEntry[] {
+  const around = { ...about, rows }, { people, say, sent = [] } = around, found: ConversationEntry[] = [], turns = new Map<string, Turn>(), switches = rows.filter((item): item is Row<"status"> => is(item, "status") && !!item.body.harnessSwitch);
   // Whoever did it is told by the last change before it. What came before the first was another's.
   const makerAt = ({ sequence }: Item) => switches.findLast(one => one.sequence <= sequence)?.body.harnessSwitch?.toAgent ?? (switches.length ? switches[0]!.body.harnessSwitch!.fromAgent : undefined) ?? seat.maker;
   const whoAt = (item: Item) => { const maker = makerAt(item); return people.seat(maker === seat.maker ? seat : { ...seat, maker, model: undefined }); };

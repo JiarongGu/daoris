@@ -6,14 +6,14 @@ import { Button, Center, Empty, ErrorState, IconButton, Loading, Row, Shortcut, 
 import { CommandPalette, Dialog, floating, HistoryButtons, Menu, TitleBar, useCommands, useWorkspace, Workspace, type Command, type MenuEntryList, type PaletteSource, type WorkspaceView } from "@daoris/ui/navigation";
 import { joinOutputs, OutputsProvider, withReplyOutputs, type OutputItem, type OutputsView } from "@daoris/ui/outputs";
 import { whole, within } from "./core/calls.ts";
-import { DeskContext, filesIn, findFiles, findLines, startWith, titleOf, useDesk, type Desk, type Start, type Stop } from "./core/desk.ts";
+import { DeskContext, filesIn, findFiles, findLines, isAtIt, isAway, startWith, titleOf, useDesk, type Desk, type Start, type Stop } from "./core/desk.ts";
 import { treeOf } from "./core/copies.ts";
 import { keep, kept, useKept } from "./core/kept.ts";
-import { usePeople } from "./core/people.ts";
+import { awayIn, usePeople } from "./core/people.ts";
 import { isAtPages } from "./core/plugins.ts";
-import { madeIn, readResult } from "./core/results.ts";
+import { fromWhom, madeIn, readResult, type Came } from "./core/results.ts";
 import { stopTask, tasksIn } from "./core/tasks.tsx";
-import { askId, bridge, call, helperStands, isPutOff, now, onStatus, searchSaid, showRoom, useStore, type Changed, type Room, type State } from "./core/store.ts";
+import { askId, bridge, call, helperStands, isPutOff, now, onStatus, searchSaid, showRoom, useStore, type Helper, type Room, type State } from "./core/store.ts";
 import { entriesOf, type Stands } from "./core/talk.ts";
 import { useSay } from "./core/words.ts";
 import { Beside } from "./parts/Beside.tsx";
@@ -71,7 +71,7 @@ function Finder({ open, onOpenChange }: { open: boolean; onOpenChange: (open: bo
   const sources = useMemo((): PaletteSource[] => {
     const holds = (query: string, ...texts: (string | undefined)[]) => { const all = texts.join("\n").toLowerCase(); return query.toLowerCase().split(/\s+/).every(word => all.includes(word)); };
     return [
-      { id: "talks", label: say.find.talks, always: true, search: query => rooms.filter(room => room.last && holds(query, titleOf(room), room.first, room.last.text)).sort((a, b) => Number(!!marks[a.id]?.archived) - Number(!!marks[b.id]?.archived) || b.last!.at - a.last!.at).slice(0, 20)
+      { id: "talks", label: say.find.talks, always: true, search: query => rooms.filter(room => room.last && holds(query, titleOf(room), room.first, room.last.text)).sort((a, b) => Number(isAway(a, marks)) - Number(isAway(b, marks)) || b.last!.at - a.last!.at).slice(0, 20)
         .map((room): Command => ({ id: `room/${room.id}`, title: titleOf(room), icon: "chat", description: projects.find(({ id }) => id === room.project)?.name, run: () => go({ to: "room", room: room.id }) })) },
       { id: "said", label: say.find.said, delay: 250, search: async query => query.trim().length < 2 ? [] : (await searchSaid(query.trim())).slice(0, 12).map(({ room, said }): Command => ({ id: `said/${room.id}`, title: said || titleOf(room), icon: "quote", description: titleOf(room), run: () => go({ to: "room", room: room.id }) })) },
       ...files ? [{ id: "files", label: say.find.files(files.name), delay: 200, search: async (query: string) => query.trim().length < 2 ? [] : (await findFiles(files, query.trim())).map(({ relativePath, basename }): Command => ({ id: `file/${relativePath}`, title: basename, icon: "file", description: relativePath, run: () => void bridge.open(whole(relativePath, files.folder)) })) },
@@ -84,24 +84,35 @@ function Finder({ open, onOpenChange }: { open: boolean; onOpenChange: (open: bo
   return <CommandPalette open={open} onOpenChange={onOpenChange} shortcut="" placeholder={say.find.placeholder} sources={sources} />;
 }
 
-const nothing: readonly Changed[] = [];
-/** What has changed since a conversation began, in the folder it is about and in the homes of the companions in it. It is looked at again whenever somebody
- *  is done there. */
-function useChanged(room: Room | undefined, entries: readonly ConversationEntry[]): readonly Changed[] {
-  const project = useStore(state => room?.project ?? (state.home?.workspaces.some(({ folder }) => folder === room?.folder) ? state.home.id : undefined)), since = Number(entries.find(({ at }) => at !== undefined)?.at), done = entries.findLast(({ kind }) => kind === "turn")?.id, id = room?.id, folder = room?.folder ?? "", whose = room?.seats.flatMap(({ companion }) => companion ?? []).join(), workspace = useStore(state => room && treeOf(room, state, state.projects.find(({ id }) => id === project))?.id), [found, find] = useState<{ id: string; changed: readonly Changed[] }>();
+const nothing: readonly Came[] = [];
+/** What has changed since a conversation began, in the folder it is about, in the homes of the companions in it, and wherever somebody was sent off to from there
+ *  while they were at it. It is looked at again whenever somebody is done there. */
+function useChanged(room: Room | undefined, entries: readonly ConversationEntry[]): readonly Came[] {
+  const project = useStore(state => room?.project ?? (state.home?.workspaces.some(({ folder }) => folder === room?.folder) ? state.home.id : undefined)), since = Number(entries.find(({ at }) => at !== undefined)?.at), done = entries.findLast(({ kind }) => kind === "turn")?.id, id = room?.id, folder = room?.folder ?? "", whose = room?.seats.flatMap(({ companion }) => companion ?? []).join(), workspace = useStore(state => room && treeOf(room, state, state.projects.find(({ id }) => id === project))?.id), sent = useSent(room), helpers = useStore(state => state.helpers), there = useMemo(() => { const places = new Set(sent.flatMap(({ workspace }) => workspace?.includes("::") ? [workspace] : [])); return [...sent, ...helpers.filter(one => !sent.includes(one))].filter(({ workspace }) => workspace && places.has(workspace)); }, [sent, helpers]), back = there.map(({ id, came }) => `${id} ${came}`).join(), [found, find] = useState<{ id: string; changed: readonly Came[] }>();
   useEffect(() => {
-    if (id === undefined || !project && !whose || done === undefined || Number.isNaN(since)) return;
+    if (id === undefined || !project && !whose && !sent.length || done === undefined || Number.isNaN(since)) return;
     let gone = false;
     // What a program still writes as it ends is there then too.
-    const late = setTimeout(() => void call("talk.changed", { project, workspace, companions: whose?.split(",").filter(Boolean), since }).then(changed => { if (!gone) find({ id, changed: changed.map(one => ({ ...one, path: within(one.path, folder) })) }); }, () => {}), 300);
+    const late = setTimeout(() => {
+      const own = call("talk.changed", { project, workspace, companions: whose?.split(",").filter(Boolean), since });
+      const theirs = [...Map.groupBy(there, ({ workspace }) => workspace!)].map(async ([workspace, there]): Promise<Came[]> => (await call("talk.changed", { project: workspace.split("::")[0]!, workspace, since: Math.min(...there.filter(one => sent.includes(one)).map(({ startedAt }) => startedAt)) })).flatMap(one => { const by = fromWhom(one, there); return by && sent.includes(by) ? { ...one, by } : []; }));
+      // In one folder both tell of the same file, and the one that says whose it is comes last.
+      void Promise.allSettled([own, ...theirs]).then(all => { if (!gone) find({ id, changed: [...new Map(all.flatMap(one => one.status === "fulfilled" ? one.value : []).map((one: Came) => [`${one.path} ${one.at}`, { ...one, path: within(one.path, folder) }])).values()] }); });
+    }, 300);
     return () => { gone = true; clearTimeout(late); };
-  }, [id, project, workspace, whose, folder, since, done]);
+  }, [id, project, workspace, whose, folder, since, done, back]);
   return found && found.id === id ? found.changed : nothing;
+}
+
+/** Whom somebody in a conversation sent off, the latest first. */
+function useSent(room: Room | undefined): readonly Helper[] {
+  const helpers = useStore(state => state.helpers);
+  return useMemo(() => helpers.filter(({ from }) => room?.seats.some(({ session }) => session === from)), [helpers, room?.seats]);
 }
 
 /** The conversation of the room on screen, and what was made in it. */
 function useTalk(room: Room | undefined) {
-  const say = useSay(), { words } = useConversationSettings(), people = usePeople(), folder = room?.folder ?? "", lines = useStore(state => room?.group && state.lines[room.id]), sessions = useStore(state => state.sessions), turns = useStore(state => state.turns), besides = useStore(state => state.besides), spent = useStore(state => state.spent), sent = useStore(state => state.sent), files = useStore(state => state.files), helpers = useStore(state => state.helpers.map(one => `${one.id} ${helperStands(one, state.statuses)}`).join("\n")), stands = useMemo((): Stands => new Map(helpers.split("\n").map(one => one.split(" ") as [string, never])), [helpers]), before = useRef<ConversationEntry[]>([]);
+  const say = useSay(), { words } = useConversationSettings(), people = usePeople(), folder = room?.folder ?? "", lines = useStore(state => room?.group && state.lines[room.id]), sessions = useStore(state => state.sessions), turns = useStore(state => state.turns), besides = useStore(state => state.besides), spent = useStore(state => state.spent), sent = useStore(state => state.sent), files = useStore(state => state.files), sentOff = useSent(room), projects = useStore(state => state.projects), are = useStore(state => sentOff.map(one => helperStands(one, state.statuses)).join()), stands = useMemo((): Stands => new Map(sentOff.map((one, at) => [one.id, { ...one, is: are.split(",")[at] as ReturnType<typeof helperStands>, where: awayIn(one, projects, room) }])), [sentOff, are, projects, room?.project]), before = useRef<ConversationEntry[]>([]);
   const entries = useMemo(() => {
     const made = room ? entriesOf({ room, lines, sessions, turns, spent, sent, stands, files, people, say }) : [];
     // Something was said in another conversation.
@@ -219,9 +230,9 @@ export function App() {
       const before = stood.get(sessionId), asks = status === "attention";
       stood.set(sessionId, status);
       if (document.hasFocus() || !kept("tells")[asks ? "needs" : "done"] || before === status || !(asks || status === "idle" && before)) return;
-      // What a helper or a night came to is told by whoever sent it off.
+      // What a helper or a night came to is told by whoever sent it off, and they are not done before their helpers are.
       const { rooms, companions } = now(), room = rooms.find(({ seats }) => seats.some(({ session }) => session === sessionId)), whose = room?.seats.find(({ session }) => session === sessionId)?.companion;
-      if (!room || kept("marks")[room.id]?.quiet || companions.some(({ id, isQuiet }) => id === whose && isQuiet)) return;
+      if (!room || !asks && (room.helps || isAtIt(room)) || kept("marks")[room.id]?.quiet || companions.some(({ id, isQuiet }) => id === whose && isQuiet)) return;
       const told = new Notification(asks ? say.waiting.title : titleOf(room) || say.name, { body: (asks ? titleOf(room) : lastAssistantMessage).slice(0, 200), tag: room.id });
       told.onclick = () => { bridge.window.show(); go({ to: "room", room: room.id }); };
     });

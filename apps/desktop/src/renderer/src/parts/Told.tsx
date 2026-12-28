@@ -2,7 +2,7 @@
 import { Button, StatusDot, Text } from "@daoris/ui/foundation";
 import { Menu } from "@daoris/ui/navigation";
 import { lapsedIn } from "../core/accounts.ts";
-import { isUnread, titleOf, useDesk } from "../core/desk.ts";
+import { isAway, isUnread, titleOf, useDesk } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
 import { makerName } from "../core/people.ts";
 import { brokenIn } from "../core/plugins.ts";
@@ -12,7 +12,7 @@ import { useSay } from "../core/words.ts";
 export function Told() {
   const all = useSay(), say = all.nav, { at, go } = useDesk(), makers = useStore(state => state.makers), [marks] = useKept("marks"), waiting = useStore(state => state.waiting), lapsed = lapsedIn(useStore(state => state.accounts));
   const broken = brokenIn(useStore(state => state.plugins));
-  const fresh = useStore(state => state.rooms).filter(room => !marks[room.id]?.archived && isUnread(room, marks) && !(at.to === "room" && at.room === room.id));
+  const fresh = useStore(state => state.rooms).filter(room => !isAway(room, marks) && isUnread(room, marks) && !(at.to === "room" && at.room === room.id));
   const told = [
     ...waiting.length && at.to !== "inbox" ? [{ id: "waiting", tone: "warning" as const, label: say.needs(waiting.length), description: undefined, onSelect: () => go({ to: "inbox" }) }] : [],
     ...lapsed[0] && !(at.to === "settings" && at.section === "accounts") ? [{ id: "lapsed", tone: "warning" as const, label: lapsed[1] ? say.lapsed(lapsed.length) : say.lapsedOne(makerName(makers, lapsed[0].agent)), description: undefined, onSelect: () => go({ to: "settings", section: "accounts", account: lapsed[0]!.accountId }) }] : [],

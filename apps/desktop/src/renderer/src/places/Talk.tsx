@@ -6,15 +6,15 @@ import { ConfirmDialog, useWorkspace } from "@daoris/ui/navigation";
 import { outputOfCall, OutputTasks, useOutputs } from "@daoris/ui/outputs";
 import { ComposerNotice, PromptChip, RecipientPicker, type PromptDraft, type PromptEditorHandle, type QueuedPrompt } from "@daoris/ui/prompt";
 import { goOnFrom, hasUnsent, useUnsent } from "../core/before.ts";
-import { beginAnew, branch, callable, calling, commandsFor, filesFor, filesIn, goOn, isUnread, keptFrom, letAnswer, mark, optionsOf, pickedIn, remove, rename, roomDraft, setDraft, setPlace, speak, tellTalk, titleOf, useDesk, waitsIn } from "../core/desk.ts";
+import { beginAnew, branch, callable, calling, commandsFor, filesFor, filesIn, goOn, isAway, isUnread, keptFrom, letAnswer, mark, optionsOf, pickedIn, remove, rename, roomDraft, setDraft, setPlace, speak, tellTalk, titleOf, useDesk, waitsIn } from "../core/desk.ts";
 import { treeOf } from "../core/copies.ts";
 import { dropFiles, giveFiles } from "../core/files.ts";
 import { keep, kept, useKept } from "../core/kept.ts";
-import { usePeople } from "../core/people.ts";
+import { awayIn, usePeople } from "../core/people.ts";
 import { begunElsewhere, isAtPages, pagesIn } from "../core/plugins.ts";
 import { fillingOf, paceOf, runsOf, type Runs } from "../core/running.ts";
 import { stepsIn } from "../core/steps.ts";
-import { act, bridge, lookAtPages, orca, readCommands, readCompanions, readRun, useStore, type Choice, type Room, type Seat } from "../core/store.ts";
+import { act, bridge, helperStands, lookAtPages, orca, readCommands, readCompanions, readRun, useStore, type Choice, type Helper, type Room, type Seat } from "../core/store.ts";
 import { doing } from "../core/talk.ts";
 import { useSay } from "../core/words.ts";
 import { stop } from "../parts/Beside.tsx";
@@ -33,10 +33,18 @@ function AtWork({ seat, folder, at, onStop }: { seat: Seat; folder: string; at: 
   return <ActivityBar activity={{ id: seat.id, who: people.seat(seat), state: "running", now: at === undefined ? now : say.isAt(at), startedAt: seat.since, plan }} onStop={at === undefined ? undefined : async () => { await onStop(); }} />;
 }
 
+/** Whom somebody here sent off and who are still at it, on one line. Opened it tells who does what and where, and each leads to where they do it. */
+function Out({ room, out }: { room: Room; out: readonly Helper[] }) {
+  const say = useSay().talk, people = usePeople(), { go } = useDesk(), statuses = useStore(state => state.statuses), projects = useStore(state => state.projects);
+  const steps = out.map(one => ({ id: one.session ?? one.id, title: one.title, description: awayIn(one, projects, room), state: helperStands(one, statuses), who: people.seat({ name: "", maker: one.maker }), startedAt: one.startedAt })), [first] = steps;
+  return <ActivityBar activity={{ id: `out/${room.id}`, state: steps.some(({ state }) => state === "needs-you") ? "needs-you" : "running", now: out.length > 1 ? say.outMany(out.length) : [first!.who.name, first!.description, first!.title].filter(Boolean).join(" · "), startedAt: Math.min(...out.map(({ startedAt }) => startedAt)), steps }}
+    onOpenStep={({ id }) => { if (statuses[id]) go({ to: "room", room: id }); }} />;
+}
+
 export function Talk({ room, entries, flow, entry }: { room: Room; entries: ConversationEntry[]; flow: RefObject<ConversationFlowHandle | null>; entry?: string }) {
   /** It can be read, and nobody goes on with it. */
   const isOver = !!room.isBefore || !!room.isGone;
-  const say = useSay(), { words } = useConversationSettings(), people = usePeople(), { go } = useDesk(), { sidebar, inspector } = useWorkspace()!, { items, open, place, made, view: { placement } } = useOutputs(), { id } = room, [marks] = useKept("marks"), { archived, quiet } = marks[id] ?? {};
+  const say = useSay(), { words } = useConversationSettings(), people = usePeople(), { go } = useDesk(), { sidebar, inspector } = useWorkspace()!, { items, open, place, made, view: { placement } } = useOutputs(), { id } = room, [marks] = useKept("marks"), { quiet } = marks[id] ?? {}, archived = isAway(room, marks);
   const waiting = useStore(state => state.waiting), project = useStore(state => state.projects.find(one => one.id === room.project)), isRead = useStore(state => room.group ? !!state.lines[id] : !!state.sessions[id]), everybody = useStore(state => state.settings?.permissions), companions = useStore(state => state.companions);
   const [drafts] = useKept("drafts"), draftId = roomDraft(id), draft = drafts[draftId], editor = useRef<PromptEditorHandle>(null), finding = useConversationFind(flow);
   const [places] = useState(() => new Map<string, ReadingPlace>(Object.entries(kept("places")))), folds = useReadingPlace(flow, id, { ready: isRead, skip: !!entry, places, onRest: (at, id) => setPlace(id, at) });
@@ -147,6 +155,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
       dock={<>
         <OutputTasks />
         {!first && working.map(seat => !seat.waits && <AtWork key={seat.id} seat={seat} folder={room.folder || seat.folder} at={isAt(seat)} onStop={() => stop(room, seat)} />)}
+        {!first && !!room.out?.length && <Out room={room} out={room.out} />}
         {!first && alone && next?.maker && <Next room={id} seat={alone} maker={next.maker} />}
         {isOver ? <Callout icon="archive" title={room.isGone ? say.copies.gone : say.before.readOnly} actions={<Button size="sm" variant="outline" onClick={() => { goOnFrom(room, unsent); go({ to: "start" }); }}>{say.before.goOn}</Button>}>{hasUnsent(room, unsent) ? say.before.withWords : undefined}</Callout> : <Box key={id} draftId={draftId} editorRef={editor} placeholder={elsewhere !== undefined ? say.elsewhere.onlyHere : say.talk.placeholder} run={runs} still={still} now={alone?.maker} choice={next ?? alone} who={alone?.name} filling={filling}
           onRun={choice => { void runOn(choice).catch(failed); }}
@@ -169,7 +178,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
           // Orca goes back in a conversation with one of them. In a room each has their own, and what was written on a phone stays there as well.
           from.kind === "person" && !via && !!alone && !isOver && { id: "back", label: say.back.menu, icon: "undo", disabled: working.length > 0, onSelect: () => goBack({ item, text, files: attachments?.map(({ id }) => id) ?? [] }) },
         ]}
-        onHandoff={handoff => { const row = rowsHere.find(({ itemId }) => itemId === handoff)?.body, helper = row?.kind === "agent-start" && helpers.find(({ id }) => id === row.dispatchId); if (helper && helper.session) go({ to: "room", room: helper.session }); }}
+        onHandoff={handoff => { const row = rowsHere.find(({ itemId }) => itemId === handoff)?.body, there = row?.kind === "agent-start" ? helpers.find(({ id }) => id === row.dispatchId)?.session : row?.kind === "status" ? companions.find(({ id }) => id === row.botRequest?.toBotId)?.chat : undefined; if (there) go({ to: "room", room: there }); }}
         empty={<ConversationEmpty title={say.talk.empty} />}>
         {finding.open && <ConversationFind {...finding.bar} entries={entries} />}
         {!sidebar.over && <ConversationOutline flow={flow} entries={entries} />}

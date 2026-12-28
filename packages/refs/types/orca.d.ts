@@ -17,7 +17,7 @@ export type Location = {
   workspaceKind: 'git-worktree' | 'folder'
 }
 /** A picture is named by its path on this computer. Words from a phone say who wrote them there. */
-export type SendBody = { kind: 'message'; role: 'user'; blocks: readonly { type: string; text?: string; path?: string }[]; origin?: string; asker?: PhoneAsker }
+export type SendBody = { kind: 'message'; role: 'user'; blocks: readonly { type: string; text?: string; path?: string }[]; origin?: string; asker?: PhoneAsker; /** Another agent's words. */ from?: object }
 
 /** `intent` is missing from what neither allows nor refuses the one thing asked, such as stopping the turn. */
 export type PromptOption = {
@@ -133,7 +133,7 @@ export type ItemBody =
   | { kind: 'diff'; path: string; patch: Payload }
   | { kind: 'status'; text: string; failure?: { kind: string }; providerFrame?: { provider: string; kind: string; payload: Payload }; /** The words are Orca's own of a change to another maker or model. */ harnessSwitch?: { fromAgent?: string; toAgent?: string }
       /** What the words are about, where they are Orca's own of a bot. */
-      presentation?: string; botRequest?: { toBotName: string; subject: string }
+      presentation?: string; /** One bot asked another, or handed something on to them. Without `messageId` it was not sent. */ botRequest?: { toBotId: string; toBotName: string; subject: string; purpose: 'question' | 'handoff'; messageId?: string }
       /** Somebody new that a bot proposes. The second is there in place of the first where it says whose agent that is to be. */
       botCreateOffer?: Offer; botCreateOfferWithAgent?: Offer
       /** What came of a time that was kept, in the conversation a bot and the person always have. `sessionId` is where it was done. */
@@ -459,6 +459,8 @@ export declare function isTheirRun(runtime: OrcaRuntime, sessionId: string): boo
 export declare function botGroupRoomOfSession(runtime: OrcaRuntime, sessionId: string): { group: { id: string } } | null
 export declare const WITH_FILES: string
 export declare const IN_THEIR_WORDS: string
+export declare const WITH_OTHERS: string
+export declare const BY_ORCA: string
 
 /** Something a bot has under way. While it needs the person `text` is all it asks, with each decision and its answers in words. */
 export type BotItem = {

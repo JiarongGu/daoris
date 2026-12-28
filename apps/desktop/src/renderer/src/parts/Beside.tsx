@@ -9,10 +9,10 @@ import { MenuButton, useWorkspace } from "@daoris/ui/navigation";
 import { OutputDesk, useOutputs } from "@daoris/ui/outputs";
 import { seat, speak, stopHelper, useDesk } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
-import { usePeople } from "../core/people.ts";
+import { awayIn, makerName, usePeople } from "../core/people.ts";
 import { stepsIn } from "../core/steps.ts";
 import { hasPages, isAtPages, pagesIn } from "../core/plugins.ts";
-import { act, bridge, helperStands, lookAtPages, orca, put, roomIn, useStore, type Room, type Seat, type Side } from "../core/store.ts";
+import { act, bridge, helperStands, isOut, lookAtPages, orca, put, roomIn, useStore, type Room, type Seat, type Side } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
 import { branchName, placeOf, treeOf } from "../core/copies.ts";
 import { Changes, useWays } from "./Changes.tsx";
@@ -40,11 +40,12 @@ function Overview({ room }: { room: Room }) {
   /** Who is there, by companion, once this is done. */
   const have = async (ids: readonly string[]) => { if ((await seat(room.group!.id, ids)).isNobodys) toast.show({ title: say.nobodys }); }, there = room.seats.flatMap(({ companion }) => companion ?? []);
   const leaves = (companion: string) => { have(there.filter(id => id !== companion)).catch((why: Error) => toast.show({ title: why.message, tone: "danger" })); };
-  // Whoever was sent off from here, by what the conversation says of it. Where they stand is told by the conversation they work in.
-  const helpers = useStore(state => state.helpers), rooms = useStore(state => state.rooms), from = new Set(room.seats.flatMap(({ session }) => (sessions[session] ?? []).flatMap(({ body }) => body.kind === "agent-start" ? body.dispatchId ?? [] : []))), sent = helpers.filter(({ id }) => from.has(id)).toReversed();
+  // Whoever was sent off from here, each once by what they were sent for first, and how it stands with what they were given last. The first comes first.
+  const helpers = useStore(state => state.helpers), rooms = useStore(state => state.rooms), makers = useStore(state => state.makers), projects = useStore(state => state.projects);
+  const sent = useMemo(() => [...Map.groupBy(helpers.filter(({ from }) => room.seats.some(({ session }) => session === from)), ({ session, id }) => session ?? id).values()].map(all => ({ ...all[0]!, title: all.at(-1)!.title, startedAt: all.at(-1)!.startedAt })).sort((one, other) => one.startedAt - other.startedAt), [helpers, room.seats]);
 
   // What a helper is at work on stands with the helpers.
-  const under = useItemsOf(room).filter(({ title, status }) => status === "needs_you" || !sent.some(one => one.title === title && one.endedAt === undefined)), [item, look] = useState<string>(), tools = useToolsIn(room), words = useSay();
+  const under = useItemsOf(room).filter(({ title, status }) => status === "needs_you" || !sent.some(one => one.title === title && isOut(one, statuses))), [item, look] = useState<string>(), tools = useToolsIn(room), words = useSay();
   const tasks = items.filter(({ background }) => background).toReversed(), seatOf = (id: string) => room.seats.find(seat => seat.id === id);
   return <ContextRail label={say.title} closed={closed} onClosedChange={fold}>
     {plans.map(({ id, plan }) => <RailSection key={id} id={`plan/${id}`} title={plans.length > 1 ? `${say.steps} · ${who.get(id)!.name}` : say.steps} count={`${plan.filter(({ state }) => state === "done").length}/${plan.length}`}><PlanList className="beside-plan" plan={plan} size="sm" /></RailSection>)}
@@ -55,8 +56,8 @@ function Overview({ room }: { room: Room }) {
       {tasks.map(({ id, title, now, state, startedAt, endedAt }) => <RailRow key={id} mark={<ConversationStateMark state={state === "gone" ? "failed" : state} />} label={title} detail={state === "running" ? now : undefined} figure={startedAt !== undefined && <Duration since={startedAt} until={endedAt} />} onOpen={() => open(id)} />)}
     </RailRows></RailSection>}
     {sent.length > 0 && <RailSection id="sent" title={say.sent} count={sent.length} needed={sent.some(({ session }) => session && statuses[session]?.status === "attention")}><RailRows most={4}>
-      {sent.map(one => { const state = helperStands(one, statuses), room = one.session && rooms.find(({ id }) => id === one.session); return <RailRow key={one.id} mark={<ConversationStateMark state={state} />} label={one.title} detail={say.helping[state]} tone={state === "needs-you" ? "warning" : "neutral"} figure={<Duration since={one.startedAt} until={one.endedAt} />} onOpen={room ? () => go({ to: "room", room: room.id }) : undefined}
-        actions={one.endedAt === undefined && <IconButton size="xs" icon="stop" label={say.stop} onClick={() => { stopHelper(one.id, words).catch((why: Error) => toast.show({ title: why.message, tone: "danger" })); }} />} />; })}
+      {sent.map(one => { const state = helperStands(one, statuses), its = one.session && rooms.find(({ id }) => id === one.session); return <RailRow key={one.id} mark={<ConversationStateMark state={state} />} label={one.title} detail={[makerName(makers, one.maker), awayIn(one, projects, room), say.helping[state]].filter(Boolean).join(" · ")} hint={one.said} tone={state === "needs-you" ? "warning" : "neutral"} figure={<Duration since={one.startedAt} until={one.endedAt} />} onOpen={its ? () => go({ to: "room", room: its.id }) : undefined}
+        actions={isOut(one, statuses) && <IconButton size="xs" icon="stop" label={say.stop} action={() => stopHelper(one.id, words).catch((why: Error) => { toast.show({ title: why.message, tone: "danger" }); })} />} />; })}
     </RailRows></RailSection>}
     {made.length > 0 && <RailSection id="made" title={say.made} count={made.length}><RailRows most={4}>
       {made.toReversed().map(({ item }) => <RailRow key={item.id} icon="file" label={item.title} detail={item.place === item.title ? undefined : item.place} hint={item.place} onOpen={() => open(item.id)} />)}

@@ -1,6 +1,6 @@
 // The makers and their agents: which there are, what each is started with, what goes ahead of the words to it, and which models it offers.
 import {
-  agentChatPermissionModes, agentSessionInstallCommand, agentSessionInstructionsContext, agentSessionSetupFor, agentSessionSignInCommand, agentSessionSignInEnv, buildLaunchProxyEnv, inTalk, isSaidHere, isThePersons, modelName, setHostNeeds, STRUCTURED_AGENT_RUNTIME_METADATA, structuredAgentRuntimeMetadata, tuiAgentDisplayName, whoElse, wordsByPhone, IN_THEIR_WORDS, WITH_FILES,
+  agentChatPermissionModes, agentSessionInstallCommand, agentSessionInstructionsContext, agentSessionSetupFor, agentSessionSignInCommand, agentSessionSignInEnv, buildLaunchProxyEnv, inTalk, isSaidHere, isThePersons, modelName, setHostNeeds, STRUCTURED_AGENT_RUNTIME_METADATA, structuredAgentRuntimeMetadata, tuiAgentDisplayName, whoElse, wordsByPhone, BY_ORCA, IN_THEIR_WORDS, WITH_FILES, WITH_OTHERS,
   type HostNeeds, type Model, type SendBody
 } from '@daoris/refs/orca'
 import { createHash } from 'node:crypto'
@@ -54,8 +54,8 @@ export function prepareAgents({ orca, projects, tools, hasGit, programs, started
       const context = contextOf(sessionId)
       const plan = await theirs.turnContext[which](sessionId, message, held, ...about), { provider, options, location, createdAt } = recordOf()
       begins(sessionId, provider, options?.effort ?? null)
-      // Where there is no git, nobody but the person writes over a file.
-      const goes = plan || held !== null || companionIn(orca(), sessionId) ? plan : told(...(hasGit(location.workspaceId) ? [] : [WITH_FILES]), IN_THEIR_WORDS)
+      // Where there is no git, nobody but the person writes over a file. Whoever was sent off by another agent does the work themselves.
+      const goes = plan || held !== null || companionIn(orca(), sessionId) ? plan : told(...(message.from ? [] : [BY_ORCA, WITH_OTHERS]), ...(hasGit(location.workspaceId) ? [] : [WITH_FILES]), IN_THEIR_WORDS)
       const more = await projects.tells(sessionId, wordsOf(message), { context, began: new Date(createdAt) }).catch((error) => console.error('an agent was told nothing of its project', error))
       if (!more) return goes
       return {

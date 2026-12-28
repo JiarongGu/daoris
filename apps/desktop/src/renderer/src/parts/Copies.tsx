@@ -25,8 +25,8 @@ function Remove({ project, tree, busy, onClose }: { project: Project; tree: Tree
 
 function Copy({ project, tree }: { project: Project; tree: Tree }) {
   const all = useSay(), say = all.copies, { go } = useDesk(), { stands, error } = useStands(project, tree), ways = useWays(tree.folder), [looking, look] = useState(false), [removing, ask] = useState(false);
-  const statuses = useStore(state => state.statuses), rooms = useStore(state => state.rooms), companions = useStore(state => state.companions), [room, ...others] = rooms.filter(({ seats }) => seats.some(({ session }) => statuses[session]?.workspaceId === tree.id)).toSorted((one, other) => (other.last?.at ?? 0) - (one.last?.at ?? 0));
-  const isBusy = [room, ...others].some(one => one?.seats.some(({ since }) => since !== undefined)), who = room && (companions.find(({ id }) => id === room.helps)?.name ?? room.seats[0]?.name);
+  const statuses = useStore(state => state.statuses), rooms = useStore(state => state.rooms), [room, ...others] = rooms.filter(({ seats }) => seats.some(({ session }) => statuses[session]?.workspaceId === tree.id)).toSorted((one, other) => (other.last?.at ?? 0) - (one.last?.at ?? 0));
+  const isBusy = [room, ...others].some(one => one?.seats.some(({ since }) => since !== undefined)), who = room && (room.helps?.name || room.seats[0]?.name);
   return <>
     <SettingsRow title={branchName(tree.branch)} description={<>{error ?? (stands ? standing(stands, tree, all.changes) : all.changes.reading)}{who && ` · ${isBusy ? say.busy(who) : say.was(who)}`}{tree.at !== undefined && <> · <Timestamp at={tree.at} /></>}</>}
       control={<Row gap={1}><Button size="sm" variant="outline" onClick={() => look(true)}>{say.look}</Button><MenuButton label={all.changes.ways} entries={[...room ? [{ id: "talk", label: all.work.talk, icon: "chat" as const, onSelect: () => go({ to: "room", room: room.id }) }] : [], ...ways, { type: "separator" }, { id: "remove", label: say.remove, icon: "trash", danger: true, onSelect: () => ask(true) }]} /></Row>} />

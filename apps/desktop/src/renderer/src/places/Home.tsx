@@ -5,11 +5,11 @@ import { ConversationStateMark, ParticipantMark, ParticipantStack } from "@daori
 import { Button, Heading, IconButton, Section, Text, Timestamp } from "@daoris/ui/foundation";
 import { List } from "@daoris/ui/navigation";
 import { PlacePicker, PromptChip, RecipientPicker, type PromptEditorHandle } from "@daoris/ui/prompt";
-import { addToDraft, baseName, begin, callable, filesFor, filesIn, isUnread, itemOf, mark, pickedIn, roomDraft, setDraft, startWith, useDesk, usualMaker, waitsIn } from "../core/desk.ts";
+import { addToDraft, baseName, begin, callable, filesFor, filesIn, isAtIt, isAway, isUnread, itemOf, mark, pickedIn, roomDraft, setDraft, startWith, useDesk, usualMaker, waitsIn } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
 import { makerName, usePeople } from "../core/people.ts";
 import { runsOf } from "../core/running.ts";
-import { homeOf, orca, readHelpers, useStore, type Idea, type Room } from "../core/store.ts";
+import { homeOf, orca, readIdeas, useStore, type Idea, type Room } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
 import { BeforeNotice } from "../parts/Before.tsx";
 import { Box } from "../parts/Box.tsx";
@@ -38,7 +38,7 @@ function Rooms({ title, rooms: every, fresh = false }: { title: string; rooms: r
 function Ideas() {
   const say = useSay().start, { go } = useDesk(), people = usePeople(), ideas = useStore(state => state.ideas), companions = useStore(state => state.companions);
   if (!ideas.length) return null;
-  const answer = async ({ companion, id }: Idea, how: "start" | "dismiss") => { await orca(`bots.suggestions.${how}`, { botId: companion, suggestionId: id }); await readHelpers(); };
+  const answer = async ({ companion, id }: Idea, how: "start" | "dismiss") => { await orca(`bots.suggestions.${how}`, { botId: companion, suggestionId: id }); await readIdeas(); };
   const take = async (idea: Idea) => { const room = await homeOf(idea.companion); addToDraft(roomDraft(room), [idea.ask]); go({ to: "room", room }); await answer(idea, "start"); };
   return <Section title={say.ideas} description={say.ideasNote}>
     <List label={say.ideas} activateOnPress items={ideas.map(one => { const who = companions.find(({ id }) => id === one.companion); return { id: `${one.companion}/${one.id}`, label: one.title, description: one.why, start: who && <ParticipantMark who={people.companion(who)} size="sm" />, data: one }; })}
@@ -59,8 +59,8 @@ function Greeting({ alone }: { alone: boolean }) {
 export function Home({ fresh }: { fresh: boolean }) {
   const say = useSay(), people = usePeople(), { start, go, openFolder } = useDesk(), { place = {} } = start, projects = useStore(state => state.projects), companions = useStore(state => state.companions), everybody = useStore(state => state.settings!.permissions), [marks] = useKept("marks"), rooms = useStore(state => state.rooms), waiting = useStore(state => state.waiting), hasIdeas = useStore(state => state.ideas.length > 0);
   const [drafts] = useKept("drafts"), draft = drafts.start ?? blank, editor = useRef<PromptEditorHandle>(null), [browsing, browse] = useState(false), [example, another] = useState(0);
-  const { offers, ready, needs } = useSignIn(), shown = useMemo(() => rooms.filter(({ id, last }) => !marks[id]?.archived && last).sort((a, b) => b.last!.at - a.last!.at), [rooms, marks]);
-  const active = shown.filter(room => room.seats.some(({ since }) => since !== undefined) && !waitsIn(room, waiting).length), back = shown.filter(room => !active.includes(room) && !waitsIn(room, waiting).length);
+  const { offers, ready, needs } = useSignIn(), shown = useMemo(() => rooms.filter(room => !room.helps && !isAway(room, marks) && room.last).sort((a, b) => b.last!.at - a.last!.at), [rooms, marks]);
+  const active = shown.filter(room => isAtIt(room) && !waitsIn(room, waiting).length), back = shown.filter(room => !active.includes(room) && !waitsIn(room, waiting).length);
   const alone = fresh || !shown.length && !waiting.length && !hasIdeas, focus = () => editor.current?.focus("end");
   // Signed in just now, one can go on to say what it is about.
   useEffect(() => { if (ready) editor.current?.focus("end"); }, [ready]);

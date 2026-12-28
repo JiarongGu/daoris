@@ -2,7 +2,7 @@
 import { useMemo } from "react";
 import type { Participant } from "@daoris/ui/conversation";
 import { modelName } from "@daoris/refs/orca-tools";
-import { useStore, type Companion, type Maker, type PluginHere, type Seat, type State } from "./store.ts";
+import { useStore, type Companion, type Helper, type Maker, type PluginHere, type Project, type Room, type Seat, type State } from "./store.ts";
 import { useSay } from "./words.ts";
 
 /** The makers whose agents can be put to work now: their program is on this computer, and where Daoris keeps their accounts there is one that is signed in. */
@@ -10,6 +10,9 @@ export const readyMakers = ({ makers, accounts, installed }: Pick<State, "makers
 export const makerName = (makers: readonly Maker[], agent: string) => makers.find(maker => maker.agent === agent)?.name ?? agent;
 /** Whose agent does somebody's work, and on which model. */
 export const agentOf = ({ maker, model }: Participant) => [maker, model].filter(Boolean).join(" · ");
+
+/** The project that a helper works in, where that is not the one of the conversation they were sent off from. */
+export const awayIn = ({ workspace }: Pick<Helper, "workspace">, projects: readonly Project[], room: Pick<Room, "project"> | undefined) => projects.find(({ id }) => id !== room?.project && workspace?.startsWith(`${id}::`))?.name;
 
 export interface People {
   me: Participant;
