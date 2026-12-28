@@ -1,10 +1,9 @@
 // What somebody remembers and what was dreamt of it, looked through as one, as lyntai's forerunner has it (samples/Lyntai.Dreaming/README.md): its journal is handed what is to be looked through and builds one graph
-// of that and of what was dreamt, in which they stand in one order. A wander brings what was dreamt ahead of the words it is of, and a lookup brings those words themselves. A night is handed only what was said: once
-// something that a night went by is put otherwise, lyntai has that night and all after it hold no more, and what is noted is put otherwise all the time. Here all that holds is handed over, for no night to go by.
-// What is found is told as it stands in the memory, by the number it has there.
+// of that and of what was dreamt, in which they stand in one order. A wander brings what was dreamt ahead of the words it is of, and a lookup brings those words themselves. What is found is told as it stands in the
+// memory, by the number it has there.
 import { emptyRecall, refKey, sqliteStores, type Cancel, type Detail, type GraphNode, type GraphStore, type MemoryEngine, type MemoryItem, type MemoryRecall } from 'lyntai'
-import { displayText, dreamJournal, keyOf, type DreamChange, type DreamGraph, type DreamMessage } from 'lyntai/dreaming'
-import { BRIEF, briefOf, holdsAt, SAID, whenOf, type Entry } from './entries.ts'
+import { displayText, keyOf, type DreamChange, type DreamGraph, type DreamMessage, type DreamSnapshot } from 'lyntai/dreaming'
+import { BRIEF, briefOf, whenOf, type Entry } from './entries.ts'
 import { SELF, type Its } from './places.ts'
 
 /** What was dreamt is no entry. It goes by this name and the key that lyntai has for its words. */
@@ -33,21 +32,19 @@ function unhurried(store: GraphStore): GraphStore {
   return { ...store, async upsert(write, cancel) { if (++nth % 10 === 0) await new Promise((next) => setImmediate(next)); return store.upsert(write, cancel) } }
 }
 
-type Dreams = { book: number; /** All that was dreamt and stands. */ made: readonly DreamChange[]; /** What one of them says now, or nothing where it does not stand any more or the person has taken it back. */ says(key: string): Promise<string | undefined> }
+type Dreams = { /** All that was dreamt and stands. */ made: readonly DreamChange[]; /** What holds and was not handed to the journal. */ beside: readonly Entry[]; /** The number of the last entry there was then. */ last: number; /** Has it all be made anew. */ again(): void; /** What one of them says now, or nothing where it does not stand any more or the person has taken it back. */ says(key: string): Promise<string | undefined> }
 /** Settles once all of it is in the graph. What is new is put into it from then on. It is made anew once something else was dreamt, or words are gone. */
-export async function together(its: Its, entries: readonly Entry[], { book, made, says }: Dreams, now: () => Date, cancel: Cancel): Promise<MemoryEngine> {
-  const { engine, search, graph: store, curated, task: taskKey } = its, texts = new Map(made.map((one) => [keyOf(one), displayText(one)]))
-  /** What was dreamt and is noted in the very same words by now is told as that. Handed over as well, lyntai would have it stand for what was dreamt, and that night hold no more. */
-  const keys = new Map(made.flatMap((one) => [[one.text, keyOf(one)], [displayText(one), keyOf(one)]])), noted = new Map<string, [id: number]>()
-  const isNoted = (one: Pick<GraphNode, 'id' | 'headline' | 'content'>): boolean => { const key = keys.get(textOf(one)); if (key !== undefined) noted.set(key, [one.id]); return key !== undefined }
-  let last = entries.reduce((last, { id }) => Math.max(last, id), 0)
-  const read = (all: readonly DreamMessage[]) => dreamJournal({ notes: curated, now, conversations: () => all }).read(book, cancel)
-  const graph = await (await read(entries.filter((one) => holdsAt(one, now()) && !isNoted(one)).map((one) => messageOf(its, one)))).build('both', unhurried(sqliteStores(':memory:', { now }).graph), cancel)
+export async function together(its: Its, snapshot: DreamSnapshot, { made, beside, last, again, says }: Dreams, now: () => Date, cancel: Cancel): Promise<MemoryEngine> {
+  const { engine, search, graph: store, task: taskKey } = its, { scope } = snapshot.selection, texts = new Map(made.map((one) => [keyOf(one), displayText(one)])), dreamt = new Set(made.map(({ text }) => text))
+  const graph = await snapshot.build('both', unhurried(sqliteStores(':memory:', { now }).graph), cancel), put = async (one: Pick<GraphNode, 'id' | 'headline' | 'content'>) => void (await graph.index.remember({ taskKey, scope, content: textOf(one), metadata: { sources: JSON.stringify([`event/${one.id}`]) } }))
+  for (const one of beside) await put(one)
   async function follow(): Promise<DreamGraph> {
     const come: GraphNode[] = []
     for (let one = store.preceding(engine.name, taskKey, { beforeId: Number.MAX_SAFE_INTEGER }); one && one.id > last; one = store.preceding(engine.name, taskKey, { beforeId: one.id })) come.unshift(one)
     last = come.at(-1)?.id ?? last
-    for (const one of come) if (!isNoted(one)) await graph.index.remember({ taskKey, scope: SAID, content: textOf(one), metadata: { sources: JSON.stringify([`event/${one.id}`]) } })
+    for (const one of come) await put(one)
+    // Lyntai lets what was dreamt make way for the same words of somebody, once it reads its journal.
+    if (come.some((one) => dreamt.has(textOf(one)))) again()
     return graph
   }
   /** One after the other, so that nobody looks before what came is in it. */
@@ -58,7 +55,7 @@ export async function together(its: Its, entries: readonly Entry[], { book, made
   async function tell({ metadata = {}, score, span, reach, ...item }: MemoryItem, detail: Detail = 'headline'): Promise<MemoryItem | undefined> {
     const { 'dream.key': key, sources = '[]' } = metadata, found = { ...(score !== undefined && { score }), ...(span && { span }), ...(reach && { reach }) }
     // The same words can have been said more than once.
-    for (const id of key === undefined ? (JSON.parse(sources) as string[]).map((key) => numberOf({ key })).toReversed() : (noted.get(key) ?? [])) {
+    for (const id of key === undefined ? (JSON.parse(sources) as string[]).map((key) => numberOf({ key })).toReversed() : []) {
       const { items: [held] } = await engine.viewOf(taskKey).expand({ engine: engine.name, id: String(id) }, { hops: 0 }), { content = '', ...brief } = held?.item ?? {}
       if (held?.standing === 'current') return { ...held.item, ...brief, ...found, content: detail === 'full' || held.item.grade === 'authoritative' || /* The project that something was gone through in is in its headline alone. */ (detail === 'matching' && content.length <= BRIEF && held.item.metadata?.kind !== 'lived') ? content : undefined } as MemoryItem
     }
@@ -82,7 +79,7 @@ export async function together(its: Its, entries: readonly Entry[], { book, made
     async expand(expansion, cancel) {
       const { reference, lens, detail } = expansion, isDreamt = reference.engine === DREAMT, opened = isDreamt ? emptyRecall() : await search.expand(expansion, cancel), [first] = opened.items
       const text = isDreamt ? texts.get(reference.id) : lens === 'wander' && first ? textOf({ headline: first.headline, content: first.content ?? '' }) : undefined
-      const all = text === undefined ? undefined : await whole(), held = text === undefined ? undefined : await all!.index.find(taskKey, SAID, text)
+      const all = text === undefined ? undefined : await whole(), held = text === undefined ? undefined : await all!.index.find(taskKey, scope, text)
       if (!held) return opened
       const { items: [itself, ...cited], additions, original: { ran } } = await all!.expand({ ...expansion, reference: held.reference }, cancel)
       const beside = (await tellAll([...(isDreamt ? cited : []), ...additions], detail)).map((one): MemoryItem => (one.reach ? { ...one, reach: { ...one.reach, origin: reference, from: reference } } : one))

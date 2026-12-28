@@ -199,7 +199,8 @@ describe('a companion', { concurrency: AT_ONCE }, () => {
     await eventually('the night to be over', host, async () => (await stands()).length > before.length, 30)
     const asked = lines(at('acts.jsonl')).filter((one) => /^(Refine memory|Independently)/.test(one.heard))
     assert.deepEqual(asked.map(({ agent, tools }) => [agent, tools]), [['codex', []], ['claude', []]])
-    assert.match(asked[0].heard, /"kind":"the person","text":"We moved to Basel\."/)
+    assert.match(asked[0].heard, /"kind":"the person","date":"[-\d]+","text":"We moved to Basel\."/)
+    assert.match(asked[0].heard, /"text":"Likes short answers"/, 'what is noted is gone over as well')
     assert.deepEqual([await stands(), readFileSync(page, 'utf8')], [[...before, ['dream', 'Letters go to the new address in Basel', false]], was])
     const { nights: [last] } = await host.call('companion.nights', { companion: bot.id })
     assert.deepEqual([last.by, last.isLast, last.made.length, last.links.map(({ between }: any) => between)], ['Codex', true, 1, [['We moved to Basel.', 'Letters are for you to write.']]])
@@ -402,6 +403,8 @@ describe('a companion', { concurrency: AT_ONCE }, () => {
     await host.say(lotus, 'Lotus is the password.')
     await answered(host, lotus, 'Lotus is the password.')
     await isDone(host, lotus)
+    const runs = async (command: string) => { await host.say(lotus, `RUN[${command}]`); await until(command, () => lines(at('acts.jsonl')).find((one) => one.command === command)); await isDone(host, lotus) }
+    await runs('orca bot item add --title "The Lotus order"')
     await write('Juniper is the only supplier')
     await eventually('it to go again', host, async () => !page().includes('Juniper'))
     await host.say(sessionId, 'Invoices go to Cedar Street.')
@@ -411,6 +414,8 @@ describe('a companion', { concurrency: AT_ONCE }, () => {
     assert.equal(page(), was)
     assert.deepEqual((await texts()).toSorted(), ['Likes tea', 'Quotes begin with the total', 'Worked on the project ledger'])
     for (const talk of [sessionId, lotus]) { await host.say(talk, 'Go on then.'); await answered(host, talk, 'claude heard: Go on then.'); await isDone(host, talk) }
+    // She does not say its name now, when what she says is kept again.
+    await runs('orca bot item done 1 --note "It came" > done.txt')
     const home = await open(host, bot.id)
     assert.match(await finds(host, at, home, 'USE[memory_lookup {"query":"go on then"}]'), /Go on then/)
     assert.doesNotMatch(await finds(host, at, home, 'USE[memory_lookup {"query":"invoices cedar juniper supplier"}]'), /Cedar Street|Juniper is/)

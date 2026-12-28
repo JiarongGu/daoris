@@ -2,7 +2,7 @@
 // Here is only that a companion has one journal, that somebody outside of here asks the model, and what the person says of one thing that was dreamt. How that comes to a companion is in ./together.ts.
 import { displayText, dreamJournal, keyOf, outputsOf, type DreamAsk, type DreamChange, type DreamMessage } from 'lyntai/dreaming'
 import type { MemoryEngine } from 'lyntai'
-import { all, dayOf, isOf, SAID, type Entry } from './entries.ts'
+import { all, dayOf, holdsAt, isOf, SAID, type Entry } from './entries.ts'
 import type { Dreamt, Remembered } from './index.ts'
 import { NIGHT, notesOf, type Its } from './places.ts'
 import { messageOf, numberOf, together } from './together.ts'
@@ -19,38 +19,56 @@ export type Night = {
 /** One the person took back by itself, and that was no guess. Of a guess the journal notes that it was wrong. Of anything else it lets go only with the whole night. */
 type Over = Record<string, { at: number; why: string }>
 const OVER = 'dreams/over'
+/** Something that was dreamt as it stands in lyntai's journal. */
+type Written = { Evidence: { Key: string }[] }
 const isMade = ({ kind, feedback, callIndex }: DreamChange) => kind !== 'link' && feedback === undefined && callIndex !== undefined
 
-/** What is dreamt over: all that was said, each with whose it is. */
-const wordsOf = (its: Its, entries: readonly Entry[] = all(its)): DreamMessage[] => entries.filter((one) => isOf(one) === undefined).map((one) => messageOf(its, one))
+/** Each has a journal of their own, also where two have the same name in one file, under another of lyntai's engines. */
+const placeOf = ({ engine: { name } }: Its): string => (name === 'memory' ? SAID : `${SAID}/${name}`)
 
 export function openDreams(now: () => Date) {
-  const bookOf = ({ curated, task: taskKey }: Its) => curated.list({ kind: 'dream.journal', taskKey, scope: SAID })[0]?.id
-  /** What holds of it now. Where words are gone that a night was made of, lyntai has that night hold no more, and those that were built on it, so they are taken back. */
+  /** What is dreamt over: all that was said, and what is kept or was gone through as long as it holds, each with whose it is. That they were at work somewhere, and no more, is nothing to dream of. */
+  const [isOfNights, isBare] = [false, true].map((isBare) => (one: Entry) => holdsAt(one, now()) && !!one.metadata.worked === isBare) as [(one: Entry) => boolean, (one: Entry) => boolean]
+  const wordsOf = (its: Its, entries: readonly Entry[] = all(its)): DreamMessage[] => entries.filter(isOfNights).map((one) => messageOf(its, one))
+  const rowOf = (its: Its) => its.curated.list({ kind: 'dream.journal', taskKey: its.task, scope: placeOf(its) })[0], bookOf = (its: Its) => rowOf(its)?.id
+  /** Lyntai has something that was dreamt stand as long as any of what it was made of is as it was. */
+  const journalOf = (its: Its, words: readonly DreamMessage[], ask?: DreamAsk) => dreamJournal({ notes: its.curated, conversations: () => words, now, selectiveInvalidation: true, ...(ask && { ask }) })
+  /** What holds of it now. Nothing is changed by that. */
   async function read(its: Its) {
     const book = bookOf(its)
     if (book === undefined) return undefined
-    const entries = all(its), words = wordsOf(its, entries), journal = dreamJournal({ notes: its.curated, conversations: () => words, now })
-    let snapshot = await journal.read(book)
-    // Where none of the nights before it holds either there is nothing to go back to.
-    if (snapshot.stale) { if (!(await journal.undo(book, snapshot.headId!, snapshot.revision))) await journal.clear(book, snapshot.revision); snapshot = await journal.read(book) }
-    const { active } = snapshot, outputs = active ? outputsOf(active) : [], made = outputs.filter(isMade), stop = new AbortController()
+    const entries = all(its), beside = entries.filter(isBare), last = entries.reduce((last, { id }) => Math.max(last, id), 0), journal = journalOf(its, wordsOf(its, entries)), snapshot = await journal.read(book)
+    const { active, history } = snapshot, outputs = active ? outputsOf(active) : [], made = outputs.filter(isMade), stop = new AbortController(), cited = new Set(history.flatMap(({ changes, retained }) => [...changes, ...retained].flatMap(({ evidence }) => evidence.map(numberOf))))
     let looked: Promise<MemoryEngine> | undefined
-    return { book, journal, snapshot, made, stop, /** What they remember together with that, once it is all in one graph. */ look: () => (looked ??= outputs.length ? together(its, entries.splice(0), { book, made, says: (key) => says(its, key) }, now, stop) : Promise.resolve(its.search)) }
+    return { book, journal, snapshot, made, stop, /** What any of it is of and is noted. */ noted: entries.filter((one) => cited.has(one.id) && isOf(one) !== undefined && isOfNights(one)), /** What they remember together with that, once it is all in one graph. */ look: () => (looked ??= outputs.length ? together(its, snapshot, { made, beside, last, says: (key) => says(its, key), again: () => void changed(its) }, now, stop) : Promise.resolve(its.search)) }
   }
   type Read = Awaited<ReturnType<typeof read>>
   /** To read it takes a look at every word, so that is done once and again after a change. */
-  const known = new Map<string, Promise<Read>>()
-  const readOnce = (its: Its): Promise<Read> => { const there = known.get(its.key) ?? read(its); known.set(its.key, there); there.catch(() => known.delete(its.key)); return there }
-  /** One that stands and was not taken back, as it is told now: once the person said that a guess is right, it is marked as one no longer. */
+  const known = new Map<string, { reading: Promise<Read>; noted?: readonly Entry[] | undefined }>()
+  /** Unlike what was said, what is noted is put otherwise and comes to its end, by many ways. */
+  function isOther(its: Its, was: Entry): boolean {
+    const node = its.graph.get(its.engine.name, was.id), is = node && { ...node, metadata: node.metadata ?? {}, of: was.of }
+    return !is || !isOfNights(is) || JSON.stringify(messageOf(its, is)) !== JSON.stringify(messageOf(its, was))
+  }
+  function readOnce(its: Its): Promise<Read> {
+    if (known.get(its.key)?.noted?.some((one) => isOther(its, one))) void changed(its)
+    const was = known.get(its.key)
+    if (was) return was.reading
+    const there: { reading: Promise<Read>; noted?: readonly Entry[] | undefined } = { reading: read(its) }
+    known.set(its.key, there)
+    there.reading.then((read) => { there.noted = read?.noted }, () => { if (known.get(its.key) === there) known.delete(its.key) })
+    return there.reading
+  }
+  /** One that stands and was not taken back, as it is told now: once the person said that a guess is right, it is marked as one no longer. A search asks this of each it finds, and `atHand` has looked by then
+   *  whether anything is otherwise. */
   async function says(its: Its, key: string): Promise<string | undefined> {
-    const there = await readOnce(its), one = there?.made.find((one) => keyOf(one) === key)
+    const there = await (known.get(its.key)?.reading ?? readOnce(its)), one = there?.made.find((one) => keyOf(one) === key)
     return !one || Object.hasOwn(notesOf(its).read<Over>(OVER) ?? {}, key) ? undefined : isGuess(one, there!) ? displayText(one) : one.text
   }
   /** What is at hand of each. To make it takes a while over some thousands of lines, so nobody waits for that: until the next is there it is the last, which tells nothing that does not stand any more. */
   const looks = new Map<string, MemoryEngine>()
   async function ready(its: Its): Promise<void> {
-    const reading = readOnce(its), isLast = () => known.get(its.key) === reading
+    const reading = readOnce(its), isLast = () => known.get(its.key)?.reading === reading
     const look = await (await reading)?.look().catch((error) => { if (!isLast()) return undefined; known.delete(its.key); throw error })
     // Something was changed meanwhile, and what is made of that is waited for.
     if (!isLast()) return ready(its)
@@ -58,10 +76,11 @@ export function openDreams(now: () => Date) {
     else looks.delete(its.key)
   }
   /** Nothing goes on being made of how it was before. Where it comes to nothing it is tried again as somebody speaks. */
-  const changed = (its: Its): Promise<void> => { known.get(its.key)?.then((was) => was?.stop.abort()).catch(() => {}); known.delete(its.key); return ready(its).catch(() => {}) }
+  const changed = (its: Its): Promise<void> => { known.get(its.key)?.reading.then((was) => was?.stop.abort()).catch(() => {}); known.delete(its.key); return ready(its).catch(() => {}) }
   /** What somebody remembers, together with what was dreamt of it where that is at hand. */
   function atHand(its: Its): MemoryEngine {
-    if (!known.has(its.key) || !looks.has(its.key)) ready(its).catch(() => {})
+    if (known.has(its.key) && looks.has(its.key)) void readOnce(its)
+    else ready(its).catch(() => {})
     return looks.get(its.key) ?? its.search
   }
 
@@ -91,6 +110,17 @@ export function openDreams(now: () => Date) {
         id: one.id, at: one.proposedAt.getTime(), by: one.calls.find(({ model }) => model)?.model ?? NIGHT, ...(one === last && { isLast: true as const }), made: one.changes.filter(isMade).map((change) => remembered(change, one.proposedAt, there!, over)),
         links: one.changes.filter(({ kind }) => kind === 'link').map(({ text, evidence }) => ({ text, between: evidence.map(({ quote }) => quote) }))
       }))
+    },
+    /** These words are to be gone, and with them whatever was dreamt of them, in every night there was. Lyntai would have it stand for as long as something else that it was made of is there, and has all of those
+     *  words in its journal. That is in a form it shares with its forerunner, and knows by its revision whether somebody else wrote to it. What else went into any of it is for the next night. */
+    forget(its: Its, ids: readonly number[]): void {
+      const gone = new Set(ids.map((id) => `event/${id}`)), stands = ({ Evidence }: Written) => !Evidence.some(({ Key }) => gone.has(Key)), isLeft = (key: string) => !gone.has(key)
+      for (let row = rowOf(its); row; row = rowOf(its)) {
+        const state = JSON.parse(row.content) as { Revision: number; History: { Changes: Written[]; Retained: Written[]; Rebuilds: { Sources: string[] }[]; Deferred: string[] }[] }, went = state.History.flatMap(({ Changes, Retained }) => [...Changes, ...Retained]).filter((one) => !stands(one))
+        if (!went.length) return
+        const History = state.History.map((night, nth, { length }) => ({ ...night, Changes: night.Changes.filter(stands), Retained: night.Retained.filter(stands), Rebuilds: night.Rebuilds.filter(({ Sources }) => Sources.every(isLeft)), ...(nth === length - 1 && { Deferred: [...new Set([...night.Deferred, ...went.flatMap(({ Evidence }) => Evidence.map(({ Key }) => Key))])].filter(isLeft) }) }))
+        if (its.curated.update(row.id, { content: JSON.stringify({ ...state, Revision: state.Revision + 1, History }) }, row.revision) === 'updated') return
+      }
     },
     /** Takes the last night back, with whatever was said of its guesses since. */
     async undo(its: Its, night: string): Promise<boolean> {
@@ -129,8 +159,7 @@ export function openDreams(now: () => Date) {
         return { text: /\{[^]*\}/.exec(reply)?.[0] ?? reply, model: by }
       }
       // What is said while it lasts is for the next one.
-      await read(its)
-      const words = wordsOf(its), journal = dreamJournal({ notes: its.curated, conversations: () => words, ask, now }), book = bookOf(its) ?? (await journal.create({ taskKey: its.task, scope: SAID, threadId: its.task }))
+      const journal = journalOf(its, wordsOf(its), ask), book = bookOf(its) ?? (await journal.create({ taskKey: its.task, scope: placeOf(its), threadId: its.task }))
       const dreamt = journal.dream(book, { preset: 'incremental', check: check ? 'soft' : false })
       dreamt.catch(() => {})
       return {

@@ -168,10 +168,9 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
       for (const its of [of(owner), home(owner)]) {
         const gone = all(its).filter((one) => isOf(one) === undefined && one.metadata.talk === talk && !rows.has(one.metadata.source ?? '') && !words.has(one.content))
         if (!gone.length) continue
+        dreams.forget(its, gone.map(({ id }) => id))
         its.graph.delete(its.engine.name, gone.map(({ id }) => id))
         void dreams.changed(its)
-        // The journal has the words of its own as well, and lets go of them once it is read.
-        await dreams.made(its)
       }
     },
     /** Keeps what they went through once it is over, whatever project it was in. */
