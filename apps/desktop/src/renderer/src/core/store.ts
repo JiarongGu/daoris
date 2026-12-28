@@ -1,7 +1,7 @@
 // What the host has said, as the page shows it. Orca's own words are kept as they came. What is made of them here is one list of conversations, whether
 // with an agent alone, with a companion or with several in a room: see roomsOf.
 import { useSyncExternalStore } from "react";
-import type { Actions, Bridge, HostState, Notices, Params, Result } from "../../../bridge.ts";
+import type { Actions, Bridge, HostState, Notices, Page, Params, Result } from "../../../bridge.ts";
 import type { Automation, AutomationRun, Beside, BotItem, BotWorker, ConversationEvent, ConversationStatus, HistoryPage, Item, LimitWait, Queued, Room as Group, RoomMessage, SessionOptions, SharedTool, SlashCommand, StatusEvent, Submission, Suggestion } from "@daoris/refs/orca";
 import { previewText } from "@daoris/documents";
 import { saidThere } from "./calls.ts";
@@ -114,9 +114,14 @@ export interface State {
   coming: Readonly<Record<string, readonly Coming[]>>;
   /** The plugins there are, and how those that are open stand. */
   plugins: readonly PluginHere[];
+  /** The pages of the web that somebody has open, whoever that is. */
+  pages: readonly Page[];
+  /** What stands beside a conversation, where that is not a file. */
+  side: Side;
 }
+export type Side = "overview" | "changes" | "folder" | "pages";
 
-let state: State = { host: { phase: "starting" }, companions: [], projects: [], makers: [], accounts: [], statuses: {}, groups: [], items: [], hasOlderItems: false, helpers: [], cuts: [], ideas: [], looked: {}, tools: [], rooms: [], waiting: [], times: [], ran: {}, lines: {}, sessions: {}, turns: {}, besides: {}, queues: {}, runs: {}, commands: {}, hints: {}, sent: {}, spent: {}, models: {}, coming: {}, plugins: [] };
+let state: State = { host: { phase: "starting" }, companions: [], projects: [], makers: [], accounts: [], statuses: {}, groups: [], items: [], hasOlderItems: false, helpers: [], cuts: [], ideas: [], looked: {}, tools: [], rooms: [], waiting: [], times: [], ran: {}, lines: {}, sessions: {}, turns: {}, besides: {}, queues: {}, runs: {}, commands: {}, hints: {}, sent: {}, spent: {}, models: {}, coming: {}, plugins: [], pages: [], side: "overview" };
 const readers = new Set<() => void>();
 /** An agent that writes is told of many times a second. The page is drawn once for all that came meanwhile, so that something else gets its turn too. */
 const soon = 16;
@@ -138,7 +143,7 @@ function wakeItems() {
   const next = Math.min(...state.items.filter(isPutOff).map(({ snoozedUntil }) => snoozedUntil!));
   if (Number.isFinite(next)) alarm = setTimeout(() => set({ items: [...state.items] }), Math.min(Math.max(next - Date.now(), 0), 60_000));
 }
-export const put = (change: Pick<Partial<State>, "coming">) => set(change);
+export const put = (change: Pick<Partial<State>, "coming" | "side">) => set(change);
 const follow = (read: () => void) => { readers.add(read); return () => { readers.delete(read); }; };
 
 export const now = () => state;
@@ -516,5 +521,7 @@ bridge.host.onNotice((name, params) => {
   else if (id === "orca") hearOrca(event);
   else if (id.startsWith("talk/")) hearTalk(id.slice(5), event);
 });
+bridge.pages.onChanged(pages => set({ pages }));
+void bridge.pages.list().then(pages => set({ pages }));
 bridge.host.onState(stands);
 void bridge.host.state().then(stands);

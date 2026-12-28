@@ -9,7 +9,7 @@ const LEAVING = 20_000;
 /** As much of what it last said as tells why it went. */
 const LAST_WORDS = 4_000;
 
-type Options = { node: string; entry: string; data: string; onNotice(name: string, params: object): void; onState(state: HostState): void };
+type Options = { node: string; entry: string; data: string; onNotice(name: string, params: object): void; onState(state: HostState): void; /** What it wants of the window. */ onAsked(name: string, params: object): Promise<unknown> };
 
 export class Host {
   #options: Options;
@@ -56,7 +56,7 @@ export class Host {
   }
 
   #start() {
-    const { node, entry, data, onNotice } = this.#options, ready = this.#ready;
+    const { node, entry, data, onNotice, onAsked } = this.#options, ready = this.#ready;
     // Whoever calls hears of it. Nobody has to.
     ready.promise.catch(() => {});
     const child = this.#child = spawn(node, [entry, "--data", data], { stdio: "pipe", windowsHide: true });
@@ -75,6 +75,7 @@ export class Host {
       } else if (name === "heldUp") heldUp = true;
       else onNotice(name, params);
     });
+    line.onRequest(onAsked);
     line.start();
     this.#left = new Promise(resolve => {
       const gone = (why: string, kept = false) => {

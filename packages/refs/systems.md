@@ -43,7 +43,8 @@ Orca 的后台整个打包进来，用它自己的 `backend/core-runtime.ts` 起
 | 技能 | `bots/skills/` | `bots.skillProjects.scan` 看伙伴自己写的和项目自带的，`skillProjects` 定带上哪几个项目的 | 在用 |
 | 四处看看、夜里做梦 | `bots/look-around/`、`bots/soul-memory/` | `bots.update` 的 `lookAround`、`tidyUp`，想到的在 `bots.activity` 的 `upNext` | 在用 |
 | 搜说过的话 | 不用它的 `ai-vault-search/` | 按空格切词，认不出中文；备索引时扫主目录里各家的全部对话。改在它的账本里直接找（`apps/host/src/search.ts`） | 在用 |
-| 让 agent 点别的软件 | `computer/` | 后台有命令。道衍的包还没带 `../../native/computer-use-windows/runtime.ps1` 和 `../../native/computer-use-linux/runtime.py`，伙伴还不能操作这些系统上的窗口 | 没有接 |
+| 让 agent 点别的软件 | `computer/` | 随后台一起来，由 `packages/plugins` 里的一个插件打开，没打开就答不能用。Windows 上靠 `native/computer-use-windows/runtime.ps1`，打包时放在后台旁边，0.2 MB。用真的 Claude 操作过一个小窗口；Linux 要 `native/computer-use-linux/runtime.py`，Mac 要它的原生程序，都没有带。DeepSeek harness 的要 Cordis | 在用 |
+| 让 agent 上网页 | `browser/`、`runtime/browser/commands/browser-commands.ts` | 它桌面版的那一套，装进道衍窗口的主进程，不用它给没有窗口的服务器准备的那条（`orcad/browser-providers/`）：那条要这台电脑上装着 Orca 或 Chromium。后台把命令原样交给窗口，答的、错的都是它自己的。操作网页用它选的 `agent-browser`，22.7 MB，连引擎一共 29 MB，第一次开网页时才载入。DeepSeek harness 有好几种接法，都要 Cordis | 在用 |
 | 定时 | `automations/automation-service.ts` | 随后台一起来，伙伴用 `orca` 命令能给自己约时间，窗口的“定时”一页看、停、改、删、现在就跑。下一次在几点也问它的 `nextAutomationOccurrenceAfter`，不另算。停一次没有现成的：`automation.cancelRun` 只把记录写成结束，`agentSession.cancel` 停的是整段对话，道衍认出那一次是哪一轮，再停那一轮（`apps/host/src/times.ts`）。它认 cron 和几种重复规则，一天几个时刻的分钟得一样。DeepSeek harness 的要先备好四个 Cordis 服务 | 在用 |
 | 搜索对话 | `ai-vault-search/session-search-in-process-service.ts` | 能搜各家 agent 留下的对话。DeepSeek harness 的搜索还在实验，是给 agent 用的工具 | 能打包 |
 | 给对话起名字 | `runtime/agent-session/naming/` | 照会话的账号另外启动一次那一家的程序，只为起名。道衍只多说一句：用第一句话的语言 | 在用 |
@@ -60,7 +61,6 @@ Orca 的后台整个打包进来，用它自己的 `backend/core-runtime.ts` 起
 | 飞书、Telegram | `lark/lark-host-service.ts`、`telegram/telegram-host-service.ts` | 随后台一起来，各由 `packages/plugins` 里的一个插件打开，没打开时什么都不装载。直接连对方，插件问 `bots.telegram.*`、`bots.lark.*`，主动说话用 `connector.postOwner`，定时的结果用 `resultsTo: 'owner'`。道衍改了几处：开不开、来处怎么标、别人点的头写下是谁、话里提到 Orca 的地方、代理。测试用它自己的假服务器。Orca 的 Slack、Linear、GitHub 要经过它自己的云，不用。DeepSeek harness 没有 Telegram | 在用，没有接过真的账号 |
 | SSH、WSL | `ssh/connection/ssh-connection-manager.ts` | 远端要装它的服务端，等真要用时再定 | 能打包 |
 | 语音 | `speech/stt-service.ts` | 会下载模型，另起一个进程 | 能打包 |
-| 浏览器、电脑操作 | `orcad/browser-providers/orcad-browser-provider.ts`、`computer/computer-provider-lifecycle.ts` | 都要另起进程。DeepSeek harness 有好几种接法，都要 Cordis | 能打包 |
 | 一个目录只许一个后台 | `orcad/instance-lock/orcad-instance-lock.ts` | 前一个被强行结束的，后来的可以接手。DeepSeek harness 只管窗口不重复打开 | 在用 |
 | 后台结束时带走它启动的程序 | `windows/windows-host-job.ts`、`windows/windows-process-tree-identity.ts` | 用 Windows 的作业对象，被强行结束时也有效。一次管住整个后台。正常关时用后一个先结束还在的，免得起它们的线程等着退不了；它按启动时刻核对，不会错杀后来用了同一个编号的。DeepSeek harness 的是给每个子程序单独建一个，要多带一个原生包 | 在用 |
 

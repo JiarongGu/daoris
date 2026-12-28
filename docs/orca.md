@@ -98,8 +98,8 @@ Orca（`stablyai/orca`，Electron 加 TypeScript，MIT）是一个管编程 agen
 - **通知分类，窗口在前面时不响**：`src/renderer/src/components/settings/notifications/NotificationsPane.tsx`。
 - **第一次使用的引导**：`src/renderer/src/components/setup-guide/`。
 - **用假语言找漏翻和截断的字**：`src/shared/i18n/pseudo-localization.ts`。
-- **内置浏览器**的页面在 `src/renderer/src/components/browser-pane/`，重载和导航在 `src/main/browser/guest-lifecycle/manager/navigation/`。本地文件的读取限制见 `src/main/browser/sessions/partition-policies/browser-session-file-protocol-guard.ts`。
-- **操作别的程序**从 `src/main/computer/computer-provider-lifecycle.ts` 进，Windows 和 Linux 还要分别带上 `native/computer-use-windows/runtime.ps1` 和 `native/computer-use-linux/runtime.py`。
+- **内置浏览器**：`src/main/browser/`、`src/renderer/src/components/browser-pane/`。agent 的命令在 `src/main/runtime/browser/`，教它怎么用的在 `src/cli/skills/guides/orca-cli/references/browser.md`。没有窗口时怎么开网页在 `src/main/browser/backends/`，后台把命令交给桌面做的在 `src/main/runtime/desktop-browser-bridge/`。重载和导航在 `src/main/browser/guest-lifecycle/manager/navigation/`，本地文件的读取限制见 `src/main/browser/sessions/partition-policies/browser-session-file-protocol-guard.ts`。
+- **点别的软件**：`src/main/computer/`，从 `computer-provider-lifecycle.ts` 进，Windows 和 Linux 还要分别带上 `native/computer-use-windows/runtime.ps1` 和 `native/computer-use-linux/runtime.py`，教 agent 怎么用的在 `src/cli/skills/guides/orca-computer-use.md`。
 - **颜色、字号和样式说明**：`src/renderer/src/assets/main.css`、`docs/STYLEGUIDE.md`。
 - **仓库里套着的仓库、每份副本占多少盘**：`src/main/project-groups/`、`src/main/workspaces/space-analysis/`。Orca 不分析仓库之间的依赖。
 

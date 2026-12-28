@@ -19,7 +19,8 @@
     "check": "npm run refs -- check && npm run typecheck && npm test && node tools/names.ts"
   },
   "allowScripts": {
-    "@vscode/windows-process-tree": false
+    "@vscode/windows-process-tree": false,
+    "agent-browser": false
   },
   "license": "MIT"
 }

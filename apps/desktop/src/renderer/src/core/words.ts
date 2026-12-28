@@ -89,6 +89,8 @@ const zh = {
     title: "插件", note: "想用就打开，不用就关掉。关了，接好的都拿掉，说过的话还在。", turn: (name: string) => `开关：${name}`, close: "关掉", askClose: (name: string) => `关掉${apart(name)}？`, stuck: (why: string) => `没有关成，它还开着：${why}`, shut: (why: string) => `没有打开：${why}`, left: (why: string) => `已经关掉，不再收也不再发，可是它存在这台电脑上的东西没有删干净：${why}`, clear: "再删一次", closing: "正在关。要是还有一次连接没有回音，会先等它，可能要半分钟", broken: (why: string) => `它没有起来：${why}`, again: "再试一次", copy: "复制",
     leaves: "现在关上窗口就是退出，它也就停了。打开这个，窗口收到任务栏右边，它接着做。", stays: "关上窗口，它在任务栏右边接着做。要停下就在那里退出。",
   },
+  /** The pages of the web that somebody has open. */
+  pages: { title: "网页", none: "还没有开着的网页", noneNote: "伙伴开了网页就在这里，你能看着，也能自己点。也可以先在上面写个网址，登录好了再让它接着做。", asks: (host: string) => `${host} 在问`, yes: "确定", no: "取消", failed: "这一页没有打开", popup: (host: string) => `这一页另开了一个小窗口：${host}`, see: "看看" },
   /** Of a conversation that was begun in another application, with a companion that is found there. */
   elsewhere: {
     mine: (app: string) => `手机上的${apart(app)}`, theirs: (who: string, app: string) => `${who} · ${app}`, from: (app: string) => `手机上的${apart(app, "里")}说的`, answered: "手机上的你", answeredBy: (who: string) => `手机上的${apart(who)}`,
@@ -266,6 +268,7 @@ const en: typeof zh = {
     title: "Plugins", note: "Open what you want to use and close what you do not. Closed, all it had set up is gone, and what was said stays.", turn: name => `Turn on: ${name}`, close: "Close", askClose: name => `Close ${name}?`, stuck: why => `It could not be closed and is still on: ${why}`, shut: why => `It could not be opened: ${why}`, left: why => `It is closed, and neither hears nor sends anything. But not all it kept on this computer could be deleted: ${why}`, clear: "Delete again", closing: "Closing. Where a connection has not answered yet it waits for that, which can take half a minute", broken: why => `It did not start: ${why}`, again: "Try again", copy: "Copy",
     leaves: "Closing the window quits Daoris now, and this stops with it. With this on, the window goes beside the clock and it goes on.", stays: "Once the window is closed it goes on beside the clock. Quit from there to stop.",
   },
+  pages: { title: "Pages", none: "No page is open", noneNote: "Pages that a companion opens are here, for you to look at and click in as well. You can also write an address above, sign in there, and have them go on.", asks: (host: string) => `${host} asks`, yes: "OK", no: "Cancel", failed: "This page could not be opened", popup: (host: string) => `This page has opened a small window: ${host}`, see: "Show" },
   elsewhere: {
     mine: app => `${app} on your phone`, theirs: (who, app) => `${who} · ${app}`, from: app => `Said in ${app} on your phone`, answered: "you, on your phone", answeredBy: who => `${who}, on their phone`,
     here: app => `This was said in ${app} on your phone`, hereNote: "Go on here, and they still know what was said. But what you say here, and what they answer to it, is not seen on your phone. What waits for you is on both, and once is enough.", onlyHere: "What you say here stays here, and does not go to your phone",

@@ -9,6 +9,7 @@ import {
   desktopRuntimeDispatchOptions,
   getOrcadCliLauncherPath,
   getStructuredAgentSessionHost,
+  handPagesOn,
   installOrcadHostAdapters,
   ORCHESTRATION_CONTRACT_VERSION,
   prepareOrcadCliLauncher,
@@ -33,10 +34,13 @@ type Options = {
   state: string
   /** Called with Orca's settings once they are read, and before anything goes by them. */
   settle(store: SettingsStore): void | Promise<void>
+  /** Whoever has the pages of the web. */
+  pages: Parameters<typeof handPagesOn>[0]
 }
 
-export async function openOrca({ data, state, settle }: Options) {
+export async function openOrca({ data, state, settle, pages }: Options) {
   installOrcadHostAdapters()
+  handPagesOn(pages)
   const { environment, runQuitHandlers } = createNodeServiceEnvironment({
     // What Orca keeps in the home folder it keeps in Daoris's own, with the folder for work that belongs nowhere else.
     getPath: (name) => (name === 'userData' ? state : name === 'home' ? data : join(state, name)),

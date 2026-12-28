@@ -24,6 +24,8 @@ export type Manifest = {
   hears?: readonly string[]
   /** The applications in which a companion can be spoken to through it, by the name that words from there are marked with. */
   chats?: readonly string[]
+  /** What the window has a place for beside a conversation, and has it there as long as this is open: `pages`, those of the web that somebody there has open. */
+  shows?: readonly 'pages'[]
   /** What a companion is told while it is open: everybody, or with `chats` those who can be spoken to through it. */
   tells?: string
 }
@@ -92,6 +94,8 @@ export type Standing = {
   broken?: readonly Said[]
   /** The companions that reach the person through it, wherever they are. */
   reaches?: readonly string[]
+  /** What somebody is at through it just now, to be seen in the conversation it comes out of. */
+  at?: readonly { session: string; text: Said }[]
   /** What goes when it is closed, where that is worth asking about. */
   ends?: Said
 }
@@ -108,6 +112,8 @@ export type Event =
   | { is: 'said'; said: Heard }
   /** Something about the companions is another now, or about what it woke. */
   | { is: 'changed' }
+  /** Somebody is at something of the person's with what it woke: at what, as the person calls it, and out of which conversation. */
+  | { is: 'used'; on: string; session: string | undefined }
   /** The person closes it: all that it has set up is to go, with what is still on its way there. Where that fails it stays open. Nothing is pressed meanwhile. */
   | { is: 'closed' }
   /** It is about to end, and nothing it does is heard any more. */
@@ -231,7 +237,7 @@ export function openPlugins({ plugins, opened, keep, ask, wake, forget, changed,
     start: (): void => { for (const one of all.values()) void inLine(one, () => (one.isOpen ? begin(one) : clear(one))).catch(failed) },
     /** All there are, each as it says it is, and those that are open as they stand. */
     list: () =>
-      [...all.values()].map(({ manifest: { id, name, does, wants, icon, chats = [] }, isOpen, isClosing = false, error, left, standing }) => ({ id, name, does, wants, icon, chats, isOpen, isClosing, error, left, ...(isOpen ? (standing ?? { rows: [] }) : { rows: [] }) as Standing })),
+      [...all.values()].map(({ manifest: { id, name, does, wants, icon, chats = [], shows = [] }, isOpen, isClosing = false, error, left, standing }) => ({ id, name, does, wants, icon, chats, shows, isOpen, isClosing, error, left, ...(isOpen ? (standing ?? { rows: [] }) : { rows: [] }) as Standing })),
     async open({ plugin }: { plugin: string }): Promise<void> {
       const one = named(plugin)
       await inLine(one, async () => {
@@ -270,6 +276,8 @@ export function openPlugins({ plugins, opened, keep, ask, wake, forget, changed,
     },
     /** Something happened that any of them may want to know. */
     changed: (): void => { for (const one of open()) hear(one, { is: 'changed' }) },
+    /** Somebody is at something with what sleeps under that name otherwise. */
+    used: ({ name, on, session }: { name: string; on: string; session: string | undefined }): void => { for (const one of open()) if (one.manifest.wakes?.includes(name)) hear(one, { is: 'used', on, session }) },
     /** Tells it to those that want to hear of such, one after the other. Gives back in which application one of them brought it to the person, if one did, and throws
      *  where none did because it failed. */
     async said(said: Heard): Promise<string | undefined> {

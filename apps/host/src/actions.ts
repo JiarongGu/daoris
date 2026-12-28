@@ -1,6 +1,6 @@
 // All a window can ask of the host, by name, and all the host says by itself. A window takes its types from here, so both sides have one way to say a
 // thing. What Orca has a name for goes through to it as it is: see orca.call, orca.act and orca.follow.
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES as READABLE, agentSessionAttachmentStoreRoot, getAgentSessionAttachmentStore, getProfileUserDataPath, inTalk, normalizeProxyUrl, openLocalRegularFile, readFileHandleRange, readLocalFileBounded, sendTo, structuredAgentConfiguredArgs, type PermissionMode, type Room } from '@daoris/refs/orca'
+import { AGENT_SESSION_ATTACHMENT_MAX_BYTES as READABLE, agentSessionAttachmentStoreRoot, getAgentSessionAttachmentStore, getProfileUserDataPath, inTalk, normalizeProxyUrl, openLocalRegularFile, readFileHandleRange, readLocalFileBounded, sendTo, structuredAgentConfiguredArgs, type PageAnswer, type PageAsked, type PermissionMode, type Room } from '@daoris/refs/orca'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
@@ -32,6 +32,13 @@ export type Notices = {
   'accounts.event': { makers: Awaited<ReturnType<Accounts['list']>> }
   /** One of them stands in another way than it did, or was opened or closed. */
   'plugins.changed': Record<string, never>
+}
+/** What the host asks of the window: it has the pages of the web that somebody here works in. */
+export type Asked = {
+  /** Something is to be done with one, by Orca's name for it. */
+  'pages.run': (asked: PageAsked) => PageAnswer
+  /** All are to be closed, and nothing kept of them. Also asked at each start as long as nobody is to have any. */
+  'pages.forget': () => void
 }
 export type Notify = <Name extends keyof Notices>(name: Name, params: Notices[Name]) => void
 

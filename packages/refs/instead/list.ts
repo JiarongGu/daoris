@@ -31,6 +31,26 @@ export const NAMED: readonly string[] = [
   'src/shared/connectors/connector-failure-copy.ts'
 ]
 
+/** The same while Orca's browser is bundled for the window, which has nothing else of Orca's backend. */
+export const INSTEAD_IN_PAGES: readonly Instead[] = [
+  {
+    theirs: 'src/main/browser/backends/offscreen-page-window-lifecycle.ts',
+    ours: 'page-in-view.ts',
+    why: 'without a window of its own Orca draws a page where nobody sees it, and here the person looks on and takes it over',
+    adds: ['setPageViews']
+  },
+  {
+    theirs: 'src/main/browser/agent-browser/helper-process/agent-browser-binary.ts',
+    ours: 'page-program.ts',
+    why: 'Orca looks for the program it works a page with in its own application'
+  },
+  {
+    theirs: 'src/main/browser/identity/browser-process-user-agent.ts',
+    ours: 'page-user-agent.ts',
+    why: 'Orca says what sites are told it is only before Electron is ready, and here its browser is loaded once somebody wants a page'
+  }
+]
+
 export const INSTEAD: readonly Instead[] = [
   // Where the kernel is asked: who does something, and when.
   {
@@ -170,6 +190,22 @@ export const INSTEAD: readonly Instead[] = [
     theirs: 'src/main/lark/lark-switch.ts',
     ours: 'lark-switch.ts',
     why: 'the same for Feishu and Lark'
+  },
+  {
+    theirs: 'src/main/computer/sidecar-transport/computer-sidecar-process.ts',
+    ours: 'computer-hands.ts',
+    why: 'the same for working other programs on this computer, and the person is to see which one somebody is at',
+    only: /\/sidecar-client\.ts$/
+  },
+  {
+    theirs: 'src/cli/orchestration/identity/orchestration-compatibility-envelope.ts',
+    ours: 'who-asks.ts',
+    why: 'nothing says which conversation somebody works another program out of, and the person is to see it there'
+  },
+  {
+    theirs: 'src/main/orcad/browser-providers/orcad-browser-startup.ts',
+    ours: 'browser-elsewhere.ts',
+    why: 'the same for the pages of the web, which are in the window here. Orca would start an Orca that is installed on this computer to have them'
   },
   // What Orca does with the person's own folders, and what it starts.
   {

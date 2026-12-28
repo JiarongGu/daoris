@@ -48,6 +48,10 @@ html, body, #root { height: 100%; overflow: hidden; }
 .beside { display: flex; flex-direction: column; height: 100%; border-inline-start: 1px solid var(--du-line); background: var(--du-bg); }
 .beside > header { display: flex; align-items: center; justify-content: space-between; flex: none; padding: var(--du-space-2) var(--du-space-3); border-block-end: 1px solid var(--du-line); }
 .beside-room { flex: 1; min-height: 0; overflow-y: auto; }
+/* It fills the side to its edges. What is drawn over the place that is kept for a page has corners of its own. */
+.pages { border: 0; border-radius: 0; }
+.pages-view { flex: 1; min-height: 0; background: var(--du-surface) top left / 100% 100% no-repeat; }
+.hands { border: 0; border-radius: var(--du-radius-lg); }
 .beside-team { padding-inline: var(--du-space-2); }
 .beside-plan { padding-inline: var(--du-space-4); }
 

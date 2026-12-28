@@ -4,9 +4,10 @@
 import { join, resolve } from 'node:path'
 import ts from 'typescript'
 import { assertReady, REPOS } from './repos.ts'
-import { INSTEAD } from '../instead/list.ts'
+import { INSTEAD as IN_HOST, INSTEAD_IN_PAGES } from '../instead/list.ts'
 
 assertReady()
+const INSTEAD = [...IN_HOST, ...INSTEAD_IN_PAGES]
 const orca = REPOS[0]!, folder = join(import.meta.dirname, '..', 'instead'), files = INSTEAD.map(({ ours }) => join(folder, ours))
 /** A file that is nowhere, in which each of ours is put where Orca's was. */
 const held = join(folder, 'in-place.ts'), from = (theirs: string) => (theirs.startsWith('node:') ? theirs : join(orca.dir, theirs.replace(/\.tsx?$/, '')))

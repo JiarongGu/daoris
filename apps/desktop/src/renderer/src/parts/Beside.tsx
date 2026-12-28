@@ -1,6 +1,6 @@
 // What stands beside a conversation while the person wants it there: how far it has got, what came of it and who is on it, or one thing
 // that was made, to be read.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { previewText } from "@daoris/documents";
 import { ContextRail, RailRow, RailRows, RailSection } from "@daoris/ui/context";
 import { ConversationStateMark, PlanList, TeamPanel } from "@daoris/ui/conversation";
@@ -11,12 +11,14 @@ import { seat, speak, stopHelper, useDesk } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
 import { usePeople } from "../core/people.ts";
 import { stepsIn } from "../core/steps.ts";
-import { act, bridge, helperStands, orca, roomIn, useStore, type Room, type Seat } from "../core/store.ts";
+import { hasPages, pagesIn } from "../core/plugins.ts";
+import { act, bridge, helperStands, orca, put, roomIn, useStore, type Room, type Seat, type Side } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
 import { branchName, placeOf, treeOf } from "../core/copies.ts";
 import { Changes, useWays } from "./Changes.tsx";
 import { Folder } from "./Folder.tsx";
 import { Invite } from "./Invite.tsx";
+import { Pages } from "./Pages.tsx";
 import { ItemDialog, markOf, useItemsOf } from "./Work.tsx";
 
 /** Has one of them stop, or in a room all of them. */
@@ -75,15 +77,17 @@ function Overview({ room }: { room: Room }) {
 }
 
 /** What stands there, beside the files that are open to be read. */
-type Side = "overview" | "changes" | "folder";
 export function Beside({ room }: { room: Room }) {
-  const say = useSay().talk, { inspector } = useWorkspace()!, [, stay] = useKept("beside"), { view: { placement }, place } = useOutputs(), files = placement === "side", close = () => inspector.setOpen(false);
-  const [wanted, show] = useState<Side>("overview"), project = useStore(state => placeOf(room, state)), tree = useStore(state => treeOf(room, state, project)), side = wanted === "changes" && project?.kind !== "git" || !tree ? "overview" : wanted;
+  const all = useSay(), say = all.talk, { inspector } = useWorkspace()!, [, stay] = useKept("beside"), { view: { placement }, place } = useOutputs(), files = placement === "side", close = () => inspector.setOpen(false);
+  const wanted = useStore(state => state.side), show = (side: Side) => put({ side }), isWeb = useStore(state => hasPages(state.plugins)) && !room.isBefore && !room.isGone, project = useStore(state => placeOf(room, state)), tree = useStore(state => treeOf(room, state, project)), side = wanted === "pages" ? isWeb ? wanted : "overview" : wanted === "changes" && project?.kind !== "git" || !tree ? "overview" : wanted;
+  // The first page that somebody opens here is looked at where nothing else is.
+  const isAny = useStore(state => pagesIn(room, state).length > 0), had = useRef(isAny);
+  useEffect(() => { if (isAny && !had.current && wanted === "overview" && !files) put({ side: "pages" }); had.current = isAny; }, [isAny, wanted, files]);
   // Once the side is closed nothing is open in it: the same thing can be opened again, and the side opens on the overview.
   useEffect(() => { if (files && !inspector.open) place("closed"); }, [files, inspector.open, place]);
   return <div className="beside">
     <header><Segments size="sm" label={say.beside} value={files ? "files" : side} onChange={tab => { if (tab === "files") return place("side"); show(tab); if (!inspector.over) stay(true); place("closed"); }}
-      options={[{ value: "overview", label: say.overview }, { value: "files", label: say.files }, ...project?.kind === "git" ? [{ value: "changes" as const, label: say.changes }] : [], ...tree ? [{ value: "folder" as const, label: say.contents }] : []]} /><IconButton size="sm" icon="close" label={say.closeBeside} onClick={close} /></header>
-    <div className="beside-room">{files ? <OutputDesk onLeave={close} /> : side === "overview" ? <Overview room={room} /> : side === "changes" ? <Changes key={tree!.id} project={project!} tree={tree!} room={room} /> : <Folder key={tree!.id} room={room} tree={tree!} />}</div>
+      options={[{ value: "overview", label: say.overview }, ...isWeb ? [{ value: "pages" as const, label: all.pages.title }] : [], { value: "files", label: say.files }, ...project?.kind === "git" ? [{ value: "changes" as const, label: say.changes }] : [], ...tree ? [{ value: "folder" as const, label: say.contents }] : []]} /><IconButton size="sm" icon="close" label={say.closeBeside} onClick={close} /></header>
+    <div className="beside-room">{files ? <OutputDesk onLeave={close} /> : side === "overview" ? <Overview room={room} /> : side === "pages" ? <Pages key={room.id} room={room} onStop={seat => { void stop(room, seat); }} /> : side === "changes" ? <Changes key={tree!.id} project={project!} tree={tree!} room={room} /> : <Folder key={tree!.id} room={room} tree={tree!} />}</div>
   </div>;
 }

@@ -17,6 +17,25 @@ export interface Standing {
   stays?: { name: string; open: string; leave: string } | undefined;
 }
 
+/** A page of the web that somebody at work has open, or the person. */
+export interface Page {
+  id: string;
+  /** Whose it is, by the workspace it was opened from. */
+  workspace: string | undefined;
+  url: string; title: string; isLoading: boolean; canGoBack: boolean; canGoForward: boolean;
+  /** An agent is at it, or was until a moment ago. */
+  isAgentAt: boolean;
+  /** Why it could not be had. */
+  failed?: string;
+  /** The page itself asks something, and waits. `answer` is what stands there to begin with. */
+  asks?: { kind: "alert" | "confirm" | "prompt"; from: string; text: string; answer: string };
+  /** Small windows that it has opened. */
+  popups: readonly { id: string; url: string }[];
+}
+export type PageDoes = { is: "back" | "forward" | "reload" | "stop" | "close" } | { is: "go"; to: string } | { is: "answer"; yes: boolean; text?: string } | { is: "popup"; id: string };
+/** Where in the page of the window, as that counts. */
+export interface Place { x: number; y: number; width: number; height: number }
+
 export type Edit = "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll";
 
 /** A command line, and VS Code. */
@@ -47,6 +66,18 @@ export interface Bridge {
     zoom(by: 1 | -1 | 0): void;
     /** As the keys for it do, where the person is writing. */
     edit(what: Edit): void;
+  };
+  /** The pages of the web there are. They are drawn over the window's own page, by the main process. */
+  pages: {
+    list(): Promise<readonly Page[]>;
+    onChanged(hear: (pages: readonly Page[]) => void): () => void;
+    /** Opens one, and says which it is. */
+    open(workspace: string, to: string): Promise<string>;
+    act(page: string, does: PageDoes): void;
+    /** The one that is to be seen, and where. Without one none is. */
+    show(page?: string, at?: Place): void;
+    /** As it looks now, to stand there while something else lies over it. */
+    picture(page: string): Promise<string | undefined>;
   };
   /** Undefined where nobody chose one. */
   chooseFolder(): Promise<string | undefined>;

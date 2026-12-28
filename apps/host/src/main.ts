@@ -4,7 +4,8 @@ import { DATA, OUT, STATE } from './environment.ts'
 import { JsonRpcLineTransport } from '@daoris/refs/deepseek-harness'
 import { join } from 'node:path'
 import type { Worker } from 'node:worker_threads'
-import type { Notify } from './actions.ts'
+import type { PageAnswer } from '@daoris/refs/orca'
+import type { Asked, Notify } from './actions.ts'
 import type { Arranged } from './arranging.ts'
 import type { Asks } from './asks.ts'
 import type { Orca } from './orca.ts'
@@ -101,6 +102,7 @@ async function main(): Promise<void> {
   })
   orca = await openOrca({
     data: DATA, state: STATE,
+    pages: { run: (asked, signal) => window.request('pages.run' satisfies keyof Asked, asked, signal) as Promise<PageAnswer>, forget: async () => void (await window.request('pages.forget' satisfies keyof Asked, {})) },
     settle(store) {
       setNetworkProxySettingsSource(() => store.getSettings())
       // Without a window Orca asks the web itself as the environment has it, and not through the proxy the person set.

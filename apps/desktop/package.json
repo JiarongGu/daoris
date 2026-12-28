@@ -7,11 +7,11 @@
   "author": "Daoris",
   "main": "./out/main/index.js",
   "scripts": {
-    "dev": "node ../host/build.ts && electron-vite dev",
+    "dev": "node ../host/build.ts && node build-pages.mts && electron-vite dev",
     "typecheck": "tsc",
     "test": "node --test \"test/*.test.mts\"",
-    "build": "electron-vite build",
-    "package": "install-electron && node ../host/build.ts && electron-vite build && electron-builder --win dir --publish never"
+    "build": "node build-pages.mts && electron-vite build",
+    "package": "install-electron && node ../host/build.ts && npm run build && electron-builder --win dir --publish never"
   },
   "devDependencies": {
     "@daoris/documents": "file:../../packages/documents",

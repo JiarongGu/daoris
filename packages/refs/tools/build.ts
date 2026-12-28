@@ -1,13 +1,13 @@
 // How a Daoris program is bundled when it uses refs/: their sources, their aliases, their third-party versions.
-import { build, type BuildOptions, type Plugin } from 'esbuild'
-import { copyFileSync, cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { build, type BuildOptions, type Metafile, type Plugin } from 'esbuild'
+import { copyFileSync, cpSync, globSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire, isBuiltin } from 'node:module'
 import { dirname, join, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { INSTEAD } from '../instead/list.ts'
+import { INSTEAD, INSTEAD_IN_PAGES } from '../instead/list.ts'
 import { insteadOfTheirs, namedOurs } from './instead.ts'
 import { stageNativeAddons } from './native.ts'
-import { assertReady, REPOS, readManifest, wantedVersions, workspaceMembers, type Repo } from './repos.ts'
+import { assertReady, REPOS, readManifest, ROOT, wantedVersions, workspaceMembers, type Repo } from './repos.ts'
 
 const [orca] = REPOS as [Repo, Repo]
 
@@ -42,6 +42,7 @@ function refs(missing: Set<string>): Plugin {
         const { path, kind, importer } = args
         if (kind === 'entry-point' || args.pluginData === RESOLVED || isBuiltin(path) || /^[a-z]:/i.test(path)) return
         const name = path.split('/', path.startsWith('@') ? 2 : 1).join('/')
+        if (bundle.initialOptions.external?.includes(name)) return
 
         const home = REPOS.flatMap((repo) => members.get(repo)!.get(name) ?? [])[0]
         if (home) return bundle.resolve(path, { kind, resolveDir: home, pluginData: RESOLVED })
@@ -104,10 +105,45 @@ function stageSearch(outdir: string): void {
   cpSync(join(orca.dir, 'resources', 'licenses', 'ripgrep'), join(outdir, 'licenses', 'ripgrep'), { recursive: true })
 }
 
+/** What runs inside a page of Orca's browser ahead of the page itself, each a file of its own beside the bundle. */
+const IN_PAGE = { 'browser-offscreen-page': 'browser-offscreen-page-preload', 'browser-shared-worker-guard': 'browser-shared-worker-guard-preload', 'browser-system-dialogs': 'browser-system-dialogs-preload' }
+/** Orca's words in languages that Daoris has none of. */
+const otherLanguages: Plugin = {
+  name: 'other-languages',
+  setup: (bundle) => bundle.onLoad({ filter: /[\\/]i18n[\\/]locales[\\/][\w-]+\.json$/ }, ({ path }) => (/[\\/](en|zh)\.json$/.test(path) ? undefined : { contents: '{}', loader: 'json' }))
+}
+/** Bundles `entry` for Electron's main process with Orca's browser in it, and puts beside it what that needs: what runs in a page, and the program a page is worked with. */
+export async function buildPages({ entry, outdir }: { entry: string; outdir: string }): Promise<Built> {
+  assertReady()
+  const recipe: OrcaRecipe = await import(pathToFileURL(RECIPE).href), missing = new Set<string>(), instead = insteadOfTheirs(orca.dir, INSTEAD_IN_PAGES)
+  // What it is built from is what is installed here, and what is there from before may be another version's.
+  rmSync(outdir, { recursive: true, force: true })
+  mkdirSync(join(outdir, 'licenses'), { recursive: true })
+  const how: BuildOptions = { bundle: true, platform: 'node', target: 'node24', format: 'cjs', minify: true, external: ['electron'], conditions: ['orca-source'], define: { 'process.env.NODE_ENV': '"production"' }, legalComments: 'eof', logLevel: 'error' }
+  const { metafile } = await build({ ...how, ...recipe.ORCAD_COMMONJS_MODULE_OPTIONS, define: { ...recipe.ORCAD_COMMONJS_MODULE_OPTIONS.define, ...how.define }, entryPoints: [{ in: entry, out: 'pages' }, { in: join(orca.dir, 'src/main/browser/cdp/commands/cdp-screenshot-stitch-worker-entry.ts'), out: 'cdp-screenshot-stitch-worker-entry' }], outdir, metafile: true, loader: { '.png': 'empty' }, plugins: [instead.plugin, otherLanguages, refs(missing), jsoncParser, ...recipe.ORCAD_BUNDLE_PLUGINS] })
+  if (missing.size) throw new Error(`packages/refs/deps does not follow refs/:\n${[...missing].join('\n')}`)
+  await instead.mustStand()
+  await build({ ...how, platform: 'browser', entryPoints: Object.entries(IN_PAGE).map(([file, out]) => ({ in: join(orca.dir, 'src/preload', `${file}.ts`), out })), outdir, plugins: [refs(missing)] })
+  writeFileSync(join(outdir, 'package.json'), `${JSON.stringify({ private: true, type: 'commonjs' })}\n`)
+  // There is a package of it for each system, of which npm installs this one's alone. ../instead/page-program.ts looks for it under this name.
+  const [program] = globSync('node_modules/@agent-browser/cli-*/bin/agent-browser*', { cwd: ROOT })
+  if (!program) throw new Error('agent-browser has no program for this system installed: npm install')
+  copyFileSync(join(ROOT, program), join(outdir, process.platform === 'win32' ? 'agent-browser.exe' : 'agent-browser'))
+  copyFileSync(join(orca.dir, 'LICENSE'), join(outdir, 'licenses', 'orca.txt'))
+  copyFileSync(createRequire(join(orca.deps, 'package.json')).resolve('agent-browser/LICENSE'), join(outdir, 'licenses', 'agent-browser.txt'))
+  return builtOf(metafile)
+}
+
 /** What an agent is told of drawing a page into its answer, where Orca looks for that. */
 const DRAWING = 'native-chat-visuals'
+/** What works another program on Windows for it, where its code looks for that: beside the bundle. */
+const HANDS = 'computer-use-windows'
 
 export type Built = { files: number; bytes: number; packages: string[] }
+function builtOf({ inputs: read, outputs }: Metafile): Built {
+  const inputs = Object.keys(read)
+  return { files: inputs.length, bytes: Object.values(outputs).reduce((sum, { bytes }) => sum + bytes, 0), packages: [...new Set(inputs.flatMap((file) => /.*node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(file)?.[1] ?? []))].sort() }
+}
 
 /** Bundles `entries` into `outdir`, each under its name, with every worker Orca's recipe names, where its code looks for them, and both licences. */
 export async function buildWithRefs({ entries, outdir }: { entries: Record<string, string>; outdir: string }): Promise<Built> {
@@ -145,11 +181,6 @@ export async function buildWithRefs({ entries, outdir }: { entries: Record<strin
   await stageNativeAddons(outdir)
   stageSearch(outdir)
   cpSync(join(orca.dir, 'resources', DRAWING), join(outdir, 'resources', DRAWING), { recursive: true })
-
-  const inputs = Object.keys(metafile.inputs)
-  return {
-    files: inputs.length,
-    bytes: Object.values(metafile.outputs).reduce((sum, { bytes }) => sum + bytes, 0),
-    packages: [...new Set(inputs.flatMap((file) => /.*node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(file)?.[1] ?? []))].sort()
-  }
+  if (process.platform === 'win32') cpSync(join(orca.dir, 'native', HANDS), join(outdir, HANDS), { recursive: true })
+  return builtOf(metafile)
 }

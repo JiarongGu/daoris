@@ -10,7 +10,7 @@ after(() => vite.close());
 // The page's store listens to the host as soon as it is loaded.
 let notify: (name: string, params: object) => void, stands: (state: object) => void;
 const host = { onNotice(hear: typeof notify) { notify = hear; }, onState(hear: typeof stands) { stands = hear; }, state: () => new Promise(() => {}), call: async (_name: string, _params?: any): Promise<any> => ({}) }, stored: Record<string, string> = {};
-Object.assign(globalThis, { document: { documentElement: { lang: "en" } }, window: { daoris: { host } }, localStorage: { getItem: (name: string) => stored[name] ?? null, setItem: (name: string, value: string) => { stored[name] = value; } } });
+Object.assign(globalThis, { document: { documentElement: { lang: "en" } }, window: { daoris: { host, pages: { onChanged() {}, list: async () => [] } } }, localStorage: { getItem: (name: string) => stored[name] ?? null, setItem: (name: string, value: string) => { stored[name] = value; } } });
 const load = (name: string) => vite.ssrLoadModule(`/src/renderer/src/core/${name}.ts`);
 const { entriesOf } = await load("talk"), { madeIn } = await load("results"), { stepsIn } = await load("steps"), { givenTo } = await load("calls"), { levelOf, runsOf } = await load("running");
 

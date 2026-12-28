@@ -3,7 +3,7 @@
 import type { Kernel } from '@daoris/kernel'
 import { openPlugins } from '@daoris/plugins'
 import { HERE } from '@daoris/plugins/here'
-import { forgetKept, setTelling, wake } from '@daoris/refs/orca'
+import { forgetKept, onUse, setTelling, wake } from '@daoris/refs/orca'
 import type { Notify } from './actions.ts'
 import type { Asks } from './asks.ts'
 import type { Orca } from './orca.ts'
@@ -26,6 +26,7 @@ export function startPlugins({ orca, kernel, asks, settings, notify }: { orca: O
     failed: (error) => console.error('something in a plugin went wrong', error)
   })
   setTelling(plugins.tells)
+  onUse(plugins.used)
   const leaves = [
     kernel.listen((heard) => void plugins.said(heard).then((app) => { if (heard.kind === 'ask') asks.came(heard.id!, app) }, () => { if (heard.kind === 'ask') asks.came(heard.id!, undefined, true) })),
     orca.follow('runtime.clientEvents.subscribe', {}, ({ type, kinds }) => { if (type === 'botsChanged' && (!kinds || kinds.some((one: string) => ['bot', 'settings'].includes(one)))) plugins.changed() })

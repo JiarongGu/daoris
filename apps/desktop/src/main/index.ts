@@ -3,10 +3,12 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerSaveBlocker, screen, shell, Tray, type IpcMainEvent, type Rectangle } from "electron";
-import { canOpen, type Edit, type Program, type Standing } from "../bridge.ts";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerSaveBlocker, screen, shell, Tray, type IpcMainEvent, type Rectangle, type WebContents } from "electron";
+import { canOpen, type Edit, type PageDoes, type Place as Spot, type Program, type Standing } from "../bridge.ts";
+import type { PageAsked } from "@daoris/refs/orca";
 import { registerHostFrameNavigationGuard } from "@daoris/refs/orca-window";
 import { Host } from "./host.ts";
+import { holdPages } from "./pages.ts";
 
 // Everything is kept in one folder: what Electron keeps for the page, and what the host has in a folder of its own inside.
 const given = app.commandLine.getSwitchValue("data");
@@ -42,6 +44,11 @@ let leaving = false;
 let again = false;
 
 const tell = (channel: string, ...given: unknown[]) => { if (window && !window.isDestroyed()) window.webContents.send(channel, ...given); };
+const pages = holdPages({ window: () => window, kept, proxy: async () => (await host!.call("settings.read", {}) as { proxy: string }).proxy, changed: all => tell("pages.changed", all) });
+/** Pages of the web are drawn here too. Whatever one of them might send is not from the window's own. */
+const isOurs = ({ sender }: { sender: WebContents }) => sender === window?.webContents;
+const hear: typeof ipcMain.on = (channel, act) => ipcMain.on(channel, (event, ...given) => { if (isOurs(event)) act(event, ...given); });
+const answer: typeof ipcMain.handle = (channel, act) => ipcMain.handle(channel, (event, ...given) => { if (!isOurs(event)) throw new Error(channel); return act(event, ...given); });
 
 function openWindow() {
   const { full, ...place } = lastPlace();
@@ -58,7 +65,8 @@ function openWindow() {
     if (tray && !leaving && !own.webContents.isCrashed()) { event.preventDefault(); own.hide(); }
   });
   own.on("query-session-end", () => { leaving = true; });
-  own.on("closed", () => { window = undefined; });
+  // A small window of a page's own may be open still, and is nothing without this one.
+  own.on("closed", () => { window = undefined; app.quit(); });
   // The web belongs in the person's browser, and the window shows nothing but its own page.
   own.webContents.setWindowOpenHandler(({ url }) => {
     if (/^(https?|mailto):/.test(url)) void shell.openExternal(url);
@@ -111,33 +119,44 @@ function startHost() {
     entry: join(beside, "main.js"), data,
     onNotice: (name, params) => tell("host.notice", name, params),
     onState: state => tell("host.state", state),
+    onAsked: async (name, params) => { if (name === "pages.run") return pages.run(params as PageAsked); if (name === "pages.forget") { await pages.forget(); return {}; } throw new Error(`no such thing: ${name}`); },
   });
 }
 
-ipcMain.handle("host.call", (_, name: string, params: object) => host!.call(name, params).then(value => ({ value }), (error: Error) => ({ error: error.message })));
-ipcMain.handle("host.state", () => host!.state);
-ipcMain.handle("host.restart", () => host!.restart());
-ipcMain.on("window.show", show);
-ipcMain.on("window.stands", (_, how: Standing) => stand(how));
-ipcMain.on("window.edit", ({ sender }, what: Edit) => sender[what]());
-ipcMain.on("window.zoom", ({ sender }, by: number) => { const own = BrowserWindow.fromWebContents(sender); if (own) zoom(own, by); });
-ipcMain.on("window.paint", ({ sender }: IpcMainEvent, { ground, ink }: { ground: string; ink: string }) => {
+answer("host.call", (_, name: string, params: object) => host!.call(name, params).then(value => {
+  // What is open goes through another proxy from now on, as all else does.
+  const { proxy } = params as { proxy?: string };
+  if (name === "settings.change" && proxy !== undefined) void pages.through(proxy)?.catch((why: unknown) => console.error("the open pages still go through the proxy from before", why));
+  return { value };
+}, (error: Error) => ({ error: error.message })));
+answer("host.state", () => host!.state);
+answer("host.restart", () => host!.restart());
+hear("window.show", show);
+hear("window.stands", (_, how: Standing) => stand(how));
+hear("window.edit", ({ sender }, what: Edit) => sender[what]());
+hear("window.zoom", ({ sender }, by: number) => { const own = BrowserWindow.fromWebContents(sender); if (own) zoom(own, by); });
+hear("window.paint", ({ sender }: IpcMainEvent, { ground, ink }: { ground: string; ink: string }) => {
   const own = BrowserWindow.fromWebContents(sender);
   own?.setBackgroundColor(ground);
   // The page shows through behind the buttons, so they darken with it under a dialog.
   buttons = ink;
   if (process.platform !== "darwin") own?.setTitleBarOverlay({ color: "#00000000", symbolColor: ink, height: captionOf(own) });
 });
-ipcMain.handle("folder.choose", async () => (await dialog.showOpenDialog(window!, { properties: ["openDirectory", "createDirectory"] })).filePaths[0]);
-ipcMain.handle("path.open", async (_, path: string) => {
+answer("pages.list", () => pages.list());
+answer("pages.open", (_, workspace: string, to: string) => pages.open(workspace, to));
+answer("pages.picture", (_, page: string) => pages.picture(page));
+hear("pages.act", (_, page: string, does: PageDoes) => void pages.act(page, does)?.catch((why: unknown) => console.error("a page could not do that", why)));
+hear("pages.show", (_, page?: string, at?: Spot) => pages.show(page, at));
+answer("folder.choose", async () => (await dialog.showOpenDialog(window!, { properties: ["openDirectory", "createDirectory"] })).filePaths[0]);
+answer("path.open", async (_, path: string) => {
   if (!canOpen(path) && !statSync(resolve(path)).isDirectory()) return shell.showItemInFolder(resolve(path));
   const why = await shell.openPath(resolve(path));
   if (why) throw new Error(why);
 });
-ipcMain.on("path.reveal", (_, path: string) => shell.showItemInFolder(resolve(path)));
+hear("path.reveal", (_, path: string) => shell.showItemInFolder(resolve(path)));
 // The system knows whether there is somebody to answer an address of VS Code's.
-ipcMain.handle("programs", (): Program[] => [...process.platform === "win32" || process.platform === "darwin" ? ["terminal" as const] : [], ...app.getApplicationNameForProtocol("vscode://") ? ["code" as const] : []]);
-ipcMain.handle("folder.open", async (_, program: Program, path: string) => {
+answer("programs", (): Program[] => [...process.platform === "win32" || process.platform === "darwin" ? ["terminal" as const] : [], ...app.getApplicationNameForProtocol("vscode://") ? ["code" as const] : []]);
+answer("folder.open", async (_, program: Program, path: string) => {
   const folder = resolve(path);
   if (!statSync(folder).isDirectory()) throw new Error(folder);
   if (program === "code") return shell.openExternal(pathToFileURL(folder).href.replace(/^file:\/\/\//, "vscode://file/"));
@@ -156,7 +175,7 @@ async function commandLine(folder: string, first?: { line: string; env: Record<s
   await new Promise<void>((done, fail) => { begun.once("spawn", done); begun.once("error", fail); });
   begun.unref();
 }
-ipcMain.handle("maker.run", async (_, agent: string, what: string) => {
+answer("maker.run", async (_, agent: string, what: string) => {
   const first = await host!.call("makers.command", { agent, what }) as Partial<{ line: string; env: Record<string, string> }>;
   if (!first.line) throw new Error(`there is no line to ${what} ${agent}`);
   mkdirSync(lines, { recursive: true });
@@ -170,13 +189,12 @@ else {
   if (process.platform !== "darwin") Menu.setApplicationMenu(null);
   app.on("second-instance", () => { if (window) show(); else again = true; });
   app.on("before-quit", () => { leaving = true; });
-  app.on("window-all-closed", () => app.quit());
   app.on("will-quit", event => {
     if (!host) return;
     event.preventDefault();
     const leaving = host;
     host = undefined;
-    void leaving.close().then(() => { if (again) app.relaunch(); app.quit(); });
+    void Promise.resolve(pages.close()).catch((why: unknown) => console.error("not all pages were closed", why)).then(() => leaving.close()).then(() => { if (again) app.relaunch(); app.quit(); });
   });
   void app.whenReady().then(() => {
     // Whatever was run a day ago is over. One that runs still can hold on to its own.

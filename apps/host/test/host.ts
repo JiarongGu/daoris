@@ -137,6 +137,7 @@ export async function openHost(test: TestContext, at: (...path: string[]) => str
   const notices: { method: string; params: any }[] = []
   const statuses = new Map<string, any>(), names = new Map<string, string>()
   const accounts: any[] = []
+  const answers: Record<string, (params: any) => unknown> = {}
   let ready = false
   let heldUp: string[] | undefined
   createInterface({ input: child.stdout }).on('line', (line) => {
@@ -160,6 +161,9 @@ export async function openHost(test: TestContext, at: (...path: string[]) => str
         items.set(item.itemId, item)
         if (item.body.kind === 'message' && item.body.role === 'assistant') streamed.push(textOf(item))
       }
+    } else if (frame.method && frame.id !== undefined) {
+      const answer = answers[frame.method]?.(frame.params) ?? {}
+      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: frame.id, result: answer })}\n`)
     } else if (frame.method) notices.push(frame)
     else waiting.get(frame.id)?.(frame)
   })
@@ -191,6 +195,8 @@ export async function openHost(test: TestContext, at: (...path: string[]) => str
     beside,
     /** All else that it said of its own accord, in order. */
     notices,
+    /** What it asks of the window, by name. What nobody put in here is answered with nothing. */
+    answers,
     /** How each conversation was last said to stand, and what it is called. */
     statuses,
     names,

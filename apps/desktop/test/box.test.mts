@@ -43,7 +43,7 @@ async function open({ lists, maker = "claude", model, effort, standing, busy = f
   });
   await page.evaluate(({ busy, ...run }) => {
     const told = window as unknown as Record<string, any>;
-    Object.assign(window, { run, busy, daoris: { host: { state: async () => ({ phase: "ready" }), call: told.answer, onNotice: (hear: unknown) => { told.notice = hear; }, onState() {} } } });
+    Object.assign(window, { run, busy, daoris: { host: { state: async () => ({ phase: "ready" }), call: told.answer, onNotice: (hear: unknown) => { told.notice = hear; }, onState() {} }, pages: { onChanged() {}, list: async () => [] } } });
   }, { maker, model, effort, standing, busy });
   await page.addStyleTag({ content: style });
   await page.addScriptTag({ type: "module", content: script });

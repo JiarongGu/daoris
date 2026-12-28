@@ -1,5 +1,6 @@
 // A conversation: what was said and done, what waits for the person, and the box to speak in.
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { ControlBanner } from "@daoris/ui/artifacts";
 import { ActivityBar, Conversation, ConversationEmpty, ConversationFind, ConversationFlow, ConversationHeader, ConversationOutline, useConversationFind, useConversationSettings, useReadingPlace, type ConversationEntry, type ConversationFlowHandle, type Quote, type ReadingPlace } from "@daoris/ui/conversation";
 import { Button, Callout, IconButton, useToast } from "@daoris/ui/foundation";
 import { ConfirmDialog, useWorkspace } from "@daoris/ui/navigation";
@@ -11,10 +12,10 @@ import { treeOf } from "../core/copies.ts";
 import { dropFiles, giveFiles } from "../core/files.ts";
 import { keep, kept, useKept } from "../core/kept.ts";
 import { usePeople } from "../core/people.ts";
-import { begunElsewhere } from "../core/plugins.ts";
+import { begunElsewhere, pagesIn } from "../core/plugins.ts";
 import { fillingOf, paceOf, runsOf, type Runs } from "../core/running.ts";
 import { stepsIn } from "../core/steps.ts";
-import { act, bridge, orca, readCommands, readCompanions, readRun, useStore, type Choice, type Room, type Seat } from "../core/store.ts";
+import { act, bridge, orca, put, readCommands, readCompanions, readRun, useStore, type Choice, type Room, type Seat } from "../core/store.ts";
 import { doing } from "../core/talk.ts";
 import { useSay } from "../core/words.ts";
 import { stop } from "../parts/Beside.tsx";
@@ -41,7 +42,9 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
   const [drafts] = useKept("drafts"), draftId = roomDraft(id), draft = drafts[draftId], editor = useRef<PromptEditorHandle>(null), finding = useConversationFind(flow);
   const [places] = useState(() => new Map<string, ReadingPlace>(Object.entries(kept("places")))), folds = useReadingPlace(flow, id, { ready: isRead, skip: !!entry, places, onRest: (at, id) => setPlace(id, at) });
   // Begun in another application. What is written here stays here.
-  const plugins = useStore(state => state.plugins), elsewhere = begunElsewhere(room, { companions, plugins }), [isTold, putAway] = useKept("staysHere");
+  const plugins = useStore(state => state.plugins), elsewhere = begunElsewhere(room, { companions, plugins }), [isTold, putAway] = useKept("staysHere"), pages = useStore(state => pagesIn(room, state).length);
+  /** What they are at outside of here just now, such as another program. */
+  const hands = room.seats.filter(({ since }) => since !== undefined).flatMap(seat => plugins.flatMap(({ id, isOpen, at = [] }) => isOpen ? at.filter(({ session }) => session === seat.session).map(({ text }) => ({ id: `${id} ${seat.id}`, seat, text: say.said(text) })) : []));
   const working = room.seats.filter(({ since }) => since !== undefined),   // A turn that was cut off says itself that it can go on, and other words are as good.
     [first, ...later] = waitsIn(room, waiting).filter(({ cut }) => !cut);
 
@@ -135,6 +138,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
         ]}>
         <Told />
         <span className="talk-ways">
+          {pages > 0 && <Button size="sm" variant="ghost" icon="globe" onClick={() => { place("closed"); put({ side: "pages" }); inspector.setOpen(true); }}>{say.pages.title} {pages}</Button>}
           {made.length > 0 && <Button size="sm" variant="ghost" icon="layers" onClick={() => place("side")}>{say.talk.results} {made.length}</Button>}
           <IconButton size="sm" icon="search" label={say.talk.search} shortcut="Mod+F" hintSide="bottom" pressed={finding.open} onClick={() => finding.show()} />
         </span>
@@ -142,6 +146,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
       </ConversationHeader>}
       dock={<>
         <OutputTasks />
+        {hands.map(({ id, seat, text }) => <ControlBanner key={id} className="hands" state="working" actor={{ name: people.seat(seat).name }} doing={text} onStop={() => stop(room, seat)} />)}
         {!first && working.map(seat => !seat.waits && <AtWork key={seat.id} seat={seat} folder={room.folder || seat.folder} />)}
         {!first && alone && next?.maker && <Next room={id} seat={alone} maker={next.maker} />}
         {isOver ? <Callout icon="archive" title={room.isGone ? say.copies.gone : say.before.readOnly} actions={<Button size="sm" variant="outline" onClick={() => { goOnFrom(room, unsent); go({ to: "start" }); }}>{say.before.goOn}</Button>}>{hasUnsent(room, unsent) ? say.before.withWords : undefined}</Callout> : <Box key={id} draftId={draftId} editorRef={editor} placeholder={elsewhere !== undefined ? say.elsewhere.onlyHere : say.talk.placeholder} run={runs} still={still} now={alone?.maker} choice={next ?? alone} who={alone?.name} filling={filling}

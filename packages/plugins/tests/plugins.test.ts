@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { computer } from '../src/computer.ts'
 import { openPlugins, type Event, type Host, type Manifest, type Plugin } from '../src/index.ts'
 
 const soon = () => new Promise((next) => setTimeout(next, 0))
@@ -97,6 +98,23 @@ test('one asks nothing but what it says it asks, and one that does not start hol
   assert.equal(its.list()[0]!.error, undefined)
   assert.equal(await had[1]!.ask('bots.list'), 'bots.list')
   await assert.rejects(had[0]!.ask('bots.list'), /closed/)
+})
+
+test('what somebody is at with something that was woken is shown in their conversation, for a while after the last time', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const other = made('other', { wakes: ['phone'] }), { its } = opened([computer, other.plugin], ['computer', 'other']), at = () => its.list()[0]!.at, turn = async () => { for (let n = 0; n < 20; n++) await null }
+  its.start()
+  await turn()
+  its.used({ name: 'computer', on: 'Notes', session: 'a' })
+  await turn()
+  assert.deepEqual([at(), other.heard], [[{ session: 'a', text: '“Notes”' }], []])
+  t.mock.timers.tick(15_000)
+  its.used({ name: 'computer', on: 'Notes', session: 'a' })
+  await turn()
+  t.mock.timers.tick(15_000)
+  assert.equal(at()!.length, 1)
+  t.mock.timers.tick(6_000)
+  assert.deepEqual(at(), [])
 })
 
 test('whatever is said is brought to the person by one of them, the others hear that it was, and that none could because it failed is told', async () => {

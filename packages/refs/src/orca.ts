@@ -58,7 +58,9 @@ export { botConnectedChatApps } from '../../../refs/orca/src/shared/connectors/c
 /** What a bot says before what it wants decided. */
 export { aroundAsked } from './asked'
 /** What sleeps in it until somebody wants it, and what companions are told by whatever is open here. */
-export { forgetKept, wake } from './asleep'
+export { forgetKept, onUse, wake } from './asleep'
+/** What is done with a page of the web is done in the window. */
+export { handPagesOn } from './pages-elsewhere'
 export { setTelling } from './told'
 /** What each agent is called. */
 export { tuiAgentDisplayName } from '../../../refs/orca/src/shared/agent-launch/catalog/tui-agent-display-names'

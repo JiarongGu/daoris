@@ -53,6 +53,13 @@ Orca 有的，照它自己的窗口问它的名字和参数，原样转过去，
 | `makers.change` | `agent`，可省的 `program`、`args`、`env`、`usesComputer` | 用哪个程序启动那一家，`null` 是命令行里找得到的那一个；启动时另加什么参数、给什么环境变量，引号没关上的不收；许不许用这台电脑上本来的登录，从它下次启动起。Claude 和 Codex 不行，见[下面](#账号和登录) |
 | `settings.read`、`change` | 无；可省的 `permissions`、`arrangement`、`proxy`、`visuals` | 大家默认能做什么，没点名时谁来做，经过哪个代理连各家（空的照系统的），和以后开的对话能不能在回答里画图。答的还有谁旁听哪里，每段对话做的是哪个项目，和升级时没带过来的（`left`） |
 
+后台也问窗口两件事，都是网页的，因为网页开在那里（类型是 `actions.ts` 的 `Asked`）。同样走这条线，带 `id`，要答：
+
+| 方法 | 参数 | 做什么 |
+| --- | --- | --- |
+| `pages.run` | `method`、`given` | 对一页网页做一件事，名字和参数都是 Orca 的。答 `got`，或者 `wrong`：`code` 和 `message` 照 Orca 的说法，agent 靠它知道下一步怎么办 |
+| `pages.forget` | 无 | 全部关上，存下的都清掉。插件关着时，每次启动也问一次 |
+
 ### 账号
 
 Claude 和 Codex 可以各有几个账号。`agent` 写 `claude` 或 `codex`，`accountId` 从 `accounts.list` 里来。
@@ -142,6 +149,8 @@ Orca 里要定这件事的几处，打包时都换成先问一声内核，连同
 ## 插件，和手机上的伙伴
 
 插件是什么、怎么加，见[它的说明](../../packages/plugins/README.md)。后台在 [`src/plugins.ts`](src/plugins.ts) 里替它们接上三样：问的转给 Orca，内核里说的话转给要听的，它要的就在 Orca 里叫醒。开着哪几个写在 `host.json` 的 `plugins` 里。哪一个是什么，这里不知道。
+
+上网页和点别的软件，伙伴用的是 Orca 的 `orca browser` 和 `orca computer` 命令，没有打开插件就答不能用。网页[开在窗口里](../desktop/README.md#网页开在窗口里)，后台只转交。点别的软件由后台做，用到时在 Windows 上多起一个 Node 进程和一个 PowerShell，关掉插件就结束；许可照 Orca 的，它自己不许碰的几样仍然不许。两样截的图都在 `temp` 里，关掉时删掉。
 
 Telegram 和飞书各是一个插件，做事的是 Orca，后台直接连这两家。谁能找、群里怎么用、话题、图片和文件、点头的卡片都照它的[两份说明](../../refs/orca/docs/connectors/)。手机上的一段对话就是伙伴的一段对话，`companion.list` 的 `elsewhere` 说哪几段是从哪儿来的。道衍自己加的和改的：
 
