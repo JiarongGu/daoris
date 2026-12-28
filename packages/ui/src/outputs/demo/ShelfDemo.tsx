@@ -88,7 +88,7 @@ export function ShelfDemo({ onSay }: { onSay: (words: string) => void }) {
         { id, icon: "chat", name, from, says, at: ago(30 + n * 5), actions: place(name), onOpen: () => setOpen({ path: id }) },
         ...files.map((path) => ({ id: `${id}/${path}`, name: nameOf(path), place: folderOf(path), title: `${from} · ${path}`, from, under: true, note: "1.8 KB", actions: place(path), onOpen: () => setOpen({ path: `${id}/${path}` }) }))]) },
     ] : scene === "words" ? [
-      { id: "answer", items: [{ ...handedBack, description: "第 1 轮", peek: { type: "markdown", text: answer, breaks: true } }] }, steps,
+      { id: "answer", items: [{ ...handedBack, description: "第 1 轮", peek: { type: "markdown", text: answer, said: true } }] }, steps,
     ] : [
       { id: "answer", items: [{ ...handedBack, description: "全年的借阅核对好了。" }] },
       { id: "files", title: "文件", peeks, stat: { added: 45, removed: 19 }, items: works.map(file), actions: [{ id: "browse", icon: "folderOpen", label: "浏览文件夹", pinned: true, run: () => onSay("打开文件夹") }] },

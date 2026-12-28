@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { BotItem, BotItemEvent, ItemStatus } from "@daoris/refs/orca";
 import { ConversationStateMark, ParticipantMark, type RunState } from "@daoris/ui/conversation";
-import { Markdown } from "@daoris/ui/documents";
+import { Markdown, spoken } from "@daoris/ui/documents";
 import { TextArea } from "@daoris/ui/forms";
 import { Button, Facts, Loading, Row, Section, Segments, Stack, Text, Timestamp } from "@daoris/ui/foundation";
 import { Dialog, List, Menu } from "@daoris/ui/navigation";
@@ -55,7 +55,7 @@ function Item({ item, close }: { item: BotItem; close: () => void }) {
     <Facts items={[{ term: all.members.companions, value: nameOf({ kind: "bot", botId: item.owner.botId }) }, { term: say.stands, value: [say.states[item.status], item.closeNote ?? item.wait?.text].filter(Boolean).join("，") }, ...doneMeans ? [{ term: say.means, value: <Text>{doneMeans}</Text> }] : []]} />
     {description && <Text as="p">{description}</Text>}
     {wait && <WaitingCard key={wait.id} wait={wait} overComposer={false} />}
-    {whole ? <Stack gap={3}>{whole.events.map(event => <div key={event.id}><Text size="sm" tone="subtle">{nameOf(event.actor)} · <Timestamp at={event.at} /></Text>{event.kind === "commented" ? <Markdown text={told(event) ?? ""} /> : <Text as="p">{told(event)}</Text>}</div>)}</Stack> : <Loading />}
+    {whole ? <Stack gap={3}>{whole.events.map(event => <div key={event.id}><Text size="sm" tone="subtle">{nameOf(event.actor)} · <Timestamp at={event.at} /></Text>{event.kind === "commented" ? <Markdown text={told(event) ?? ""} {...spoken} /> : <Text as="p">{told(event)}</Text>}</div>)}</Stack> : <Loading />}
     {!isOver(item) && <Stack gap={2}>
       <TextArea aria-label={say.say} placeholder={say.sayHint} minRows={2} maxRows={8} value={words} onChange={write} />
       <Row justify="end"><Button size="sm" disabled={!words.trim()} action={async () => { await tell(words.trim()); write(""); }}>{say.send}</Button></Row>

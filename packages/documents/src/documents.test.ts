@@ -60,14 +60,14 @@ test("a cell's number is written as its format asks", () => {
 });
 
 test("a PDF gives its words in reading order, from packed pages and from a font's own letters", () => {
-  const map = "beginbfchar <0001> <767D> <0002> <9E6D> endbfchar", page = "BT /F 12 Tf 72 700 Td (Heron ) Tj (count) Tj 0 -40 Td /G 12 Tf <00010002> Tj ET 1 0 0 rg 10 10 50 20 re f";
+  const map = "beginbfchar <0001> <767D> <0002> <9E6D> endbfchar", page = "BT /F 12 Tf 72 700 Td (Heron ) Tj (count) Tj 0 -14 Td (at dawn) Tj 0 -40 Td /G 12 Tf <00010002> Tj ET 1 0 0 rg 10 10 50 20 re f";
   const packed = deflateSync(page).toString("latin1");
   const { paper, trouble } = readPaper("a.pdf", bytes(`%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Kids[3 0 R]/Count 1/MediaBox[0 0 612 792]>>endobj
 3 0 obj<</Type/Page/Contents 4 0 R/Resources<</Font<</F 5 0 R/G 6 0 R>>>>>>endobj\n4 0 obj<</Filter/FlateDecode/Length ${packed.length}>>stream\n${packed}\nendstream endobj
 5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\n6 0 obj<</Type/Font/Subtype/Type0/Encoding/Identity-H/DescendantFonts[<</DW 1000>>]/ToUnicode 7 0 R>>endobj
 7 0 obj<</Length ${map.length}>>stream\n${map}\nendstream endobj\ntrailer<</Root 1 0 R>>`));
   assert.equal(trouble, undefined);
-  assert.equal(paper!.leaves![0]!.text, "Heron count\n\n白鹭");
+  assert.deepEqual([paper!.leaves![0]!.text, textOf(paper!)], ["Heron count\nat dawn\n\n白鹭", "Heron count at dawn\n\n白鹭"], "a line that ends with the page goes on as Markdown");
   assert.deepEqual(paper!.leaves![0]!.items.filter(({ kind }) => kind === "path").map(item => item.kind === "path" && item.fill), ["#ff0000"]);
 });
 

@@ -40,7 +40,11 @@ test("a list keeps what is under each item and a table keeps a pipe that belongs
 test("marks hold beside Chinese and inside names, and a sentence's stop is no part of its address", () => {
   assert.equal(inline(parseInline("**注意：**先看 snake_case_name")), "strong(注意：)先看 snake_case_name");
   assert.equal(inline(parseInline("见 https://a.example/b_(c)。")), "见 link(https://a.example/b_(c) → https://a.example/b_(c))。");
-  assert.deepEqual(file("第一行写到这里\n第二行接着写"), ["第一行写到这里第二行接着写"]);
+});
+
+test("a line somebody broke is a line, in a file as in a message, and an article is put together again", () => {
+  const text = "时间：周日两点\n地点：书店里";
+  assert.deepEqual([said, file, whole].map(read => read(text)), [["时间：周日两点⏎地点：书店里"], ["时间：周日两点⏎地点：书店里"], ["时间：周日两点地点：书店里"]]);
 });
 
 test("a number with a Chinese mark is a list, and a callout is one, in a message, a file and an article alike", () => {

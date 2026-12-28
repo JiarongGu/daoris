@@ -1,3 +1,4 @@
+import { parseMarkdown } from "./markdown.ts";
 import { inlineMarkdown, toMarkdown } from "./marked.ts";
 import { heading, lined, literal, paragraph, placed, type Block, type DocumentContent } from "./model.ts";
 import { english, type Wording } from "./wording.ts";
@@ -22,7 +23,7 @@ export type Item =
   | { kind: "picture"; at: [number, number, number, number, number, number]; src: string; alt?: string }
   | { kind: "path"; d: string; fill?: string; edge?: string; width?: number; hollow?: boolean };
 export type Line = { size: number; side?: "left" | "center" | "right"; bullet?: string; depth?: number; runs: { text: string; color?: string; strong?: boolean; slant?: boolean; under?: boolean; size?: number }[] };
-export type Leaf = { width: number; height: number; items: Item[]; text: string; notes?: string; fill?: string };
+export type Leaf = { width: number; height: number; items: Item[]; text: string; /** Its lines end where the page does, and not where a writer ended them. */ wrapped?: boolean; notes?: string; fill?: string };
 
 /// A column's letters, as a spreadsheet writes them.
 export function column(index: number): string {
@@ -39,6 +40,8 @@ export function values({ rows }: Sheet): string[][] {
 }
 
 const row = (cells: string[]) => `| ${cells.join(" | ")} |`;
+/// Lines that only ran out of page, put together again into the passages they are of.
+const joined = (text: string) => toMarkdown(parseMarkdown(text, { basic: true }), { basic: true }).trim();
 
 /// A document's words as Markdown. A sheet and a page each stand under their name.
 export function textOf(paper: Paper, word: Wording = english): string {
@@ -49,7 +52,7 @@ export function textOf(paper: Paper, word: Wording = english): string {
       const [head, ...rest] = values(sheet), safe = (cells: string[]) => row(cells.map(cell => inlineMarkdown(lined(cell), { basic: true }).replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|")));
       return [sheets.length > 1 && `## ${sheet.name}`, head && [safe(head), row(head.map(() => "---")), ...rest.map(safe)].join("\n")].filter(Boolean).join("\n\n");
     }),
-    ...paper.leaves?.map(({ text, notes }, i) => [paper.leaves!.length > 1 && `## ${word("page", String(i + 1))}`, text,
+    ...paper.leaves?.map(({ text, wrapped, notes }, i) => [paper.leaves!.length > 1 && `## ${word("page", String(i + 1))}`, wrapped ? joined(text) : text,
       notes && notes.replace(/^/gm, "> ")].filter(Boolean).join("\n\n")) ?? [],
   ].filter(Boolean).join("\n\n");
 }

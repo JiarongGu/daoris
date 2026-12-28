@@ -506,7 +506,7 @@ export function pdf(data: Uint8Array): Paper {
     const at: Matrix = turn === 90 ? [0, 1, 1, 0, -low, -left] : turn === 180 ? [-1, 0, 0, 1, left + width, -low] : turn === 270 ? [0, -1, -1, 0, low + height, left + width] : [1, 0, 0, -1, -left, low + height];
     const body = (Array.isArray(contents) ? contents : [contents]).map(part => file.get(part)).filter(isStream).map(part => latin(file.bytes(part))).join("\n");
     draw(file, body, file.dict(own.Resources), { at, fill: "#000000", edge: "#000000", line: 1, size: 1, gap: 0, word: 0, stretch: 1, lead: 0, rise: 0, mode: 0 }, items, missing);
-    leaves.push({ width: turn % 180 ? height : width, height: turn % 180 ? width : height, items, text: lined(items), fill: "#ffffff" });
+    leaves.push({ width: turn % 180 ? height : width, height: turn % 180 ? width : height, items, text: lined(items), wrapped: true, fill: "#ffffff" });
   };
   visit(file.dict(file.trailer.Root).Pages, {});
   if (!leaves.length) for (const value of file.all()) if (isDict(value) && !isStream(value) && file.name(value.Type) === "Page") visit(value, {});

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { LookAround, OwnTool, Skill } from "@daoris/refs/orca";
 import { Select, Switch, TextField } from "@daoris/ui/forms";
-import { Markdown } from "@daoris/ui/documents";
+import { filed, Markdown } from "@daoris/ui/documents";
 import { Button, IconButton, Loading, Row, Text, Timestamp, Truncate } from "@daoris/ui/foundation";
 import { Dialog, List, useConfirm } from "@daoris/ui/navigation";
 import { SettingsRow } from "@daoris/ui/preferences";
@@ -51,7 +51,7 @@ function Skills({ of: { id, skills } }: { of: Companion }) {
   return <SettingsRow title={say.skills} description={say.skillsNote}>
     {own.length ? <List label={say.skills} activateOnPress onOpen={({ data }) => void open(data!)} items={own.map(one => ({ id: one.folder, label: one.name, description: one.description ?? undefined, data: one }))} actions={({ data }) => <IconButton size="sm" icon="folderOpen" label={say.skillFolder} onClick={() => void bridge.open(data!.folder)} />} /> : <Text as="p" size="sm" tone="subtle">{say.noSkills}</Text>}
     {taught.map(({ repoId, name, skills: has }) => <Switch key={repoId} side label={say.fromProject(name)} description={has.map(({ name }) => name).join(say.comma)} checked={skills.includes(repoId)} onChange={on => learn(repoId, on)} />)}
-    <Dialog open={!!reading} width="lg" title={reading?.skill.name ?? ""} description={reading?.skill.description ?? undefined} onOpenChange={() => read(undefined)}>{reading?.text === undefined ? <Loading /> : <Markdown text={reading.text} />}</Dialog>
+    <Dialog open={!!reading} width="lg" title={reading?.skill.name ?? ""} description={reading?.skill.description ?? undefined} onOpenChange={() => read(undefined)}>{reading?.text === undefined ? <Loading /> : <Markdown text={reading.text} {...filed} />}</Dialog>
   </SettingsRow>;
 }
 

@@ -45,7 +45,7 @@ export interface OutputColumn {
 export type OutputContent =
   | { type: "terminal"; text?: string; /** `text` 只是末尾一截时，前面放掉了多少个字符。给了，接着变长时才接得上，停在原处不跳。 */ start?: number; /** 还在写的输出。和 text 给一个。 */ buffer?: TerminalBuffer }
   | { type: "code"; text: string; path?: string; language?: string }
-  | { type: "markdown"; text: string; /** 换行就是换行，话是一句句说的。不给就按 Markdown 文件读。 */ breaks?: boolean }
+  | { type: "markdown"; text: string; /** 是说出来的话。不给就按 Markdown 文件读。 */ said?: boolean }
   | { type: "table"; columns: readonly OutputColumn[]; rows: readonly Readonly<Record<string, CellValue>>[] }
   | { type: "image"; src: string; alt: string; width?: number; height?: number }
   | { type: "changes"; files: readonly FileChange[] }

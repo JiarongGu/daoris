@@ -25,8 +25,8 @@ if (isDocument(name)) {
 `readPaper` picks the reader by the name's extension and never throws for a bad file. `isDocument` is also true of formats only
 their own program can read, such as `.doc` and `.key`. `readPaper` answers those with `older`.
 
-`textOf` gives Markdown. Each page stands under its number, and each sheet under its name where there is more than one. Hidden sheets are
-left out. `paper.missing` names what the reader could not show, such as a chart or rows past the first 50,000. Pass it along with
+`textOf` gives Markdown. Each page stands under its number, and each sheet under its name where there is more than one. The lines of a PDF,
+which end where its page does, are put together into passages. Hidden sheets are left out. `paper.missing` names what the reader could not show, such as a chart or rows past the first 50,000. Pass it along with
 the words, so nobody takes a gap for the author's.
 
 ## What a `Paper` holds
@@ -45,8 +45,8 @@ the words, so nobody takes a gap for the author's.
 import { filed, parseMarkdown, spoken, toMarkdown } from "@daoris/documents";
 
 parseMarkdown(message, spoken);   // what someone said: a line they broke is a line
-parseMarkdown(file, filed);       // a file: its lines may only be wrapped
-parseMarkdown(article);           // written for this package: formulas, highlights, citations and safe HTML too
+parseMarkdown(file, filed);       // a file: the same, and a line of signs under words makes them a heading
+parseMarkdown(article);           // written for this package: formulas, highlights, citations and safe HTML too, and lines may only be wrapped
 ```
 
 Each gives a `DocumentContent`: its `blocks`, and the `footnotes` its words point at. Every heading, paragraph, cell and passage of code

@@ -277,20 +277,22 @@ export function Article({
 /* ---------- Markdown ---------- */
 
 /** Markdown 读成结构。文字变长时，没变的块保持原样，不会重画。 */
-export function useMarkdown(text: string, { breaks, streaming, basic }: MarkdownOptions = {}): DocumentContent {
+export function useMarkdown(text: string, { breaks, ruled, streaming, basic }: MarkdownOptions = {}): DocumentContent {
   const shown = useDeferredValue(text);
   const [kept] = useState<{ last?: DocumentContent }>(() => ({}));
   return useMemo(() => {
-    const next = reuse(kept.last, parseMarkdown(shown, { breaks, streaming, basic }));
+    const next = reuse(kept.last, parseMarkdown(shown, { breaks, ruled, streaming, basic }));
     kept.last = next;
     return next;
-  }, [kept, shown, breaks, streaming, basic]);
+  }, [kept, shown, breaks, ruled, streaming, basic]);
 }
 
 export interface MarkdownProps extends Omit<ArticleProps, "content" | "writing"> {
   text: string;
-  /** 单个换行也另起一行。对话消息里常用。 */
+  /** 单个换行也另起一行。 */
   breaks?: boolean | undefined;
+  /** 紧贴在字下面的一行横线就是一条线。不写时它让上面的字成为标题。 */
+  ruled?: boolean | undefined;
   /** 文字还在生长。没写完的加粗、代码、链接和表格先按写完的样子显示。 */
   streaming?: boolean | undefined;
   /**
@@ -300,8 +302,8 @@ export interface MarkdownProps extends Omit<ArticleProps, "content" | "writing">
   basic?: boolean | undefined;
 }
 
-export function Markdown({ text, breaks, streaming, basic, ...rest }: MarkdownProps) {
-  const content = useMarkdown(text, { breaks, streaming, basic });
+export function Markdown({ text, breaks, ruled, streaming, basic, ...rest }: MarkdownProps) {
+  const content = useMarkdown(text, { breaks, ruled, streaming, basic });
   return <Article {...rest} content={content} writing={streaming} />;
 }
 

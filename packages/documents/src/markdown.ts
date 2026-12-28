@@ -8,8 +8,10 @@ import { naming, plainText, slug, leavesOf, type Align, type Block, type Callout
 /// full-width punctuation, and `1、` counts as a number too.
 /// For words still arriving (`streaming`): a mark, a passage of code, a link or a table not yet closed is shown as it will be, so its signs never flash by.
 export interface MarkdownOptions {
-  /** A single line break starts a new line, as it does in a message. */
+  /** A single line break starts a new line. Without it a text is taken as wrapped to a width. */
   breaks?: boolean;
+  /** A line of signs right under words is a line across, as agents often put one in a message. Without it that makes the words a heading. */
+  ruled?: boolean;
   /** The words are still arriving. */
   streaming?: boolean;
   /**
@@ -19,13 +21,14 @@ export interface MarkdownOptions {
   basic?: boolean;
 }
 
-/// How words that were said are read: a message, a report, a comment, a plugin's text. Its line breaks are the writer's own.
-export const spoken = { basic: true, breaks: true } as const satisfies MarkdownOptions;
-/// How a Markdown file is read. Its lines are wrapped to a width, and a line of signs under words makes them a heading.
-export const filed = { basic: true } as const satisfies MarkdownOptions;
+/// How words that were said are read: a message, a report, a comment, a plugin's text.
+export const spoken = { basic: true, breaks: true, ruled: true } as const satisfies MarkdownOptions;
+/// How a Markdown file is read. Its line breaks are the writer's own too, as in Orca's window.
+export const filed = { basic: true, breaks: true } as const satisfies MarkdownOptions;
 
 interface Context {
   breaks: boolean;
+  ruled: boolean;
   streaming: boolean;
   basic: boolean;
   links: Map<string, { href: string; title?: string }>;
@@ -51,8 +54,8 @@ const labelReach = 2000;
 const cjk = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff00-\uffef]/u;
 const punctuation = /[\p{P}\p{S}]/u;
 
-const contextOf = ({ breaks = false, streaming = false, basic = false }: MarkdownOptions): Context =>
-  ({ breaks, streaming, basic, links: new Map(), notes: new Map(), noted: [], cited: [], named: naming() });
+const contextOf = ({ breaks = false, ruled = false, streaming = false, basic = false }: MarkdownOptions): Context =>
+  ({ breaks, ruled, streaming, basic, links: new Map(), notes: new Map(), noted: [], cited: [], named: naming() });
 
 /// The document a text says.
 export function parseMarkdown(text: string, options: MarkdownOptions = {}): DocumentContent {
@@ -460,8 +463,7 @@ function blocksOf(lines: string[], base: number, path: string, tail: boolean, co
       const next = lines[at]!;
       if (!next.trim()) break;
       if (text.length > 0) {
-        // In a message a line is a line: agents often put one right under a passage. In a file it makes the passage a heading.
-        const under = !(context.basic && context.breaks) && columns(next) < 4 ? /^(?:(=+)|(-+))$/u.exec(next.trim()) : null;
+        const under = !context.ruled && columns(next) < 4 ? /^(?:(=+)|(-+))$/u.exec(next.trim()) : null;
         if (under) {
           const half = tail && context.streaming && at === lines.length - 1 && next.trim().length < 3;
           at += 1;

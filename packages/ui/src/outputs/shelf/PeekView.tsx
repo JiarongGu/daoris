@@ -9,7 +9,7 @@ import "../styles/shelf.css";
 
 export type ShelfPeek =
   | { type: "image"; src: string }
-  | { type: "markdown"; text: string; /** 换行就是换行，话是一句句说的。 */ breaks?: boolean }
+  | { type: "markdown"; text: string; /** 是说出来的话。不给就按 Markdown 文件读。 */ said?: boolean }
   /** 第一行是表头。 */
   | { type: "table"; rows: readonly (readonly string[])[] }
   /** 一张完整的网页。脚本不运行；要不要拦外面的资源由使用者写进去。 */
@@ -62,7 +62,7 @@ const own: ArticleParts = { image: picture, figure: picture };
 function Drawn({ peek, onBroken }: { peek: ShelfPeek; onBroken: () => void }) {
   switch (peek.type) {
     case "image": return <img src={peek.src} alt="" decoding="async" draggable={false} onError={onBroken} />;
-    case "markdown": return <div className="du-outputs-peek-paper"><Markdown text={opening(peek.text)} {...(peek.breaks ? spoken : filed)} headingShift={2} parts={own} /></div>;
+    case "markdown": return <div className="du-outputs-peek-paper"><Markdown text={opening(peek.text)} {...(peek.said ? spoken : filed)} headingShift={2} parts={own} /></div>;
     case "table": return <table><tbody>{peek.rows.map((row, at) => <tr key={at}>{row.map((cell, column) => at ? <td key={column}>{cell}</td> : <th key={column}>{cell}</th>)}</tr>)}</tbody></table>;
     case "page": return <iframe title="" tabIndex={-1} scrolling="no" sandbox="" srcDoc={peek.html} />;
     case "text": return <pre className="du-outputs-peek-paper">{opening(peek.text)}</pre>;

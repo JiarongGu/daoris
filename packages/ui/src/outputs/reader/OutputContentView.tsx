@@ -71,7 +71,7 @@ function Drawn({ item, content, variant = "reader", lines = 12, tight, file, onF
       : <div className="du-outputs-clip" style={{ maxHeight: lines * 18 + 16 }}><CodeView value={content.text} path={content.path} language={content.language} variant="bare" size="sm" toolbar={false} stickyScope={false} label={item.title} /></div>;
     case "markdown": return (
       <div className={reader ? "du-outputs-paper" : "du-outputs-paper du-outputs-clip"} tabIndex={0} role="region" aria-label={item.title} style={reader ? undefined : { maxHeight: lines * 22 }}>
-        <Markdown text={content.text} {...(content.breaks ? spoken : filed)} streaming={live} pictures="ask" headingShift={2} onOpenLink={(href, event) => { if (onOpenLink) { event.preventDefault(); onOpenLink(href, item); } }} />
+        <Markdown text={content.text} {...(content.said ? spoken : filed)} streaming={live} pictures="ask" headingShift={2} onOpenLink={(href, event) => { if (onOpenLink) { event.preventDefault(); onOpenLink(href, item); } }} />
       </div>
     );
     case "table": return <TableContent label={item.title} content={content} height={reader ? "fill" : tableHeight(lines)} />;
