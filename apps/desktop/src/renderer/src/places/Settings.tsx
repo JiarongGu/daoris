@@ -209,7 +209,7 @@ function ProjectForm({ was, done }: { was: Project; done: () => void }) {
     <SettingsRows label={was.name}>
       {fold(say.memory, say.memories[was.memory], <Stack className="below" gap={5}>
         <Stack gap={2}><Segmented aria-label={say.memory} value={was.memory} onChange={memory => put({ memory })} options={(["daoris", "documents", "none"] as const).map(value => ({ value, label: say.memories[value] }))} /><Text as="p" size="sm" tone="subtle">{say.memoryHelp[was.memory]}</Text>{trouble}</Stack>
-        {was.memory === "daoris" && <Learned whose={{ is: "project", id: was.id, name: was.name }} />}
+        {was.memory !== "documents" && <Learned whose={{ is: "project", id: was.id, name: was.name }} isShut={was.memory === "none"} />}
       </Stack>)}
       {was.kind === "git" && fold(all.copies.title, copies ? all.copies.count(copies) : all.copies.none, <>
         <Text as="p" size="sm" tone="subtle" className="below">{all.copies.note}</Text>

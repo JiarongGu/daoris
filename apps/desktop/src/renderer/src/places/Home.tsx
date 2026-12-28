@@ -68,7 +68,7 @@ export function Home({ fresh }: { fresh: boolean }) {
   // An agent alone is of the maker that was chosen last, or of the first there is an account with. A companion has theirs.
   const maker = start.choice?.maker ?? usualMaker(), can = ready, run = can && !chosen.length ? runsOf({ maker }, start.choice, everybody) : undefined;
   // A companion has a memory of their own, and can go without what is known in the project.
-  const known = chosen.length > 0 && projects.some(({ id, memory }) => id === place.project && memory !== "none");
+  const known = chosen.length > 0 && projects.some(({ id }) => id === place.project);
   const folders = [{ id: "", name: say.start.nowhere, description: say.start.nowhereNote, ask: say.start.place }, ...projects.map(({ id, name, folder }) => ({ id, name, path: folder })), ...place.folder ? [{ id: "folder", name: baseName(place.folder), path: place.folder }] : []];
   return <div className="page">
     <div className="home" data-alone={alone || undefined}>

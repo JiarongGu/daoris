@@ -6,6 +6,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeF
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, test as one, type TestContext } from 'node:test'
+import { openMemories } from '@daoris/character'
 import { graphMemory, sqliteStores } from 'lyntai'
 import { AT_ONCE, lines, openHost, place, textOf, until } from './host.ts'
 
@@ -277,6 +278,18 @@ describe('a companion', { concurrency: AT_ONCE }, () => {
     const found = await finds(host, at, chat, 'USE[memory_look_back {"topic":"Basel"}]')
     assert.doesNotMatch(found, /We moved/, 'and none of it comes back along')
 
+    // What was dreamt there comes to mind, and is no line of her page.
+    const dreamt = at('dreamt.db'), theirs = openMemories(dreamt)
+    await theirs.hears('companion/other', { id: 'cats', lines: ['The cat is Miso', 'It eats only fish'].map((text, nth) => ({ id: String(nth), by: 'person', text, at: new Date() })) })
+    await theirs.learn('companion/other', { text: 'Has a cat', by: 'the person' })
+    const night = await theirs.night('companion/other', { check: false, by: 'nobody' })
+    for (let asked = await night.next(); asked;) asked = await night.next(JSON.stringify({ changes: [{ kind: 'topic', text: 'Miso eats only fish', evidence: [{ source: 1 }, { source: 2 }] }] }))
+    await night.keep()
+    await theirs.close()
+    await host.call('companion.haveMemory', { companion: bot.id, place: { file: dreamt, task: 'companion/other' } })
+    assert.deepEqual((await holds()).map(([, text, , isOnPage]: any) => [text, isOnPage]), [['Has a cat', true], ['Miso eats only fish', false]])
+    await host.call('companion.haveMemory', { companion: bot.id, place: null })
+
     // Whoever has the very same is told of, and a file that went away is not begun anew.
     const { id: kai } = await host.call('companion.add', { name: 'Kai', maker: 'codex' })
     for (const companion of [bot.id, kai]) await host.call('companion.haveMemory', { companion, place: had })
@@ -371,13 +384,24 @@ describe('a companion', { concurrency: AT_ONCE }, () => {
     await host.follow(sessionId)
     const write = async (line: string) => { const before = lines(at('acts.jsonl')).length; await host.say(sessionId, `RUN["${process.execPath}" -e "require('fs').appendFileSync('MEMORY.md','- 2026-12-28 ${line}\\n')"]`); await until('it to run', () => lines(at('acts.jsonl')).slice(before).find((one) => one.command)); await isDone(host, sessionId) }
     const texts = async () => (await host.call('companion.remembers', { companion: bot.id })).memories.filter(({ until }: any) => !until).map(({ text }: any) => text)
+    const uses = async (order: string) => JSON.parse(await finds(host, at, sessionId, `USE[${order}]`))
+    await uses('memory_unsettled {"matter":"Wait for the offer of the joiner"}')
     await write('Quotes begin with the total')
     await eventually('it to be remembered', host, async () => (await texts()).includes('Quotes begin with the total'))
     await host.orca('bots.memory.edit', { botId: bot.id, text: 'Likes tea' })
     const was = page()
     await host.call('project.change', { project, memory: 'none' })
     assert.equal(page(), was)
-    assert.deepEqual((await texts()).toSorted(), ['Likes tea', 'Quotes begin with the total'])
+    assert.deepEqual((await texts()).toSorted(), ['Likes tea', 'Quotes begin with the total', 'Wait for the offer of the joiner'])
+    // Something from before can be settled, and why is something new.
+    const { items: [offer] } = await uses('memory_lookup {"query":"offer joiner"}')
+    assert.equal((await uses(`memory_end {"ref":"${offer.ref}","revision":"${offer.revision}","reason":"Juniper was cheaper"}`)).status, 'Applied')
+    const { sessionId: lotus } = await host.orca('bots.session.start', { botId: bot.id })
+    await host.call('project.about', { id: lotus, project })
+    await host.follow(lotus)
+    await host.say(lotus, 'Lotus is the password.')
+    await answered(host, lotus, 'Lotus is the password.')
+    await isDone(host, lotus)
     await write('Juniper is the only supplier')
     await eventually('it to go again', host, async () => !page().includes('Juniper'))
     await host.say(sessionId, 'Invoices go to Cedar Street.')
@@ -386,12 +410,15 @@ describe('a companion', { concurrency: AT_ONCE }, () => {
     await host.call('project.change', { project, memory: 'daoris' })
     assert.equal(page(), was)
     assert.deepEqual((await texts()).toSorted(), ['Likes tea', 'Quotes begin with the total', 'Worked on the project ledger'])
-    await host.say(sessionId, 'Go on then.')
-    await answered(host, sessionId, 'claude heard: Go on then.')
-    await isDone(host, sessionId)
+    for (const talk of [sessionId, lotus]) { await host.say(talk, 'Go on then.'); await answered(host, talk, 'claude heard: Go on then.'); await isDone(host, talk) }
     const home = await open(host, bot.id)
     assert.match(await finds(host, at, home, 'USE[memory_lookup {"query":"go on then"}]'), /Go on then/)
     assert.doesNotMatch(await finds(host, at, home, 'USE[memory_lookup {"query":"invoices cedar juniper supplier"}]'), /Cedar Street|Juniper is/)
+    // Nor is any of it in what is noted beside the rest, such as the name that Orca gave the conversation.
+    const db = new DatabaseSync(at('data', 'memory.db'), { readOnly: true }), all = JSON.stringify([db.prepare('SELECT * FROM lyntai_memory_node').all(), db.prepare('SELECT * FROM lyntai_memory_node_meta').all()], (_, value) => (typeof value === 'bigint' ? String(value) : value))
+    db.close()
+    assert.equal(all.match(/"content":"Go on then\."/g)?.length, 2)
+    assert.doesNotMatch(all, /Lotus|Juniper|Cedar/)
     await host.close()
   })
 
@@ -417,6 +444,25 @@ describe('a companion', { concurrency: AT_ONCE }, () => {
     assert.match(await topic(), /closed in winter/)
     assert.equal((await host.orca('agentSession.delete', { sessionId })).outcome, 'deleted')
     assert.doesNotMatch(await topic(), /house is ours|closed in winter/)
+    await host.close()
+  })
+
+  test('where one conversation cannot be kept the others are, and what is gone goes, and it is kept once that can be done', async (t) => {
+    const at = place('companion-one-fails'), host = await openHost(t, at, played(at)), { bot } = await host.orca('bots.create', { name: 'Ann', agent: 'claude', takingOver: true }), talks: string[] = []
+    const says = async (words: string) => { const { sessionId } = await host.orca('bots.session.start', { botId: bot.id }); await host.follow(sessionId); talks.push(sessionId); await host.say(sessionId, words); await answered(host, sessionId, words); await isDone(host, sessionId) }, listens = () => host.call('companion.remembers', { companion: bot.id })
+    await says('The birch goes.')
+    await listens()
+    const db = new DatabaseSync(at('data', 'memory.db'), { timeout: 5000 }), said = () => db.prepare("SELECT content FROM lyntai_memory_node WHERE scope = 'said' AND content NOT LIKE 'claude heard%' ORDER BY id").all().map(({ content }) => content)
+    db.exec("CREATE TRIGGER full BEFORE INSERT ON lyntai_memory_node WHEN NEW.content LIKE '%hemlock%' BEGIN SELECT RAISE(ABORT, 'the disk is full'); END")
+    await says('The hemlock stays.')
+    await says('The maple stays.')
+    await host.orca('agentSession.delete', { sessionId: talks[0] })
+    await listens()
+    assert.deepEqual(said(), ['The maple stays.'])
+    db.exec('DROP TRIGGER full')
+    await listens()
+    assert.deepEqual(said(), ['The maple stays.', 'The hemlock stays.'])
+    db.close()
     await host.close()
   })
 

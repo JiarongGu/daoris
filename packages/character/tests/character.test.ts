@@ -141,8 +141,9 @@ test('what is not settled comes back once its day is there, is quiet once it was
   // The day before, after the hour from which a day of hers begins.
   time = new Date('2026-12-29T09:30')
   assert.deepEqual(await today(), [])
-  time = new Date('2026-12-30T20:00')
-  for (const _ of ['once', 'as long as nobody heard of it']) assert.deepEqual(await today(), [{ id, text: '等客户回信再改第三段' }])
+  // Its day is that of whoever sits here, from the morning on.
+  time = new Date('2026-12-30T09:02')
+  for (const _ of ['once', 'as long as nobody heard of it']) assert.deepEqual(await today(), [{ id, text: '等客户回信再改第三段', told: '等客户回信再改第三段 (noted 2026-12-28, for 2026-12-30)' }])
   // Whoever else asks has it where it has to do with what they ask, and that is not that it was brought up.
   assert.deepEqual(await memories.brings(ANN, 'Good morning', { page: [], isTheirs: false }), { text: '', ids: [], due: [] })
   const asked = await memories.brings(ANN, '客户回信再说', { page: [], isTheirs: false })
@@ -153,8 +154,9 @@ test('what is not settled comes back once its day is there, is quiet once it was
   later(4)
   assert.match(await due(), /等客户回信再改第三段/)
   assert.equal((await memories.brings(ANN, 'Good morning', { page: [], knows: new Set([id]) })).text, '')
-  const ends = async (query: string, reason: string) => { const { items: [one] } = await use('memory_lookup', { query }); return use('memory_end', { ref: one.ref, revision: one.revision, reason }) }
-  assert.equal((await ends('客户回信', '回信来了')).status, 'Applied')
+  const ends = async (query: string, reason: string, at?: string) => { const { items: [one] } = await use('memory_lookup', { query }); return use('memory_end', { ref: one.ref, revision: one.revision, reason, at }) }
+  time = new Date('2027-01-03T08:00')
+  assert.equal((await ends('客户回信', '回信来了', '2027-01-03')).status, 'Applied', 'and so is the day it was settled')
   later(30)
   assert.equal(await due(), '')
   assert.deepEqual((await memories.history(ANN)).map(({ is, until, why }) => [is, !!until, why]), [['matter', true, '回信来了']])
@@ -313,6 +315,7 @@ test('what a night only guessed is marked so until the person says that it is ri
   assert.match((await memories.brings(ANN, '王先生周三在家吗', { page: [], talk: 'new' })).text, /\[intuition\] 王先生周三总在家/)
   await memories.confirm(ANN, (await memories.history(ANN)).find(({ is }) => is === 'dream')!.id)
   assert.deepEqual(await dreams(), [[GUESS, false], [OTHER, true]])
+  assert.match((await memories.brings(ANN, '王先生周三在家吗', { page: [], talk: 'new' })).text, /\n- 王先生周三总在家/, 'nor is it told as one')
   // Noted in the very same words it is told as that, and all else of that night stands.
   await memories.learn(ANN, { text: GUESS, by: SELF })
   memories = await again()
@@ -358,9 +361,51 @@ test('of work where nothing is to be kept it is noted that they were at it, once
   const work = { project: '民宿', folder: 'd:/inn' }, names = (isKept: boolean) => memories.ownTools(ANN, async () => [], { work, isKept }).map(({ name }) => name)
   await memories.changed(ANN, { added: [{ text: '供应商用朱尼珀' }], removed: [], by: 'they themselves' })
   assert.deepEqual([names(true).includes('memory_unsettled'), names(false).includes('memory_unsettled')], [true, false])
+  // What was there can be put to an end all the same. Why is something new.
+  await memories.changed(ANN, { added: [{ text: '等甲供应商报价' }], removed: [], by: SELF })
+  const use = user(memories.ownTools(ANN, async () => [], { work, isKept: false })), { items: [one] } = await use('memory_lookup', { query: '甲供应商报价' })
+  assert.equal((await use('memory_end', { ref: one.ref, revision: one.revision, reason: '改用乙供应商，别外传' })).status, 'Applied')
+  await memories.learn(KITCHEN, { text: '发票寄到雪松街', by: PERSON })
+  const there = user(memories.tools(KITCHEN, 'Ann', { isKept: false })), { items: [rule] } = await there('project_lookup', { query: '发票' })
+  assert.equal((await there('project_end', { ref: rule.ref, revision: rule.revision, reason: '改寄榆树街' })).status, 'Applied')
+  assert.deepEqual([...await memories.history(ANN), ...await memories.history(KITCHEN)].flatMap(({ text, until, why }) => (until ? [[text, why]] : [])), [['等甲供应商报价', SELF], ['发票寄到雪松街', 'Ann']])
+  // However long the way to its folder is.
+  await memories.worked('companion/kai', { ...work, folder: `d:/${'inn/'.repeat(80)}` }, [time, time])
+  assert.equal((await memories.history('companion/kai')).length, 1)
   for (const _ of ['once', 'and again']) await memories.worked(ANN, work, [time, new Date(time.getTime() + 60_000)])
-  assert.deepEqual((await memories.history(ANN)).map(({ is, text, date, isBare }) => [is, text, date, isBare]), [['fact', '供应商用朱尼珀', today, undefined], ['lived', 'Worked on the project 民宿', today, true]])
+  assert.deepEqual((await memories.history(ANN)).flatMap(({ is, text, date, isBare, until }) => (until ? [] : [[is, text, date, isBare]])), [['fact', '供应商用朱尼珀', today, undefined], ['lived', 'Worked on the project 民宿', today, true]])
 }))
+
+test('something long is told by its beginning and its end, with the words it was found by, wherever it is told', () => opened('long', async (memories) => {
+  const rest = (what: string) => `${what}的事一件一件说，`.repeat(60), long = `果园见面的地址是主街四十二号，${rest('木匠')}钥匙放在蓝色花盆底下，${rest('瓦匠')}这事先别告诉 Sam。`
+  await memories.hears(ANN, { id: 'orchard', lines: [line('1', 'person', long), line('2', 'self', '好。', '1')] })
+  const [told] = (await memories.brings(ANN, '钥匙放在哪个花盆底下', { page: [], isTheirs: false })).text.split('\n').slice(1), use = user(memories.ownTools(ANN, async () => []))
+  assert.match(told!, /^- 果园见面的地址是主街四十二号[^]* … [^]*钥匙放在蓝色花盆底下[^]* … [^]*这事先别告诉 Sam。 \(the person, /)
+  assert.ok(told!.length < 700)
+  const { items: [found] } = await use('memory_lookup', { query: '果园见面' })
+  assert.match(found.headline, /^果园见面的地址是主街四十二号[^]*这事先别告诉 Sam。$/)
+  assert.equal((await use('memory_expand', { ref: found.ref })).items[0].content, long)
+  // A rule of the person's is told whole, however long it is.
+  await memories.learn(KITCHEN, { text: long, always: true, by: PERSON })
+  assert.ok((await memories.tells(KITCHEN, '果园', new Set())).text.includes(long))
+}))
+
+test('something dreamt that the person puts right is put right whole or stays as it was, where it cannot be written', async () => {
+  const file = fresh('half'), memories = openMemories(file, { now: () => time }), db = new DatabaseSync(file)
+  await memories.hears(ANN, DAY)
+  await night(memories, (of) => ({ changes: [{ kind: 'rule', text: '写日期先核对日历。', evidence: [of('先核一遍日历'), of('把日期写错了')] }] }))
+  const before = await stands(memories), { id } = (await memories.history(ANN))[0]!
+  for (const table of ['lyntai_curated_memory', 'lyntai_memory_node']) {
+    db.exec(`CREATE TRIGGER full BEFORE INSERT ON ${table} BEGIN SELECT RAISE(ABORT, 'the disk is full'); END`)
+    await assert.rejects(memories.learn(ANN, { text: '写日期先看手机', by: PERSON, replaces: [id] }), /disk is full/)
+    db.exec('DROP TRIGGER full')
+    assert.deepEqual(await stands(memories), before, table)
+  }
+  await memories.learn(ANN, { text: '写日期先看手机', by: PERSON, replaces: [id] })
+  assert.deepEqual(await stands(memories), ['fact: 写日期先看手机'])
+  db.close()
+  await memories.close()
+})
 
 test('what the person writes in the same words is their own from then on, whoever had said it', () => opened('confirmed', async (memories) => {
   await memories.changed(ANN, { added: facts('晚饭八点'), removed: [], by: SELF })
@@ -396,7 +441,13 @@ test('what somebody else said stays that one\'s word wherever it is told, and by
   await use('memory_unsettled', { matter: 'Sam waits for the menu' })
   asker = undefined
   await use('memory_unsettled', { matter: 'The person waits for the bill' })
+  asker = BOB
+  await use('memory_unsettled', { matter: 'The person waits for the bill' })
   assert.deepEqual((await held()).filter(([is]) => is === 'matter').map(([, text, from]) => [text, from]), [['Sam waits for the menu', SAM], ['The person waits for the bill', undefined]])
+  asker = SAM
+  await use('memory_unsettled', { matter: 'Sam is to have his umbrella back', from: today })
+  assert.match((await memories.brings(ANN, 'Good morning', { page: [] })).text, /- Sam waits for the menu \(noted [-\d]+; Telegram, Sam said so\)\n- The person waits for the bill \(noted [-\d]+\)/)
+  assert.deepEqual((await memories.dueToday(ANN)).map(({ told }) => told), [`Sam is to have his umbrella back (noted ${today}, for ${today}; Telegram, Sam said so)`])
 
   await memories.learn(ANN, { text: eight.text, by: PERSON })
   assert.deepEqual((await held()).find(([, text]) => text === eight.text), ['fact', eight.text, undefined, PERSON])
@@ -475,6 +526,16 @@ test('what is known in a project is told there once: what holds always, and else
   assert.ok(!known.has(2))
   assert.deepEqual((await memories.history(KITCHEN)).flatMap(({ text, until, why, by }) => (until ? [[text, why, by]] : [])), [['The oven needs ten minutes to get hot', 'it is an old one', 'Ann']])
   assert.match((await use('project_lookup', { query: 'oven' })).items[0].headline, /twenty minutes/)
+  // What was taken back and is put back holds, and is told as nothing else. An agent who keeps the same words once more has them hold again as well.
+  const dates = async () => (await memories.history(KITCHEN)).findLast(({ text }) => text.startsWith('Dates'))!, whoKnows = await memories.tells(KITCHEN, 'dates', new Set())
+  await memories.end(KITCHEN, (await dates()).id, PERSON)
+  assert.match((await memories.tells(KITCHEN, 'dates', whoKnows.known)).text, /does not hold here any more:\n- Dates are/)
+  await memories.learn(KITCHEN, { text: 'Dates are written day first', always: true, by: PERSON })
+  assert.doesNotMatch((await memories.tells(KITCHEN, 'dates', whoKnows.known)).text, /does not hold/)
+  await memories.end(KITCHEN, (await dates()).id, PERSON)
+  const { ref } = await use('project_remember', { content: 'Dates are written day first' }), again = await dates()
+  assert.deepEqual([ref, again.until, again.by], [`memory::${again.id}`, undefined, 'Ann'])
+  assert.equal((await use('project_remember', { content: 'Dates are written day first' })).ref, ref, 'and once only')
   assert.deepEqual(memories.tools(KITCHEN, 'Ann', { isKept: false }).map(({ name }) => name), ['project_recall', 'project_expand', 'project_lookup', 'project_end'])
   assert.deepEqual(await memories.history(ANN), [], 'it is nobody\'s own')
 }))

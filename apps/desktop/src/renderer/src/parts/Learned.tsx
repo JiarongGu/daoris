@@ -45,7 +45,8 @@ function memoryOf(one: Kept, all: readonly Kept[], { is, id, name }: Whose, peop
   };
 }
 
-export function Learned({ whose: { is, id, name } }: { whose: Whose }) {
+/** With `isShut` nothing new is to be kept there. What there is can still be taken back. */
+export function Learned({ whose: { is, id, name }, isShut = false }: { whose: Whose; isShut?: boolean }) {
   const say = useSay(), people = usePeople(), { go } = useDesk(), whose = useMemo((): Whose => ({ is, id, name }), [is, id, name]), [memories, tell] = useState<readonly Kept[]>(), [adding, add] = useState(false), companions = useStore(state => state.companions);
   const again = useCallback(() => read(whose).then(tell), [whose]);
   // Something new of a companion can be that a night is over.
@@ -55,7 +56,7 @@ export function Learned({ whose: { is, id, name } }: { whose: Whose }) {
   const restore = (one: Kept, revision?: Revision) => is === "companion" && !revision && one.until !== undefined ? call("companion.restore", { companion: id, id: one.id }) : keep(whose, revision?.text ?? one.text, one);
   const open = async ({ id: line }: Origin, memory: Memory) => { const from = (await call("companion.lines", { companion: id, ids: find(memory).of })).find(({ id }) => String(id) === line), place = from?.talk === undefined ? undefined : placeOf(from.talk, from.line); if (place) go(place); };
   return <>
-    <MemoryLibrary heading={false} memories={cards} loading={!memories} defaultGroup={is === "companion" ? "kind" : "scope"} onAdd={() => add(true)} onCorrect={async (memory, { text, reason }) => { await keep(whose, text, find(memory), reason); await again(); }}
+    <MemoryLibrary heading={false} memories={cards} loading={!memories} defaultGroup={is === "companion" ? "kind" : "scope"} {...!isShut && { onAdd: () => add(true), onCorrect: async (memory: Memory, { text, reason }: { text: string; reason: string }) => { await keep(whose, text, find(memory), reason); await again(); } }}
       onWithdraw={async (list, why) => { for (const memory of list) await end(whose, find(memory).id, why); await again(); }} onRestore={async (memory, revision) => { await restore(find(memory), revision); await again(); }}
       {...is === "companion" && { onConfirm: async (memory: Memory) => { await call("companion.confirm", { companion: id, id: find(memory).id }); await again(); }, onOpenOrigin: (origin: Origin, memory: Memory) => void open(origin, memory) }}
       renderDetails={memory => <About of={find(memory)} />} />

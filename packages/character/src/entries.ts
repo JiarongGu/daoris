@@ -1,6 +1,7 @@
 // What an entry of lyntai's says of itself. Lyntai knows it by its words. Who said it, when and of what sort it is stands in its metadata, as in the samples of its forerunner.
-import { endOf, type GraphNode, type MemoryItem, type Validity } from 'lyntai'
+import { admits, endOf, flatten, validityOf, type GraphNode, type MemoryItem } from 'lyntai'
 import { readMatter } from 'lyntai/matters'
+import { createHash, randomUUID } from 'node:crypto'
 import type { Its } from './places.ts'
 
 /** What one is: something kept as it was told, what a dream made out of several, what is not settled yet, or what they went through. */
@@ -25,14 +26,33 @@ export function saidAt({ 'moment.at': moment, at = moment }: Readonly<Record<str
 }
 export const whenOf = ({ metadata, createdAt }: Pick<Entry, 'metadata' | 'createdAt'>): Date => saidAt(metadata) ?? createdAt
 
-const validityOf = ({ validFrom: from, validTo: to, supersededAt }: Partial<Entry>): Validity => ({ ...(from && { from }), ...(to && { to }), ...(supersededAt && { supersededAt }) })
-export const untilOf = (one: Partial<Entry>): Date | undefined => endOf(validityOf(one))
+/** A day or a time as somebody writes it who says nothing of where: it is that of whoever sits here. Lyntai takes it for one of Greenwich. */
+export const hereOf = (text: string): string => (/^\d{4}-\d\d-\d\d([T ]\d\d:\d\d(:\d\d(\.\d+)?)?)?$/i.test(text.trim()) ? ((date) => (Number.isNaN(date.getTime()) ? text : date.toISOString()))(new Date(text.trim().length > 10 ? text.trim().replace(' ', 'T') : `${text.trim()}T00:00`)) : text)
 
-export const holdsAt = (one: Partial<Entry>, at: Date): boolean => { const until = untilOf(one); return !until || until > at }
+export const untilOf = (one: Entry): Date | undefined => endOf(validityOf(one) ?? {})
+export const holdsAt = (one: Entry, at: Date): boolean => admits('current', validityOf(one), at)
+
+/** So much of one thing is told wherever it is not opened. Of what is longer that is the beginning and the end, where it often stands what is to be kept in mind of it. */
+export const BRIEF = 400
+const HEAD = 260, AND = ' … '
+export function briefOf(text: string): string {
+  const line = flatten(text), whole = (part: string) => part.replace(/^[\udc00-\udfff]|[\ud800-\udbff]$/g, '').trim()
+  return line.length <= BRIEF ? line : `${whole(line.slice(0, HEAD))}${AND}${whole(line.slice(HEAD - BRIEF))}`
+}
+/** The same with the words that something was found by, where they stand between the two. */
+export const briefWith = (brief: string, found: string): string => (brief.includes(flatten(found)) ? brief : brief.includes(AND) ? brief.replace(AND, () => `${AND}${flatten(found)}${AND}`) : brief.endsWith('…') ? `${brief} ${flatten(found)}…` : brief)
+
+/** By what lyntai tells an entry from others in the same words. That has to be short, and a folder can be of any length. */
+export const occurrenceOf = (...parts: string[]): string => { const all = parts.join('/'); return all.length <= 200 ? all : createHash('sha256').update(all).digest('hex') }
+/** The same for words that are written down once more. They are the entry that holds. Once that is over it stays so, and they are another one from then on. */
+export function occurrenceIn(there: readonly Entry[], text: string, at: Date): string | undefined {
+  const same = there.filter((one) => one.content === text && isOf(one) === 'fact'), held = same.find((one) => holdsAt(one, at))
+  return held ? held.occurrence : same.some(({ scope }) => scope === KEPT) ? randomUUID() : undefined
+}
 
 /** What was said is none of what is remembered of it. What was dreamt is in lyntai's journal, and no entry. */
 export const isOf = ({ metadata: { kind } = {}, recheck }: { metadata?: Readonly<Record<string, string | undefined>> | undefined; recheck?: string | undefined }): Exclude<Is, 'dream'> | undefined =>
-  kind === 'said' ? undefined : recheck?.startsWith('open-matter') ? 'matter' : kind === 'lived' ? 'lived' : 'fact'
+  kind === 'said' ? undefined : readMatter({ recheck } as MemoryItem) ? 'matter' : kind === 'lived' ? 'lived' : 'fact'
 /** The day something that is not settled is to be brought up again, where it has one. */
 export const opensOf = (recheck: string | undefined): Date | undefined => readMatter({ recheck } as MemoryItem)?.from
 

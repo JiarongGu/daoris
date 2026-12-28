@@ -3,6 +3,7 @@
 import { graphMemory, sequenceLinking, sqliteStores, threadLinking } from 'lyntai'
 import { feelingLenses, feelingWander } from 'lyntai/feelings'
 import { matterBook } from 'lyntai/matters'
+import { BRIEF } from './entries.ts'
 import { existsSync, renameSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { backup, DatabaseSync } from 'node:sqlite'
@@ -66,7 +67,7 @@ function openFile(file: string, name: string, now: () => Date) {
     const { graph, curated } = sqliteStores(db, { now })
     // So others can read it while it is written to. That changes the file, and one that lyntai does not open is to stay as it is.
     db.exec('PRAGMA journal_mode = WAL')
-    const parts = { now, linking: [sequenceLinking(), threadLinking({ key: 'talk' })], lenses: feelingLenses }, engine = graphMemory(name, graph, {}, parts)
+    const parts = { now, linking: [sequenceLinking(), threadLinking({ key: 'talk' })], lenses: feelingLenses }, engine = graphMemory(name, graph, { headlineChars: BRIEF }, parts)
     // Where something is looked up, what is told every time takes no places from what has the words.
     return { db, graph, curated, engine, search: graphMemory(name, graph, { authoritativeReserve: 0 }, parts), book: matterBook(engine, { now }), feelings: feelingWander(engine, { threadKey: 'talk' }) }
   } catch (error) {

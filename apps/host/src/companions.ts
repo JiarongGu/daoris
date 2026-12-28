@@ -180,7 +180,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
   }
   /** What belongs on the page of somebody who remembers more than fits: what is always told first, and then the latest, as much as leaves room. */
   async function pageFrom(companion: string): Promise<string[]> {
-    const held = (await memories.history(ownerOf(companion))).filter(({ until, is }) => until === undefined && !isApart(is)).toReversed().sort((one, other) => Number(other.always) - Number(one.always))
+    const held = (await memories.history(ownerOf(companion))).filter(({ until, is }) => until === undefined && is === 'fact').toReversed().sort((one, other) => Number(other.always) - Number(one.always))
     let room = PAGE.characters
     return held.slice(0, PAGE.lines).map(({ text, date, from }) => lineOf({ text: text.replace(/\s*\n\s*/g, ' '), date, from })).filter((line) => (room -= line.length) >= 0)
   }
@@ -221,7 +221,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
     if (bot.paused || (was && Date.now() - was.at < AGAIN)) return
     const due = await memories.dueToday(owner)
     if (!due.length) return
-    const prompt = `Today is the day to come back to this, which is not settled yet:\n${due.map(({ text }) => `- ${text}`).join('\n')}`
+    const prompt = `Today is the day to come back to this, which is not settled yet:\n${due.map(({ told }) => `- ${told}`).join('\n')}`
     const at = Date.now(), there = (await kept()).find((one) => one.once && one.prompt === prompt)
     const { id } = there ?? (await orca().call('automation.create', { name: due[0]!.text.slice(0, 60), prompt, agentId: bot.agent, bot: { botId: bot.id, runsIn: 'chat', resultsTo: 'chat' }, ...EVENT_ONLY_SCHEDULE, once: { by: at + 5_000 } })).automation
     await memories.note(owner, 'raising', { automation: id, ids: due.map(({ id }) => id), at: there?.createdAt ?? at } satisfies Raising)

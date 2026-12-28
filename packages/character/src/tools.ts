@@ -3,7 +3,7 @@
 import { engineTools, engineWriteTools, graphMemory, memoryGraph, splitChunks, type Approver, type MemoryEngine, type MemoryItem, type Tool } from 'lyntai'
 import { feelingTool, feelingWander } from 'lyntai/feelings'
 import { openMatterTool } from 'lyntai/matters'
-import { dayOf, isOf, KEPT, momentOf, SAID, saidAt } from './entries.ts'
+import { all, briefOf, dayOf, hereOf, isOf, KEPT, momentOf, occurrenceIn, SAID, saidAt } from './entries.ts'
 import type { Fact } from './index.ts'
 import { SELF, type Its, type Owner } from './places.ts'
 import { enough, type Page } from './together.ts'
@@ -28,10 +28,23 @@ export function without(engine: MemoryEngine, isKnown: (item: MemoryItem) => boo
   }
 }
 
+/** The same tool, with what it is given put otherwise first. A day in it is one of whoever sits here. */
+function given(tool: Tool, put: (given: Record<string, unknown>) => Record<string, unknown> = (given) => given): Tool {
+  return { ...tool, async run(stated, cancel) {
+    let read: unknown = stated
+    if (typeof stated === 'string') try { read = JSON.parse(stated) } catch { /* Lyntai says what is wrong with it. */ }
+    if (typeof read !== 'object' || read === null || Array.isArray(read)) return tool.run(stated, cancel)
+    const all = read as Record<string, unknown>
+    return tool.run(put({ ...all, ...Object.fromEntries(['from', 'at'].flatMap((name) => (typeof all[name] === 'string' ? [[name, hereOf(all[name])]] : []))) }), cancel)
+  } }
+}
+/** Where nothing new is to be kept something can still be put to an end, and all that is noted of that is who did it. */
+const ending = (end: Tool, isKept: boolean, by: string): Tool => (isKept ? given(end) : given({ ...end, description: `${end.description} Nothing new is kept here now, so the reason is not noted.` }, ({ evidence: _, ...all }) => ({ ...all, reason: by })))
+
 /** `about` is what goes with something that is noted, and without `isKept` nothing is. `asker` is who speaks to them just then, where that is not the person. */
 type Given = { page(): Promise<readonly Fact[]>; /** What they remember together with what was dreamt of it. */ around(its: Its): MemoryEngine; isKnown(item: MemoryItem): boolean; about: Record<string, string>; isKept: boolean; asker(): string | undefined; now(): Date }
 export function ownTools(its: Its, { page, around, isKnown, about, isKept, asker, now }: Given): Tool[] {
-  const { engine, search, book, task: taskKey, nameOf } = its, place = () => { const from = asker(); return { taskKey, scope: KEPT, metadata: { ...about, by: nameOf(SELF), 'moment.at': momentOf(now()), ...(from && { from }) } } }
+  const { engine, search, book, task: taskKey, nameOf } = its, place = () => { const from = isTheirs ? undefined : asker(); return { taskKey, scope: KEPT, metadata: { ...about, by: nameOf(SELF), 'moment.at': momentOf(now()), ...(from && { from }) } } }
   /** The very words stay, and the page is changed where it is. */
   const approve: Approver = async ({ targets }) => {
     for (const { reference } of targets) {
@@ -42,17 +55,32 @@ export function ownTools(its: Its, { page, around, isKnown, about, isKept, asker
     return { approved: true }
   }
   const [, end] = engineWriteTools(engine, { taskKey, scope: KEPT, prefix: 'memory', approvers: [approve], now })
+  /** What waits for the person already goes on being theirs, whoever says it again. */
+  let isTheirs = false
+  const opening = openMatterTool(book, { name: 'memory_unsettled', place }), unsettled = given({ ...opening, async run(stated, cancel) {
+    const { matter } = stated as { matter?: unknown }, open = typeof matter === 'string' ? (await book.all({ taskKey, scope: KEPT }, cancel)).find(({ text }) => text === matter.trim()) : undefined
+    isTheirs = !!open && !open.item.metadata?.from
+    // It is asked whose word it is right away, before anybody else can call.
+    const told = await opening.run(stated, cancel), { from, ...more } = JSON.parse(told) as { from?: string | null }
+    return JSON.stringify(from === undefined ? more : { ...more, from: from && momentOf(new Date(from)) })
+  } })
   return [
     // To wander is to find where to begin and go on from there: what is found opens with what it is tied to.
     ...engineTools(without(around(its), isKnown), { taskKey, prefix: 'memory', recallLens: 'wander', expandLens: 'wander', lookupTool: true, showMetadata }), feelingTool(feelingWander(without(search, isKnown), { threadKey: 'talk' }), { name: 'memory_look_back', place: () => ({ taskKey, scope: SAID }), maxItems: BACK }),
-    ...(isKept ? [openMatterTool(book, { name: 'memory_unsettled', place })] : []), end!
+    ...(isKept ? [unsettled] : []), ending(end!, isKept, nameOf(SELF))
   ]
 }
 
 /** With which whoever is at work in a project reads what is known there, and adds to it and puts it right where that is kept. */
-export function projectTools({ engine, search, task: taskKey }: Its, by: string, isKept: boolean, now: () => Date): Tool[] {
-  const [remember, end] = engineWriteTools(engine, { taskKey, scope: KEPT, prefix: 'project', metadata: { by, at: now().toISOString() }, approvers: [async () => ({ approved: true })], now })
-  return [...engineTools(search, { taskKey, prefix: 'project', lookupTool: true, showMetadata }), ...(isKept ? [remember!] : []), end!]
+export function projectTools(its: Its, by: string, isKept: boolean, now: () => Date): Tool[] {
+  const { engine, search, task: taskKey } = its
+  /** The same words once more are to hold, also where the person or somebody else had taken them back. */
+  const writes: MemoryEngine = {
+    name: engine.name, supported: engine.supported, holdsView: engine.holdsView, recall: (query, cancel) => engine.recall(query, cancel), viewOf: (task) => engine.viewOf(task), findUpdates: (...asked) => engine.findUpdates(...asked), end: (...asked) => engine.end(...asked),
+    remember: (write, cancel) => { const occurrence = occurrenceIn(all(its), write.content, now()); return engine.remember({ headline: briefOf(write.content), ...write, ...(occurrence !== undefined && { occurrence }) }, cancel) }
+  }
+  const [remember, end] = engineWriteTools(writes, { taskKey, scope: KEPT, prefix: 'project', metadata: { by, at: now().toISOString() }, approvers: [async () => ({ approved: true })], now })
+  return [...engineTools(search, { taskKey, prefix: 'project', lookupTool: true, showMetadata }), ...(isKept ? [remember!] : []), ending(end!, isKept, by)]
 }
 
 /** A page of a project that keeps what it knows in its own documents. */

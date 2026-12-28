@@ -1,6 +1,6 @@
 // Nights. Lyntai dreams over the very words that were said, and its journal has what was approved of that, what was read and how to take the last night back. The words stay as they are.
 // Here is only that a companion has one journal, that somebody outside of here asks the model, and what the person says of one thing that was dreamt. How that comes to a companion is in ./together.ts.
-import { dreamJournal, keyOf, outputsOf, type DreamAsk, type DreamChange, type DreamMessage } from 'lyntai/dreaming'
+import { displayText, dreamJournal, keyOf, outputsOf, type DreamAsk, type DreamChange, type DreamMessage } from 'lyntai/dreaming'
 import type { MemoryEngine } from 'lyntai'
 import { all, dayOf, isOf, SAID, type Entry } from './entries.ts'
 import type { Dreamt, Remembered } from './index.ts'
@@ -36,13 +36,17 @@ export function openDreams(now: () => Date) {
     if (snapshot.stale) { if (!(await journal.undo(book, snapshot.headId!, snapshot.revision))) await journal.clear(book, snapshot.revision); snapshot = await journal.read(book) }
     const { active } = snapshot, outputs = active ? outputsOf(active) : [], made = outputs.filter(isMade), stop = new AbortController()
     let looked: Promise<MemoryEngine> | undefined
-    return { book, journal, snapshot, made, keys: new Set(made.map(keyOf)), stop, /** What they remember together with that, once it is all in one graph. */ look: () => (looked ??= outputs.length ? together(its, entries.splice(0), { book, made, isHeld: (key) => isHeld(its, key) }, now, stop) : Promise.resolve(its.search)) }
+    return { book, journal, snapshot, made, stop, /** What they remember together with that, once it is all in one graph. */ look: () => (looked ??= outputs.length ? together(its, entries.splice(0), { book, made, says: (key) => says(its, key) }, now, stop) : Promise.resolve(its.search)) }
   }
   type Read = Awaited<ReturnType<typeof read>>
   /** To read it takes a look at every word, so that is done once and again after a change. */
   const known = new Map<string, Promise<Read>>()
   const readOnce = (its: Its): Promise<Read> => { const there = known.get(its.key) ?? read(its); known.set(its.key, there); there.catch(() => known.delete(its.key)); return there }
-  const isHeld = async (its: Its, key: string): Promise<boolean> => !!(await readOnce(its))?.keys.has(key) && !Object.hasOwn(notesOf(its).read<Over>(OVER) ?? {}, key)
+  /** One that stands and was not taken back, as it is told now: once the person said that a guess is right, it is marked as one no longer. */
+  async function says(its: Its, key: string): Promise<string | undefined> {
+    const there = await readOnce(its), one = there?.made.find((one) => keyOf(one) === key)
+    return !one || Object.hasOwn(notesOf(its).read<Over>(OVER) ?? {}, key) ? undefined : isGuess(one, there!) ? displayText(one) : one.text
+  }
   /** What is at hand of each. To make it takes a while over some thousands of lines, so nobody waits for that: until the next is there it is the last, which tells nothing that does not stand any more. */
   const looks = new Map<string, MemoryEngine>()
   async function ready(its: Its): Promise<void> {

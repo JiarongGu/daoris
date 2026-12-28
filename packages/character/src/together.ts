@@ -4,13 +4,11 @@
 // What is found is told as it stands in the memory, by the number it has there.
 import { emptyRecall, refKey, sqliteStores, type Cancel, type Detail, type GraphNode, type GraphStore, type MemoryEngine, type MemoryItem, type MemoryRecall } from 'lyntai'
 import { displayText, dreamJournal, keyOf, type DreamChange, type DreamGraph, type DreamMessage } from 'lyntai/dreaming'
-import { holdsAt, SAID, whenOf, type Entry } from './entries.ts'
+import { BRIEF, briefOf, holdsAt, SAID, whenOf, type Entry } from './entries.ts'
 import { SELF, type Its } from './places.ts'
 
 /** What was dreamt is no entry. It goes by this name and the key that lyntai has for its words. */
 const DREAMT = 'dream'
-/** What fits into one passage is told whole, but for what somebody went through: the project it was in is in its headline alone. */
-const PASSAGE = 400
 
 /** What somebody went through has the project in its headline and not in its words, and is to be found by it. */
 const textOf = ({ headline, content }: Pick<GraphNode, 'headline' | 'content'>): string => (headline.length > content.length ? headline : content)
@@ -35,9 +33,9 @@ function unhurried(store: GraphStore): GraphStore {
   return { ...store, async upsert(write, cancel) { if (++nth % 10 === 0) await new Promise((next) => setImmediate(next)); return store.upsert(write, cancel) } }
 }
 
-type Dreams = { book: number; /** All that was dreamt and stands. */ made: readonly DreamChange[]; /** Whether it stands still, and the person has not taken it back. */ isHeld(key: string): Promise<boolean> }
+type Dreams = { book: number; /** All that was dreamt and stands. */ made: readonly DreamChange[]; /** What one of them says now, or nothing where it does not stand any more or the person has taken it back. */ says(key: string): Promise<string | undefined> }
 /** Settles once all of it is in the graph. What is new is put into it from then on. It is made anew once something else was dreamt, or words are gone. */
-export async function together(its: Its, entries: readonly Entry[], { book, made, isHeld }: Dreams, now: () => Date, cancel: Cancel): Promise<MemoryEngine> {
+export async function together(its: Its, entries: readonly Entry[], { book, made, says }: Dreams, now: () => Date, cancel: Cancel): Promise<MemoryEngine> {
   const { engine, search, graph: store, curated, task: taskKey } = its, texts = new Map(made.map((one) => [keyOf(one), displayText(one)]))
   /** What was dreamt and is noted in the very same words by now is told as that. Handed over as well, lyntai would have it stand for what was dreamt, and that night hold no more. */
   const keys = new Map(made.flatMap((one) => [[one.text, keyOf(one)], [displayText(one), keyOf(one)]])), noted = new Map<string, [id: number]>()
@@ -58,13 +56,14 @@ export async function together(its: Its, entries: readonly Entry[], { book, made
 
   /** Something of the graph as the memory has it, or nothing where it does not hold any more. */
   async function tell({ metadata = {}, score, span, reach, ...item }: MemoryItem, detail: Detail = 'headline'): Promise<MemoryItem | undefined> {
-    const { 'dream.key': key, sources = '[]' } = metadata, text = texts.get(key ?? ''), found = { ...(score !== undefined && { score }), ...(span && { span }), ...(reach && { reach }) }
+    const { 'dream.key': key, sources = '[]' } = metadata, found = { ...(score !== undefined && { score }), ...(span && { span }), ...(reach && { reach }) }
     // The same words can have been said more than once.
     for (const id of key === undefined ? (JSON.parse(sources) as string[]).map((key) => numberOf({ key })).toReversed() : (noted.get(key) ?? [])) {
       const { items: [held] } = await engine.viewOf(taskKey).expand({ engine: engine.name, id: String(id) }, { hops: 0 }), { content = '', ...brief } = held?.item ?? {}
-      if (held?.standing === 'current') return { ...held.item, ...brief, ...found, content: detail === 'full' || held.item.grade === 'authoritative' || (detail === 'matching' && content.length <= PASSAGE && held.item.metadata?.kind !== 'lived') ? content : undefined } as MemoryItem
+      if (held?.standing === 'current') return { ...held.item, ...brief, ...found, content: detail === 'full' || held.item.grade === 'authoritative' || /* The project that something was gone through in is in its headline alone. */ (detail === 'matching' && content.length <= BRIEF && held.item.metadata?.kind !== 'lived') ? content : undefined } as MemoryItem
     }
-    return key === undefined || text === undefined || !(await isHeld(key)) ? undefined : { ...item, ...found, reference: { engine: DREAMT, id: key }, metadata: { ...metadata, kind: 'dream' }, ...(detail !== 'headline' && { content: text }) }
+    const text = key === undefined ? undefined : await says(key)
+    return text === undefined ? undefined : { ...item, ...found, headline: briefOf(text), reference: { engine: DREAMT, id: key! }, metadata: { ...metadata, kind: 'dream' }, ...(detail !== 'headline' && { content: text }) }
   }
   const tellAll = async (items: readonly MemoryItem[], detail?: Detail) => [...new Map((await Promise.all(items.map((one) => tell(one, detail)))).flatMap((one) => (one ? [[refKey(one.reference), one]] : []))).values()]
 

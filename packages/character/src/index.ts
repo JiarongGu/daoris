@@ -2,10 +2,10 @@
 // of it. It is kept and found as lyntai does it. Here is what lyntai cannot know: which page a companion has with them, which conversation some words stood in, and whose memory is where.
 //
 // It knows nothing of Orca, nor of any maker's agent. Who asks here is apps/host/src/companions.ts and projects.ts.
-import { refKey, renderMemory, type MemoryItem, type MemoryRef, type Tool } from 'lyntai'
-import { renderMatters } from 'lyntai/matters'
+import { flatten, refKey, renderMemory, type MemoryItem, type MemoryRef, type Tool } from 'lyntai'
+import { renderMatters, type OpenMatter } from 'lyntai/matters'
 import { randomUUID } from 'node:crypto'
-import { all, dayOf, holdsAt, isOf, KEPT, LIVED, momentOf, opensOf, SAID, saidAt, untilOf, whenOf, type Entry, type Is } from './entries.ts'
+import { all, BRIEF, briefOf, briefWith, dayOf, holdsAt, isOf, KEPT, LIVED, momentOf, occurrenceIn, occurrenceOf, opensOf, SAID, saidAt, untilOf, whenOf, type Entry, type Is } from './entries.ts'
 import { openDreams, type Given } from './night.ts'
 import { namesIn, notesOf, openPlaces, PERSON, SELF, type Its, type Owner, type Place } from './places.ts'
 import { asksOthers, ownTools, projectTools, without, type Known } from './tools.ts'
@@ -61,12 +61,13 @@ const JUST = 3_600_000
 /** What is not settled is quiet for so long once it was brought up, and where nobody speaks to them it is not brought up before nine on its day. */
 const QUIET = 3 * 86_400_000, MORNING = 'T09:00'
 
-const wordsOf = ({ content, span, headline }: MemoryItem): string => content ?? (span?.contentLength === span?.text.length ? span?.text : undefined) ?? headline
+/** What is told of one. Something long is told by its beginning, what of it was found, and its end. */
+const wordsOf = ({ content, span, headline, grade }: MemoryItem): string => (content !== undefined && (grade === 'authoritative' || content.length <= BRIEF) ? content : span ? briefWith(headline, span.text) : headline)
 const numberOf = ({ reference: { id } }: MemoryItem): number => Number(id)
 const idOf = (item: MemoryItem): Id => item.metadata?.['dream.key'] ?? numberOf(item)
 const sourceOf = (talk: string, line: string) => `talk/${talk}/${line}`
 /** What somebody went through is found by the project it was in as well. */
-const titled = (text: string, { project }: Readonly<Record<string, string>>): { headline?: string } => (project ? { headline: `${project}: ${text}` } : {})
+const titled = (text: string, { project }: Readonly<Record<string, string>>): string => (project ? `${project}: ${text}` : briefOf(text))
 
 export type Options = {
   /** The name lyntai has for whose it is, in the file of all. */
@@ -93,26 +94,28 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
 
   /** The same words are one thing remembered, whoever says them. `there` is all there is until then. */
   async function put(its: Its, there: readonly Entry[], { text, date, by, from, always, why, replaces = [], source }: New): Promise<void> {
-    const { engine, task: taskKey, nameOf } = its, held = there.filter(isKnown), same = held.find(({ content }) => content === text), others = held.filter((one) => one !== same && replaces.includes(one.id))
+    const { engine, task: taskKey, nameOf } = its, held = there.filter(isKnown), same = held.find(({ content }) => content === text), dreamt = replaces.filter((id) => typeof id === 'string'), others = held.filter((one) => one !== same && replaces.includes(one.id))
     const { by: was, from: whose, ...noted } = same?.metadata ?? {}, theirs = same ? whose && from : from, before = others[0]?.content
+    // What was dreamt is in a journal of its own. It goes first, and is there again where the other cannot be written.
+    const gone: string[] = []
+    for (const id of dreamt) if (await dreams.end(its, id, why ?? by)) gone.push(id)
     await engine.remember({
-      taskKey, scope: same?.scope ?? KEPT, content: text, ...(always && { grade: 'authoritative' }),
-      // What was put to an end stays so, and the same words are another entry from then on.
-      occurrence: same ? same.occurrence : there.some((one) => one.content === text && one.scope === KEPT) ? randomUUID() : undefined,
+      taskKey, scope: same?.scope ?? KEPT, content: text, headline: briefOf(text), ...(always && { grade: 'authoritative' }), occurrence: occurrenceIn(there, text, now()),
       metadata: { ...noted, by: was !== undefined && by !== PERSON ? was : nameOf(by), at: noted.at ?? date ?? dayOf(same?.createdAt ?? now()), ...(theirs && { from: theirs }), ...(why && { why }), ...(before && { before }) },
       supersedes: others.map(({ id }) => refOf(its, id)), ...(source !== undefined && { links: [{ to: refOf(its, source), kind: 'comes-from' }] })
-    })
-    for (const id of replaces) if (typeof id === 'string') await dreams.end(its, id, why ?? by)
+    }).catch(async (error) => { for (const id of gone) await dreams.end(its, id); throw error })
   }
 
   /** One of them for a prompt: with whose word it is, its day and what is noted of it. */
   function told({ sideOf }: Its, item: MemoryItem): MemoryItem {
-    const { metadata = {}, span } = item, at = saidAt(metadata), text = item.content && item.content.length > 400 && span ? span.text : wordsOf(item), by = metadata.by && sideOf(metadata.by), { from, told, before, why } = metadata
-    const notes = [[by === SELF ? 'you' : by, at && dayOf(at)].filter(Boolean).join(', '), told && `to ${told}`, from && `${from} said so`, before && `before, it was: ${before}`, why && `why: ${why}`].filter(Boolean).join('; '), line = `${text}${notes && ` (${notes})`}`
+    const { metadata = {} } = item, at = saidAt(metadata), by = metadata.by && sideOf(metadata.by), { from, told, before, why } = metadata
+    const notes = [[by === SELF ? 'you' : by, at && dayOf(at)].filter(Boolean).join(', '), told && `to ${told}`, from && `${from} said so`, before && `before, it was: ${before}`, why && `why: ${why}`].filter(Boolean).join('; '), line = `${wordsOf(item)}${notes && ` (${notes})`}`
     return { ...item, validity: undefined, headline: line, content: line }
   }
   /** What a search of ours found, in the words that have to do with it. By itself lyntai learns nothing of it. */
-  const looks = (query: string, limit: number, lens = 'lookup') => ({ query, limit, lens, detail: 'matching' }) as const
+  const looks = (query: string, limit: number, lens = 'lookup') => ({ query, limit, lens, detail: 'matching', spanChars: BRIEF / 2 }) as const
+  /** What waits, with when it was noted, the day it is for and who asked for it, where that was somebody else. */
+  const waits = ({ item: { metadata }, text, from }: OpenMatter): string => `${text} (noted ${dayOf(saidAt(metadata) ?? now())}${from ? `, for ${dayOf(from)}` : ''}${metadata?.from ? `; ${metadata.from} said so` : ''})`
   const isIn = ({ metadata = {} }: MemoryItem, talk: string | undefined, since: Date | undefined): boolean => talk !== undefined && metadata.talk === talk && isOf({ metadata }) === undefined && (!since || (saidAt(metadata) ?? now()) >= since)
 
   return {
@@ -122,8 +125,8 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
     async changed(owner: Owner, { added, removed, by, source, corrects, talk }: { added: readonly Fact[]; removed: readonly Fact[]; by: string; source?: string | undefined; corrects?: { id: Id; why?: string | undefined } | undefined; talk?: string | undefined }): Promise<void> {
       if (!added.length && !removed.length) return
       const its = of(owner), there = all(its), heard = there.filter((one) => talk !== undefined && isOf(one) === undefined && one.metadata.talk === talk).map((one) => ({ id: one.id, by: its.sideOf(one.metadata.by) })), isAdded = (text: string) => added.some((one) => one.text === text)
-      // Where nobody but the person spoke in this conversation, it was in another one at the same time.
-      const isOthers = !!source && (talk === undefined || heard.some(({ by }) => by !== PERSON && by !== SELF)), gone = new Set(there.filter((one) => isKnown(one) && removed.some(({ text }) => text === one.content) && !isAdded(one.content) && (!isOthers || one.metadata.from)).map(({ id }) => id))
+      // Where nobody but the person spoke in this conversation, it was in another one at the same time. Where nothing of it is known nobody can say so.
+      const isOthers = !!source && (talk === undefined || !heard.length || heard.some(({ by }) => by !== PERSON && by !== SELF)), gone = new Set(there.filter((one) => isKnown(one) && removed.some(({ text }) => text === one.content) && !isAdded(one.content) && (!isOthers || one.metadata.from)).map(({ id }) => id))
       for (const [at, fact] of added.entries()) {
         const said = at === 0 ? corrects : undefined, isThere = there.some((one) => isKnown(one) && one.content === fact.text)
         const id = said?.id ?? (gone.size && !isThere ? (await its.engine.findUpdates({ taskKey: its.task, scope: KEPT, content: fact.text })).map(({ item }) => numberOf(item)).find((id) => gone.has(id)) : undefined)
@@ -154,7 +157,7 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
       const { feelings, task: taskKey, nameOf, otherOf } = of(owner)
       for (const { id, at, by, text, told } of lines) if (text.trim()) {
         const who = by === 'person' ? nameOf(PERSON) : by === 'self' ? nameOf(SELF) : otherOf(by.name)
-        await feelings.keep({ taskKey, scope: SAID, content: text.trim(), occurrence: `${talk}/${id}`, metadata: { kind: 'said', by: who, source: sourceOf(talk, id), ...(story && { story }), ...(project && { project }), ...(folder && { folder }), ...(told && { told: otherOf(told) }) } }, { thread: talk, at, source: [who, story].filter(Boolean).join(', ') })
+        await feelings.keep({ taskKey, scope: SAID, content: text.trim(), headline: briefOf(text), occurrence: occurrenceOf(talk, id), metadata: { kind: 'said', by: who, source: sourceOf(talk, id), ...(story && { story }), ...(project && { project }), ...(folder && { folder }), ...(told && { told: otherOf(told) }) } }, { thread: talk, at, source: [who, story].filter(Boolean).join(', ') })
       }
       return story || undefined
     },
@@ -174,12 +177,12 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
     /** Keeps what they went through once it is over, whatever project it was in. */
     async lived(owner: Owner, { id: occurrence, at, text, ...about }: Lived): Promise<void> {
       const { engine, task: taskKey, nameOf } = of(owner), metadata = Object.fromEntries(Object.entries({ ...about, story: about.title, title: undefined }).filter(([, one]) => one)) as Record<string, string>
-      await engine.remember({ taskKey, scope: LIVED, content: text, ...titled(text, metadata), occurrence, metadata: { ...metadata, kind: 'lived', by: nameOf(SELF), 'moment.at': momentOf(at) } })
+      await engine.remember({ taskKey, scope: LIVED, content: text, headline: titled(text, metadata), occurrence, metadata: { ...metadata, kind: 'lived', by: nameOf(SELF), 'moment.at': momentOf(at) } })
     },
     /** That they worked in a project, and on which days. Of one where nothing is to be kept that is all there is. */
     async worked(owner: Owner, { project, folder }: Work, days: readonly Date[]): Promise<void> {
       const { engine, task: taskKey, nameOf } = of(owner)
-      if (project && folder) for (const day of new Set(days.map(dayOf))) await engine.remember({ taskKey, scope: LIVED, content: `Worked on the project ${project}`, occurrence: `worked/${folder}/${day}`, metadata: { project, worked: 'true', kind: 'lived', by: nameOf(SELF), at: day } })
+      if (project && folder) for (const day of new Set(days.map(dayOf))) await engine.remember({ taskKey, scope: LIVED, content: `Worked on the project ${project}`, occurrence: occurrenceOf('worked', folder, day), metadata: { project, worked: 'true', kind: 'lived', by: nameOf(SELF), at: day } })
     },
     /** What is noted of somebody beside all they remember, in our own file wherever they have their memory. */
     note: async (owner: Owner, name: string, value?: unknown): Promise<void> => notesOf(home(owner)).write(name, value),
@@ -193,18 +196,20 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
      *  already: the page, what they know, and of the conversation itself, `talk`, what was said since `since`. `ids` are what was told. Where the words are the person's, said to them
      *  alone, what is not settled comes as well once its day is there, as `due`. Lyntai can put such a page together itself, by its `blend`, but would have what they were just asked lead it. */
     async brings(owner: Owner, words: string, { page: onPage, knows = new Set(), talk, since, isTheirs = true }: { page: readonly Fact[]; knows?: ReadonlySet<Id> | undefined; talk?: string | undefined; since?: Date | undefined; isTheirs?: boolean | undefined }): Promise<{ text: string; ids: Id[]; due: number[] }> {
-      const its = of(owner), { book, task: taskKey } = its, there = new Set(onPage.map(({ text }) => text))
+      const its = of(owner), { book, task: taskKey } = its, there = new Set(onPage.map(({ text }) => briefOf(text)))
+      // A file that was there before can have shorter ones.
+      const isOnPage = ({ headline }: MemoryItem) => there.has(headline) || (headline.endsWith('…') && [...there].some((one) => one.startsWith(headline.slice(0, -1))))
       const due = isTheirs ? (await book.toRaise({ taskKey, quiet: QUIET, limit: DUE })).filter(({ item }) => !knows.has(numberOf(item))) : [], isDue = new Set(due.map(({ item }) => numberOf(item)))
-      const memory = without(dreams.atHand(its), (item) => there.has(wordsOf(item)) || isDue.has(numberOf(item)) || isIn(item, talk, since)), { items: first } = await memory.recall({ taskKey, ...looks(words, BROUGHT) }), { items: others } = await memory.recall({ taskKey, ...looks(words, BROUGHT, 'wander') })
+      const memory = without(dreams.atHand(its), (item) => isOnPage(item) || isDue.has(numberOf(item)) || isIn(item, talk, since)), { items: first } = await memory.recall({ taskKey, ...looks(words, BROUGHT) }), { items: others } = await memory.recall({ taskKey, ...looks(words, BROUGHT, 'wander') })
       const page = [...new Map([...first.slice(0, 1), ...others].map((item) => [refKey(item.reference), item])).values()].slice(0, BROUGHT)
       const { text, entries } = renderMemory('', page.filter((item) => !knows.has(idOf(item))).map((item) => told(its, item)), { authoritativeHeading: 'This always holds:', associativeHeading: 'You also remember this, which is not in MEMORY.md:' })
-      const matters = renderMatters(due.map((one) => ({ ...one, text: `${one.text} (noted ${dayOf(saidAt(one.item.metadata) ?? now())}${one.from ? `, for ${dayOf(one.from)}` : ''})` })), 'Not settled yet:')
+      const matters = renderMatters(due.map((one) => ({ ...one, text: waits(one) })), 'Not settled yet:')
       return { text: [text, matters].filter(Boolean).join('\n\n'), ids: [...entries.filter((one) => one?.outcome !== 'cut-by-budget').map(({ item }) => idOf(item)), ...isDue], due: [...isDue] }
     },
-    /** What is to be brought up since the morning of its day, and has not been since that day came, with nobody speaking to them. */
-    async dueToday(owner: Owner): Promise<{ id: number; text: string }[]> {
+    /** What is to be brought up since the morning of its day, and has not been since that day came, with nobody speaking to them. `told` is that with what is noted of it. */
+    async dueToday(owner: Owner): Promise<{ id: number; text: string; told: string }[]> {
       const { book, task: taskKey } = of(owner)
-      return (await book.all({ taskKey })).flatMap(({ item, text, from, lastRaised }) => (from && from <= now() && new Date(`${dayOf(from)}${MORNING}`) <= now() && (!lastRaised || lastRaised < from) ? [{ id: numberOf(item), text }] : []))
+      return (await book.all({ taskKey })).flatMap((one) => { const { item, text, from, lastRaised } = one; return from && from <= now() && new Date(`${dayOf(from)}${MORNING}`) <= now() && (!lastRaised || lastRaised < from) ? [{ id: numberOf(item), text, told: waits(one) }] : [] })
     },
     /** These were brought up with the person, who heard it. They are quiet for a while then. */
     async raised(owner: Owner, ids: readonly number[]): Promise<void> {
@@ -217,13 +222,14 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
     /** What is known in a project, for somebody who works there and knows these numbers of it already: all that is told every time, what has to do with these words, and what they know that
      *  does not hold any more. Where nobody can say what they know, `since` is from when on they can have been told something. */
     async tells(owner: Owner, words: string, before: ReadonlySet<number> | { since: Date }): Promise<{ text: string; known: ReadonlySet<number> }> {
-      const its = of(owner), { engine, task: taskKey } = its, { limit, ...room } = COMES, { authoritative = 0 } = (await engine.count(taskKey)) ?? {}
-      const gone = all(its).filter((one) => isOf(one) !== undefined && !holds(one) && ('since' in before ? untilOf(one)! >= before.since : before.has(one.id))), known = new Set('since' in before ? [] : before)
+      const its = of(owner), { engine, task: taskKey } = its, { limit, ...room } = COMES, { authoritative = 0 } = (await engine.count(taskKey)) ?? {}, there = all(its), held = new Set(there.flatMap((one) => (holds(one) ? one.content : [])))
+      const gone = there.filter((one) => isOf(one) !== undefined && !holds(one) && ('since' in before ? untilOf(one)! >= before.since : before.has(one.id))), known = new Set('since' in before ? [] : before)
       for (const { id } of gone) known.delete(id)
       const { items } = await engine.recall({ taskKey, ...looks(words, limit + authoritative) }), fresh = items.filter((item) => !known.has(numberOf(item))).map((item) => told(its, item))
       const { text, entries } = renderMemory('', fresh, { ...room, authoritativeHeading: 'This always holds here:', associativeHeading: 'This may have to do with it:' })
-      const over = gone.length ? ['This does not hold here any more:', ...gone.map(({ content }) => `- ${content}`)].join('\n') : ''
-      return { text: [text, over].filter(Boolean).join('\n\n'), known: new Set([...known, ...entries.flatMap(({ item, outcome }) => (outcome === 'cut-by-budget' ? [] : numberOf(item)))]) }
+      // What was put back is another entry in the same words, and those hold.
+      const over = [...new Set(gone.flatMap(({ content }) => (held.has(content) ? [] : `- ${flatten(content)}`)))]
+      return { text: [text, over.length > 0 && ['This does not hold here any more:', ...over].join('\n')].filter(Boolean).join('\n\n'), known: new Set([...known, ...entries.flatMap(({ item, outcome }) => (outcome === 'cut-by-budget' ? [] : numberOf(item)))]) }
     },
     /** With which somebody's agent goes through all that is known in a project, adds to it and puts it right. What gives way stays as history with the reason, and the person can take it
      *  back. Without `isKept` they add nothing. */
@@ -300,7 +306,7 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
 
   /** The same once more in place of itself, with these things otherwise. */
   async function again(its: Its, { id, scope, content, grade, recheck, metadata, of }: Entry, otherwise: { content?: string; metadata?: Record<string, string> } = {}): Promise<void> {
-    await its.engine.remember({ taskKey: its.task, scope, content, ...(scope === LIVED && titled(otherwise.content ?? content, metadata)), grade, metadata, occurrence: randomUUID(), ...(recheck !== undefined && { recheck }), supersedes: [refOf(its, id)], links: of.map((id) => ({ to: refOf(its, id), kind: 'comes-from' })), ...otherwise })
+    await its.engine.remember({ taskKey: its.task, scope, content, headline: titled(otherwise.content ?? content, scope === LIVED ? metadata : {}), grade, metadata, occurrence: randomUUID(), ...(recheck !== undefined && { recheck }), supersedes: [refOf(its, id)], links: of.map((id) => ({ to: refOf(its, id), kind: 'comes-from' })), ...otherwise })
   }
 }
 export type Memories = ReturnType<typeof openMemories>
