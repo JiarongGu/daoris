@@ -19,7 +19,7 @@ import type { Say } from "./words.ts";
 export type Stop =
   | { to: "start" | "home" | "inbox" | "times" | "members" }
   | { to: "room"; room: string; /** The line to stand at. */ entry?: string }
-  | { to: "settings"; section?: string; /** The one of its kind that is open there, or `new`. */ id?: string; /** The account to stand at. */ account?: string };
+  | { to: "settings"; section?: string; /** The one of its kind that is open there, or `new`. */ id?: string; /** The account to stand at. */ account?: string; /** The setting to stand at, by the words it goes by there. */ setting?: string };
 
 /** What new work begins with, beside its words. */
 export interface Start {

@@ -81,7 +81,7 @@ function Finder({ open, onOpenChange }: { open: boolean; onOpenChange: (open: bo
       { id: "elsewhere", label: files ? say.find.elsewhere : say.find.anywhere, delay: 300, search: async (query: string) => query.trim().length < 2 ? [] : (await Promise.all(others.map(async there => (await findFiles(there, query.trim()).catch(() => [])).slice(0, 5).map(({ relativePath, basename }): Command => ({ id: `elsewhere/${there.id}/${relativePath}`, title: basename, icon: "file", description: [there.name, relativePath !== basename && relativePath].filter(Boolean).join(" · "), run: () => void bridge.open(whole(relativePath, there.folder)) }))))).flat().slice(0, 15) },
       { id: "projects", label: say.find.projects, search: query => projects.filter(({ name, folder }) => holds(query, name, folder)).map((one): Command => ({ id: `project/${one.id}`, title: one.name, icon: "folder", description: one.folder, run: () => { startWith({ people: [], place: { project: one.id } }); go({ to: "start" }); } })) },
       { id: "members", label: say.find.members, search: query => companions.filter(({ name, nature }) => holds(query, name, nature)).map((one): Command => ({ id: `companion/${one.id}`, title: one.name, icon: "heart", description: one.nature, run: () => go({ to: "settings", section: "companions", id: one.id }) })) },
-      { id: "settings", label: say.nav.settings, search: query => settingsIn(say, plugins).filter(({ title, page, more }) => holds(query, title, page, ...more)).slice(0, 12).map(({ section, title, page }): Command => ({ id: `setting/${section}/${title}`, title, icon: "sliders", description: page === title ? undefined : page, run: () => go({ to: "settings", section }) })) },
+      { id: "settings", label: say.nav.settings, search: query => settingsIn(say, plugins).filter(({ title, page, more }) => holds(query, title, page, ...more)).slice(0, 12).map(({ section, title, page }): Command => ({ id: `setting/${section}/${title}`, title, icon: "sliders", description: page === title ? undefined : page, run: () => go({ to: "settings", section, setting: page === title ? undefined : title }) })) },
     ];
   }, [say, rooms, projects, companions, plugins, marks, go, files, others]);
   return <CommandPalette open={open} onOpenChange={onOpenChange} shortcut="" placeholder={say.find.placeholder} sources={sources} />;
@@ -135,7 +135,7 @@ function Place({ at, room, entries, flow }: { at: Stop; room: Room | undefined; 
   const say = useSay();
   const page = (children: ReactNode) => <div className="page"><Stack className="column" gap={6}>{children}</Stack></div>;
   if (at.to === "room") return room ? <Talk key={room.id} room={room} entries={entries} flow={flow} entry={at.entry} /> : <Center><Empty title={say.people.none} /></Center>;
-  return at.to === "inbox" ? page(<Inbox />) : at.to === "times" ? page(<Times />) : at.to === "members" ? page(<Members />) : at.to === "settings" ? <Settings section={at.section} id={at.id} account={at.account} /> : <Home key={at.to} fresh={at.to === "start"} />;
+  return at.to === "inbox" ? page(<Inbox />) : at.to === "times" ? page(<Times />) : at.to === "members" ? page(<Members />) : at.to === "settings" ? <Settings section={at.section} id={at.id} account={at.account} setting={at.setting} /> : <Home key={at.to} fresh={at.to === "start"} />;
 }
 
 /** The keys that work everywhere. They are the window's commands, so the search and the help name them too. */

@@ -193,7 +193,7 @@ function Projects({ open }: { open: string | undefined }) {
   </Stack>;
 }
 
-export function Settings({ section = "general", id, account }: { section?: string; id?: string; account?: string }) {
+export function Settings({ section = "general", id, account, setting }: { section?: string; id?: string; account?: string; setting?: string }) {
   const say = useSay(), words = say.settings, { go, back } = useDesk(), accounts = useStore(state => state.accounts), lapsed = lapsedIn(accounts).length, unsent = useUnsent().length, broken = brokenIn(useStore(state => state.plugins)).length, hasBefore = useStore(state => !!state.settings?.left) || unsent > 0;
   const pages = [
     { id: "general", title: words.general, description: words.generalNote, icon: "sliders" as const }, { id: "accounts", title: words.accounts, description: words.accountsNote, icon: "key" as const, waiting: lapsed, waitingLabel: say.accounts.needsSignIn }, { id: "programs", title: say.programs.title, description: say.programs.note, icon: "terminal" as const }, { id: "usage", title: words.usage, description: words.usageNote, icon: "chart" as const },
@@ -202,8 +202,15 @@ export function Settings({ section = "general", id, account }: { section?: strin
   ];
   // The keys begin at the page that is open, and each is read from its top, unless the person came for something on it.
   const shell = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (!account && !id) shell.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus({ preventScroll: true }); }, []);
-  useEffect(() => { if (!account) shell.current?.scrollIntoView(); }, [section]);
+  useEffect(() => { if (!account && !id && !setting) shell.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus({ preventScroll: true }); }, []);
+  useEffect(() => { if (!account && !setting) shell.current?.scrollIntoView(); }, [section]);
+  // Come here for one setting, the person has it before them and the keys on it.
+  useEffect(() => {
+    const there = setting && [...shell.current?.querySelectorAll<HTMLElement>("article[aria-labelledby], section[aria-labelledby]") ?? []].find(one => document.getElementById(one.getAttribute("aria-labelledby")!)?.textContent === setting);
+    if (!there) return;
+    there.scrollIntoView({ block: "center" });
+    there.querySelector<HTMLElement>("input:not([disabled]), button:not([disabled]), [role=combobox]")?.focus({ preventScroll: true });
+  }, [section, setting]);
   return <SettingsShell ref={shell} title={words.title} back={{ label: words.back, onBack: () => back ? back() : go({ to: "home" }), keys: "Escape" }} pages={pages} page={section} onPageChange={section => go({ to: "settings", section })}>
     {section === "general" ? <General /> : section === "accounts" ? <Accounts account={account} /> : section === "programs" ? <Programs /> : section === "usage" ? <Usage /> : section === "companions" ? <Companions open={id} /> : section === "tools" ? <Tools /> : section === "plugins" ? <Plugins open={id} /> : section === "before" ? <Before /> : <Projects open={id} />}
   </SettingsShell>;

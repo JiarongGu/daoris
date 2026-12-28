@@ -24,7 +24,7 @@ function usePress(plugin: string): [OnPress, ReactNode] {
   const press: OnPress = async ({ does, on, opens, goes, sure }, written = {}) => {
     if (sure && !await ask({ title: say.said(sure.title), description: say.said(sure.text), confirmLabel: say.said(sure.label), ...sure.grave && { tone: "danger" as const } })) return;
     if (opens) window.open(opens);
-    if (goes) go(goes === "proxy" ? { to: "settings", section: "general" } : { to: "settings", section: "companions", id: "new" });
+    if (goes) go(goes === "proxy" ? { to: "settings", section: "general", setting: say.settings.proxy } : { to: "settings", section: "companions", id: "new" });
     if (does) await call("plugin.press", { plugin, does, on, with: written });
   };
   return [press, asking];
