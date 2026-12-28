@@ -9,6 +9,8 @@ html, body, #root { height: 100%; overflow: hidden; }
 .caption > :last-child { padding-inline-end: calc(100vw - env(titlebar-area-width, 100vw)); }
 .caption-ways, .talk-ways { display: contents; }
 .told { min-width: 0; }
+/* What can be done on a page stands in the line at the top, before what waits elsewhere. */
+.head-acts { display: flex; flex: 1; justify-content: flex-end; min-width: 0; }
 .told-dots { display: flex; gap: var(--du-space-half); }
 /* What gives way here is in the menu at the start, and in the one behind the conversation's name. The dots go on telling that something waits. */
 @media (width < 560px) { .caption-ways { display: none; } }
@@ -16,7 +18,7 @@ html, body, #root { height: 100%; overflow: hidden; }
 
 .side { display: flex; flex-direction: column; height: 100%; }
 .side-places { flex: none; height: auto; background: none; }
-.side-talks { flex: 1; min-height: 0; padding-inline: var(--du-space-2); }
+.side-talks { flex: 1; min-height: 0; }
 .side-foot { flex: none; padding-block-end: var(--du-space-2); border-block-start: 1px solid var(--du-line); }
 .side-foot > :last-child { margin-inline-start: var(--du-space-2); }
 .side-account { max-width: calc(100% - var(--du-space-4)); }
@@ -27,7 +29,9 @@ html, body, #root { height: 100%; overflow: hidden; }
 .mark { width: 1.1em; height: 1.1em; fill: var(--du-accent); }
 
 .page { height: 100%; overflow-y: auto; }
-.column { max-width: 800px; margin-inline: auto; padding: var(--du-space-10) var(--du-space-6) var(--du-space-16); }
+.column { max-width: 800px; margin-inline: auto; padding: var(--du-space-6) var(--du-space-6) var(--du-space-16); }
+/* The lines of a list begin where the heading above them does. What marks the one that is pointed at goes beyond that. */
+.flush { width: calc(100% + 2 * var(--du-space-2h)); margin-inline: calc(var(--du-space-2h) * -1); }
 
 /* What stands under a form, within the same entry. */
 .below { padding: var(--du-space-4) var(--du-space-5) var(--du-space-2); }
@@ -39,7 +43,6 @@ html, body, #root { height: 100%; overflow: hidden; }
 .home[data-alone] { justify-content: center; padding-block: var(--du-space-6) 12vh; }
 .greeting { display: flex; align-items: center; justify-content: center; gap: var(--du-space-3); text-align: center; text-wrap: balance; }
 .greeting[data-alone] { flex-direction: column; }
-.tries { display: flex; justify-content: center; align-items: center; gap: var(--du-space-1); }
 
 /* At the first opening: how they go about it, under a hairline. */
 .run-who { align-self: center; overflow: hidden; padding-inline-start: var(--du-space-2); text-overflow: ellipsis; white-space: nowrap; }
@@ -53,14 +56,16 @@ html, body, #root { height: 100%; overflow: hidden; }
 /* It fills the side to its edges. */
 .pages { border: 0; border-radius: 0; }
 .pages-view { flex: 1; min-height: 0; background: var(--du-surface) top left no-repeat; }
-.beside-team { padding-inline: var(--du-space-2); }
-.beside-plan { padding-inline: var(--du-space-4); }
+.beside-rail { padding-inline: var(--du-space-2); }
+/* As far in as the lines of the rail are. */
+.beside-team, .beside-plan { padding-inline: var(--du-space-2); }
 
 /* What stands folded away on a card keeps its distance from the line around it. */
+/* The conversations with one of them stand under their name. */
+.talks { margin: var(--du-space-1) var(--du-space-2h) var(--du-space-4) calc(var(--du-space-12) + var(--du-space-1)); }
 .folded { padding: var(--du-space-3); }
 
 /* What a companion does by themselves: a word that is written there takes the whole line, and a long address gives way to what can be done with it. */
-.talks { margin: var(--du-space-1) 0 var(--du-space-4) var(--du-space-12); }
 .written { display: block; }
 .halves > * { flex: 1; min-width: 0; }
 .tool-line > :first-child { min-width: 0; }

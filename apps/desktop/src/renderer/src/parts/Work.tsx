@@ -82,7 +82,7 @@ export function Work() {
       const own = shown.filter(({ owner }) => owner.botId === one.id).toSorted((a, b) => b.lastActivityAt - a.lastActivityAt);
       return own.length ? [<Stack key={one.id} gap={2}>
         <Row gap={2}><ParticipantMark who={people.companion(one)} size="xs" /><Text weight="medium">{one.name}</Text></Row>
-        <List label={one.name} activateOnPress onOpen={({ id }) => look(id)} items={own.map(item => ({ id: item.uid, label: item.title, start: <ConversationStateMark state={marks[item.status]} />, meta: <Timestamp at={item.lastActivityAt} />, description: [say.states[item.status], isPutOff(item) ? say.sleeps(when(item.snoozedUntil!)) : item.closeNote ?? item.wait?.text].filter(Boolean).join(" · ") }))} />
+        <List className="flush" label={one.name} activateOnPress onOpen={({ id }) => look(id)} items={own.map(item => ({ id: item.uid, label: item.title, start: <ConversationStateMark state={marks[item.status]} />, meta: <Timestamp at={item.lastActivityAt} />, description: [say.states[item.status], isPutOff(item) ? say.sleeps(when(item.snoozedUntil!)) : item.closeNote ?? item.wait?.text].filter(Boolean).join(" · ") }))} />
       </Stack>] : [];
     })}</Stack> : <Text as="p" tone="subtle">{!companions.length ? say.nobody : view === "over" ? say.noneOver : say.none}</Text>}
     {view === "over" && hasOlder && <Row justify="center"><Button size="sm" variant="ghost" action={readOlderItems}>{say.older}</Button></Row>}

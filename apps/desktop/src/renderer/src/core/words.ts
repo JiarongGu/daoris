@@ -21,7 +21,7 @@ const zh = {
     ask: "今天想一起做什么？", askIn: (project: string) => `在 ${project} 里做什么？`, names: (all: string[]) => all.join("、"), withWho: (who: string) => `想和${who}聊什么？`, withWhoIn: (who: string, project: string) => `想和${who}在 ${project} 里做什么？`,
     placeholder: "想聊点什么，或交代一件事…", people: "伙伴", place: "选择项目或文件夹", nowhere: "不归项目", nowhereNote: "文件放在道衍自己的目录里", known: "带上项目的记忆", without: "不带项目的记忆", knownNote: "大家在这个项目里学到的。伙伴自己记得的总带着",
     connect: "登录一个账号就可以开始", manage: "管理账号", needAccount: "先登录一个账号", needProgram: "先装一家的程序", active: "进行中", ideas: "可以做的", ideasNote: "伙伴自己四处看看时想到的。点一下就到和它的那段对话里，写在输入框中，你看过再发。", noIdea: "不用了", results: "结果", all: (n: number) => `全部 ${n} 个`, less: "收起",
-    tries: ["帮我把周末要做的事排一下", "写一份给邻居的停水通知", "看看这个项目现在做到哪一步了"], another: "换一个", firstOne: "请一位伙伴来，记得你说过的事",
+    tries: ["帮我把周末要做的事排一下", "写一份给邻居的停水通知", "看看这个项目现在做到哪一步了"], firstOne: "请一位伙伴来，记得你说过的事",
     orUse: "已经装好的也能直接用", getOne: "做事的是各家自己的程序，先装一个", orGet: "也可以装一个", unread: (n: number) => `只看没看过的 ${n}`, seen: "都看过了",
   },
   /** That agents act without asking. */
@@ -159,7 +159,7 @@ const zh = {
     wants: { approval: "还没动手，等你点头", question: "问过你一件事，等你回答", work: "做到一半停着" }, titles: { approval: "上次关上时它正等你点头，还没有动手。接着做的话，它会再问你一次", question: "上次关上时它正等你回答。接着做的话，它会再问你一次", work: "上次关上时它做到一半。接着做吗？" },
     said: (words: string) => `你说的是：“${words}”`, failed: (why: string) => `刚才没有接上：${why}`, on: "接着做", drop: "不用了",
   },
-  waiting: { title: "等你决定", none: "没有等你决定的事。", unsure: "说不准是哪一步，可能是下面这几件：", all: "内容", cut: (bytes: number) => `太长了，那一家只交来开头这一段，全的有 ${bytes} 字节。`,
+  waiting: { title: "等你决定", none: "没有等你决定的事", unsure: "说不准是哪一步，可能是下面这几件：", all: "内容", cut: (bytes: number) => `太长了，那一家只交来开头这一段，全的有 ${bytes} 字节。`,
     /** What the makers' programs call what they give a step. What is not here is shown as it came. */
     given: { tool: "工具", description: "说明", timeout: "时限（毫秒）", run_in_background: "放到后台", replace_all: "全部替换", dangerouslyDisableSandbox: "不进沙箱" } as Record<string, string>,
   },
@@ -241,7 +241,7 @@ const en: typeof zh = {
     ask: "What would you like done?", askIn: project => `What would you like done in ${project}?`, names: all => new Intl.ListFormat("en").format(all), withWho: who => `What would you like to say to ${who}?`, withWhoIn: (who, project) => `What would you like done with ${who} in ${project}?`,
     placeholder: "Ask a question or describe a task…", people: "Companions", place: "Choose a project or folder", nowhere: "No project", nowhereNote: "Files go to a folder of Daoris's own", known: "With the project's memory", without: "Without the project's memory", knownNote: "What was learned in this project by whoever worked in it. What a companion remembers of their own always comes along",
     connect: "Sign in to an account to begin", manage: "Manage accounts", needAccount: "Sign in to an account first", needProgram: "Install a maker's program first", active: "Under way", ideas: "What could be done", ideasNote: "What companions thought of as they looked around. Press one, and it is in the box of your conversation with them, to be sent once you have read it.", noIdea: "No need", results: "Results", all: n => `All ${n}`, less: "Show less",
-    tries: ["Help me plan the weekend", "Write the neighbours a notice about the water being off", "Tell me how far this project has got"], another: "Another one", firstOne: "Have a companion come, who remembers what you said",
+    tries: ["Help me plan the weekend", "Write the neighbours a notice about the water being off", "Tell me how far this project has got"], firstOne: "Have a companion come, who remembers what you said",
     orUse: "What is installed can also be used as it is", getOne: "The makers' own programs do the work. Install one first", orGet: "Or install one", unread: n => `Only the ${n} not seen`, seen: "All seen",
   },
   unasked: {
@@ -340,7 +340,7 @@ const en: typeof zh = {
     wants: { approval: "Nothing done yet: it waits for your leave", question: "Asked you something, and waits for the answer", work: "Stopped half way" }, titles: { approval: "It was waiting for your leave when Daoris was closed, and had done nothing yet. Told to go on, it asks again", question: "It was waiting for your answer when Daoris was closed. Told to go on, it asks again", work: "It was half way when Daoris was closed. Go on?" },
     said: words => `You had said: “${words}”.`, failed: why => `It did not go on just now: ${why}`, on: "Go on", drop: "No need",
   },
-  waiting: { title: "Waiting for you", none: "Nothing is waiting for you.", unsure: "Which step this is about is not certain. It may be one of these:", all: "What it was given", cut: bytes => `Too long: only this beginning was handed over, of ${bytes} bytes.`, given: {} },
+  waiting: { title: "Waiting for you", none: "Nothing is waiting for you", unsure: "Which step this is about is not certain. It may be one of these:", all: "What it was given", cut: bytes => `Too long: only this beginning was handed over, of ${bytes} bytes.`, given: {} },
   overview: { title: "Overview", steps: "Steps", tasks: "In the background", silent: "It has not said where its output goes, so there is nothing to see here.", place: "Folder", people: "Who is on it", ownFolder: "Conversation files", made: "Results", under: "Under way", toolCount: n => n === 1 ? "Reached, with 1 tool" : `Reached, with ${n} tools`, reach: { connected: "Reached", pending: "Being reached", "needs-auth": "Wants a sign-in", failed: "Not reached", disabled: "Off", "not-started": "Reached once work begins", unreported: "It does not say" }, sent: "Sent off", helping: { "needs-you": "Waiting for you", running: "At it", waiting: "Waiting", done: "Done", failed: "Not done", stopped: "Stopped" }, stop: "Stop", unstopped: "It has not stopped yet.", unstoppedToo: n => n ? `${n} of those it sent off itself ${n === 1 ? "has" : "have"} not stopped.` : "Whether those it sent off itself have stopped is not known.", invite: "Ask somebody in", leaves: "Have them leave", nobodys: "They were the one to answer here. Now only whoever is named does. It can be changed under “To”.", git: "Repository", copy: branch => `A copy, ${branch}`, ways: "Open the folder and more", plain: "No repository: nothing to go back to" },
   learn: {
     menu: "Remember this", title: "Have it remembered", shared: "This project's, for whoever works in it", about: words => `From these words: “${words}”`, own: "Their own, in every project and with every maker", keep: "Remember it", kept: "Remembered. It holds from the next turn", by: { "the person": "You", "they themselves": "They themselves", "a night": "A night", "taken back": "Taken back", "the page": "They themselves" },

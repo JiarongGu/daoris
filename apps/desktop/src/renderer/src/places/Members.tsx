@@ -1,15 +1,15 @@
 // The companions, what each is on now, and the way to speak to them: in the one conversation that is always there, in a new one, or in any there was.
 import { useEffect, useMemo, useState } from "react";
 import { SearchField } from "@daoris/ui/forms";
-import { Button, Empty, IconButton, Row, Stack, Text, useToast } from "@daoris/ui/foundation";
-import { List } from "@daoris/ui/navigation";
+import { Button, Empty, IconButton, Stack, Text, useToast } from "@daoris/ui/foundation";
+import { List, PageHead } from "@daoris/ui/navigation";
 import { CrewLine } from "@daoris/ui/operations";
 import { itemOf, startWith, titleOf, useDesk } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
 import { usePeople } from "../core/people.ts";
 import { homeOf, letRest, searchSaid, useStore, type Companion, type Found, type Room } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
-import { Stood } from "../parts/Stood.tsx";
+import { stoodOf } from "../parts/Stood.tsx";
 
 /** All the conversations with one of them, looked through by any word that was said there. */
 function Talks({ of: { id, name } }: { of: Companion }) {
@@ -24,7 +24,7 @@ function Talks({ of: { id, name } }: { of: Companion }) {
   const passages = new Map(found?.query === words ? found.found.map(one => [one.room.id, one]) : []), holds = (room: Room) => passages.has(room.id) || `${titleOf(room)}\n${room.last!.text}`.toLowerCase().includes(words.toLowerCase()), shown = words ? rooms.filter(holds) : rooms;
   return <Stack gap={2} className="talks">
     {rooms.length > 0 && <SearchField size="sm" aria-label={say.find} placeholder={say.find} value={query} onChange={seek} />}
-    {shown.length ? <List label={say.talks(name)} activateOnPress onOpen={({ id }) => go({ to: "room", room: id, entry: passages.get(id)?.entry })} items={shown.map(room => { const item = itemOf(room, state, marks, people, drafts, all); return { id: room.id, label: item.title, description: passages.get(room.id)?.said ?? item.now ?? item.preview?.slice(0, 200), meta: <Stood item={item} /> }; })} /> : <Text as="p" size="sm" tone="subtle">{rooms.length ? say.notFound : say.noTalks}</Text>}
+    {shown.length ? <List className="flush" label={say.talks(name)} activateOnPress onOpen={({ id }) => go({ to: "room", room: id, entry: passages.get(id)?.entry })} items={shown.map(room => { const item = itemOf(room, state, marks, people, drafts, all); return { id: room.id, label: item.title, description: passages.get(room.id)?.said ?? item.now ?? item.preview?.slice(0, 200), ...stoodOf(item) }; })} /> : <Text as="p" size="sm" tone="subtle">{rooms.length ? say.notFound : say.noTalks}</Text>}
   </Stack>;
 }
 
@@ -40,7 +40,7 @@ export function Members() {
       {open === one.id && <Talks of={one} />}
     </div>;
   };
-  const add = (variant: "outline" | "solid") => <Button size="sm" variant={variant} icon="plus" onClick={() => go({ to: "settings", section: "companions", id: "new" })}>{say.people.addCompanion}</Button>;
+  const add = (variant: "ghost" | "solid") => <Button size={variant === "ghost" ? "sm" : undefined} variant={variant} icon="plus" onClick={() => go({ to: "settings", section: "companions", id: "new" })}>{say.people.addCompanion}</Button>;
   if (!companions.length) return <Empty art="chat" title={say.members.none} description={say.members.noneNote} actions={add("solid")} />;
-  return <Stack gap={4}><Row justify="end">{add("outline")}</Row><div>{companions.map(line)}</div></Stack>;
+  return <><PageHead><div className="head-acts">{add("ghost")}</div></PageHead><div className="flush">{companions.map(line)}</div></>;
 }

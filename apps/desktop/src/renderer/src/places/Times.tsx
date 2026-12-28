@@ -2,7 +2,7 @@
 // seen here, and stopped here.
 import { useMemo, useState } from "react";
 import { Button, Empty, Section, Stack, useToast } from "@daoris/ui/foundation";
-import { Dialog, useConfirm } from "@daoris/ui/navigation";
+import { Dialog, PageHead, useConfirm } from "@daoris/ui/navigation";
 import { ScheduleEditor, ScheduleList, UpcomingRuns, type ScheduleData, type ScheduleDraft } from "@daoris/ui/operations";
 import type { Automation } from "@daoris/refs/orca";
 import { branchName } from "../core/copies.ts";
@@ -63,8 +63,9 @@ export function Times() {
   const editor = <Dialog open={!!writing} width="lg" title={writing === "new" ? words.add : words.edit} onOpenChange={done}>{writing && <Editing key={writing === "new" ? "new" : writing.id} one={writing === "new" ? undefined : writing} onDone={done} />}</Dialog>;
   if (!schedules.length && !writing) return <Empty art="inbox" title={words.none} description={words.note} actions={canKeep ? <Button variant="solid" icon="plus" onClick={() => write("new")}>{words.add}</Button> : <Button variant="solid" onClick={toNeeds}>{needs}</Button>} />;
   return <Stack gap={8}>
+    {canKeep && <PageHead><div className="head-acts"><Button size="sm" variant="ghost" icon="plus" onClick={() => write("new")}>{words.add}</Button></div></PageHead>}
     {isSoon && <Section title={words.soon}><UpcomingRuns schedules={schedules} onOpen={id => void edit(id)} /></Section>}
-    {schedules.length > 0 && <Section title={words.title} description={words.note} actions={canKeep && <Button size="sm" icon="plus" onClick={() => write("new")}>{words.add}</Button>}>
+    {schedules.length > 0 && <Section title={words.title} description={words.note}>
       <ScheduleList schedules={schedules} onToggle={(id, enabled) => change(id, { enabled })} onRunNow={async id => { await orca("automation.runNow", { id }); await readTimes(); }} onStop={stop} onEdit={edit} onDelete={remove} onOutcome={({ run, text }) => open(run, text)} />
     </Section>}
     {editor}{asking}
