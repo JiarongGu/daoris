@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { graphMemory, sqliteStores } from 'lyntai'
@@ -63,6 +63,15 @@ test('a file of lyntai\'s forerunner is copied as it stands before it is first w
   // One that was only just chosen is copied in any case, whatever has the names already.
   for (const copy of [`${file}.before-2`, `${file}.before-3`]) assert.equal(await keepBefore(file, { always: true }), copy)
   assert.equal(await keepBefore(join(folder, 'before', 'nowhere.db')), undefined)
+})
+
+test('a file of the earlier lyntai is not opened, and stays as it is', () => {
+  const file = fresh('earlier'), db = new DatabaseSync(file)
+  db.exec('CREATE TABLE lyntai_memory_node (id INTEGER PRIMARY KEY, content TEXT, entry_kind TEXT)')
+  db.close()
+  const was = readFileSync(file)
+  assert.throws(() => openMemories(file), /cannot open it/)
+  assert.ok(readFileSync(file).equals(was))
 })
 
 test('what has left the page comes back when somebody speaks of it, once, also after a start, and to nobody else', () => opened('left', async (memories, again) => {
@@ -187,6 +196,7 @@ test('a night puts pieces together and ties what has to do with one another, eac
   assert.equal(asked.length, 2, 'it is asked once, and that is checked once')
   assert.match(asked[0]!, /^doer: Refine memory for search[^]*"kind":"the companion"[^\n]*是我没核对日历/)
   memories = await again()
+  await memories.ready(ANN)
   assert.deepEqual((await stands(memories)).toSorted(), [...before, 'dream: 写日期先核对日历。'].toSorted())
   const [last] = await memories.nights(ANN), [rule] = last!.made
   assert.deepEqual([last!.by, last!.isLast, last!.made.length, last!.links[0]!.between], ['opus', true, 1, [DAY.lines[2]!.text, DAY.lines[3]!.text]])
@@ -228,6 +238,10 @@ test('what was dreamt comes to mind among all else, and looked up it leads to th
   const RULE = '写信里的日期之前先看月历，附件一律不用。'
   await night(memories, (of) => ({ changes: [{ kind: 'rule', text: RULE, evidence: [of('先核一遍日历'), of('报价别用附件')] }, { kind: 'link', text: '都和搬家有关', use: '搬家前把信写完', evidence: [of('搬到巴塞尔'), of('把日期写错了')] }] }))
   memories = await again()
+  // Whoever speaks right after a start is not kept waiting: what was dreamt comes once it is at hand, and all else at once.
+  const early = await memories.brings(ANN, '写信里的日期之前要看月历吗', { page: [], talk: 'new' })
+  assert.ok(early.text.includes('信里的日期用数字写') && !early.text.includes(RULE))
+  await memories.ready(ANN)
   const { text, ids } = await memories.brings(ANN, '写信里的日期之前要看月历吗', { page: [], talk: 'new' }), told = text.split('\n').slice(1)
   assert.equal(told.length, 5, 'what was dreamt has no places of its own')
   assert.match(told[0]!, /核一遍日历|报价别用附件/, 'a lookup leads, and that has the words themselves')
@@ -253,6 +267,8 @@ test('what was dreamt comes to mind among all else, and looked up it leads to th
   const short = (await memories.history(ANN)).find(({ text }) => text === '信里的话要短')!
   await memories.end(ANN, short.id, '长一点也行')
   assert.ok(!headlines(await use('memory_lookup', { query: '信里的话要短' })).includes('信里的话要短'))
+  await memories.restore(ANN, short.id)
+  assert.ok(headlines(await use('memory_lookup', { query: '信里的话要短' })).includes('信里的话要短'), 'and is once it holds again, under another number')
   // Written down by the person in the very same words it is theirs, and told as that.
   await memories.learn(ANN, { text: RULE, by: PERSON })
   assert.match((await memories.brings(ANN, '写信里的日期之前要看月历吗', { page: [], talk: 'new' })).text, /附件一律不用。 \(the person, /)
@@ -384,6 +400,17 @@ test('in the same conversation what was said before they forgot it comes back, a
   const told = async (since?: Date) => (await memories.brings(ANN, '海棠印厂的门牌是多少', { page: [], talk: 'long', since })).text
   assert.equal(await told(), '')
   assert.match(await told(new Date(time.getTime() + 3_600_000)), /十七号/)
+}))
+
+test('what they have just been asked, which is remembered by then as well, keeps nothing from coming to mind or from being found', () => opened('asked', async (memories) => {
+  const WORDS = '画册封面定的什么颜色，当时怎么说的？', talk = 'now'
+  await memories.hears(ANN, { id: 'album', title: '画册', lines: [line('1', 'person', '画册用纸定了雅粉，封面用深蓝，因为浅色的在店里容易脏。'), line('2', 'person', '王先生下周三回信。')] })
+  await memories.hears(ANN, { id: talk, lines: [line('3', 'person', WORDS)] })
+  assert.match((await memories.brings(ANN, WORDS, { page: [], talk })).text, /^[^\n]*\n- 画册用纸定了雅粉，封面用深蓝/)
+  const use = user(memories.ownTools(ANN, async () => [], { talk }))
+  assert.match((await use('memory_lookup', { query: '画册封面' })).items[0].headline, /封面用深蓝/)
+  assert.match(await use('memory_look_back', { topic: '画册封面定的什么颜色' }), /封面用深蓝/)
+  assert.equal((await memories.brings(ANN, '毛线围巾', { page: [], talk })).text, '')
 }))
 
 test('a page that is too full gives up its oldest lines and none of the person\'s, and what went is not lost', () => opened('full', async (memories) => {

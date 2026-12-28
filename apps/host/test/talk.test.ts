@@ -97,8 +97,8 @@ describe('a conversation begins at once, wherever it is to be', { concurrency: A
     await said(host, first, 'It ran:')
     const copy = (await listed()).workspaces.find((one: { isMain: boolean }) => !one.isMain)!, worktree = `id:${copy.id}`
     assert.equal(copy.base, 'refs/heads/next')
-    // Somebody else's, taken over from the project before anything was done there.
-    const since = Date.now()
+    // Somebody else's, taken over from the project before anything was done there. Windows can have a file be some milliseconds older than the clock says.
+    const since = Date.now() - 20
     writeFileSync(at('code', 'c.txt'), 'c\n')
     git(at('code'), 'add', '.')
     git(at('code'), 'commit', '-q', '-m', 'add c')

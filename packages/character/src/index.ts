@@ -166,7 +166,7 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
         const gone = all(its).filter((one) => isOf(one) === undefined && one.metadata.talk === talk && !rows.has(one.metadata.source ?? '') && !words.has(one.content))
         if (!gone.length) continue
         its.graph.delete(its.engine.name, gone.map(({ id }) => id))
-        dreams.changed(its)
+        void dreams.changed(its)
         // The journal has the words of its own as well, and lets go of them once it is read.
         await dreams.made(its)
       }
@@ -187,13 +187,15 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
     /** All of them that begin so, by what comes after that. */
     allNoted: async <T,>(owner: Owner, begins: string): Promise<Map<string, T>> => notesOf(home(owner)).all<T>(begins),
 
+    /** Has what was dreamt be at hand before anybody speaks to them. Until it is they go by all else that they remember. */
+    ready: async (owner: Owner): Promise<void> => dreams.ready(of(owner)),
     /** What these words bring to mind, for whoever remembers it: where to begin from, as lyntai's wander has it, led by what a lookup finds first. It is without what is before them
      *  already: the page, what they know, and of the conversation itself, `talk`, what was said since `since`. `ids` are what was told. Where the words are the person's, said to them
      *  alone, what is not settled comes as well once its day is there, as `due`. */
     async brings(owner: Owner, words: string, { page: onPage, knows = new Set(), talk, since, isTheirs = true }: { page: readonly Fact[]; knows?: ReadonlySet<Id> | undefined; talk?: string | undefined; since?: Date | undefined; isTheirs?: boolean | undefined }): Promise<{ text: string; ids: Id[]; due: number[] }> {
       const its = of(owner), { book, task: taskKey } = its, there = new Set(onPage.map(({ text }) => text))
       const due = isTheirs ? (await book.toRaise({ taskKey, quiet: QUIET, limit: DUE })).filter(({ item }) => !knows.has(numberOf(item))) : [], isDue = new Set(due.map(({ item }) => numberOf(item)))
-      const memory = without(dreams.around(its), (item) => there.has(wordsOf(item)) || isDue.has(numberOf(item)) || isIn(item, talk, since)), { items: first } = await memory.recall({ taskKey, ...looks(words, BROUGHT) }), { items: others } = await memory.recall({ taskKey, ...looks(words, BROUGHT, 'wander') })
+      const memory = without(dreams.atHand(its), (item) => there.has(wordsOf(item)) || isDue.has(numberOf(item)) || isIn(item, talk, since)), { items: first } = await memory.recall({ taskKey, ...looks(words, BROUGHT) }), { items: others } = await memory.recall({ taskKey, ...looks(words, BROUGHT, 'wander') })
       const page = [...new Map([...first.slice(0, 1), ...others].map((item) => [refKey(item.reference), item])).values()].slice(0, BROUGHT)
       const { text, entries } = renderMemory('', page.filter((item) => !knows.has(idOf(item))).map((item) => told(its, item)), { authoritativeHeading: 'This always holds:', associativeHeading: 'You also remember this, which is not in MEMORY.md:' })
       const matters = renderMatters(due.map((one) => ({ ...one, text: `${one.text} (noted ${dayOf(saidAt(one.item.metadata) ?? now())}${one.from ? `, for ${dayOf(one.from)}` : ''})` })), 'Not settled yet:')
@@ -291,7 +293,7 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
       const { engine, curated, task: taskKey } = home(owner)
       await engine.forget(taskKey)
       for (const { id } of curated.list({ taskKey, limit: Number.MAX_SAFE_INTEGER })) curated.remove(id)
-      dreams.changed(home(owner))
+      void dreams.changed(home(owner))
     },
     close: async (): Promise<void> => close()
   }

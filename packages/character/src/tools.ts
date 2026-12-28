@@ -1,23 +1,35 @@
 // What an agent goes through a memory with by itself. The tools are lyntai's. Here is whose memory it is, what of an entry they show beside its words, who approves of an end, and how the
 // other projects are asked, each of which keeps its own.
-import { engineTools, engineWriteTools, graphMemory, memoryGraph, splitChunks, type Approver, type MemoryEngine, type MemoryItem, type Tool } from 'lyntai'
+import { engineTools, engineWriteTools, extractTerms, graphMemory, memoryGraph, splitChunks, substringTerms, type Approver, type MemoryEngine, type MemoryItem, type Tool } from 'lyntai'
 import { feelingTool, feelingWander } from 'lyntai/feelings'
 import { openMatterTool } from 'lyntai/matters'
 import { dayOf, isOf, KEPT, momentOf, SAID, saidAt } from './entries.ts'
 import type { Fact } from './index.ts'
 import { SELF, type Its, type Owner } from './places.ts'
+import { enough, type Page } from './together.ts'
 
 /** What is shown of an entry beside its words. */
 const showMetadata = ['kind', 'by', 'from', 'told', 'at', 'moment.at', 'story', 'project', 'outcome', 'wanted', 'with', 'before', 'why']
 /** So much is told of one thing from its beginning to its end. */
 const BACK = 20
 
-/** The same memory without what whoever reads it has before them already. Such entries take no places from others where nothing is learned of a search. */
+/** The same memory without what whoever reads it has before them already. Such entries take no places from others where nothing is learned of a search. What a lookup has beside its page comes after it. */
 export function without(engine: MemoryEngine, isKnown: (item: MemoryItem) => boolean): MemoryEngine {
   return {
     name: engine.name, supported: engine.supported, remember: (write, cancel) => engine.remember(write, cancel),
     async expand(expansion, cancel) { const { items: [first, ...others], ...found } = await engine.expand!(expansion, cancel); return { ...found, items: first ? [first, ...others.filter((item) => !isKnown(item))] : [] } },
-    async recall({ limit = 10, ...query }, cancel) { const { items, ...found } = await engine.recall({ ...query, limit: query.lens ? limit * 8 : limit }, cancel); return { ...found, items: items.filter((item) => !isKnown(item)).slice(0, limit) } }
+    async recall({ limit = 10, query, ...more }, cancel) {
+      const find = (query: string | undefined, lost = 0) => enough(limit, async (limit) => {
+        const { items: found, additions = [], ...recall }: Page = await engine.recall({ ...more, query, limit }, cancel), items = found.filter((item) => !isKnown(item))
+        return { ...recall, items: [...items, ...additions.filter((item) => !isKnown(item))], lost: more.lens ? found.length - items.length : 0 }
+      }, lost)
+      const { lost, ...page } = await find(query)
+      if (page.items.length || !lost) return page
+      // Words of two characters, as most are in Chinese, lyntai looks for only where it finds nothing by longer ones. What somebody has just asked is remembered by now and has all the longer ones itself, so
+      // that is asked for here once nothing but what is left out was found.
+      const long = new Set(extractTerms(query)), short = substringTerms(query).filter((term) => !long.has(term)), { lost: _, ...others } = short.length ? await find(short.join(' '), lost) : { lost, ...page }
+      return others
+    }
   }
 }
 

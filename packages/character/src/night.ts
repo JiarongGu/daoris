@@ -2,7 +2,7 @@
 // Here is only that a companion has one journal, that somebody outside of here asks the model, and what the person says of one thing that was dreamt. How that comes to a companion is in ./together.ts.
 import { dreamJournal, keyOf, outputsOf, type DreamAsk, type DreamChange, type DreamMessage } from 'lyntai/dreaming'
 import type { MemoryEngine } from 'lyntai'
-import { all, dayOf, isOf, SAID } from './entries.ts'
+import { all, dayOf, isOf, SAID, type Entry } from './entries.ts'
 import type { Dreamt, Remembered } from './index.ts'
 import { NIGHT, notesOf, type Its } from './places.ts'
 import { messageOf, numberOf, together } from './together.ts'
@@ -22,7 +22,7 @@ const OVER = 'dreams/over'
 const isMade = ({ kind, feedback, callIndex }: DreamChange) => kind !== 'link' && feedback === undefined && callIndex !== undefined
 
 /** What is dreamt over: all that was said, each with whose it is. */
-const wordsOf = (its: Its): DreamMessage[] => all(its).filter((one) => isOf(one) === undefined).map((one) => messageOf(its, one))
+const wordsOf = (its: Its, entries: readonly Entry[] = all(its)): DreamMessage[] => entries.filter((one) => isOf(one) === undefined).map((one) => messageOf(its, one))
 
 export function openDreams(now: () => Date) {
   const bookOf = ({ curated, task: taskKey }: Its) => curated.list({ kind: 'dream.journal', taskKey, scope: SAID })[0]?.id
@@ -30,19 +30,34 @@ export function openDreams(now: () => Date) {
   async function read(its: Its) {
     const book = bookOf(its)
     if (book === undefined) return undefined
-    const journal = dreamJournal({ notes: its.curated, conversations: () => wordsOf(its), now })
+    const entries = all(its), words = wordsOf(its, entries), journal = dreamJournal({ notes: its.curated, conversations: () => words, now })
     let snapshot = await journal.read(book)
     // Where none of the nights before it holds either there is nothing to go back to.
     if (snapshot.stale) { if (!(await journal.undo(book, snapshot.headId!, snapshot.revision))) await journal.clear(book, snapshot.revision); snapshot = await journal.read(book) }
-    const outputs = snapshot.active ? outputsOf(snapshot.active) : [], made = outputs.filter(isMade), isOver = (key: string) => Object.hasOwn(notesOf(its).read<Over>(OVER) ?? {}, key)
-    let looked: MemoryEngine | undefined
-    return { book, journal, snapshot, made, look: () => (looked ??= made.length || outputs.some(({ kind }) => kind === 'link') ? together(its, { book, made, isOver }, now) : its.search) }
+    const { active } = snapshot, outputs = active ? outputsOf(active) : [], made = outputs.filter(isMade), cited = new Set([...(active?.retained ?? []), ...(active?.changes ?? [])].flatMap(({ evidence }) => evidence.filter(({ quote }) => quote !== '').map(numberOf)))
+    let looked: Promise<MemoryEngine> | undefined
+    return { book, journal, snapshot, made, keys: new Set(made.map(keyOf)), /** What they remember together with that, once it is all in one graph. */ look: () => (looked ??= outputs.length ? together(its, entries.splice(0), { book, made, cited, isHeld: (key) => isHeld(its, key) }, now) : Promise.resolve(its.search)) }
   }
   type Read = Awaited<ReturnType<typeof read>>
   /** To read it takes a look at every word, so that is done once and again after a change. */
   const known = new Map<string, Promise<Read>>()
   const readOnce = (its: Its): Promise<Read> => { const there = known.get(its.key) ?? read(its); known.set(its.key, there); there.catch(() => known.delete(its.key)); return there }
-  const changed = ({ key }: Its) => void known.delete(key)
+  const isHeld = async (its: Its, key: string): Promise<boolean> => !!(await readOnce(its))?.keys.has(key) && !Object.hasOwn(notesOf(its).read<Over>(OVER) ?? {}, key)
+  /** What is at hand of each. To make it takes a while over some thousands of lines, so nobody waits for that: until the next is there it is the last, which tells nothing that does not stand any more. */
+  const looks = new Map<string, MemoryEngine>()
+  async function ready(its: Its): Promise<void> {
+    const reading = readOnce(its), look = await (await reading)?.look()
+    if (known.get(its.key) !== reading) return
+    if (look) looks.set(its.key, look)
+    else looks.delete(its.key)
+  }
+  /** Where it comes to nothing it is tried again as somebody speaks. */
+  const changed = (its: Its): Promise<void> => { known.delete(its.key); return ready(its).catch(() => {}) }
+  /** What somebody remembers, together with what was dreamt of it where that is at hand. */
+  function atHand(its: Its): MemoryEngine {
+    if (!known.has(its.key) || !looks.has(its.key)) ready(its).catch(() => {})
+    return looks.get(its.key) ?? its.search
+  }
 
   const isGuess = (one: DreamChange, { snapshot }: NonNullable<Read>) => !!one.intuitionAt && !snapshot.intuitions.some(({ claim, confirmedAt }) => confirmedAt && keyOf(claim) === keyOf(one))
   function remembered(one: DreamChange, at: Date, read: NonNullable<Read>, over: Over = {}): Remembered {
@@ -55,17 +70,14 @@ export function openDreams(now: () => Date) {
   const overIn = (its: Its, read: NonNullable<Read>): Over => ({ ...notesOf(its).read<Over>(OVER), ...Object.fromEntries(wrongIn(read).map(({ claim, end }) => [keyOf(claim), end])) })
 
   return {
-    changed,
+    changed, ready, atHand,
     /** All that was dreamt and stands, and what of it the person has taken back. */
     async made(its: Its): Promise<Remembered[]> {
       const there = await readOnce(its), over = there && overIn(its, there)
       return there ? [...there.made.map((one) => remembered(one, there.snapshot.active!.proposedAt, there, over)), ...wrongIn(there).map(({ claim }) => remembered(claim, claim.intuitionAt!, there, over))] : []
     },
-    /** What somebody remembers, to be looked through together with what was dreamt of it, where anything was. */
-    around(its: Its): MemoryEngine {
-      const { name, supported } = its.search, there = async () => (await readOnce(its))?.look() ?? its.search
-      return { name, supported, remember: (write, cancel) => its.engine.remember(write, cancel), recall: async (query, cancel) => (await there()).recall(query, cancel), expand: async (expansion, cancel) => (await there()).expand!(expansion, cancel) }
-    },
+    /** The same for whoever goes on looking, each time as it is at hand then. */
+    around: (its: Its): MemoryEngine => ({ name: its.search.name, supported: its.search.supported, remember: (write, cancel) => its.engine.remember(write, cancel), recall: (query, cancel) => atHand(its).recall(query, cancel), expand: (expansion, cancel) => atHand(its).expand!(expansion, cancel) }),
     /** The nights there were, the latest first. Only the last can be taken back. */
     async nights(its: Its): Promise<Dreamt[]> {
       const there = await readOnce(its), over = there && overIn(its, there), nights = there?.snapshot.history.filter(({ calls }) => calls.length) ?? [], last = nights.at(-1)
@@ -79,7 +91,7 @@ export function openDreams(now: () => Date) {
       for (let isFound = false; ; isFound = true) {
         const there = await read(its), { headId, revision, history = [] } = there?.snapshot ?? {}
         if (!there || (!isFound && history.findLast(({ calls }) => calls.length)?.id !== night)) return false
-        if (!history.some(({ id }) => id === night)) return changed(its), true
+        if (!history.some(({ id }) => id === night)) return void changed(its), true
         if (!(await there.journal.undo(there.book, headId!, revision!))) return false
       }
     },
@@ -87,15 +99,15 @@ export function openDreams(now: () => Date) {
     async confirm(its: Its, key: string): Promise<void> {
       const there = await read(its)
       if (!there || !(await there.journal.apply(there.snapshot.review(key, 'confirmed', 'the person says so')))) throw new Error('that does not stand any more')
-      changed(its)
+      void changed(its)
     },
     /** This one alone is wrong. Of a guess lyntai takes that as a verdict, so that no later night goes by it or comes to the same words again. Without `why` it holds again, a guess only as long as nothing
      *  was dreamt or said of another since: the journal goes back no other way. */
     async end(its: Its, key: string, why?: string): Promise<boolean> {
       const there = await read(its)
-      if (there && why !== undefined && there.made.some((one) => one.intuitionAt && keyOf(one) === key)) { const isDone = await there.journal.apply(there.snapshot.review(key, 'corrected', why)); changed(its); return isDone }
+      if (there && why !== undefined && there.made.some((one) => one.intuitionAt && keyOf(one) === key)) { const isDone = await there.journal.apply(there.snapshot.review(key, 'corrected', why)); void changed(its); return isDone }
       const wrong = there && wrongIn(there).findLast(({ claim }) => keyOf(claim) === key)
-      if (wrong) { const isDone = why === undefined && wrong.id === there.snapshot.headId && (await there.journal.undo(there.book, wrong.id, there.snapshot.revision)); changed(its); return isDone }
+      if (wrong) { const isDone = why === undefined && wrong.id === there.snapshot.headId && (await there.journal.undo(there.book, wrong.id, there.snapshot.revision)); void changed(its); return isDone }
       const notes = notesOf(its), { [key]: was, ...others } = notes.read<Over>(OVER) ?? {}
       if (!!was === (why !== undefined)) return false
       notes.write(OVER, why === undefined ? others : { ...others, [key]: { at: now().getTime(), why } })
@@ -125,7 +137,8 @@ export function openDreams(now: () => Date) {
           if (!calls.length) return { made: 0, hasMore: false }
           if (!calls.some(({ status }) => status === 'readable')) throw new Error(`nothing could be made of what was answered: ${calls[0]!.issue}`)
           if (!(await journal.apply(plan)) && !(await journal.keepProgress(plan))) throw new Error('what they remember was changed meanwhile, and this night was for how it was before')
-          changed(its)
+          // Nobody is there at night to wait for it, and in the morning it is at hand.
+          await changed(its)
           return { made: changes.filter((one) => isMade(one) || one.kind === 'link').length, hasMore: deferred.length > 0 }
         }
       }

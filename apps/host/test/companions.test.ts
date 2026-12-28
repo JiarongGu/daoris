@@ -71,7 +71,7 @@ describe('a companion', { concurrency: AT_ONCE }, () => {
     for (const deadline = Date.now() + 30_000; !(await noted()); await new Promise((next) => setTimeout(next, 100))) assert.ok(Date.now() < deadline, third.log())
     const { sessionId: anew } = await third.orca('bots.session.start', { botId: bot.id }), hears = async (words: string) => { await third.say(anew, words); return (await until('her to be told', () => lines(at('acts.jsonl')).find((one) => one.session === anew && one.heard?.endsWith(words)))).heard }
     await third.follow(anew)
-    assert.match(await hears('what does the cat eat?'), /You also remember this, which is not in MEMORY\.md:\n- That cat takes nothing but fish\. \(the person, [^\n]*\n[^]*- The cat Miso eats only fish\n/, 'led by the very words it is of')
+    assert.match(await hears('what does the cat eat?'), /You also remember this, which is not in MEMORY\.md:\n- (That cat takes nothing but fish\.|who is Miso\?) \(the person, [^\n]*\n[^]*- The cat Miso eats only fish\n/, 'led by some of the very words it is of')
     await isDone(third, anew)
     assert.doesNotMatch(await hears('and the cat, does it eat fish?'), /The cat Miso eats only fish/, 'she was told already')
     await isDone(third, anew)

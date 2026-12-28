@@ -63,9 +63,10 @@ const sidesOf = ({ person, self }: Pick<Place, 'person' | 'self'> = {}): Sides =
 function openFile(file: string, name: string, now: () => Date) {
   const db = new DatabaseSync(file, { timeout: 5000 })
   try {
-    // So others can read it while it is written to.
+    const { graph, curated } = sqliteStores(db, { now })
+    // So others can read it while it is written to. That changes the file, and one that lyntai does not open is to stay as it is.
     db.exec('PRAGMA journal_mode = WAL')
-    const { graph, curated } = sqliteStores(db, { now }), parts = { now, linking: [sequenceLinking(), threadLinking({ key: 'talk' })], lenses: feelingLenses }, engine = graphMemory(name, graph, {}, parts)
+    const parts = { now, linking: [sequenceLinking(), threadLinking({ key: 'talk' })], lenses: feelingLenses }, engine = graphMemory(name, graph, {}, parts)
     // Where something is looked up, what is told every time takes no places from what has the words.
     return { db, graph, curated, engine, search: graphMemory(name, graph, { authoritativeReserve: 0 }, parts), book: matterBook(engine, { now }), feelings: feelingWander(engine, { threadKey: 'talk' }) }
   } catch (error) {

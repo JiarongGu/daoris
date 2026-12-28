@@ -261,6 +261,7 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
     /** Sees to all there are, and to whoever comes, also one that another of them proposed. Gives back how to stop. */
     async welcome(): Promise<() => void> {
       await welcome()
+      for (const { id } of bots()) if (!isGone(id)) memories.ready(ownerOf(id)).catch(failed)
       const looks = setInterval(() => void look(), LOOKS).unref()
       void look()
       const leave = orca().follow('runtime.clientEvents.subscribe', {}, ({ type, kinds }) => { if (type === 'botsChanged' && (!kinds || kinds.includes('bot'))) void welcome() })
