@@ -111,7 +111,7 @@ function noteOf(text: string, say: Say): string {
 /** What Orca writes down beside what was said, on one line: a time that was kept, how something stands that a companion has under way. What is not known
  *  here is told in Orca's own words, so that nobody takes it that the person has seen what they have not. Empty for what says nothing to anybody. */
 function lineOf({ itemId, body }: Item, say: Say): string {
-  const says = say.talk.kept, title = (text: string, most = 90) => previewText(text.trim().split("\n")[0]!, most);
+  const says = say.talk.kept, title = (text: string, most = 90) => { const all = previewText(text.trim().split("\n")[0]!, most + 1); return all.length > most ? `${all.slice(0, most)}…` : all; };
   switch (body.kind) {
     // Of what is done once the next time is that one, whatever Orca has beside it.
     case "automation-saved": { const { name, nextRunAt, once } = body.automation, next = once ? once.by : nextRunAt; return says.time(name, body.change === "created", next ? when(next) : ""); }
