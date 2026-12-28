@@ -93,19 +93,20 @@ function CompanionForm({ was, done }: { was?: Companion | undefined; done: () =>
   const save = async () => {
     work(true);
     fail(undefined);
-    const { name, nature, maker, model = null, effort = null, permissions = null, face } = draft, said = { nature, maker, model, effort, permissions, ...face !== before.face && face !== undefined && { face } };
+    // Asked now: once there is one, Orca says so before it answers whoever added it.
+    const isFirst = !was && !now().companions.length, { name, nature, maker, model = null, effort = null, permissions = null, face } = draft, said = { nature, maker, model, effort, permissions, ...face !== before.face && face !== undefined && { face } };
     try {
       if (was) await call("companion.change", { id: was.id, ...said, ...name !== before.name && { name: name.trim() } });
-      const added = was ? undefined : await call("companion.add", { ...said, name: name.trim() }), isFirst = !!added && !now().companions.length;
+      const added = was ? undefined : await call("companion.add", { ...said, name: name.trim() });
       await readCompanions();
       change(undefined);
       done();
       // With the first of all what comes next is to say something to them.
-      if (isFirst) { startWith({ people: [added.id] }); go({ to: "start" }); }
+      if (added && isFirst) { startWith({ people: [added.id] }); go({ to: "start" }); }
     } catch (why) { fail((why as Error).message); } finally { work(false); }
   };
   return <Stack gap={5}>
-    <SettingsDraft dirty={dirty} busy={busy} blocked={!draft.name.trim() ? say.name : !dirty && was ? "" : undefined} onSave={() => void save()} onDiscard={() => { change(undefined); done(); }}><Stack gap={4}>
+    <SettingsDraft dirty={dirty} busy={busy} blocked={!draft.name.trim() ? say.needsName : !dirty && was ? "" : undefined} onSave={() => void save()} onDiscard={() => { change(undefined); done(); }}><Stack gap={4}>
       <Field label={say.name}><TextField value={draft.name} onChange={name => set({ name })} /></Field>
       <Field label={say.face} group><FacePicker who={{ id: `companion/${was?.id ?? ""}`, name: draft.name || " " }} face={draft.face} onChange={face => set({ face })} /></Field>
       <Field label={say.nature} description={say.natureHelp}><TextArea minRows={4} maxRows={20} value={draft.nature} onChange={nature => set({ nature })} /></Field>
@@ -144,7 +145,7 @@ function Listens({ whose: companion }: { whose: string }) {
 function Companions({ open }: { open: string | undefined }) {
   const { people: say, members } = useSay(), people = usePeople(), companions = useStore(state => state.companions), { at, go } = useDesk(), show = (id?: string) => { if (at.to === "settings") go({ ...at, id }); };
   return <Stack gap={4}>
-    <Row justify="end"><Button size="sm" variant={companions.length ? "outline" : "solid"} icon="plus" onClick={() => show("new")}>{say.addCompanion}</Button></Row>
+    {open !== "new" && <Row justify="end"><Button size="sm" variant={companions.length ? "outline" : "solid"} icon="plus" onClick={() => show("new")}>{say.addCompanion}</Button></Row>}
     {open === "new" && <SettingsRows label={say.addCompanion}><SettingsEntry title={say.addCompanion} open onOpenChange={() => show()}><CompanionForm done={() => show()} /></SettingsEntry></SettingsRows>}
     {companions.length > 0 && <SettingsRows label={say.addCompanion}>{companions.map(one => <SettingsEntry key={one.id} title={one.name} mark={<ParticipantMark who={people.companion(one)} size="md" />} summary={[one.nature.split("\n")[0], agentOf(people.companion(one))].filter(Boolean).join(" · ")} open={open === one.id} onOpenChange={on => show(on ? one.id : undefined)}><CompanionForm was={one} done={() => show()} /></SettingsEntry>)}</SettingsRows>}
     {!companions.length && open !== "new" && <Empty title={members.none} description={members.noneNote} art="chat" />}
@@ -167,7 +168,7 @@ function ProjectForm({ was, done }: { was: Project; done: () => void }) {
     try { await call("project.change", { project: was.id, rules: draft.rules, memory: draft.memory, ...draft.base !== before.base && { base: draft.base }, ...draft.name !== before.name && { name: draft.name.trim() } }); await readProjects(); change(undefined); done(); } catch (why) { fail((why as Error).message); } finally { work(false); }
   };
   return <Stack gap={5}>
-    <SettingsDraft dirty={JSON.stringify(draft) !== JSON.stringify(before)} busy={busy} blocked={!draft.name.trim() ? say.name : undefined} onSave={() => void save()} onDiscard={() => { change(undefined); done(); }}><Stack gap={4}>
+    <SettingsDraft dirty={JSON.stringify(draft) !== JSON.stringify(before)} busy={busy} blocked={!draft.name.trim() ? say.needsName : undefined} onSave={() => void save()} onDiscard={() => { change(undefined); done(); }}><Stack gap={4}>
       <Field label={say.name}><TextField value={draft.name} onChange={name => set({ name })} /></Field>
       <Field label={say.rules} description={say.rulesHelp}><TextArea minRows={2} maxRows={20} value={draft.rules} onChange={rules => set({ rules })} /></Field>
       <Field label={say.memory} help={say.memoryHelp[draft.memory]}><Segmented aria-label={say.memory} value={draft.memory} onChange={memory => set({ memory })} options={(["daoris", "documents", "none"] as const).map(value => ({ value, label: say.memories[value] }))} /></Field>
@@ -186,7 +187,7 @@ function ProjectForm({ was, done }: { was: Project; done: () => void }) {
 function Projects({ open }: { open: string | undefined }) {
   const all = useSay(), { at, go, openFolder } = useDesk(), projects = useStore(state => state.projects), show = (id?: string) => { if (at.to === "settings") go({ ...at, id }); };
   return <Stack gap={4}>
-    <Row justify="end" gap={2}><Button size="sm" variant="ghost" icon="globe" onClick={() => show("new")}>{all.fresh.menu}</Button><Button size="sm" variant={projects.length ? "outline" : "solid"} icon="folderPlus" onClick={openFolder}>{all.menu.folder}</Button></Row>
+    {open !== "new" && <Row justify="end" gap={2}><Button size="sm" variant="ghost" icon="globe" onClick={() => show("new")}>{all.fresh.menu}</Button><Button size="sm" variant={projects.length ? "outline" : "solid"} icon="folderPlus" onClick={openFolder}>{all.menu.folder}</Button></Row>}
     {open === "new" && <SettingsRows label={all.fresh.title}><SettingsEntry title={all.fresh.title} open onOpenChange={() => show()}><Fresh done={() => show()} /></SettingsEntry></SettingsRows>}
     {projects.length ? <SettingsRows label={all.settings.projects}>{projects.map(one => <SettingsEntry key={one.id} title={one.name} summary={`${one.folder} · ${one.kind === "git" ? all.overview.git : all.overview.plain}`} open={open === one.id} onOpenChange={on => show(on ? one.id : undefined)}><ProjectForm was={one} done={() => show()} /></SettingsEntry>)}</SettingsRows> : open !== "new" && <Empty title={all.settings.noProjects} description={all.settings.projectsNote} art="folder" />}
   </Stack>;
@@ -201,7 +202,7 @@ export function Settings({ section = "general", id, account }: { section?: strin
   ];
   // The keys begin at the page that is open, and each is read from its top, unless the person came for something on it.
   const shell = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (!account) shell.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus({ preventScroll: true }); }, []);
+  useEffect(() => { if (!account && !id) shell.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus({ preventScroll: true }); }, []);
   useEffect(() => { if (!account) shell.current?.scrollIntoView(); }, [section]);
   return <SettingsShell ref={shell} title={words.title} back={{ label: words.back, onBack: () => back ? back() : go({ to: "home" }), keys: "Escape" }} pages={pages} page={section} onPageChange={section => go({ to: "settings", section })}>
     {section === "general" ? <General /> : section === "accounts" ? <Accounts account={account} /> : section === "programs" ? <Programs /> : section === "usage" ? <Usage /> : section === "companions" ? <Companions open={id} /> : section === "tools" ? <Tools /> : section === "plugins" ? <Plugins open={id} /> : section === "before" ? <Before /> : <Projects open={id} />}

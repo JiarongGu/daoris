@@ -1,6 +1,7 @@
 .du-preferences-draft { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--du-space-4); min-width: 0; padding: var(--du-space-4); border: 1px solid var(--du-line-strong); border-radius: var(--du-radius); background: var(--du-bg); }
 .du-preferences-draft:focus-within { border-color: var(--du-accent-line); }
-.du-preferences-draft-foot { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--du-space-2); }
+/* 写得再长，保存都在眼前。下面还有字时，它贴着看得见的那一头 */
+.du-preferences-draft-foot { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--du-space-2); margin: calc(var(--du-space-2) * -1) calc(var(--du-space-4) * -1) calc(var(--du-space-4) * -1); padding: var(--du-space-2) var(--du-space-4) var(--du-space-4); border-end-start-radius: inherit; border-end-end-radius: inherit; background: var(--du-bg); }
 .du-preferences-draft-why { flex: 1 1 200px; min-width: 0; color: var(--du-subtle); font-size: var(--du-text-sm); }
 .du-preferences-draft-why svg { vertical-align: -2px; }
 .du-preferences-draft-label { color: var(--du-subtle); font-size: var(--du-text-xs); }

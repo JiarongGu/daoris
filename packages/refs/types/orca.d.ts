@@ -578,6 +578,8 @@ export declare function tuiAgentDisplayName(agent: string): string | null
 
 export declare function computeAgentSessionPayloadFingerprint(input: {
   method: string
+/** The agents, the one first that is taken where nobody has chosen any. */
+export declare const TUI_AGENT_AUTO_PICK_ORDER: readonly string[]
   sessionId: string
   fields: Record<string, unknown>
 }): string

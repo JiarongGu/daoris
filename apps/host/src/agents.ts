@@ -1,6 +1,6 @@
 // The makers and their agents: which there are, what each is started with, what goes ahead of the words to it, and which models it offers.
 import {
-  agentChatPermissionModes, agentSessionInstallCommand, agentSessionInstructionsContext, agentSessionSetupFor, agentSessionSignInCommand, agentSessionSignInEnv, buildLaunchProxyEnv, inTalk, isSaidHere, isThePersons, modelName, setHostNeeds, STRUCTURED_AGENT_RUNTIME_METADATA, structuredAgentRuntimeMetadata, tuiAgentDisplayName, whoElse, wordsByPhone, BY_ORCA, IN_THEIR_WORDS, WITH_FILES, WITH_OTHERS,
+  agentChatPermissionModes, agentSessionInstallCommand, agentSessionInstructionsContext, agentSessionSetupFor, agentSessionSignInCommand, agentSessionSignInEnv, buildLaunchProxyEnv, inTalk, isSaidHere, isThePersons, modelName, setHostNeeds, STRUCTURED_AGENT_RUNTIME_METADATA, structuredAgentRuntimeMetadata, TUI_AGENT_AUTO_PICK_ORDER, tuiAgentDisplayName, whoElse, wordsByPhone, BY_ORCA, IN_THEIR_WORDS, WITH_FILES, WITH_OTHERS,
   type HostNeeds, type Model, type SendBody
 } from '@daoris/refs/orca'
 import { createHash } from 'node:crypto'
@@ -107,11 +107,14 @@ export async function commandFor(orca: Orca, { places, settings }: Placed, { age
 }
 const lineOf = (line: string | null, env: Record<string, string> = {}) => (line ? { line, env } : undefined)
 
-/** Every maker whose agent can be used here. `permissions` is empty for one that never asks before it acts, and `pictures` says whether it can be
+/** How early Orca takes an agent where nobody has chosen one. */
+const turnOf = (agent: string) => { const at = TUI_AGENT_AUTO_PICK_ORDER.indexOf(agent); return at < 0 ? Infinity : at }
+
+/** Every maker whose agent can be used here, the one first that Orca would take by itself. `permissions` is empty for one that never asks before it acts, and `pictures` says whether it can be
  *  shown any. `signIn` is there where that is done in a command line: with what its program is to be told then, and whether it is apart from the one that
  *  the person has there. */
 export const makers = async (orca: Orca, placed: Placed) =>
-  Promise.all(STRUCTURED_AGENT_RUNTIME_METADATA.map(async ({ definition: { agent } }) => ({
+  Promise.all(STRUCTURED_AGENT_RUNTIME_METADATA.toSorted((one, other) => (turnOf(one.definition.agent) - turnOf(other.definition.agent)) || 0).map(async ({ definition: { agent } }) => ({
     agent, name: tuiAgentDisplayName(agent) ?? agent, permissions: agentChatPermissionModes(agent)?.modes ?? [], accounts: keepsAccounts(agent), pictures: conversations().deps.agents.capabilities(agent)?.imagePrompts ?? false,
     install: (await commandFor(orca, placed, { agent, what: 'install' }))?.line, program: placed.settings.now.commands[agent], args: placed.settings.now.args[agent], env: placed.settings.now.env[agent],
     signIn: keepsAccounts(agent) ? undefined : { line: (await commandFor(orca, placed, { agent, what: 'signIn' }))?.line, then: agentSessionSetupFor(agent)?.slashCommand, isApart: placed.places.isApart(agent), usesComputer: placed.settings.now.computerSignIn.includes(agent) }

@@ -63,8 +63,9 @@ export { forgetKept, onUse, wake } from './asleep'
 /** What is done with a page of the web is done in the window. */
 export { handPagesOn } from './pages-elsewhere'
 export { setTelling } from './told'
-/** What each agent is called. */
+/** What each agent is called, and which of them is taken first where nobody has chosen one. */
 export { tuiAgentDisplayName } from '../../../refs/orca/src/shared/agent-launch/catalog/tui-agent-display-names'
+export { TUI_AGENT_AUTO_PICK_ORDER } from '../../../refs/orca/src/shared/agent-launch/catalog/tui-agent-selection'
 /** Which agents there are, and which variable names each one's account folder. */
 export { STRUCTURED_AGENT_RUNTIME_METADATA, structuredAgentRuntimeMetadata } from '../../../refs/orca/src/main/runtime/agent-session/installation/structured-agent-runtime-metadata'
 /** The mark a request to a conversation carries, checked before it acts. */
