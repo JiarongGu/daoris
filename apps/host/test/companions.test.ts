@@ -71,7 +71,7 @@ describe('a companion', { concurrency: AT_ONCE }, () => {
     for (const deadline = Date.now() + 30_000; !(await noted()); await new Promise((next) => setTimeout(next, 100))) assert.ok(Date.now() < deadline, third.log())
     const { sessionId: anew } = await third.orca('bots.session.start', { botId: bot.id }), hears = async (words: string) => { await third.say(anew, words); return (await until('her to be told', () => lines(at('acts.jsonl')).find((one) => one.session === anew && one.heard?.endsWith(words)))).heard }
     await third.follow(anew)
-    assert.match(await hears('what does the cat eat?'), /You also remember this, which is not in MEMORY\.md:\n- The cat Miso eats only fish/)
+    assert.match(await hears('what does the cat eat?'), /You also remember this, which is not in MEMORY\.md:\n- That cat takes nothing but fish\. \(the person, [^\n]*\n[^]*- The cat Miso eats only fish\n/, 'led by the very words it is of')
     await isDone(third, anew)
     assert.doesNotMatch(await hears('and the cat, does it eat fish?'), /The cat Miso eats only fish/, 'she was told already')
     await isDone(third, anew)
@@ -184,6 +184,12 @@ describe('a companion', { concurrency: AT_ONCE }, () => {
     assert.deepEqual([await stands(), readFileSync(page, 'utf8')], [[...before, ['dream', 'Letters go to the new address in Basel', false]], was])
     const { nights: [last] } = await host.call('companion.nights', { companion: bot.id })
     assert.deepEqual([last.by, last.isLast, last.made.length, last.links.map(({ between }: any) => between)], ['Codex', true, 1, [['We moved to Basel.', 'Letters are for you to write.']]])
+    // One of it alone can be taken back as well, and comes back as what it was.
+    const [{ id: dreamt }] = last.made
+    await host.call('companion.takeBack', { companion: bot.id, id: dreamt })
+    assert.deepEqual(await stands(), before)
+    await host.call('companion.restore', { companion: bot.id, id: dreamt })
+    assert.deepEqual([(await stands()).length, readFileSync(page, 'utf8')], [before.length + 1, was])
     // It says so in the conversation they always have, and how much it was.
     await until('it to be said', () => host.find('status', (item) => item.sessionId === chat && item.body.tidyUp?.changes === 2))
     await host.call('companion.undoNight', { companion: bot.id, night: last.id })

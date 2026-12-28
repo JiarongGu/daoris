@@ -28,6 +28,8 @@ export const whenOf = ({ metadata, createdAt }: Pick<Entry, 'metadata' | 'create
 const validityOf = ({ validFrom: from, validTo: to, supersededAt }: Partial<Entry>): Validity => ({ ...(from && { from }), ...(to && { to }), ...(supersededAt && { supersededAt }) })
 export const untilOf = (one: Partial<Entry>): Date | undefined => endOf(validityOf(one))
 
+export const holdsAt = (one: Partial<Entry>, at: Date): boolean => { const until = untilOf(one); return !until || until > at }
+
 /** What was said is none of what is remembered of it. What was dreamt is in lyntai's journal, and no entry. */
 export const isOf = ({ metadata: { kind } = {}, recheck }: { metadata?: Readonly<Record<string, string | undefined>> | undefined; recheck?: string | undefined }): Exclude<Is, 'dream'> | undefined =>
   kind === 'said' ? undefined : recheck?.startsWith('open-matter') ? 'matter' : kind === 'lived' ? 'lived' : 'fact'
@@ -35,7 +37,7 @@ export const isOf = ({ metadata: { kind } = {}, recheck }: { metadata?: Readonly
 export const opensOf = (recheck: string | undefined): Date | undefined => readMatter({ recheck } as MemoryItem)?.from
 
 /** All there is of somebody and ever was, in the order it happened. */
-export function all({ graph, engine, task }: Its): Entry[] {
+export function all({ graph, engine, task }: Pick<Its, 'graph' | 'engine' | 'task'>): Entry[] {
   const { nodes, links } = graph.exportTask(engine.name, task, undefined), from = Map.groupBy(links.filter(({ kind }) => kind === 'comes-from'), (link) => link.from)
   return nodes.map((node) => ({ ...node, metadata: node.metadata ?? {}, of: from.get(node.id)?.map(({ to }) => to) ?? [] })).sort((one, other) => whenOf(one).getTime() - whenOf(other).getTime() || one.id - other.id)
 }

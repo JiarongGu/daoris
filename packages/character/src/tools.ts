@@ -22,9 +22,9 @@ export function without(engine: MemoryEngine, isKnown: (item: MemoryItem) => boo
 }
 
 /** `about` is what goes with something that is noted, and without `isKept` nothing is. `asker` is who speaks to them just then, where that is not the person. */
-type Given = { page(): Promise<readonly Fact[]>; isKnown(item: MemoryItem): boolean; about: Record<string, string>; isKept: boolean; asker(): string | undefined; now(): Date }
-export function ownTools({ engine, search, book, task: taskKey, nameOf }: Its, { page, isKnown, about, isKept, asker, now }: Given): Tool[] {
-  const place = () => { const from = asker(); return { taskKey, scope: KEPT, metadata: { ...about, by: nameOf(SELF), 'moment.at': momentOf(now()), ...(from && { from }) } } }
+type Given = { page(): Promise<readonly Fact[]>; /** What they remember together with what was dreamt of it. */ around(its: Its): MemoryEngine; isKnown(item: MemoryItem): boolean; about: Record<string, string>; isKept: boolean; asker(): string | undefined; now(): Date }
+export function ownTools(its: Its, { page, around, isKnown, about, isKept, asker, now }: Given): Tool[] {
+  const { engine, search, book, task: taskKey, nameOf } = its, place = () => { const from = asker(); return { taskKey, scope: KEPT, metadata: { ...about, by: nameOf(SELF), 'moment.at': momentOf(now()), ...(from && { from }) } } }
   /** The very words stay, and the page is changed where it is. */
   const approve: Approver = async ({ targets }) => {
     for (const { reference } of targets) {
@@ -34,9 +34,10 @@ export function ownTools({ engine, search, book, task: taskKey, nameOf }: Its, {
     }
     return { approved: true }
   }
-  const [, end] = engineWriteTools(engine, { taskKey, scope: KEPT, prefix: 'memory', approvers: [approve], now }), looks = without(search, isKnown)
+  const [, end] = engineWriteTools(engine, { taskKey, scope: KEPT, prefix: 'memory', approvers: [approve], now })
   return [
-    ...engineTools(looks, { taskKey, prefix: 'memory', lookupTool: true, showMetadata }), feelingTool(feelingWander(looks, { threadKey: 'talk' }), { name: 'memory_look_back', place: () => ({ taskKey, scope: SAID }), maxItems: BACK }),
+    // To wander is to find where to begin and go on from there: what is found opens with what it is tied to.
+    ...engineTools(without(around(its), isKnown), { taskKey, prefix: 'memory', recallLens: 'wander', expandLens: 'wander', lookupTool: true, showMetadata }), feelingTool(feelingWander(without(search, isKnown), { threadKey: 'talk' }), { name: 'memory_look_back', place: () => ({ taskKey, scope: SAID }), maxItems: BACK }),
     ...(isKept ? [openMatterTool(book, { name: 'memory_unsettled', place })] : []), end!
   ]
 }

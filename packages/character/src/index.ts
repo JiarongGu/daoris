@@ -2,10 +2,10 @@
 // of it. It is kept and found as lyntai does it. Here is what lyntai cannot know: which page a companion has with them, which conversation some words stood in, and whose memory is where.
 //
 // It knows nothing of Orca, nor of any maker's agent. Who asks here is apps/host/src/companions.ts and projects.ts.
-import { renderMemory, type MemoryItem, type MemoryRef, type Tool } from 'lyntai'
+import { refKey, renderMemory, type MemoryItem, type MemoryRef, type Tool } from 'lyntai'
 import { renderMatters } from 'lyntai/matters'
 import { randomUUID } from 'node:crypto'
-import { all, dayOf, isOf, KEPT, LIVED, momentOf, opensOf, SAID, saidAt, untilOf, whenOf, type Entry, type Is } from './entries.ts'
+import { all, dayOf, holdsAt, isOf, KEPT, LIVED, momentOf, opensOf, SAID, saidAt, untilOf, whenOf, type Entry, type Is } from './entries.ts'
 import { openDreams, type Given } from './night.ts'
 import { namesIn, notesOf, openPlaces, PERSON, SELF, type Its, type Owner, type Place } from './places.ts'
 import { asksOthers, ownTools, projectTools, without, type Known } from './tools.ts'
@@ -50,7 +50,7 @@ export type Dreamt = { id: string; at: number; by: string; isLast?: true | undef
 /** Something to be remembered, in place of those it replaces, and why. `source` is what it came of. */
 type New = Fact & { by: string; always?: boolean | undefined; why?: string | undefined; replaces?: readonly Id[] | undefined; source?: number | undefined }
 
-/** As many come with somebody's words, and as many matters. */
+/** As many come with somebody's words, what was dreamt among them, and as many matters. */
 const BROUGHT = 5, DUE = 10
 /** What is known in a project comes with this many of the rest, and what is told every time has so much room. */
 const COMES = { limit: 10, budget: 12_000, authoritativeCharacters: 8_000 }
@@ -63,6 +63,7 @@ const QUIET = 3 * 86_400_000, MORNING = 'T09:00'
 
 const wordsOf = ({ content, span, headline }: MemoryItem): string => content ?? (span?.contentLength === span?.text.length ? span?.text : undefined) ?? headline
 const numberOf = ({ reference: { id } }: MemoryItem): number => Number(id)
+const idOf = (item: MemoryItem): Id => item.metadata?.['dream.key'] ?? numberOf(item)
 const sourceOf = (talk: string, line: string) => `talk/${talk}/${line}`
 /** What somebody went through is found by the project it was in as well. */
 const titled = (text: string, { project }: Readonly<Record<string, string>>): { headline?: string } => (project ? { headline: `${project}: ${text}` } : {})
@@ -76,7 +77,7 @@ export type Options = {
 }
 export function openMemories(file: string, { taskOf = (owner) => owner, placeOf = () => undefined, now = () => new Date() }: Options = {}) {
   const { home, of, close } = openPlaces(file, { taskOf, placeOf, now }), dreams = openDreams(now)
-  const refOf = ({ engine }: Its, id: number): MemoryRef => ({ engine: engine.name, id: String(id) }), holds = (one: Entry) => { const until = untilOf(one); return !until || until > now() }
+  const refOf = ({ engine }: Its, id: number): MemoryRef => ({ engine: engine.name, id: String(id) }), holds = (one: Entry) => holdsAt(one, now())
   const endOne = async (its: Its, id: number, reason: string, by?: number): Promise<boolean> => (await its.engine.end(its.task, refOf(its, id), { reason, ...(by !== undefined && { successor: refOf(its, by) }) })).outcome === 'ended'
 
   function remembered({ sideOf }: Its, one: Entry): Remembered {
@@ -111,7 +112,7 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
     return { ...item, validity: undefined, headline: line, content: line }
   }
   /** What a search of ours found, in the words that have to do with it. By itself lyntai learns nothing of it. */
-  const looks = (query: string, limit: number) => ({ query, limit, lens: 'lookup', detail: 'matching' }) as const
+  const looks = (query: string, limit: number, lens = 'lookup') => ({ query, limit, lens, detail: 'matching' }) as const
   const isIn = ({ metadata = {} }: MemoryItem, talk: string | undefined, since: Date | undefined): boolean => talk !== undefined && metadata.talk === talk && isOf({ metadata }) === undefined && (!since || (saidAt(metadata) ?? now()) >= since)
 
   return {
@@ -186,16 +187,17 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
     /** All of them that begin so, by what comes after that. */
     allNoted: async <T,>(owner: Owner, begins: string): Promise<Map<string, T>> => notesOf(home(owner)).all<T>(begins),
 
-    /** What has to do with these words, for whoever remembers it, without what is before them already: the page, what they know, and of the conversation itself, `talk`, what was said since
-     *  `since`. `ids` are what was told. Where the words are the person's, said to them alone, what is not settled comes as well once its day is there, as `due`. */
-    async brings(owner: Owner, words: string, { page, knows = new Set(), talk, since, isTheirs = true }: { page: readonly Fact[]; knows?: ReadonlySet<Id> | undefined; talk?: string | undefined; since?: Date | undefined; isTheirs?: boolean | undefined }): Promise<{ text: string; ids: Id[]; due: number[] }> {
-      const its = of(owner), { search, book, task: taskKey } = its, there = new Set(page.map(({ text }) => text))
+    /** What these words bring to mind, for whoever remembers it: where to begin from, as lyntai's wander has it, led by what a lookup finds first. It is without what is before them
+     *  already: the page, what they know, and of the conversation itself, `talk`, what was said since `since`. `ids` are what was told. Where the words are the person's, said to them
+     *  alone, what is not settled comes as well once its day is there, as `due`. */
+    async brings(owner: Owner, words: string, { page: onPage, knows = new Set(), talk, since, isTheirs = true }: { page: readonly Fact[]; knows?: ReadonlySet<Id> | undefined; talk?: string | undefined; since?: Date | undefined; isTheirs?: boolean | undefined }): Promise<{ text: string; ids: Id[]; due: number[] }> {
+      const its = of(owner), { book, task: taskKey } = its, there = new Set(onPage.map(({ text }) => text))
       const due = isTheirs ? (await book.toRaise({ taskKey, quiet: QUIET, limit: DUE })).filter(({ item }) => !knows.has(numberOf(item))) : [], isDue = new Set(due.map(({ item }) => numberOf(item)))
-      const { items } = await without(search, (item) => there.has(wordsOf(item)) || isDue.has(numberOf(item)) || isIn(item, talk, since)).recall({ taskKey, ...looks(words, BROUGHT) })
-      const found = items.filter((item) => !knows.has(numberOf(item))), dreamt = (await dreams.recall(its, words, BROUGHT)).filter(({ metadata }) => !knows.has(metadata!['dream.key']!))
-      const { text, entries } = renderMemory('', [...dreamt, ...found].map((item) => told(its, item)), { authoritativeHeading: 'This always holds:', associativeHeading: 'You also remember this, which is not in MEMORY.md:' })
+      const memory = without(dreams.around(its), (item) => there.has(wordsOf(item)) || isDue.has(numberOf(item)) || isIn(item, talk, since)), { items: first } = await memory.recall({ taskKey, ...looks(words, BROUGHT) }), { items: others } = await memory.recall({ taskKey, ...looks(words, BROUGHT, 'wander') })
+      const page = [...new Map([...first.slice(0, 1), ...others].map((item) => [refKey(item.reference), item])).values()].slice(0, BROUGHT)
+      const { text, entries } = renderMemory('', page.filter((item) => !knows.has(idOf(item))).map((item) => told(its, item)), { authoritativeHeading: 'This always holds:', associativeHeading: 'You also remember this, which is not in MEMORY.md:' })
       const matters = renderMatters(due.map((one) => ({ ...one, text: `${one.text} (noted ${dayOf(saidAt(one.item.metadata) ?? now())}${one.from ? `, for ${dayOf(one.from)}` : ''})` })), 'Not settled yet:')
-      return { text: [text, matters].filter(Boolean).join('\n\n'), ids: [...entries.filter((one) => one?.outcome !== 'cut-by-budget').map(({ item }) => item.metadata?.['dream.key'] ?? numberOf(item)), ...isDue], due: [...isDue] }
+      return { text: [text, matters].filter(Boolean).join('\n\n'), ids: [...entries.filter((one) => one?.outcome !== 'cut-by-budget').map(({ item }) => idOf(item)), ...isDue], due: [...isDue] }
     },
     /** What is to be brought up since the morning of its day, and has not been since that day came, with nobody speaking to them. */
     async dueToday(owner: Owner): Promise<{ id: number; text: string }[]> {
@@ -228,7 +230,7 @@ export function openMemories(file: string, { taskOf = (owner) => owner, placeOf 
      *  conversation they are in: what was only just said there they know. `work` is what that is about, and nothing is noted there where nothing is to be kept. `asker` is who speaks to
      *  them there just then, where that is not the person: what they note then is marked as that one's word. */
     ownTools: (owner: Owner, page: () => Promise<readonly Fact[]>, { talk, work: { project, folder } = {}, isKept = true, asker = () => undefined }: { talk?: string | undefined; work?: Work | undefined; isKept?: boolean | undefined; asker?: (() => string | undefined) | undefined } = {}): Tool[] =>
-      ownTools(of(owner), { page, isKnown: (item) => isIn(item, talk, new Date(now().getTime() - JUST)), about: { ...(talk && { talk }), ...(project && { project }), ...(folder && { folder }) }, isKept, asker, now }),
+      ownTools(of(owner), { page, around: dreams.around, isKnown: (item) => isIn(item, talk, new Date(now().getTime() - JUST)), about: { ...(talk && { talk }), ...(project && { project }), ...(folder && { folder }) }, isKept, asker, now }),
     /** Whether something is known there that has at least half of what these words say. */
     async knowsOf(owner: Owner, words: string): Promise<boolean> {
       const { search, task: taskKey } = of(owner), { items: [best] } = await search.recall({ taskKey, ...looks(words, 1) })

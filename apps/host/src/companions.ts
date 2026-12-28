@@ -229,16 +229,6 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
   let looking = Promise.resolve()
   const look = () => (looking = looking.then(async () => { for (const bot of bots()) if (!isGone(bot.id)) await bringUp(bot).catch(failed) }).catch(failed))
 
-  /** What an earlier version had taken off their page, because it had come up in a project of which nothing more was to be kept, stands there again. This can go once nobody has such lines any more. */
-  async function putBack(bot: Bot): Promise<void> {
-    const owner = ownerOf(bot.id)
-    for (const [folder, aside] of await memories.allNoted<PageLine[]>(owner, 'aside/')) {
-      const holds = new Set((await memories.history(owner)).flatMap(({ text, until }) => (until ? [] : text)))
-      await changePage(bot, () => ({ added: aside.filter((one) => factsIn([one]).some(({ text }) => holds.has(text))), removed: [] }))
-      await memories.note(owner, `aside/${folder}`)
-    }
-  }
-
   async function moveTo(companion: string, place: Place | null): Promise<{ copy?: string | undefined }> {
     const bot = named(companion), owner = ownerOf(companion), { [companion]: was, ...others } = settings.now.memories, isOther = keyOf(was) !== keyOf(place ?? undefined)
     if (place && !(await memories.namesIn(place.file)).some(({ task, engine }) => task === place.task && engine === (place.engine ?? 'memory'))) throw new Error('nobody has that name in this file')
@@ -271,7 +261,6 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
     /** Sees to all there are, and to whoever comes, also one that another of them proposed. Gives back how to stop. */
     async welcome(): Promise<() => void> {
       await welcome()
-      for (const bot of bots()) if (!isGone(bot.id)) await putBack(bot).catch(failed)
       const looks = setInterval(() => void look(), LOOKS).unref()
       void look()
       const leave = orca().follow('runtime.clientEvents.subscribe', {}, ({ type, kinds }) => { if (type === 'botsChanged' && (!kinds || kinds.includes('bot'))) void welcome() })
@@ -360,10 +349,10 @@ export function openCompanions({ memories, settings, orca, workOf, workAt, shut 
       const { text, isOnPage } = await holding(companion, id)
       await both(named(companion), async () => { if (isOnPage) await orca().call('bots.memory.forget', { botId: companion, fact: text }) }, () => memories.end(ownerOf(companion), id, why || PERSON))
     },
-    /** The person takes back that something was taken back. What a page has goes there once more, as if they had just written it. */
+    /** The person takes back that something was taken back. What a page has goes there once more, as if they had just written it, and so does whatever cannot come back as what it was. */
     async restore({ companion, id }: { companion: string; id: Id }): Promise<void> {
       const owner = ownerOf(companion), one = (await memories.history(owner)).find((one) => one.id === id)
-      if (one && (!isApart(one.is) || one.replacedBy !== undefined || !(await memories.restore(owner, id)))) await both(named(companion), () => write(named(companion), one.text), (made) => (made.added.length ? memories.changed(owner, { ...made, by: PERSON }) : memories.learn(owner, { text: one.text, by: PERSON })))
+      if (one && (one.is === 'fact' || one.replacedBy !== undefined || !(await memories.restore(owner, id)))) await both(named(companion), () => write(named(companion), one.text), (made) => (made.added.length ? memories.changed(owner, { ...made, by: PERSON }) : memories.learn(owner, { text: one.text, by: PERSON })))
     },
     /** A guess of theirs is right. */
     confirm: ({ companion, id }: { companion: string; id: Id }): Promise<void> => memories.confirm(ownerOf(companion), id),
