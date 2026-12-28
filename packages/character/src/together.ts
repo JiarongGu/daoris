@@ -33,7 +33,8 @@ function unhurried(store: GraphStore): GraphStore {
 }
 
 type Dreams = { /** All that was dreamt and stands. */ made: readonly DreamChange[]; /** What holds and was not handed to the journal. */ beside: readonly Entry[]; /** The number of the last entry there was then. */ last: number; /** Has it all be made anew. */ again(): void; /** What one of them says now, or nothing where it does not stand any more or the person has taken it back. */ says(key: string): Promise<string | undefined> }
-/** Settles once all of it is in the graph. What is new is put into it from then on. It is made anew once something else was dreamt, or words are gone. */
+/** Settles once all of it is in the graph. What is new is put into it from then on. It is made anew once something else was dreamt, or words are gone. Lyntai's own store for it is ten times as quick to fill, and
+ *  goes only by how many of the words something has: in SQLite those that few have count for more, and what matters comes first. */
 export async function together(its: Its, snapshot: DreamSnapshot, { made, beside, last, again, says }: Dreams, now: () => Date, cancel: Cancel): Promise<MemoryEngine> {
   const { engine, search, graph: store, task: taskKey } = its, { scope } = snapshot.selection, texts = new Map(made.map((one) => [keyOf(one), displayText(one)])), dreamt = new Set(made.map(({ text }) => text))
   const graph = await snapshot.build('both', unhurried(sqliteStores(':memory:', { now }).graph), cancel), put = async (one: Pick<GraphNode, 'id' | 'headline' | 'content'>) => void (await graph.index.remember({ taskKey, scope, content: textOf(one), metadata: { sources: JSON.stringify([`event/${one.id}`]) } }))

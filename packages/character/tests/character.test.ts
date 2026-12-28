@@ -371,21 +371,22 @@ test('what is gone from a conversation is gone from what was said and from what 
   assert.deepEqual(await stands(memories), noted)
 }))
 
-test('what was dreamt of things they noted stays as long as any of those stands, and once none does it is gone right away', () => opened('loses', async (memories) => {
+test('what was dreamt of something they noted goes whole, and right away, once that is over, all else stays, and what is left of it is gone over again', () => opened('loses', async (memories) => {
   await memories.changed(ANN, { added: facts('海棠印厂周三送样', '海棠印厂只收现金'), removed: [], by: SELF })
-  await memories.hears(ANN, { id: 'press', lines: [line('1', 'person', '海棠印厂的样纸偏黄')] })
+  await memories.hears(ANN, { id: 'press', lines: [line('1', 'person', '海棠印厂的样纸偏黄'), line('2', 'person', '海棠印厂的色卡周五到')] })
   const NOTED = '去海棠印厂要带现金，赶在周三。', SAID = '海棠印厂的样纸要当面看，付现金。', dreams = async () => (await stands(memories)).filter((one) => one.startsWith('dream')).toSorted(), brings = async () => (await memories.brings(ANN, '去海棠印厂要带现金吗', { page: [], talk: 'now' })).text
-  await night(memories, (of) => ({ changes: [{ kind: 'topic', text: NOTED, evidence: [of('周三送样'), of('只收现金')] }, { kind: 'topic', text: SAID, evidence: [of('只收现金'), of('样纸偏黄')] }] }), { check: false })
+  await night(memories, (of) => ({ changes: [{ kind: 'topic', text: NOTED, evidence: [of('周三送样'), of('只收现金')] }, { kind: 'topic', text: SAID, evidence: [of('只收现金'), of('样纸偏黄'), of('色卡')] }] }), { check: false })
   assert.match(await brings(), /赶在周三/)
   const [wednesday, cash] = await memories.history(ANN), use = user(memories.ownTools(ANN, async () => []))
   await memories.end(ANN, wednesday!.id, PERSON)
-  assert.deepEqual(await dreams(), [`dream: ${NOTED}`, `dream: ${SAID}`].toSorted())
+  assert.doesNotMatch(await brings(), /赶在周三/)
+  assert.deepEqual([await dreams(), (await memories.nights(ANN)).map(({ made }) => made.map(({ text }) => text))], [[`dream: ${SAID}`], [[SAID]]])
   // By whichever way it comes to its end.
   const { items } = await use('memory_lookup', { query: '海棠印厂只收现金' }), { ref, revision } = items.find(({ ref }: any) => ref === `memory::${cash!.id}`)
   assert.equal((await use('memory_end', { ref, revision, reason: '可以刷卡了' })).status, 'Applied')
-  assert.doesNotMatch(await brings(), /赶在周三/)
-  assert.deepEqual(await dreams(), [`dream: ${SAID}`])
-  assert.deepEqual((await memories.nights(ANN)).map(({ made }) => made.map(({ text }) => text)), [[SAID]])
+  assert.doesNotMatch(await brings(), /当面看/)
+  assert.deepEqual(await dreams(), [])
+  assert.equal((await night(memories, (_, question) => { assert.match(question, /样纸偏黄/); assert.match(question, /色卡周五到/); assert.doesNotMatch(question, /现金/); return { changes: [] } }, { check: false })).length, 1)
 }))
 
 test('of work where nothing is to be kept it is noted that they were at it, once for each day, and there is nothing to note more with', () => opened('bare', async (memories) => {

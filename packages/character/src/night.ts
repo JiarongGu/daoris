@@ -31,7 +31,7 @@ export function openDreams(now: () => Date) {
   const [isOfNights, isBare] = [false, true].map((isBare) => (one: Entry) => holdsAt(one, now()) && !!one.metadata.worked === isBare) as [(one: Entry) => boolean, (one: Entry) => boolean]
   const wordsOf = (its: Its, entries: readonly Entry[] = all(its)): DreamMessage[] => entries.filter(isOfNights).map((one) => messageOf(its, one))
   const rowOf = (its: Its) => its.curated.list({ kind: 'dream.journal', taskKey: its.task, scope: placeOf(its) })[0], bookOf = (its: Its) => rowOf(its)?.id
-  /** Lyntai has something that was dreamt stand as long as any of what it was made of is as it was. */
+  /** Lyntai puts away whole what was dreamt of something that is otherwise now or gone, and has the rest of what it was made of for the next night. All else stands. */
   const journalOf = (its: Its, words: readonly DreamMessage[], ask?: DreamAsk) => dreamJournal({ notes: its.curated, conversations: () => words, now, selectiveInvalidation: true, ...(ask && { ask }) })
   /** What holds of it now. Nothing is changed by that. */
   async function read(its: Its) {
@@ -111,8 +111,8 @@ export function openDreams(now: () => Date) {
         links: one.changes.filter(({ kind }) => kind === 'link').map(({ text, evidence }) => ({ text, between: evidence.map(({ quote }) => quote) }))
       }))
     },
-    /** These words are to be gone, and with them whatever was dreamt of them, in every night there was. Lyntai would have it stand for as long as something else that it was made of is there, and has all of those
-     *  words in its journal. That is in a form it shares with its forerunner, and knows by its revision whether somebody else wrote to it. What else went into any of it is for the next night. */
+    /** These words are to be gone, and with them whatever was dreamt of them, in every night there was. Lyntai puts that away, and has it in its journal all the same, with those very words. The journal is in
+     *  a form it shares with its forerunner, and knows by its revision whether somebody else wrote to it. What else went into any of it is for the next night. */
     forget(its: Its, ids: readonly number[]): void {
       const gone = new Set(ids.map((id) => `event/${id}`)), stands = ({ Evidence }: Written) => !Evidence.some(({ Key }) => gone.has(Key)), isLeft = (key: string) => !gone.has(key)
       for (let row = rowOf(its); row; row = rowOf(its)) {
