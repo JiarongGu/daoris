@@ -474,11 +474,10 @@ test("what somebody made who was sent off goes with the words they were sent off
 
   // Somebody is still at it as the person goes back to before those words. The answer before them wrote none of it.
   const all = [turn("n", 110, "completed", { completedAt: 210 }), row("n", 111, asked("A notice.")), row("n", 200, words("Done.")), turn("o", 3500, "completed", { completedAt: 3700 }), row("o", 3500, asked("Three cards.")), row("o", 3600, sent("h", "draw"))];
-  const wentWith = (rows: Item[], at = 5000) => madeIn("w", read(rows), [{ path: "notice.md", at, by: { id: "h", startedAt: 3600 } }], askedIn({ seats: [seat] }, { sessions: { w: rows } })).items.flatMap(({ place, turn }: { place?: string; turn: string }) => place ? turn : []);
+  const wentWith = (rows: Item[]) => madeIn("w", read(rows), [{ path: "notice.md", at: 5000, by: { id: "h", startedAt: 3600 } }], askedIn({ seats: [seat] }, { sessions: { w: rows } })).items.flatMap(({ place, turn }: { place?: string; turn: string }) => place ? turn : []);
   assert.deepEqual([wentWith(all), wentWith(all.slice(0, 3))], [[all[4]!.itemId], [""]]);
-  // Whoever sent them is woken as they come back, and goes on in the same file: how it is now is her work, and nobody's later.
-  const woken = [...all.slice(0, 3), turn("p", 6000, "completed", { completedAt: 6500 }), row("p", 6000, back("draw")), row("p", 6100, write("completed")), row("p", 6400, words("They are here."))], hers = all[1]!.itemId;
-  assert.deepEqual([wentWith(woken, 6101), wentWith(woken, 9500)], [[hers], [hers, ""]]);
+  // Whoever sent them is woken as they come back, and goes on in the same file. It is told of once, by her step.
+  assert.deepEqual(wentWith([...all.slice(0, 3), turn("p", 6000, "completed", { completedAt: 6500 }), row("p", 6000, back("draw")), row("p", 6100, write("completed"))]), [all[1]!.itemId]);
 
   const lines = [["one", "owner", "op-1"], ["two", "owner", "op-2"], ["three", "bot", "op-3"]].map(([id, kind, operationId]) => ({ id, author: { kind }, createdAt: 1, turns: [{ operationId }] })), told = (id: string) => ({ ...row("r", 5, asked("In Orca's words.")), itemId: `orca:${id}` });
   assert.deepEqual([...askedIn({ group: {}, seats: [seat] }, { lines, sessions: { w: [told("op-1"), row("r", 6, sent("f", "x")), told("op-3"), row("r", 7, sent("g", "y"))] } })], [["f", "said-one"], ["g", "said-two"]]);

@@ -105,16 +105,14 @@ export async function changedSince({ seats, folder }: Pick<Room, "seats" | "fold
 /** What came into the folder or changed there while somebody was at work, also where a command did that: it goes with the words that were being answered then,
  *  unless a step of that says so already. What somebody made who was sent off goes with the words they were sent off for: see askedIn in talk.ts. */
 function cameIn(room: string, entries: readonly ConversationEntry[], turns: readonly OutputTurn[], told: readonly OutputItem[], changed: readonly Came[], asks: ReadonlyMap<string, string>): OutputItem[] {
-  const spans = entries.flatMap(entry => entry.kind === "turn" && entry.turn.startedAt !== undefined && entry.turn.endedAt !== undefined ? [[Number(entry.turn.startedAt), Number(entry.turn.endedAt) + settling] as const] : []), asked = new Set(turns.map(({ id }) => id));
-  // Where nobody asked, as at a time that was set, or not any more, it stands by itself.
-  const known = new Set(told.map(({ turn, place = "" }) => `${asked.has(turn) ? turn : ""}/${tidy(place)}`));
+  const spans = entries.flatMap(entry => entry.kind === "turn" && entry.turn.startedAt !== undefined && entry.turn.endedAt !== undefined ? [[Number(entry.turn.startedAt), Number(entry.turn.endedAt) + settling] as const] : []);
+  // Where nobody asked, as at a time that was set, or where those words were taken back, it stands by itself, unless any step here has told of it.
+  const known = new Set(told.flatMap(({ turn, place = "" }) => [turn, ""].map(turn => `${turn}/${tidy(place)}`)));
   return changed.flatMap(one => {
     const { path, at, by, folder, from } = one, file = folder === undefined ? path : whole(path, folder);
-    const isAtWork = spans.some(([from, to]) => at >= from && at <= to), then = turns.findLast(turn => turn.at !== undefined && Number(turn.at) <= at)?.id ?? "";
-    if (!by && !isAtWork) return [];
-    // Going back takes the words out, with Orca's row of whom they sent off. What those made is there still, and is no other answer's, unless a step here wrote on in it.
-    const turn = by ? asks.get(by.id) ?? "" : then, isTold = (turn: string) => known.has(`${turn}/${tidy(file)}`);
-    if (isTold(turn) || !turn && isAtWork && isTold(then)) return [];
+    if (!by && !spans.some(([from, to]) => at >= from && at <= to)) return [];
+    const turn = (by ? asks.get(by.id) : turns.findLast(turn => turn.at !== undefined && Number(turn.at) <= at)?.id) ?? "";
+    if (known.has(`${turn}/${tidy(file)}`)) return [];
     if (came.get(one)?.turn !== turn) came.set(one, { id: `${turn}/${file}`, session: room, turn, kind: kindOf(path), title: path.split(/[\\/]/).at(-1)!, state: "done", place: path, ...folder !== undefined && { folder, from }, startedAt: at, endedAt: at, revision: at, series: file } as OutputItem);
     return came.get(one)!;
   });
