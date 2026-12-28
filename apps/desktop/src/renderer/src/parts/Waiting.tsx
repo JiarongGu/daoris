@@ -9,9 +9,11 @@ import { keep, kept, useKept } from "../core/kept.ts";
 import { usePeople } from "../core/people.ts";
 import { askedAbout, type Asked } from "../core/questions.ts";
 import { act, call, orca, readCuts, readHalves, readItems, useStore, type Cut, type Half, type Waiting } from "../core/store.ts";
+import type { Question as PageAsks } from "../../../bridge.ts";
 import { aroundAsked, botItemAnswersText } from "@daoris/refs/orca-tools";
 import { useSay, type Say } from "../core/words.ts";
 import { Changing, useWouldChange, whyNot } from "./GoBack.tsx";
+import { askedBy, useToPages } from "./Pages.tsx";
 
 /** What is longer is told by its beginning on the card, and whole below it. */
 const brief = 240;
@@ -44,7 +46,7 @@ function useReply(id: string) {
 const none: readonly Item[] = [];
 
 interface CardProps { wait: Waiting; more?: number; about?: ReactNode; overComposer?: boolean; drafted?: boolean }
-export const WaitingCard = (props: CardProps) => props.wait.cut ? <CutOff {...props} cut={props.wait.cut} /> : props.wait.half ? <HalfBack {...props} half={props.wait.half} /> : props.wait.item.body.kind === "question" ? <Asks {...props} body={props.wait.item.body} /> : <Leave {...props} item={props.wait.item as Item & { body: Approval }} />;
+export const WaitingCard = (props: CardProps) => props.wait.cut ? <CutOff {...props} cut={props.wait.cut} /> : props.wait.half ? <HalfBack {...props} half={props.wait.half} /> : props.wait.asked ? <OnPage {...props} asked={props.wait.asked} /> : props.wait.item.body.kind === "question" ? <Asks {...props} body={props.wait.item.body} /> : <Leave {...props} item={props.wait.item as Item & { body: Approval }} />;
 
 /** A turn that ended as Daoris was closed. What it asked then is gone with it: told to go on, it asks again. */
 function CutOff({ wait: { id, seat }, cut, more, about }: CardProps & { cut: Cut }) {
@@ -69,6 +71,15 @@ function HalfBack({ wait: { id, seat }, half: { sessionId, itemId, partly }, mor
     {!isLost && <Text as="p" size="sm" tone="subtle">{!isKnown ? say.looking : isLater ? say.half.later : files!.length ? say.filesNote : say.same}</Text>}
     {!!files?.length && <Changing files={files} />}
     <RequestChoices label={title} choices={isLost ? [{ id: "drop", label: say.half.known }] : [{ id: "on", label: say.half.on, disabled: !isKnown }, { id: "drop", label: say.half.drop }]} disabled={busy} onSelect={choice => void answer(choice)} />
+  </RequestCard>;
+}
+
+/** A page of the web waits for the person, and is answered on it: what is written there goes to that site and to nobody here. */
+function OnPage({ wait: { id, seat, room }, asked, more, about }: CardProps & { asked: PageAsks }) {
+  const say = useSay(), from = usePeople().seat(seat), toPages = useToPages(), title = say.pages.wants[asked.kind] ?? say.pages.waits;
+  return <RequestCard from={from} title={title} waiting={more} about={about} onKeyDown={useChoiceKeys(id)}>
+    <p>{askedBy(asked, say)}</p>
+    <RequestChoices label={title} choices={[{ id: "there", label: say.pages.there }]} onSelect={() => toPages(room.id)} />
   </RequestCard>;
 }
 

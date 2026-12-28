@@ -82,7 +82,7 @@ export function gistOf(text: string, leave: Leave | undefined, folder: string, s
 
 /** What it was at as it was cut off: waiting for leave, or for an answer, or at work. */
 export const cutAt = ({ activity }: Cut) => activity?.state === "blocked" && activity.prompts[0]?.kind || "work";
-export const wantOf = ({ cut, half, item: { body } }: Waiting, folder: string, say: Say) => cut ? say.cut.wants[cutAt(cut)] : half ? say.back.half.want : body.kind === "approval" ? gistOf(body.title, leaveIn(body), folder, say) : body.kind === "question" ? gistOf(body.questions?.[0]?.question ?? body.question, undefined, folder, say) : "";
+export const wantOf = ({ cut, half, asked, item: { body } }: Waiting, folder: string, say: Say) => cut ? say.cut.wants[cutAt(cut)] : half ? say.back.half.want : asked ? say.pages.wants[asked.kind] ?? say.pages.waits : body.kind === "approval" ? gistOf(body.title, leaveIn(body), folder, say) : body.kind === "question" ? gistOf(body.questions?.[0]?.question ?? body.question, undefined, folder, say) : "";
 
 /** A change as a patch, so that one of a few places in a long file says where each of them is. */
 function diffOf({ path: at, changeKind, lines }: EditFile, folder: string): DiffText {
@@ -132,8 +132,10 @@ export function givenTo(tool: string, input: unknown, folder: string) {
   return { kind: about.kind, target: named ? about.name : about.target, changes, rest, cut: undefined };
 }
 
-/** Claude says so of a step that Daoris was closed on before anybody could be asked. That is nobody's mistake. */
-const closedOn = /^Tool permission request failed: AbortError: Stream closed/;
+/** Claude says so of a step that Daoris was closed on before anybody could be asked, and of one that the person stopped or said no to. That is nobody's mistake. */
+const closedOn = /^(?:Tool permission request failed: AbortError: Stream closed|The user doesn't want to proceed with this tool use)/;
+/** So Orca ends what was done on a page of the web that asks something. The agent answers it or asks the person, and nothing went wrong. */
+const pageAsks = /\b(?:The page opened a|A) JavaScript \w+(?: is open on this page)?: \\?"/;
 
 /** A change that its maker's program tells as a patch: of one file or of several, each by the whole of its path. */
 function patchOf({ path, paths = [path], patch: { head } }: Extract<Made, { kind: "diff" }>, folder: string): Pick<ToolCallData, "kind" | "target" | "files" | "output"> {
@@ -176,10 +178,12 @@ function read({ itemId: id, observedAt: startedAt, body }: CallItem, folder: str
   // By which file it was it is known that one that went wrong was done again.
   const asOwn = (paths: readonly string[]) => { const own = ownOf(paths, home); return own && { kind: "tool" as const, name: undefined, target: within(paths[0]!, folder), files: undefined, delta: undefined, says: say.own[own]?.("") }; };
   if (body.kind === "diff") return { id, startedAt, state: "done", ...patchOf(body, folder), ...asOwn(body.paths ?? [body.path]) };
-  const { name, input, state, endedAs, output, editPatch } = body, about = aboutCall(name, input, folder), cut = endedAs === "interrupted" || closedOn.test(output?.head ?? ""), text = cut ? "" : output?.head ?? "";
+  const { name, input, state, endedAs, output, editPatch } = body, about = aboutCall(name, input, folder), cut = endedAs === "interrupted" || closedOn.test(output?.head ?? ""), text = cut ? "" : output?.head ?? "", given = normalizeToolInput(input);
+  // What is done on a page of the web is a command too, and Orca counts it with the pages.
+  const isPage = about.kind === "web" && isCommand(name, given), command = about.kind === "command" ? about.target : isPage ? commandOf(given) ?? undefined : undefined, line = command && briefly(command, folder), isAsked = isPage && pageAsks.test(text);
   const files = editFilesFromToolPair({ name, input: normalizeToolInput(input), state, result: { output: text, isError: state === "failed", editPatch } });
-  const base: ToolCallData = { id, startedAt, ...about, ...about.kind === "command" && about.target && { target: briefly(about.target, folder), says: saysOf(normalizeToolInput(input)) ?? orcaSays(briefly(about.target, folder), say) }, ...about.kind === "tool" && { says: toolSays(name, normalizeToolInput(input), say) }, state: state === "running" ? "running" : state === "completed" ? "done" : cut ? "stopped" : "failed" };
-  const at = toolFilePath(normalizeToolInput(input)), own = files?.length ? asOwn(files.map(({ path }) => path)) : about.kind === "edit" && at ? asOwn([at]) : undefined, looked = about.kind === "read" && at ? ownOf([at], home) : undefined;
+  const base: ToolCallData = { id, startedAt, ...about, ...line && { target: line, says: saysOf(given) ?? orcaSays(line, say) ?? (isPage ? say.own["orca browser"]?.("") : undefined) }, ...about.kind === "tool" && { says: toolSays(name, given, say) }, state: state === "running" ? "running" : state === "completed" || isAsked ? "done" : cut ? "stopped" : "failed" };
+  const at = toolFilePath(given), own = files?.length ? asOwn(files.map(({ path }) => path)) : about.kind === "edit" && at ? asOwn([at]) : undefined, looked = about.kind === "read" && at ? ownOf([at], home) : undefined;
   if (files?.length) {
     const all = (kind: string) => files.every(({ changeKind }) => changeKind === kind);
     // Of a new file too long for Orca the call itself has all.
@@ -188,7 +192,7 @@ function read({ itemId: id, observedAt: startedAt, body }: CallItem, folder: str
     return { ...base, kind: all("added") ? "create" : all("deleted") ? "delete" : "edit", target: within(files[0]!.path, folder), files: files.length > 1 ? files.length : undefined, output: files.map(file => diffOf(file, folder)),
       delta: { added: files.reduce((sum, { added }) => sum + added, 0), removed: files.reduce((sum, { removed }) => sum + removed, 0) }, ...own };
   }
-  return { ...base, ...own, ...looked && { says: say.own[`look ${looked}`]?.("") }, input: about.kind === "command" ? about.target : (normalizeToolInput(input) ?? undefined) as ToolCallData["input"], ...text && { output: about.kind === "command" ? { type: "terminal", text } : { type: "text", text } }, // What a command said as it went wrong is what it put out, and stands there.
+  return { ...base, ...own, ...looked && { says: say.own[`look ${looked}`]?.("") }, input: command ?? (given ?? undefined) as ToolCallData["input"], ...text && { output: command ? { type: "terminal", text } : { type: "text", text } }, // What a command said as it went wrong is what it put out, and stands there.
     // Their own page is theirs to see to: they read that it went wrong, and do it again.
-    ...base.state === "failed" && text && about.kind !== "command" && !own && { error: text.slice(0, 400) } };
+    ...base.state === "failed" && text && !command && !own && { error: text.slice(0, 400) } };
 }

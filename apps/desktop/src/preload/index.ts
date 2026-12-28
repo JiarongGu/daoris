@@ -16,7 +16,11 @@ const list = () => pages.map(page => ({
   downloads: [...downloads.values()].filter(one => one.browserPageId === page.id),
 }));
 const changed = () => { for (const hear of listeners) hear(list()); };
-follow("pages.changed", all => { pages = all; changed(); });
+follow("pages.changed", (all: readonly Page[]) => {
+  pages = all;
+  for (const [id, one] of downloads) if (one.status !== "downloading" && !all.some(page => page.id === one.browserPageId)) downloads.delete(id);
+  changed();
+});
 follow("browser:page-prompt-requested", (one: Question) => { questions.set(one.requestId, one); changed(); });
 follow("browser:page-prompt-closed", ({ requestId }) => { questions.delete(requestId); changed(); });
 follow("browser:download-requested", (one: Download) => { downloads.set(one.downloadId, one); changed(); });
@@ -24,7 +28,11 @@ follow("browser:download-progress", progress => {
   const was = downloads.get(progress.downloadId);
   if (was) { Object.assign(was, progress); changed(); }
 });
-follow("browser:download-finished", ({ downloadId }) => { downloads.delete(downloadId); changed(); });
+// Where it went, or that nothing came of it, is there until the person has seen to it.
+follow("browser:download-finished", ({ downloadId, status, savePath, error }) => {
+  const was = downloads.get(downloadId);
+  if (was) { Object.assign(was, { status, savePath, error }); changed(); }
+});
 
 const bridge: Bridge = {
   platform: process.platform,
@@ -52,6 +60,7 @@ const bridge: Bridge = {
     onChanged(hear) { listeners.add(hear); return () => { listeners.delete(hear); }; },
     open: (workspace, to) => ipcRenderer.invoke("pages.open", workspace, to),
     act(page, does) {
+      if (does.is === "dismissDownload") { downloads.delete(does.id); return changed(); }
       if (does.is === "answer" && questions.delete(does.requestId)) changed();
       ipcRenderer.send("pages.act", page, does);
     },

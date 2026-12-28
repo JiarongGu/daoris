@@ -100,6 +100,8 @@ function yieldOf(call: ToolCallData, words: ConversationWords, reading: ReadingW
 export const ToolCard = memo(function ToolCard({ call, variant = "card", counted, open: held, defaultOpen = false, onOpenChange, size, onStopCall, onRetryCall, onOpenTarget, onOpenLink }: ToolCardProps) {
   const words = useWords(), reading = useReadingWords(), scale = useSize(size), id = useId(), own = `call/${call.id}`, stop = useAction(onStopCall), retry = useAction(onRetryCall);
   const { kind, target, state, error, exitCode, delta, startedAt, endedAt, input } = call, live = state === "running", out = outputs(call), command = kind === "command";
+  // Alone it is told as it is among others: counted, and nobody is called to it.
+  const quiet = state === "failed" && variant !== "card" && !alarms(call);
   // Its name and what went wrong are read without opening it. Gone to as a whole, it opens.
   const [open, turn] = useFoldable(own, ({ part, text }) => part === own ? !text : part !== `${own}/problem` && ofCall(part, call.id), held, defaultOpen, onOpenChange);
   // A command stands over its own output, so it is not said again as an input.
@@ -107,9 +109,9 @@ export const ToolCard = memo(function ToolCard({ call, variant = "card", counted
   const more = said || out.length > 0 || state === "failed" && !!error && error.length > 120, failure = error ?? (state === "failed" && exitCode !== undefined ? words.tools.exit(exitCode) : state === "refused" ? words.tools.refused : undefined);
   const got = yieldOf(call, words, reading);
   const line = <>
-    {(variant !== "brief" || state !== "done" && state !== "queued" && !live) && <span className="du-conversation-tool-icon">{variant === "card" || state === "done" || state === "queued" ? <Icon name={icons[kind]} /> : <StateMark state={state} size="md" />}</span>}
+    {(variant !== "brief" || state !== "done" && state !== "queued" && !live && !quiet) && <span className="du-conversation-tool-icon">{variant === "card" || state === "done" || state === "queued" || quiet ? <Icon name={icons[kind]} /> : <StateMark state={state} size="md" />}</span>}
     <span className="du-conversation-tool-words" data-part={own}><span className={live ? "du-conversation-shimmer" : undefined}>{actWords(call, words)}</span><Target call={call} /></span>
-    {got && <span className="du-conversation-tool-got">{got}</span>}{delta && (variant !== "brief" || counted) && <ChangeCount {...delta} />}{(variant !== "brief" || live) && <Elapsed from={startedAt} to={endedAt} live={live} />}
+    {got && <span className="du-conversation-tool-got">{got}</span>}{quiet && <span className="du-conversation-tool-trouble">{words.tools.trouble(1)}</span>}{delta && (variant !== "brief" || counted) && <ChangeCount {...delta} />}{(variant !== "brief" || live) && <Elapsed from={startedAt} to={endedAt} live={live} />}
     {variant === "card" && state !== "done" && <StateMark state={state} />}
   </>;
   const brief = variant === "brief" || undefined;

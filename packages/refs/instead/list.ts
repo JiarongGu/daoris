@@ -47,7 +47,7 @@ export const INSTEAD_IN_PAGES: readonly Instead[] = [
   {
     theirs: 'src/main/browser/guest-lifecycle/manager/downloads/browser-page-downloads.ts',
     ours: 'page-downloads.ts',
-    why: 'only a window receives progress for downloads'
+    why: 'only a window receives progress for downloads, and an agent is told the name of one and not where it goes'
   },
   {
     theirs: 'src/main/browser/guest-lifecycle/page-activity/browser-agent-activity.ts',

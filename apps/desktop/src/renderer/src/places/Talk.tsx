@@ -1,7 +1,7 @@
 // A conversation: what was said and done, what waits for the person, and the box to speak in.
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ActivityBar, Conversation, ConversationEmpty, ConversationFind, ConversationFlow, ConversationHeader, ConversationOutline, useConversationFind, useConversationSettings, useReadingPlace, type ConversationEntry, type ConversationFlowHandle, type Quote, type ReadingPlace } from "@daoris/ui/conversation";
-import { Button, Callout, IconButton, useToast } from "@daoris/ui/foundation";
+import { Button, Callout, IconButton, StatusDot, useToast } from "@daoris/ui/foundation";
 import { ConfirmDialog, useWorkspace } from "@daoris/ui/navigation";
 import { outputOfCall, OutputTasks, useOutputs } from "@daoris/ui/outputs";
 import { ComposerNotice, PromptChip, RecipientPicker, type PromptDraft, type PromptEditorHandle, type QueuedPrompt } from "@daoris/ui/prompt";
@@ -23,6 +23,7 @@ import { GoBack } from "../parts/GoBack.tsx";
 import { Held, Near } from "../parts/Held.tsx";
 import { Teach, type Lesson } from "../parts/Learned.tsx";
 import { Next, setNext } from "../parts/Next.tsx";
+import { useToPages } from "../parts/Pages.tsx";
 import { Told } from "../parts/Told.tsx";
 import { answerWith } from "../parts/Visual.tsx";
 import { WaitingCard } from "../parts/Waiting.tsx";
@@ -50,12 +51,13 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
   const [drafts] = useKept("drafts"), draftId = roomDraft(id), draft = drafts[draftId], editor = useRef<PromptEditorHandle>(null), finding = useConversationFind(flow);
   const [places] = useState(() => new Map<string, ReadingPlace>(Object.entries(kept("places")))), folds = useReadingPlace(flow, id, { ready: isRead, skip: !!entry, places, onRest: (at, id) => setPlace(id, at) });
   // Begun in another application. What is written here stays here.
-  const plugins = useStore(state => state.plugins), elsewhere = begunElsewhere(room, { companions, plugins }), [isTold, putAway] = useKept("staysHere"), pages = useStore(state => pagesIn(room, state).length), isPages = useStore(state => isAtPages(room, state)) && inspector.open && placement !== "side";
-  const toPages = () => { place("closed"); lookAtPages(id); inspector.setOpen(true); };
+  const plugins = useStore(state => state.plugins), elsewhere = begunElsewhere(room, { companions, plugins }), [isTold, putAway] = useKept("staysHere"), pages = useStore(state => pagesIn(room, state).length), isAsked = useStore(state => pagesIn(room, state).some(({ questions }) => questions?.length)), isPages = useStore(state => isAtPages(room, state)) && inspector.open && placement !== "side";
+  const lead = useToPages(), toPages = () => lead(id);
   /** What they are at outside of here just now, such as another program. */
   const isAt = ({ session }: Seat) => { const at = plugins.flatMap(({ isOpen, at = [] }) => isOpen ? at : []).find(one => one.session === session); return at && say.said(at.text); };
   const working = room.seats.filter(({ since }) => since !== undefined),   // A turn that was cut off says itself that it can go on, and other words are as good.
-    [first, ...later] = waitsIn(room, waiting).filter(({ cut }) => !cut);
+    // What a page asks is on that page, for whoever looks at it.
+    [first, ...later] = waitsIn(room, waiting).filter(({ cut, asked }) => !cut && !(asked && isPages));
 
   const toast = useToast(), [lesson, teach] = useState<Lesson>(), failed = (why: Error) => { toast.show({ title: why.message, tone: "danger" }); };
   /** Somebody can be told to remember something of any words here, whoever said them, and so can the project. Those who are here come first. */
@@ -151,7 +153,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
         ]}>
         <Told />
         <span className="talk-ways">
-          {pages > 0 && <Button size="sm" variant="ghost" icon="globe" aria-expanded={isPages} onClick={() => { if (isPages) inspector.setOpen(false); else toPages(); }}>{say.pages.title} {pages}</Button>}
+          {pages > 0 && <Button size="sm" variant="ghost" icon="globe" aria-expanded={isPages} onClick={() => { if (isPages) inspector.setOpen(false); else toPages(); }}>{say.pages.title} {pages}{isAsked && !isPages && <> <StatusDot tone="warning" label={say.pages.waits} /></>}</Button>}
           {made.length > 0 && <Button size="sm" variant="ghost" icon="layers" onClick={() => place("side")}>{say.talk.results} {made.length}</Button>}
           <IconButton size="sm" icon="search" label={say.talk.search} shortcut="Mod+F" hintSide="bottom" pressed={finding.open} onClick={() => finding.show()} />
         </span>

@@ -2,10 +2,11 @@
 const { app, BaseWindow, BrowserWindow, webContents } = require("electron"), { createServer } = require("node:http"), { join } = require("node:path"), { existsSync, writeFileSync } = require("node:fs");
 const [folder, into] = process.argv.slice(-2);
 app.setPath("userData", folder);
+app.setPath("downloads", folder);
 const shop = `<!doctype html><title>shop</title><label>Name <input id=name></label><button onclick="hello.textContent='Hello, '+document.all.name.value">Greet</button><p id=hello></p>
-<a href="/two" target=_blank>Two</a><button id=ask onclick="answer.textContent=confirm('Really?')?'yes':'no'">Ask</button><p id=answer></p>`;
+<a href="/two" target=_blank>Two</a><a href="/list.csv">List</a><button id=ask onclick="answer.textContent=confirm('Really?')?'yes':'no'">Ask</button><p id=answer></p>`;
 app.whenReady().then(async () => {
-  const server = createServer(({ url }, answer) => { answer.setHeader("content-type", "text/html"); if (url === "/") answer.setHeader("set-cookie", "in=yes; Max-Age=9999"); answer.end(url === "/" ? shop : `<title>${url}</title>`); }).listen(0, "127.0.0.1");
+  const server = createServer(({ url }, answer) => { answer.setHeader("content-type", "text/html"); if (url === "/") answer.setHeader("set-cookie", "in=yes; Max-Age=9999"); if (url === "/list.csv") answer.setHeader("content-disposition", "attachment"); answer.end(url === "/" ? shop : `<title>${url}</title>`); }).listen(0, "127.0.0.1");
   await new Promise(done => server.once("listening", done));
   const home = `http://127.0.0.1:${server.address().port}/`, window = new BrowserWindow({ show: false, width: 900, height: 700 });
   const assert = require("node:assert/strict"), { holdPages } = await import("../src/main/pages.ts");
@@ -27,6 +28,13 @@ app.whenReady().then(async () => {
   const picture = (await run("browserScreenshot", { page })).data.length > 1000, stale = await run("browserClick", { page, element: "@e99" }).catch(({ code }) => code);
   const led = pages.list().map(({ title, isAgentAt }) => [title, isAgentAt]);
   assert.equal(pages.list().find(one => one.id === page).session, session);
+
+  // Whoever clicks on a file is told where it goes, and so is the window once it is there.
+  const saved = Promise.withResolvers(), hear = window.webContents.send.bind(window.webContents);
+  window.webContents.send = (channel, ...args) => { if (channel === "browser:download-finished") saved.resolve(args[0]); return hear(channel, ...args); };
+  const goes = (await run("browserClick", { page, element: ref("List") })).effects.downloads[0].filename, { status, savePath } = await saved.promise;
+  assert.deepEqual([goes, status, savePath, existsSync(savePath)], [join(folder, "list.csv"), "completed", join(folder, "list.csv"), true]);
+  window.webContents.send = hear;
 
   // The person has one of their own, and it asks them something.
   await pages.open("b", home + "other");

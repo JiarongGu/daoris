@@ -8,9 +8,9 @@ import type { Item, ItemBody } from "@daoris/refs/orca";
 const vite = await createServer({ root: `${import.meta.dirname}/..`, configFile: false, logLevel: "error", server: { middlewareMode: true, watch: null, hmr: false }, appType: "custom", optimizeDeps: { noDiscovery: true }, esbuild: { tsconfigRaw: "{}" } });
 after(() => vite.close());
 // The page's store listens to the host as soon as it is loaded.
-let notify: (name: string, params: object) => void, stands: (state: object) => void;
+let notify: (name: string, params: object) => void, stands: (state: object) => void, pagesAre: (pages: object[]) => void;
 const host = { onNotice(hear: typeof notify) { notify = hear; }, onState(hear: typeof stands) { stands = hear; }, state: () => new Promise(() => {}), call: async (_name: string, _params?: any): Promise<any> => ({}) }, stored: Record<string, string> = {};
-Object.assign(globalThis, { document: { documentElement: { lang: "en" } }, window: { daoris: { host, pages: { onChanged() {}, list: async () => [] } } }, localStorage: { getItem: (name: string) => stored[name] ?? null, setItem: (name: string, value: string) => { stored[name] = value; } } });
+Object.assign(globalThis, { document: { documentElement: { lang: "en" } }, window: { daoris: { host, pages: { onChanged(hear: typeof pagesAre) { pagesAre = hear; }, list: async () => [] } } }, localStorage: { getItem: (name: string) => stored[name] ?? null, setItem: (name: string, value: string) => { stored[name] = value; } } });
 const load = (name: string) => vite.ssrLoadModule(`/src/renderer/src/core/${name}.ts`);
 const { entriesOf, retryIn } = await load("talk"), { madeIn } = await load("results"), { stepsIn } = await load("steps"), { givenTo } = await load("calls"), { levelOf, runsOf } = await load("running");
 
@@ -18,7 +18,7 @@ const { entriesOf, retryIn } = await load("talk"), { madeIn } = await load("resu
 const seat = { id: "w", session: "w", name: "Writer", maker: "one", folder: "D:/work" }, checker = { id: "c", session: "c", companion: "c", name: "Checker", maker: "two", folder: "D:/work" };
 const people = { me: { id: "me", name: "You", kind: "person" }, seat: ({ name, maker, companion }: { name: string; maker?: string; companion?: string }) => (known[`${name}/${maker}`] ??= { id: companion ? `companion/${companion}` : name || maker, name: name || maker, maker }), app: (source: string) => `the ${source} app` }, known: Record<string, object> = {};
 const kept = { closed: { quit: "Closed here" }, and: "; ", due: (name: string) => `Time for ${name}`, time: (name: string, isNew: boolean) => `${isNew ? "New" : "Changed"} time: ${name}`, came: (name: string, isDone: boolean, what: string) => `${name} ${isDone ? "done" : "not done"}: ${what}`, tool: (name: string) => `Tool ${name}`, stands: (title: string, to: string) => `${title}: ${to}`, said: (_: boolean, title: string, text: string) => `You on ${title}: ${text}`, took: (title: string) => `Takes on ${title}`, short: (before: number, after: number) => `Shorter: ${before} to ${after}`, noted: (all: string[], n: number) => `Noted ${all.join("; ")} (${n})` };
-const say = { cast: { permissions: { ask: ["Asks every time"] } }, work: { states: { working: "Under way" } }, talk: { kept, commands: { compact: "Put it in short" }, notes: [], failed: "It came to nothing.", helper: "A helper", cameFrom: (who: string) => `From ${who}`, came: "By itself", inFolder: (path: string) => `In ${path}`, room: "A room", unchanged: (why: string) => `Nobody chosen: ${why}`, switched: (from: string, to: string) => `${from} -> ${to}`, facts: { input: "in", cached: "cached", output: "out" }, fromNext: (mode: string) => `From your next words: ${mode}`, noAuto: (maker: string) => `${maker} asks every time` }, run: { efforts: { high: "High" } }, own: { project_remember: (what: string) => `For all here: ${what}`, memory: () => "Their memory", nature: () => "Their nature", "orca bot item": () => "What is under way", orca: () => "In Daoris" }, elsewhere: { mine: (app: string) => `on your phone, ${app}`, theirs: (who: string, app: string) => `${who}, ${app}`, answered: "you, on your phone", answeredBy: (who: string) => `${who}, on their phone` }, leave: { line: { command: (what: string) => `Run ${what}`, edit: (what: string) => `Change ${what}`, read: (what: string) => `Read ${what}`, plan: (what: string) => `Go by ${what}`, page: (what: string) => `Open ${what}` }, answers: { Allow: "Yes" } } };
+const say = { cast: { permissions: { ask: ["Asks every time"] } }, work: { states: { working: "Under way" } }, talk: { kept, commands: { compact: "Put it in short" }, notes: [], failed: "It came to nothing.", helper: "A helper", cameFrom: (who: string) => `From ${who}`, came: "By itself", inFolder: (path: string) => `In ${path}`, room: "A room", unchanged: (why: string) => `Nobody chosen: ${why}`, switched: (from: string, to: string) => `${from} -> ${to}`, facts: { input: "in", cached: "cached", output: "out" }, fromNext: (mode: string) => `From your next words: ${mode}`, noAuto: (maker: string) => `${maker} asks every time` }, run: { efforts: { high: "High" } }, own: { project_remember: (what: string) => `For all here: ${what}`, memory: () => "Their memory", nature: () => "Their nature", "orca bot item": () => "What is under way", "orca browser": () => "On a page", orca: () => "In Daoris" }, elsewhere: { mine: (app: string) => `on your phone, ${app}`, theirs: (who: string, app: string) => `${who}, ${app}`, answered: "you, on your phone", answeredBy: (who: string) => `${who}, on their phone` }, leave: { line: { command: (what: string) => `Run ${what}`, edit: (what: string) => `Change ${what}`, read: (what: string) => `Read ${what}`, plan: (what: string) => `Go by ${what}`, page: (what: string) => `Open ${what}` }, answers: { Allow: "Yes" } } };
 
 /** Spoken to in no other application. */
 const nowhere = { elsewhere: {} };
@@ -162,6 +162,35 @@ test("what is done with Orca's own command is told by what it is about, unless s
   assert.equal(says(inShell("\"orca worktree ps | Select-String 'fair ·'; orca bot item comment 1 --text 'done'\"")), "What is under way");
   assert.equal(says(inShell("'Get-ChildItem -Name'")), "Get-ChildItem -Name");
   assert.equal(givenTo("shell", { command: inShell("'Get-ChildItem -Name'") }, "D:/work").target, inShell("'Get-ChildItem -Name'"));
+});
+
+test("what is done on a page of the web is told in the words of whoever does it, and calls nobody where the page asks something or the person stopped it", async () => {
+  const { wrongIn } = await vite.ssrLoadModule(`/@fs/${import.meta.dirname.replaceAll("\\", "/")}/../../../packages/ui/src/conversation/ToolCard.tsx`);
+  const step = (head: string, state = "failed", more = {}) => read([turn("a", 110), row("a", 120, { kind: "tool-call", name: "Bash", input: { command: "P=1; orca browser click --element @e2 --page $P", ...more }, state, output: { head } } as unknown as ItemBody)]).flatMap(entry => entry.kind === "work" ? entry.work.calls : [])[0]!;
+  const told = (head: string, state?: string, more?: object) => { const call = step(head, state, more); return [call.says, call.state, call.error, wrongIn([call]).alarms]; };
+  assert.deepEqual(told("Clicked", "completed", { description: "Sign up" }), ["Sign up", "done", undefined, false]);
+  assert.deepEqual(told("Clicked", "completed"), ["On a page", "done", undefined, false]);
+  for (const asks of ["Exit code 1\nThe page opened a JavaScript confirm: \"Sure?\". The command may already have taken effect", "Exit code 1\nitem 1\nA JavaScript confirm is open on this page: \"Sure?\".", "{ \"message\": \"The page opened a JavaScript prompt: \\\"Name?\\\"\" }"]) assert.deepEqual(told(asks).slice(1), ["done", undefined, false], asks);
+  assert.deepEqual(told("The user doesn't want to proceed with this tool use. The tool use was rejected").slice(1), ["stopped", undefined, false]);
+  assert.deepEqual(told("Exit code 1\nNothing is broken on this computer.").slice(1), ["failed", undefined, false], "it is counted");
+});
+
+test("a page that wants the person waits in the conversation it was opened from, and what it says to whoever works in it does not", async () => {
+  const { now } = await load("store"), { wantOf } = await load("calls"), talk = (sessionId: string, updatedAt: number, status = "idle") => ({ sessionId, workspaceId: "shop::D:/shop", agent: "one", status, latestPrompt: "Hello.", updatedAt });
+  const page = (questions: object[], session?: string) => [{ id: "p", workspace: "shop::D:/shop", session, url: "http://shop/", questions, popups: [] }], signIn = { browserPageId: "p", requestId: "r", kind: "http-auth", details: { origin: "http://shop", retry: false } };
+  const waits = () => now().waiting.map((one: { room: { id: string } }) => [one.room.id, wantOf(one, "", { pages: { wants: { "http-auth": "Sign in there" } } })]);
+  notify("orca.told", { id: "status", event: { type: "snapshot", sessions: [talk("old", 1), talk("new", 9)] } });
+  pagesAre(page([{ ...signIn, kind: "javascript-dialog", details: { type: "confirm", origin: null, message: "Sure?", defaultPromptText: "" } }]));
+  assert.deepEqual(waits(), []);
+  pagesAre(page([signIn], "old"));
+  assert.deepEqual(waits(), [["old", "Sign in there"]], "whoever is at it, and not who spoke last");
+  // They are done with their turn, and the page asks still.
+  pagesAre(page([{ ...signIn }]));
+  assert.deepEqual(waits(), [["old", "Sign in there"]]);
+  pagesAre(page([]));
+  assert.deepEqual(waits(), []);
+  pagesAre([]);
+  notify("orca.told", { id: "status", event: { type: "removed", sessionIds: ["old", "new"] } });
 });
 
 test("a conversation that went back to before its first words is there as long as those are in its box or its files did not come along, and says which", async () => {

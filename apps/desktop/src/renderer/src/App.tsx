@@ -5,7 +5,7 @@ import { ConversationProvider, useConversationSettings, type ConversationEntry, 
 import { Button, Center, Empty, ErrorState, IconButton, Loading, Row, Shortcut, Stack, Text, useTheme, useToast } from "@daoris/ui/foundation";
 import { CommandPalette, Dialog, floating, HistoryButtons, Menu, TitleBar, useCommands, useWorkspace, Workspace, type Command, type MenuEntryList, type PaletteSource, type WorkspaceView } from "@daoris/ui/navigation";
 import { joinOutputs, OutputsProvider, withReplyOutputs, type OutputItem, type OutputsView } from "@daoris/ui/outputs";
-import { whole, within } from "./core/calls.ts";
+import { wantOf, whole, within } from "./core/calls.ts";
 import { DeskContext, filesIn, findFiles, findLines, isAtIt, isAway, startWith, titleOf, useDesk, type Desk, type Start, type Stop } from "./core/desk.ts";
 import { sideOf, treeOf } from "./core/copies.ts";
 import { keep, kept, useKept } from "./core/kept.ts";
@@ -227,6 +227,7 @@ export function App() {
   // The system draws the window's buttons over the page, on the ground of the window.
   useEffect(() => { const { backgroundColor: ground, color: ink } = getComputedStyle(document.querySelector(".window")!); bridge.window.paint({ ground, ink }); }, [theme]);
   useEffect(() => { document.title = room ? `${titleOf(room)} · ${say.name}` : say.name; }, [room, say]);
+  const notify = useCallback((room: Room, title: string, body: string) => { new Notification(title, { body: body.slice(0, 200), tag: room.id }).onclick = () => { bridge.window.show(); go({ to: "room", room: room.id }); }; }, [go]);
   useEffect(() => {
     const stood = new Map<string, string | null>();
     return onStatus(({ sessionId, status, lastAssistantMessage = "" }) => {
@@ -236,10 +237,16 @@ export function App() {
       // What a helper or a night came to is told by whoever sent it off, and they are not done before their helpers are.
       const { rooms, companions } = now(), room = rooms.find(({ seats }) => seats.some(({ session }) => session === sessionId)), whose = room?.seats.find(({ session }) => session === sessionId)?.companion;
       if (!room || !asks && (room.helps || isAtIt(room)) || kept("marks")[room.id]?.quiet || companions.some(({ id, isQuiet }) => id === whose && isQuiet)) return;
-      const told = new Notification(asks ? say.waiting.title : titleOf(room) || say.name, { body: (asks ? titleOf(room) : lastAssistantMessage).slice(0, 200), tag: room.id });
-      told.onclick = () => { bridge.window.show(); go({ to: "room", room: room.id }); };
+      notify(room, asks ? say.waiting.title : titleOf(room) || say.name, asks ? titleOf(room) : lastAssistantMessage);
     });
-  }, [go, say]);
+  }, [notify, say]);
+  // A page that waits for them says so to nobody else.
+  const told = useRef<readonly string[]>([]);
+  useEffect(() => {
+    const asked = waiting.filter(({ asked }) => asked), fresh = asked.filter(({ id }) => !told.current.includes(id));
+    told.current = asked.map(({ id }) => id);
+    if (!document.hasFocus() && kept("tells").needs) for (const one of fresh) if (!kept("marks")[one.room.id]?.quiet && !now().companions.some(({ id, isQuiet }) => id === one.seat.companion && isQuiet)) notify(one.room, wantOf(one, one.room.folder, say), titleOf(one.room));
+  }, [waiting, notify, say]);
   // What the system is to know while the person looks elsewhere. An agent at work is one that writes or does something, and none that waits.
   const isBusy = useStore(state => state.host.phase === "ready" && Object.values(state.statuses).some(({ status }) => status === "working")), [staysAwake] = useKept("awake"), [stays] = useKept("stays");
   useEffect(() => bridge.window.stands({ awake: staysAwake && isBusy, badge: waiting.length ? { picture: badgeOf(waiting.length), words: say.nav.needs(waiting.length) } : undefined, stays: stays ? { name: say.name, ...say.tray } : undefined }), [staysAwake, isBusy, stays, waiting.length, say, theme]);

@@ -5,6 +5,7 @@ import { defineWords, useTable } from "@daoris/ui/foundation";
 const zh = {
   site: {
     unknown: "这一页", allow: "允许", block: "禁止", user: "用户名", password: "密码", cancelDownload: "取消下载",
+    saved: (name: string, folder: string) => folder ? `${name} 下载好了，存在 ${folder}` : `${name} 下载好了`, unsaved: (name: string) => `${name} 没有下载成，可以在这一页上再点一次`, canceled: (name: string) => `${name} 不下载了`, open: "打开", reveal: "在文件夹里看",
     allowSite: (origin: string, what: string) => `允许 ${origin} 使用${what}吗？道衍会记住你的选择。`,
     permissions: { camera: "摄像头", microphone: "麦克风", location: "位置", notifications: "通知", clipboard: "剪贴板", midi: "MIDI 设备", "window-management": "窗口管理", "idle-detection": "空闲状态检测", "local-network": "本地网络" } as Record<string, string>,
     signIn: (origin: string, retry: boolean) => retry ? `没有登录到 ${origin}，请再试一次。` : `登录到 ${origin}`,
@@ -100,7 +101,8 @@ const zh = {
   /** Somebody is at something of the person's, such as another program. */
   isAt: (what: string) => `正在操作${what}`,
   /** The pages of the web that somebody has open. */
-  pages: { title: "网页", back: "回到概览", none: "还没有开着的网页", noneNote: "伙伴开了网页就在这里，你能看着，也能自己点。也可以先在上面写个网址，登录好了再让它接着做。", asks: (host: string, what: string) => `${host} 在问：${what}`, yes: "确定", no: "取消", failed: (why: string) => `这一页没有打开：${why}`, again: "再试一次", popup: (host: string) => `这一页另开了一个小窗口：${host}`, see: "看看" },
+  pages: { title: "网页", back: "回到概览", none: "还没有开着的网页", noneNote: "伙伴开了网页就在这里，你能看着，也能自己点。也可以先在上面写个网址，登录好了再让它接着做。", asks: (host: string, what: string) => `${host} 在问：${what}`, yes: "确定", no: "取消", failed: (why: string) => `这一页没有打开：${why}`, again: "再试一次", popup: (host: string) => `这一页另开了一个小窗口：${host}`, see: "看看",
+    /** What it wants of the person, by what kind of question that is. */ wants: { "http-auth": "网页等你登录", "site-permission": "网页等你准许", "external-app": "网页想打开别的程序", "cookie-import": "等你准许导入登录信息" } as Record<string, string>, waits: "网页在等你", there: "到那一页上去" },
   /** Of a conversation that was begun in another application, with a companion that is found there. */
   elsewhere: {
     mine: (app: string) => `手机上的${apart(app)}`, theirs: (who: string, app: string) => `${who} · ${app}`, from: (app: string) => `手机上的${apart(app, "里")}说的`, answered: "手机上的你", answeredBy: (who: string) => `手机上的${apart(who)}`,
@@ -232,6 +234,7 @@ const zh = {
 const en: typeof zh = {
   site: {
     unknown: "This page", allow: "Allow", block: "Block", user: "Username", password: "Password", cancelDownload: "Cancel download",
+    saved: (name: string, folder: string) => folder ? `${name} is saved in ${folder}` : `${name} is saved`, unsaved: (name: string) => `${name} could not be saved. You can click it once more on this page`, canceled: (name: string) => `${name} is not saved`, open: "Open", reveal: "Show in folder",
     allowSite: (origin, what) => `Allow ${origin} to use ${what}? Daoris will remember your choice.`,
     permissions: { camera: "camera", microphone: "microphone", location: "location", notifications: "notifications", clipboard: "clipboard", midi: "MIDI devices", "window-management": "window management", "idle-detection": "idle detection", "local-network": "local network" },
     signIn: (origin, retry) => retry ? `Sign-in failed. Try signing in to ${origin} again.` : `Sign in to ${origin}`,
@@ -305,7 +308,8 @@ const en: typeof zh = {
     leaves: "Closing the window quits Daoris now, and this stops with it. With this on, the window goes beside the clock and it goes on.", stays: "Once the window is closed it goes on beside the clock. Quit from there to stop.",
   },
   isAt: what => `at work in ${what}`,
-  pages: { title: "Pages", back: "Back to the overview", none: "No page is open", noneNote: "Pages that a companion opens are here, for you to look at and click in as well. You can also write an address above, sign in there, and have them go on.", asks: (host, what) => `${host} asks: ${what}`, yes: "OK", no: "Cancel", failed: why => `This page could not be opened: ${why}`, again: "Try again", popup: (host: string) => `This page has opened a small window: ${host}`, see: "Show" },
+  pages: { title: "Pages", back: "Back to the overview", none: "No page is open", noneNote: "Pages that a companion opens are here, for you to look at and click in as well. You can also write an address above, sign in there, and have them go on.", asks: (host, what) => `${host} asks: ${what}`, yes: "OK", no: "Cancel", failed: why => `This page could not be opened: ${why}`, again: "Try again", popup: (host: string) => `This page has opened a small window: ${host}`, see: "Show",
+    wants: { "http-auth": "A page waits for you to sign in", "site-permission": "A page waits for your permission", "external-app": "A page wants to open another program", "cookie-import": "Waits for your leave to bring sign-ins over" }, waits: "A page waits for you", there: "Go to that page" },
   elsewhere: {
     mine: app => `${app} on your phone`, theirs: (who, app) => `${who} · ${app}`, from: app => `Said in ${app} on your phone`, answered: "you, on your phone", answeredBy: who => `${who}, on their phone`,
     here: app => `This was said in ${app} on your phone`, hereNote: "Go on here, and they still know what was said. But what you say here, and what they answer to it, is not seen on your phone. What waits for you is on both, and once is enough.", onlyHere: "What you say here stays here, and does not go to your phone",

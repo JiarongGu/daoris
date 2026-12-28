@@ -41,8 +41,9 @@ export type Question = { browserPageId: string; requestId: string } & (
   | { kind: "external-app"; details: { origin: string | null; appName: string | null; scheme: string; rememberSite: string | null } }
   | { kind: "cookie-import"; details: { sourceLabel: string; sites: string[]; moreSiteCount?: number } }
 );
-export type Download = { browserPageId: string; downloadId: string; filename: string; receivedBytes?: number; totalBytes: number | null };
-export type PageDoes = { is: "back" | "forward" | "reload" | "stop" | "close" } | { is: "go"; to: string } | { is: "answer"; requestId: string; answer: unknown } | { is: "popup" | "cancelDownload"; id: string };
+/** `savePath` is where it goes, and `error` why nothing came of it, in Orca's words. */
+export type Download = { browserPageId: string; downloadId: string; filename: string; receivedBytes?: number; totalBytes: number | null; status: "downloading" | "completed" | "canceled" | "failed"; savePath: string | null; error?: string | null };
+export type PageDoes = { is: "back" | "forward" | "reload" | "stop" | "close" } | { is: "go"; to: string } | { is: "answer"; requestId: string; answer: unknown } | { is: "popup" | "cancelDownload" | "dismissDownload"; id: string };
 /** Where in the page of the window, as that counts. */
 export interface Place { x: number; y: number; width: number; height: number }
 
