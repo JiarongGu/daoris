@@ -155,7 +155,7 @@ Orca 里要定这件事的几处，打包时都换成先问一声内核，连同
 
 插件是什么、怎么加，见[它的说明](../../packages/plugins/README.md)。后台在 [`src/plugins.ts`](src/plugins.ts) 里替它们接上三样：问的转给 Orca，内核里说的话转给要听的，它要的就在 Orca 里叫醒。开着哪几个写在 `host.json` 的 `plugins` 里。哪一个是什么，这里不知道。
 
-上网页和点别的软件，伙伴用的是 Orca 的 `orca browser` 和 `orca computer` 命令。插件没开时，命令答不能用，命令行指南也不再推荐它。网页[开在窗口里](../desktop/README.md#网页开在窗口里)，后台只转交。点别的软件由后台做，用到时在 Windows 上多起一个 Node 进程和一个 PowerShell，关掉插件等它结束。许可照 Orca 的，它自己不许碰的几样仍然不许。截图分别放在 `temp/orca-browser-screenshots` 和 `temp/orca-computer-use`。后台每次打开插件分配一个新目录，关掉时只删这个插件的截图目录。命令行只往发出请求时的目录写，来晚的截图不能再建目录。
+上网页和点别的软件，伙伴用的是 Orca 的 `orca browser` 和 `orca computer` 命令。插件没开时，命令答的是哪个插件关着、只有这个人能打开，免得伙伴当成电脑坏了告诉人；命令行指南也不再推荐它。网页[开在窗口里](../desktop/README.md#网页开在窗口里)，后台只转交。点别的软件由后台做，用到时在 Windows 上多起一个 Node 进程和一个 PowerShell，关掉插件等它结束。许可照 Orca 的，它自己不许碰的几样仍然不许。截图分别放在 `temp/orca-browser-screenshots` 和 `temp/orca-computer-use`。后台每次打开插件分配一个新目录，关掉时只删这个插件的截图目录。命令行只往发出请求时的目录写，来晚的截图不能再建目录。
 
 Telegram 和飞书各是一个插件，做事的是 Orca，后台直接连这两家。谁能找、群里怎么用、话题、图片和文件、点头的卡片都照它的[两份说明](../../refs/orca/docs/connectors/)。手机上的一段对话就是伙伴的一段对话，`companion.list` 的 `elsewhere` 说哪几段是从哪儿来的。道衍自己加的和改的：
 

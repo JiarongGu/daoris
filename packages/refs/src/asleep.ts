@@ -5,7 +5,7 @@ import { beginPictures, pictures } from './pictures'
 import { setTimeout as delay } from 'node:timers/promises'
 import { connectorStateFolder } from '../../../refs/orca/src/main/bots/core/profile-state-root'
 
-const awake = new Map<string, AbortController>(), listeners = new Map<string, Set<(on: boolean) => void>>(), keepers = new Map<string, () => Promise<void>>()
+const awake = new Map<string, AbortController>(), reasons = new Map<string, string>(), listeners = new Map<string, Set<(on: boolean) => void>>(), keepers = new Map<string, () => Promise<void>>()
 
 export const isAwake = (name: string): boolean => awake.has(name)
 export const untilAsleep = (name: string): AbortSignal | undefined => awake.get(name)?.signal
@@ -14,8 +14,11 @@ export function onWoken(name: string, hear: (on: boolean) => void): () => void {
   listeners.set(name, all.add(hear))
   return () => void all.delete(hear)
 }
-/** Has it run from now on, or stop. */
-export function wake(name: string, on: boolean): void {
+/** What an agent is told that reaches for it while it sleeps. */
+export const whyAsleep = (name: string): string => reasons.get(name) ?? 'The person has not opened this in Daoris.'
+/** Has it run from now on, or stop. `why` is what whoever reaches for it is told then. */
+export function wake(name: string, on: boolean, why?: string): void {
+  if (why !== undefined) reasons.set(name, why)
   if (awake.has(name) === on) return
   if (on) {
     beginPictures(name)

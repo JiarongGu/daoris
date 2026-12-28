@@ -5,7 +5,7 @@ import { BrowserError } from '../../../refs/orca/src/main/browser/browser-error'
 import type { RuntimeBrowserCommands } from '../../../refs/orca/src/main/runtime/browser/commands/browser-commands'
 import { browserUnavailableError, setRuntimeBrowserCommandsFactory } from '../../../refs/orca/src/main/runtime/browser/installation/runtime-browser-commands-factory'
 import { getActiveRpcAgentSessionId } from '../../../refs/orca/src/main/runtime/rpc/callers/active-call'
-import { isAwake, untilAsleep } from '../src/asleep'
+import { isAwake, untilAsleep, whyAsleep } from '../src/asleep'
 import { PAGES, whoHasPages, type PageAsked } from '../src/pages-elsewhere'
 
 const isPlain = (one: unknown): one is Record<string, unknown> => typeof one === 'object' && one !== null && !Array.isArray(one)
@@ -16,7 +16,9 @@ export const startOrcadBrowserProvider: typeof theirs.startOrcadBrowserProvider 
     has: (_, method) => typeof method === 'string' && method !== 'then',
     get: (_, method) => typeof method !== 'string' || method === 'then' ? undefined : async (...given: unknown[]) => {
       const closing = untilAsleep(PAGES), pages = whoHasPages()
-      if (!closing || !pages) throw browserUnavailableError()
+      // Orca's own words for it have an agent tell the person that this computer cannot open a page.
+      if (!closing) throw new BrowserError(browserUnavailableError().code, whyAsleep(PAGES))
+      if (!pages) throw browserUnavailableError()
       // A page that somebody looks at from another computer is drawn over and over. Here the person has it before them.
       if (given.some((one) => typeof one === 'function')) throw new BrowserError('browser_screencast_unavailable', 'A page is only to be seen in the window here.')
       // JSON cannot carry a signal. Keep its exact place in Orca's argument list.

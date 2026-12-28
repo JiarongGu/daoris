@@ -12,18 +12,18 @@ function made(id: string, more: Partial<Manifest> = {}, hears: (event: Event, ho
 }
 /** `breaks` is what cannot be done as long as it is in there. */
 function opened(plugins: readonly Plugin[], open: readonly string[] = []) {
-  const did: string[] = [], errors: unknown[] = [], breaks = new Set<string>()
+  const did: string[] = [], errors: unknown[] = [], breaks = new Set<string>(), told: (string | undefined)[] = []
   const may = (what: string) => { if (breaks.has(what)) throw new Error(`cannot ${what}`) }
   let kept = open
-  const its = openPlugins({ plugins, opened: open, keep: (ids) => { may('keep'); kept = ids }, ask: async (method) => method, wake: (name, on) => void did.push(`${name} ${on ? 'wakes' : 'sleeps'}`), forget: async (name) => { may('forget'); did.push(`${name} is forgotten`) }, changed() {}, failed: (error) => void errors.push(error) })
+  const its = openPlugins({ plugins, opened: open, keep: (ids) => { may('keep'); kept = ids }, ask: async (method) => method, wake: (name, on, why) => { did.push(`${name} ${on ? 'wakes' : 'sleeps'}`); if (!on) told.push(why) }, forget: async (name) => { may('forget'); did.push(`${name} is forgotten`) }, changed() {}, failed: (error) => void errors.push(error) })
   /** Whether each is open, and why something of it is left. */
   const stands = () => its.list().map(({ isOpen, left }) => (left === undefined ? isOpen : left))
-  return { its, did, errors, breaks, kept: () => kept, stands }
+  return { its, did, errors, breaks, told, kept: () => kept, stands }
 }
 const says = { kind: 'ask', place: 'a', from: 'ann', to: ['person'], text: 'When?' }
 
 test('one that is not open runs nothing, tells nobody anything and hears nothing, and one that is closed is as if it never was', async () => {
-  const one = made('one', { wakes: ['phone'], hears: ['ask'], tells: 'You can be called.' }), { its, did, kept } = opened([one.plugin])
+  const one = made('one', { name: { 'zh-CN': '电话', en: 'Phone' }, wakes: ['phone'], hears: ['ask'], tells: 'You can be called.' }), { its, did, kept, told } = opened([one.plugin])
   its.start()
   await its.said(says)
   await soon()
@@ -42,6 +42,8 @@ test('one that is not open runs nothing, tells nobody anything and hears nothing
   one.had[0]!.show({ rows: [{ id: 'b', name: 'B' }] })
   await its.said(says)
   assert.deepEqual([one.heard.slice(3), did.slice(1), kept(), its.tells(), its.list()[0]!.rows], [['closed', 'ends'], ['phone sleeps', 'phone is forgotten'], [], [], []])
+  // An agent that reaches for it is told what the person can open, by the name it has there.
+  assert.match(told.at(-1)!, /电话.*Phone/)
   await assert.rejects(one.had[0]!.ask('bots.list'), /closed/)
 })
 

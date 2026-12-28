@@ -3,7 +3,7 @@
 // else's. The window draws what it shows without knowing which plugin that is.
 //
 // Nothing here knows Orca, nor any plugin. Those that come with Daoris are in ./here.ts.
-import type { Said } from './said.ts'
+import { read, type Said } from './said.ts'
 export { apart, both, read, type Said } from './said.ts'
 
 /** What a plugin says of itself before anything of it runs. */
@@ -134,8 +134,8 @@ type Needs = {
   opened: readonly string[]
   keep(opened: readonly string[]): void
   ask(method: string, params?: object): Promise<any>
-  /** Has something in the backend run, or sleep. What it kept goes with `forget`, once it sleeps. */
-  wake(name: string, on: boolean): void
+  /** Has something in the backend run, or sleep. What it kept goes with `forget`, once it sleeps. `why` is what an agent is told that reaches for it then. */
+  wake(name: string, on: boolean, why?: string): void
   forget(name: string): Promise<void>
   /** Something is to be seen of one that was not there before. */
   changed(): void
@@ -154,6 +154,8 @@ type One = Plugin & {
 }
 
 const isIn = (names: readonly string[], name: string) => names.some((one) => (one.endsWith('*') ? name.startsWith(one.slice(0, -1)) : one === name))
+/** Told while it is closed. Whoever used it before in the same conversation would think that something is broken, and tell the person so. */
+const whileClosed = ({ name }: Manifest) => `Nothing is broken on this computer. The plugin for this is closed in Daoris: “${read(name, 'zh-CN')}”, or “${read(name, 'en')}” where the window is in English. Only the person can open it, under 设置 → 插件 (Settings → Plugins), and then it works at once, in this conversation as well. Do not try again before that. If it is what they need, tell them so in their words, and where you get there another way, say that you did.`
 const why = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /** None of them runs before `start`. One that fails is told of where the person sees to it, and holds up nobody. */
@@ -220,7 +222,7 @@ export function openPlugins({ plugins, opened, keep, ask, wake, forget, changed,
     try {
       for (const name of one.manifest.wakes ?? []) {
         if (open().some(({ manifest }) => manifest.wakes?.includes(name))) continue
-        wake(name, false)
+        wake(name, false, whileClosed(one.manifest))
         await forget(name)
       }
     } catch (error) {

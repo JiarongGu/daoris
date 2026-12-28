@@ -62,7 +62,7 @@ export type Filling = {
     | { kind: 'unknown' }
 }
 /** Has something in Orca run that sleeps otherwise, such as `telegram`, or stop. */
-export declare function wake(name: string, on: boolean): void
+export declare function wake(name: string, on: boolean, why?: string): void
 /** Takes away what that kept, its keys too. It has to sleep. */
 export declare function forgetKept(name: string): Promise<void>
 /** Told of what somebody is at with something that was woken: `on` is what the person calls it, and `session` the conversation it comes out of. */

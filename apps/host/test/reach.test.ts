@@ -53,18 +53,18 @@ describe('what a companion reaches', { concurrency: AT_ONCE, timeout: 120_000 },
     assert.ok(temporary().includes('orca-browser-report'))
     assert.deepEqual(temporary().filter((path) => path.endsWith('.png')), [], 'pictures she took of a page')
     asked.length = 0
-    assert.match(await runs('orca browser tab list --json'), /browser_unavailable/)
+    assert.match(await runs('orca browser tab list --json'), /browser_unavailable[^]*closed in Daoris[^]*上网页/)
     assert.equal(asked.length, 0)
     await host.close()
   })
 
   test('she works another program only while that is open, and what does it is brought along', { skip: process.platform === 'win32' ? false : 'what works a program is only brought along on Windows' }, async (t) => {
     const { host, runs } = await ann(t, 'hands')
-    assert.match(await runs('orca computer capabilities --json'), /has not opened that/)
+    assert.match(await runs('orca computer capabilities --json'), /closed in Daoris/)
     await host.call('plugin.open', { plugin: 'computer' })
     assert.match(await runs('orca computer capabilities --json'), /"provider"/)
     await host.call('plugin.close', { plugin: 'computer' })
-    assert.match(await runs('orca computer capabilities --json'), /has not opened that/)
+    assert.match(await runs('orca computer capabilities --json'), /closed in Daoris/)
     await host.close()
   })
 })

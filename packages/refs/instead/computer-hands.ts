@@ -3,7 +3,7 @@
 import * as theirs from '../../../refs/orca/src/main/computer/sidecar-transport/computer-sidecar-process'
 import { RuntimeClientError } from '../../../refs/orca/src/main/computer/runtime-client-error'
 import { getActiveRpcAgentSessionId } from '../../../refs/orca/src/main/runtime/rpc/callers/active-call'
-import { isUsed, keptElsewhere, onWoken, untilAsleep } from '../src/asleep'
+import { isUsed, keptElsewhere, onWoken, untilAsleep, whyAsleep } from '../src/asleep'
 import { children } from '../src/computer'
 
 export * from '../../../refs/orca/src/main/computer/sidecar-transport/computer-sidecar-process'
@@ -22,7 +22,7 @@ export class ComputerSidecarProcess extends theirs.ComputerSidecarProcess {
   }
   override async call(method: theirs.ComputerSidecarMethod, params: unknown): Promise<unknown> {
     const stop = untilAsleep(HANDS)
-    if (!stop) throw new RuntimeClientError('unsupported_capability', 'Nobody can work other programs from here: the person has not opened that.')
+    if (!stop) throw new RuntimeClientError('unsupported_capability', whyAsleep(HANDS))
     const { app } = params as { app?: string }, session = getActiveRpcAgentSessionId()
     if (app) isUsed({ name: HANDS, on: app, session })
     const call = super.call(method, params)
