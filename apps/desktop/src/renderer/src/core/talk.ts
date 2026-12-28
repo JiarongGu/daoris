@@ -193,7 +193,7 @@ function aloneIn(rows: readonly Item[], seat: Seat, spent: readonly Spent[], aro
     else turn.rows.push(item);
   }
   // What never reached the agent says so, until it was sent again.
-  const { shown: unsent, resent } = undelivered(sent, new Set(rows.flatMap(item => is(item, "message") && item.body.command ? item.itemId : [])), []), whyNot = (id: string) => { const one = sent.find(({ clientMessageId }) => id.includes(encodeURIComponent(clientMessageId))); return one?.rejection?.message ?? one?.reason ?? ""; };
+  const { shown: unsent, resent } = undelivered(sent, new Set(rows.flatMap(item => is(item, "message") && item.body.command ? item.itemId : [])), []), whyNot = (id: string) => sent.find(({ clientMessageId }) => id.includes(encodeURIComponent(clientMessageId)))?.reason ?? "";
   const cut = seat.since === undefined ? cutShort(rows, sent)?.turnItemId : undefined;
   /** What was done since the last words of the person's, of one turn. More words in the middle of it stand where they were said. */
   let stretch: Item[] = [], of: Turn | undefined;
@@ -252,6 +252,7 @@ function amongIn(lines: readonly RoomMessage[], { seats }: Room, { sessions, tur
   /** Of one who was named in another's answer Orca writes here only that they were asked. What it was stands after their name there. */
   const askedOf = (line: RoomMessage): string => {
     const { author, text, turns: [turn] } = line;
+    if (!text && line.serves?.text) return previewText(line.serves.text, 90);
     if (author.kind === "owner" || !turn || text !== `${author.name} asked ${turn.botName}`) return "";
     const name = `@${turn.botName}`, said = lines.slice(0, lines.indexOf(line)).flatMap(({ turns }) => turns).findLast(({ botId, reply }) => botId === author.id && reply?.includes(name))?.reply;
     return said ? previewText(said.slice(said.indexOf(name) + name.length).trim().split("\n")[0]!, 90) : "";

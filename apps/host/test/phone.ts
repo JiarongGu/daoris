@@ -41,7 +41,8 @@ export async function openPhone() {
   })
   await new Promise<void>((done) => accounts.listen(0, '127.0.0.1', done))
 
-  let ids = 1
+  // Above those that the server gives what comes from a companion: by that Orca tells that something was written after what it is to answer.
+  let ids = 1_000_000
   const now = () => Math.floor(Date.now() / 1000), person = ({ id, name }: Somebody) => ({ id, is_bot: false, first_name: name })
   type Sent = { method: string; body: { text?: string; reply_markup?: { inline_keyboard: { text: string; callback_data?: string }[][] } } }
   const calls = (): Sent[] => telegram.recordedCalls

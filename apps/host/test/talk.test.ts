@@ -139,8 +139,8 @@ describe('a conversation begins at once, wherever it is to be', { concurrency: A
     git(code, 'checkout', '-q', 'other')
     assert.deepEqual([await send(main), await commit(main), git(at('far'), 'branch', '--list')], ['moved', 'moved', ''])
     git(code, 'checkout', '-q', 'main')
-    // Git sends to a folder with a shell, and there is none here: that it began to is what counts.
-    await assert.rejects(send(main), /push .*origin HEAD/)
+    assert.equal(await send(main), 'sent')
+    assert.equal(git(at('far'), 'rev-parse', 'refs/heads/main'), git(code, 'rev-parse', 'HEAD'))
     await host.close()
   })
 

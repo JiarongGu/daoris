@@ -1,6 +1,6 @@
 // Stands in for whom words in a room go to. Whoever the person chose has them. Otherwise Orca says who that would be, and the kernel who it is.
-// A name that was picked while they were written counts wherever it stands: Orca looks for one in the words, and takes none that follows right upon another
-// word, as a name does in Chinese.
+// A name that was picked while they were written counts wherever it stands: Orca looks for one in the words, and takes none that follows right upon a letter
+// other than of Chinese, Japanese or Korean, or that is in a link.
 import * as theirs from '../../../refs/orca/src/shared/bots/groups/bot-group-post-reach'
 import { blankIndentedMentions, roomMentions } from '../../../refs/orca/src/shared/bots/groups/bot-group-mentions'
 import { stripSentImagePromptMarkers } from '../../../refs/orca/src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'

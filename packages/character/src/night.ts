@@ -15,8 +15,8 @@ export type Asked = { question: string; by: 'doer' | 'checker' }
 export type Night = {
   /** What is asked next, once the last was answered, or nothing where all is. Rejects where nothing can be made of the answers. */
   next(reply?: string): Promise<Asked | undefined>
-  /** Has all that came of it hold, and gives back how much that is. */
-  keep(): Promise<number>
+  /** Has all that came of it hold, and says how much that is and whether there is more to go over than there was room for. */
+  keep(): Promise<{ made: number; hasMore: boolean }>
 }
 /** What is noted of a night, under the number lyntai has for it: when it was and by whom, and which two it tied. */
 type Kept = { at: number; by: string; links: number[][]; undone?: true }
@@ -64,13 +64,13 @@ export function openNight(its: Its, { check, by }: Given, { now, isShut, step }:
     async keep() {
       const dream = await dreamt
       // One alone that is new is asked about with whatever comes next.
-      if (!current) return 0
+      if (!current) return { made: 0, hasMore: false }
       return step(async () => {
         const found: Finding[] = []
         for (const one of dream.found) if (await mayBetter(one)) found.push(one)
         const { id, entries, left } = await dreams.accept({ ...dream, found }), links = found.flatMap((one) => (one.what === 'link' && !left.includes(one) ? [one.from] : []))
         await memory.note(taskKey, `${NIGHTS}${id}`, { at: now().getTime(), by, links } satisfies Kept)
-        return entries.length + links.length
+        return { made: entries.length + links.length, hasMore: dream.unread > 0 }
       })
     }
   }

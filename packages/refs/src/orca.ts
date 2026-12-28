@@ -19,7 +19,6 @@ export { setHelpers } from '../instead/who-does-the-work'
 /** What a bot remembers, told of every change, and what a night makes of it. Ours stand in for Orca's: see ../instead/list.ts. */
 export { setMemoryHears } from '../instead/memory-record'
 export { setNight } from '../instead/tidy-up'
-export { setDay } from '../instead/tidy-up-day'
 /** What stands where others have when they come round, of something that is done once. */
 export { EVENT_ONLY_SCHEDULE } from '../../../refs/orca/src/shared/automation-event-triggers'
 /** What was said in a bot's conversations, by both sides. */
@@ -31,7 +30,7 @@ export { IN_THEIR_WORDS, WITH_FILES } from './with-files'
 /** How many tokens the makers' files say were used, by day and by model, and what that would cost at the makers' prices. */
 export { invokeHostUsageAnalytics } from '../../../refs/orca/src/main/usage/host-usage-analytics'
 export { RpcDispatcher } from '../../../refs/orca/src/main/runtime/rpc/dispatcher'
-export { desktopRuntimeDispatchOptions } from '../../../refs/orca/src/main/ipc/runtime-client/desktop-renderer-runtime-capabilities'
+export { desktopRuntimeDispatchOptions } from '../../../refs/orca/src/main/runtime/client/desktop-renderer-runtime-capabilities'
 /** Where the `orca` command that agents run finds this process, and the command itself. */
 export { getOrcadCliLauncherPath, prepareOrcadCliLauncher } from '../../../refs/orca/src/main/orcad/serve-startup/orcad-cli-launcher'
 /** Where a bot has its home, the page of what it remembers there as lines, and what is new or gone between two of them. */
@@ -89,8 +88,7 @@ export { agentChatPermissionModes } from '../../../refs/orca/src/shared/agent-la
 export { hostSelectionId } from '../../../refs/orca/src/main/providers/accounts/host-account-mutation-queue'
 /** The limits read for one account, out of all that were read. */
 export { getObservedAccountUsage } from '../../../refs/orca/src/shared/agent-usage/rate-limits/account-usage-observations'
-/** What a maker gives to have back at once what is used up, and what Codex wants to be sure of before it does. */
-export { getClaudeResetOffers } from '../../../refs/orca/src/shared/agent-usage/rate-limits/claude-reset-grants'
+/** What Codex wants to be sure of before it gives back what is used up. */
 export { buildCodexResetCreditExpectedScope } from '../../../refs/orca/src/shared/agent-accounts/codex/codex-reset-credit-scope'
 /** When such a reading said that the maker does not take the sign-in any more. */
 export { usageSignedOutAt } from '../../../refs/orca/src/shared/agent-usage/rate-limits/usage-sign-out'
@@ -114,14 +112,14 @@ export { parseCodexUsageRecord } from '../../../refs/orca/src/main/codex-usage/c
 export { resolveNextHostAccount } from '../../../refs/orca/src/main/providers/accounts/next-account-resolution'
 export { accountsAfterInOrder } from '../../../refs/orca/src/shared/agent-accounts/next-account-in-order'
 /** The person's order of accounts. */
-export { isCompleteProviderAccountOrder, normalizeProviderAccountOrder } from '../../../refs/orca/src/shared/agent-accounts/provider-account-order'
+export { defaultProviderAccountOrder, isCompleteProviderAccountOrder, normalizeProviderAccountOrder } from '../../../refs/orca/src/shared/agent-accounts/provider-account-order'
 /** The variables that sign Claude in or have it pay another way, and whether one does that to Codex. */
 export { privateClaudeEnv } from '../../../refs/orca/src/main/claude-accounts/profiles/setup/claude-profile-private-settings'
 export { codexEnvironmentOverridesLogin } from '../../../refs/orca/src/main/codex/structured/launch/codex-configured-launch-defaults'
 /** Which shell Orca starts to learn what the person's profile sets. */
-export { configureWindowsShellPathHydration, hydrateShellPath, mergePathSegments } from '../../../refs/orca/src/main/startup/shell-environment/hydrate-shell-path'
+export { configureWindowsShellPathHydration, hydrateShellPath, mergePathSegments } from '../../../refs/orca/src/main/shell-environment/hydrate-shell-path'
 /** The PowerShell the person has: the newer one where it is installed. */
-export { selectWindowsShell } from '../../../refs/orca/src/main/startup/shell-environment/windows-shell-path-hydration'
+export { selectWindowsShell } from '../../../refs/orca/src/main/shell-environment/windows-shell-path-hydration'
 /** Finds the point saved before a turn. */
 export { rewindCheckpointStorage } from '../../../refs/orca/src/main/native-chat/checkpoints/rewind-checkpoint-storage'
 /** Where a conversation's points are kept in the project's git. */

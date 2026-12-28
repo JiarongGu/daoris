@@ -112,7 +112,7 @@ export declare function modelName(agent: string, model: string): string
 
 /** `handle` is a name of their own that nobody else has there. */
 export type PersonFound = { id: string; name: string; handle?: string; app?: true; role?: true; group?: true }
-export declare function telegramPeopleFound(found: { people: readonly { userId: string; name: string; username?: string }[] }): { members: PersonFound[] }
+export declare function telegramPeopleFound(found: { people: readonly { userId: string; name: string; username?: string; app?: true }[] }): { members: PersonFound[] }
 /** Of two groups with one name each has a part of its id behind it. */
 export declare function larkPeopleFound(found: { people: readonly { openId: string; name: string; app?: true }[]; groups?: readonly { chatId: string; name: string; nameShared?: true }[] }): { members: PersonFound[] }
 export declare function foundAsMember(found: PersonFound, where: Pick<PhoneGuest, 'source' | 'workspaceId'>): PhoneGuest

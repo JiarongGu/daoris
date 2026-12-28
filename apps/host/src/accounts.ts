@@ -5,7 +5,7 @@ import {
   buildCodexResetCreditExpectedScope,
   codexEnvironmentOverridesLogin,
   configureWindowsShellPathHydration,
-  getClaudeResetOffers,
+  defaultProviderAccountOrder,
   getObservedAccountUsage,
   hostSelectionId,
   isCompleteProviderAccountOrder,
@@ -109,12 +109,11 @@ export function placeAccounts({ data, computer, own }: { data: string; computer(
 }
 
 /** What its maker gives to have back at once what is used up: how often still, and until when. `id` is what to ask for. */
-type Reset = { id: string; left: number; until: number | null; kind: 'session' | 'weekly' | 'fable' | 'full' }
+type Reset = { id: 'codex'; left: number; until: number | null; kind: 'full' }
 function resetsOf(agent: AccountMaker, isUsed: boolean, known: Limits | null | undefined): Reset[] {
-  // Codex gives it only to the account in use, and Claude says itself for whom it is.
-  if (agent === 'claude') return known ? getClaudeResetOffers(known).map(({ grantId: id, resetsLeft: left, endsAt: until, kind }) => ({ id, left, until, kind })) : []
+  if (agent !== 'codex' || !isUsed) return []
   const { availableCount: left = 0, nextExpiresAt: until = null } = known?.rateLimitResetCredits ?? {}
-  return isUsed && left > 0 ? [{ id: 'codex', left, until, kind: 'full' }] : []
+  return left > 0 ? [{ id: 'codex', left, until, kind: 'full' }] : []
 }
 
 export async function openAccounts({ orca, programs }: { orca: Orca; programs: Promise<void> }) {
@@ -125,7 +124,7 @@ export async function openAccounts({ orca, programs }: { orca: Orca; programs: P
   // It would read the person's sign-ins with every other maker too.
   limits.setProviderUsagePolicyResolver((maker) => (keepsAccounts(maker) ? 'enabled' : 'disabled'))
 
-  const { adapters } = runtime.getAutomaticSwitchRuntime()
+  const { adapters } = runtime.parts.usageLimits.getAutomaticSwitchRuntime()
 
   const maker = (agent: string) => {
     if (!keepsAccounts(agent)) throw new Error(`${agent} has one account here`)
@@ -134,7 +133,7 @@ export async function openAccounts({ orca, programs }: { orca: Orca; programs: P
   const selected = (agent: AccountMaker) => hostSelectionId(agent, settings())
   /** Those the person keeps out: none of them is gone over to, and only the person uses one. */
   const off = (agent: AccountMaker) => settings().pausedAccounts?.[agent] ?? []
-  const inOrder = (agent: AccountMaker) => normalizeProviderAccountOrder(maker(agent).saved(), settings().providerAccountOrder?.[agent])
+  const inOrder = (agent: AccountMaker) => normalizeProviderAccountOrder(defaultProviderAccountOrder(maker(agent).saved()), settings().providerAccountOrder?.[agent])
   /** Whose turn it is once the one in use has nothing left. Orca is asked, which goes over to that one by itself then. */
   async function nextOf(agent: AccountMaker): Promise<string | undefined> {
     const now = settings()
@@ -335,7 +334,7 @@ export async function openAccounts({ orca, programs }: { orca: Orca; programs: P
     /** Has what is used up back at once, which can be had only so often. Gives back what its maker said to that. */
     reset: saving(async ({ agent, accountId, id }: { agent: string; accountId: string; id: string }): Promise<{ outcome: string }> => {
       const { agent: name } = maker(agent)
-      if (name === 'claude') return { outcome: (await orca.call('accounts.useClaudeResetGrant', { accountId, grantId: id, requestId: randomUUID() })).outcome }
+      if (name !== 'codex' || id !== 'codex') return { outcome: 'unavailable' }
       const account = (await controller.getSnapshot()).codex.accounts.find((one) => one.id === accountId) ?? null
       const expectedScope = buildCodexResetCreditExpectedScope({ target: { runtime: 'host', wslDistro: null }, account, limits: getObservedAccountUsage(limits.cachedAccountUsage('codex', true), { accountId, runtime: 'host', wslDistro: null }) })
       if (!expectedScope) return { outcome: 'noCredit' }

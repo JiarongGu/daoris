@@ -9,6 +9,7 @@ export * from '../../../refs/orca/src/main/external-conversations/external-conve
 export const answerChatPrompt: typeof theirs.answerChatPrompt = (chat, link, answer, ...more) => {
   const { asker } = answer as typeof answer & AnswerMeta
   if (!chat || !asker || asker.role === 'owner') return theirs.answerChatPrompt(chat, link, answer, ...more)
-  const respondToPrompt: typeof chat.respondToPrompt = (caller, params) => chat.respondToPrompt({ ...caller, callerKey: answeredAs(caller.callerKey, asker.name ?? asker.userId) }, params)
-  return theirs.answerChatPrompt(Object.create(chat, { respondToPrompt: { value: respondToPrompt } }) as typeof chat, link, answer, ...more)
+  const respondToPrompt: typeof chat.mutations.respondToPrompt = (caller, params) => chat.mutations.respondToPrompt({ ...caller, callerKey: answeredAs(caller.callerKey, asker.name ?? asker.userId) }, params)
+  const mutations = { ...chat.mutations, respondToPrompt }
+  return theirs.answerChatPrompt(Object.create(chat, { mutations: { value: mutations } }) as typeof chat, link, answer, ...more)
 }

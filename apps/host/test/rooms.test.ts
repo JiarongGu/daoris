@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { describe, test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { AT_ONCE, addAccount, lines, openHost, place, until } from './host.ts'
@@ -60,6 +61,27 @@ describe('a room', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
     await host.close()
   })
 
+  test('what one answers late, below what was said since, goes with what it answers', async (t) => {
+    const at = place('room-late'), host = await openHost(t, at, played(at)), room = await openRoom(host, ['Ann', 'claude'], ['Kai', 'codex']), { project } = await host.call('project.open', { path: at('workspace') })
+    await host.call('project.change', { project, memory: 'none' })
+    await host.call('project.about', { id: room.group.id, project })
+    await room.say(`RUN["${process.execPath}" -e "setTimeout(() => console.log('The key is red'), 5000)"]`, 'Ann')
+    await room.say('Good morning', 'Kai')
+    await room.answers(1)
+    // Asked while nothing was to be kept, it is answered once it is again.
+    await host.call('project.change', { project, memory: 'daoris' })
+    await room.answers(2)
+    await room.say('The door is blue', 'Kai')
+    await room.answers(3)
+    const late = (await room.read()).find(({ turns }: any) => turns.some(({ reply }: any) => reply?.includes('The key is red')))
+    assert.deepEqual([late.text, late.serves.text?.startsWith('RUN[')], ['', true])
+    for (const { id } of Object.values(room.bots)) await host.call('companion.remembers', { companion: id })
+    await host.close()
+    const db = new DatabaseSync(at('data', 'memory.db'), { readOnly: true }), said = db.prepare("SELECT content FROM lyntai_memory_node WHERE entry_kind = 'said'").all().map(({ content }) => content)
+    db.close()
+    assert.deepEqual(['The door is blue', 'Good morning', 'The key is red'].map((words) => said.filter((one) => String(one).includes(words)).length), [4, 0, 0], 'both have what was said since, and what was answered to it')
+  })
+
   test('whoever was chosen has the words, whatever names stand in them, and an answer that hands on to nobody is the last', async (t) => {
     const at = place('room-chosen'), host = await openHost(t, at, played(at)), room = await openRoom(host, ['Ann', 'claude'], ['Kai', 'codex'])
     await host.call('settings.change', { arrangement: 'free' })
@@ -75,8 +97,8 @@ describe('a room', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
     const answering = (replyMode: object) => host.orca('bots.groups.list').then(({ groups: [{ revision }] }) => host.orca('bots.groups.update', { groupId: room.group.id, revision, replyMode }))
     for (const [n, replyMode] of [{ kind: 'all' }, { kind: 'bot', botId: room.bots.Ann.id }, { kind: 'mentions' }].entries()) {
       await answering(replyMode)
-      // Orca takes no name that follows right upon another word.
-      await host.call('room.say', { groupId: room.group.id, text: `请@Kai 看一下 ${n}`, to: [], picked: [room.bots.Kai.id] })
+      // Orca takes no name that follows right upon such a letter.
+      await host.call('room.say', { groupId: room.group.id, text: `ask@Kai 看一下 ${n}`, to: [], picked: [room.bots.Kai.id] })
       const [message] = (await room.read()).slice(-1)
       assert.deepEqual(message.turns.map(({ botName }: any) => botName), ['Kai'], replyMode.kind)
       await room.answers(n + 1)

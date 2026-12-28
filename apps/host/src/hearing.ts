@@ -47,7 +47,7 @@ export function openHearing({ memories, orca, workOf, workAt, answered }: Parts)
     let open: number | undefined
     for (let beforeSequence: number | undefined; ; ) {
       const { messages, hasEarlier } = (await orca().call('bots.groups.read', { ...at, ...(beforeSequence !== undefined && { beforeSequence }) })) as { messages: RoomMessage[]; hasEarlier: boolean }
-      for (const { id, author, text, createdAt, turns, automationRun, memorySource, command } of messages) {
+      for (const { id, author, text, createdAt, turns, serves, automationRun, memorySource, command } of messages) {
         there.push(id)
         if (!command && text.trim() && !(author.kind === 'owner' && (automationRun || memorySource))) lines.push({ id, at: createdAt, by: author.kind === 'owner' ? 'person' : whoIs(author.id, author.name), text })
         for (const { operationId, botId, botName, sessionId, reply, outcome = 'success', error, endedAt = createdAt } of turns) {
@@ -57,7 +57,8 @@ export function openHearing({ memories, orca, workOf, workAt, answered }: Parts)
           if (!reply || error || outcome !== 'success') continue
           there.push(line)
           const whole = reply.length < TOLD ? reply : wholeReply((await orca().call('bots.groups.turnRows', { ...at, operationId })).items)
-          lines.push({ id: line, at: endedAt, by: whoIs(botId, botName), text: whole ?? reply, to: id })
+          // One that came late stands on a line of its own without words, which says what it answers.
+          lines.push({ id: line, at: endedAt, by: whoIs(botId, botName), text: whole ?? reply, to: text.trim() ? id : (serves?.id ?? id) })
         }
       }
       const [first] = messages

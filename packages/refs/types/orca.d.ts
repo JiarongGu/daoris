@@ -123,7 +123,7 @@ export type ItemBody =
   | Question
   | ({ kind: 'turn' } & TurnState)
   | { kind: 'diff'; path: string; patch: Payload }
-  | { kind: 'status'; text: string; failure?: { kind: string }; providerFrame?: { payload?: Payload }; /** The words are Orca's own of a change to another maker or model. */ harnessSwitch?: { fromAgent?: string; toAgent?: string }
+  | { kind: 'status'; text: string; failure?: { kind: string }; providerFrame?: { provider: string; kind: string; payload: Payload }; /** The words are Orca's own of a change to another maker or model. */ harnessSwitch?: { fromAgent?: string; toAgent?: string }
       /** What the words are about, where they are Orca's own of a bot. */
       presentation?: string; botRequest?: { toBotName: string; subject: string }
       /** Somebody new that a bot proposes. The second is there in place of the first where it says whose agent that is to be. */
@@ -146,12 +146,13 @@ export type ItemBody =
   /** What a bot did with something it has under way. */
   | { kind: 'bot-item-note'; by: 'bot' | 'owner' | 'other-chat' | 'other-agent' | { chatId: string }; entries: readonly { uid: string; title: string; event: 'made' | 'status' | 'edited' | 'commented' | 'linked'; status: ItemStatus; to?: ItemStatus; note?: string; text?: string; question?: { text: string } }[] }
   /** Somebody was sent off to work. */
-  | { kind: 'agent-start'; dispatchId?: string; worker: { name?: string }; task?: string }
+  | { kind: 'agent-start'; dispatchId: string; worker: { name: string | null }; task: string; followUp?: { of: string; reopened: boolean } }
+  | { kind: 'agent-handoff'; launchId: string; agent: { name: string | null }; task: string }
 /** Rows of one turn share its id. They stand in the order of `sequence`, and those of one write in that of `sequenceIndex`. A row
  *  with an `agentId` is that helper's own. */
 export type Item = { itemId: string; revision: number; body: ItemBody; sequence: number; sequenceIndex?: number; observedAt: number; turnScope?: { kind?: string; turnItemId?: string }; agentId?: string; providerParentRef?: string }
 /** What became of one thing sent. */
-export type Submission = { clientMessageId: string; dispatchState: string; reason?: string | null; rejection?: { message?: string } | null; submittedAt: number; resolvedAt: number | null }
+export type Submission = { clientMessageId: string; dispatchState: string; reason: string | null; rejection?: { kind: string }; submittedAt: number; resolvedAt: number | null }
 /** What an agent can be told by its name: a command of its own, or a skill. */
 export type SlashCommand = { name: string; kind: 'command' | 'skill'; description?: string; displayName?: string; argumentHint?: string; builtin?: true; /** Its maker tells two of one name apart by it. */ path?: string; unavailableReason?: string }
 export type Journal = { items: readonly Item[]; submissions: readonly Submission[] }
@@ -310,8 +311,8 @@ export interface OrcaRuntime {
     readonly host: { readonly accounts: RuntimeAccountController }
     readonly chatHost: { readonly structuredAccountHomes: AccountHomes }
     readonly bots: { readonly bots: { list(): Bot[]; /** Every change of the page goes through it, or the end of a turn would put back what went. */ readonly memory: { change(botId: string, folder: string, by: MemoryAuthor, make: (page: string) => MemoryChange): Promise<MemoryChange> } } }
+    readonly usageLimits: { getAutomaticSwitchRuntime(): { adapters: SwitchAdapters } }
   }
-  getAutomaticSwitchRuntime(): { adapters: SwitchAdapters }
   /** Installs the session host, or joins the one there is. */
   ensureStructuredAgentSessionHost(): Promise<void>
 }
@@ -397,8 +398,8 @@ export type Bot = {
 export type LarkRegion = 'feishu' | 'lark'
 export type PhoneGuest = { id: string; name: string; source?: string; workspaceId?: string; kind?: 'app' | 'role' | 'group' }
 /** How one of them stands. Until the person has shown who they are nobody is answered there. */
-export type TelegramStands = { telegramBotId: string; botId: string; botUsername: string; ownerTelegramUserId?: string; ownerName?: string; ownerUsername?: string; canReadAllGroupMessages?: boolean; pollState: 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'conflict' | 'auth_error' | 'failed'; lastError?: string }
-export type LarkStands = { appId: string; botId: string; region: LarkRegion; botName?: string; tenantName?: string; ownerOpenId?: string; ownerName?: string; groupMsgStatus?: 'active' | 'pending_admin' | 'missing' | 'unknown'; appEnabled?: boolean; canSendReplies?: boolean; wsState: 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'failed'; wsFailureReason?: 'auth_error' | 'config_error' | 'other'; pairingCode?: string; lastInboundMessageAt?: number }
+export type TelegramStands = { telegramBotId: string; botId: string; botUsername: string; botName?: string; ownerTelegramUserId?: string; ownerName?: string; ownerUsername?: string; canReadAllGroupMessages?: boolean; canJoinGroups?: boolean; hasTopicsEnabled?: boolean; pollState: 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'conflict' | 'auth_error' | 'failed' }
+export type LarkStands = { appId: string; botId: string; region: LarkRegion; botName?: string; botOpenId?: string; tenantName?: string; ownerOpenId?: string; ownerName?: string; groupMsgStatus?: 'active' | 'pending_admin' | 'missing' | 'unknown'; appEnabled?: boolean; canSendReplies?: boolean; overQuota?: boolean; wsState: 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'failed'; wsFailureReason?: 'auth_error' | 'config_error' | 'other'; wsFailureDetail?: string; pairingCode?: string; lastInboundMessageAt?: number }
 /** What the two answer with. */
 export type PhoneAnswer<T> = { ok: true; value: T } | { ok: false; error: string; detail?: string }
 /** Whether a bot looks around by itself a few times a day for what waits for the person, and for what. */
@@ -421,8 +422,8 @@ export type PageLine = { line: string; after: string | null }
 /** Whose agent goes over a night, or over what was made of one, and with which model. */
 export type Doer = { agent: string; model?: string | undefined; effort?: string | undefined }
 /** How a night begins of whoever has their home in that folder. What is asked goes out by `next` with the answer to the one before, until there is none left, and then `keep` has
- *  what came of it hold and says how much that is. */
-export declare function setNight(begins: (folder: string) => Promise<{ next(reply?: string): Promise<{ question: string; by?: Doer | undefined } | undefined>; keep(): Promise<number> }>): void
+ *  what came of it hold, and says how much that is and whether another night is to follow for what is left. */
+export declare function setNight(begins: (folder: string) => Promise<{ next(reply?: string): Promise<{ question: string; by?: Doer | undefined } | undefined>; keep(): Promise<{ made: number; hasMore: boolean }> }>): void
 /** Those with somebody, the nights left out, also where nothing is said any more. */
 export declare function talksOf(runtime: OrcaRuntime, bot: Pick<Bot, 'folderWorkspaceId'>): { sessionId: string; title: string | null }[]
 /** How the last turn of each of these stands: another one after any that began, ended or was taken back, and none where there is no turn. */
@@ -446,8 +447,6 @@ export declare function cameOf(runtime: OrcaRuntime, sessionId: string, automati
 export declare function sentOff(runtime: OrcaRuntime, sessionIds: readonly string[], since: number, also: readonly string[]): Promise<{ worker: BotWorker; from: string | undefined }[]>
 /** Whether that is a night, or a look around, and no conversation of theirs. */
 export declare function isTheirRun(runtime: OrcaRuntime, sessionId: string): boolean
-/** Whether a night is to hear of a conversation. Where it hears of none in which something was said, there is none. */
-export declare function setDay(how: (sessionId: string) => boolean): void
 /** Null also for a member's of a room that is gone, or that they have left. */
 export declare function botGroupRoomOfSession(runtime: OrcaRuntime, sessionId: string): { group: { id: string } } | null
 export declare const WITH_FILES: string
@@ -549,9 +548,13 @@ export type Review = { provider: string; number: number; title: string; url: str
 export type Cleanup = { runs: { startedAt: number; rows: { outcome: string; displayName?: string; repoId?: string }[] }[] }
 
 /** One turn that somebody took in a room. Without `reply` it is still at it, and with null it ended without a word. */
-export type RoomTurn = { operationId: string; botId: string; botName: string; agent: string; sessionId: string; error?: string; reply?: string | null; outcome?: string; durationMs?: number; endedAt?: number; answer?: string; continuedBy?: string; openerKeepsTurn?: true; mailbox?: true; workerDispatchIds?: string[] }
+export type RoomTurn = { operationId: string; botId: string; botName: string; agent: string; sessionId: string; error?: string; reply?: string | null; outcome?: string; durationMs?: number; endedAt?: number; answer?: string; continuedBy?: string; openerKeepsTurn?: true; mailbox?: true; placed?: true; workerDispatchIds?: string[] }
 /** One line in a room: the person's, or a member's that woke others. */
-export type RoomMessage = { id: string; groupId: string; sequence: number; author: { kind: 'owner' } | { kind: 'bot'; id: string; name: string }; text: string; images?: { path: string; name: string }[]; createdAt: number; /** Each of these is there where the words are not the person's own, or are none to anybody. */ automationRun?: object; memorySource?: string; command?: object; mentioned?: true; requester?: { id: string; name: string; told?: true }; answeredBy?: { id: string; name: string }; turns: RoomTurn[] }
+export type RoomMessage = { id: string; groupId: string; sequence: number; author: { kind: 'owner' } | { kind: 'bot'; id: string; name: string }; text: string; images?: { path: string; name: string }[]; createdAt: number; /** Each of these is there where the words are not the person's own, or are none to anybody. */ automationRun?: object; memorySource?: string; command?: object; mentioned?: true; requester?: { id: string; name: string; told?: true }; answeredBy?: { id: string; name: string }; turns: RoomTurn[]
+  /** A late answer can stand on its own line, with a reference to the request. */
+  serves?: { id: string; text?: string; from?: { id: string; name: string; operationId: string } }
+  answersPerson?: true
+}
 /** A room of bots and the person. */
 export type Room = { id: string; name: string; revision: number; folderWorkspaceId: string; members: { botId: string; sessionId: string }[]; formerSessionIds?: string[]; createdAt: number; /** The same bots begun anew, without what was said in the room before. Each has a conversation of their own in it. */ threads?: { id: string; title?: string; createdAt: number; members: { botId: string; sessionId: string }[]; formerSessionIds?: string[] }[]; /** Who answers what names nobody there. */ replyMode?: { kind: 'all' | 'mentions' } | { kind: 'bot'; botId: string }; latest?: { text?: string; at?: number } }
 
@@ -622,7 +625,7 @@ type SavedAccount = {
 }
 type AccountsOf = { accounts: readonly SavedAccount[]; activeAccountId: string | null }
 /** `signedOutAt` is when an agent was last told that its sign-in is no longer taken. */
-type KeptAccount = { id: string; email: string; lastAuthenticatedAt: number; signedOutAt?: number }
+type KeptAccount = { id: string; email: string; updatedAt: number; lastAuthenticatedAt: number; signedOutAt?: number }
 export type LimitWindow = { usedPercent: number; windowMinutes: number; resetsAt: number | null }
 /** What was last read of an account's limits. */
 export type Limits = {
@@ -639,8 +642,6 @@ export type Limits = {
   /** How often Codex gives back at once what is used up. */
   rateLimitResetCredits?: { availableCount: number; nextExpiresAt?: number | null } | null
 }
-/** What Claude gives, once something is used up. */
-export declare function getClaudeResetOffers(limits: Limits, now?: number): { kind: 'session' | 'weekly' | 'fable' | 'full'; grantId: string; resetsLeft: number; endsAt: number | null }[]
 /** Null where there is nothing to be had. */
 export declare function buildCodexResetCreditExpectedScope(of: { target: { runtime: 'host'; wslDistro: null }; account: SavedAccount | null; limits: Limits | null }): object | null
 type ReadLimits = { readonly read: unique symbol }
@@ -780,9 +781,10 @@ export declare function resolveNextHostAccount(input: {
   skipHistoryCheck: true
   recordsRenewed: true
   now: number
-}): Promise<{ candidate: { id: string } } | { reason: string }>
+}): Promise<{ candidate: { id: string; label: string }; renewed?: string[] } | { reason: string; unread?: ReadonlySet<string> }>
 export declare function accountsAfterInOrder<T extends { id: string }>(ordered: readonly T[], currentId: string | null): T[]
 export declare function isCompleteProviderAccountOrder(accounts: readonly { id: string }[], ids: readonly string[]): boolean
+export declare function defaultProviderAccountOrder<T extends { updatedAt: number }>(accounts: readonly T[]): T[]
 export declare function normalizeProviderAccountOrder<T extends { id: string }>(accounts: readonly T[], ids: readonly string[] | undefined): readonly T[]
 /** Null while none is chosen. */
 export declare function hostSelectionId(maker: AccountMaker, settings: Settings): string | null

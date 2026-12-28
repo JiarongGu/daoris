@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
-import { describe, test } from 'node:test'
+import { describe, test, type TestContext } from 'node:test'
 import type { Listed, Part } from '@daoris/plugins'
 import { AT_ONCE, lines, openHost, place, textOf, until, type Item } from './host.ts'
 import { APP, BOT, HANDLE, ME, openPhone, ROUND, SAM, SECRET, TOKEN, type Phone } from './phone.ts'
@@ -50,10 +50,16 @@ const letIn = (host: Host, botId: string, among = [SAM]) => host.orca('bots.upda
 const talkOf = (host: Host, which: (id: string) => boolean = () => true) => comes('the conversation', async () => Object.keys((await host.call('companion.list'))[0].elsewhere).find(which))
 const heardWith = (at: At, words: string) => until(`her to hear ${words}`, () => lines(at('acts.jsonl')).find((one) => one.heard?.includes(words)))
 
+// The servers also have to close when the host fails to start.
+async function phoneFor(t: TestContext) {
+  const phone = await openPhone()
+  t.after(phone.close)
+  return phone
+}
+
 describe('a companion on the phone', { concurrency: AT_ONCE, timeout: 120_000 }, () => {
   test('is there only as long as the person has the plugin open, and nothing of it is left once it is closed', async (t) => {
-    const at = place('phone-closed'), phone = await openPhone(), host = await openHost(t, at, played(at, phone))
-    t.after(phone.close)
+    const at = place('phone-closed'), phone = await phoneFor(t), host = await openHost(t, at, played(at, phone))
     const { id } = await host.call('companion.add', { name: 'Bo', maker: 'codex' }), tellsOf = async (words: string) => { const { sessionId } = await host.orca('bots.session.start', { botId: id }); await host.say(sessionId, words); return (await heardWith(at, words)).told }
     const kept = () => readdirSync(at('data'), { recursive: true, encoding: 'utf8' }).filter((path) => /[\\/](telegram|lark)([\\/]|$)/.test(path))
     // Orca has both on for everybody.
@@ -73,8 +79,7 @@ describe('a companion on the phone', { concurrency: AT_ONCE, timeout: 120_000 },
   })
 
   test('is said not to be reached where something else uses the key, and one whose key cannot be read keeps nobody from closing the plugin', async (t) => {
-    const at = place('phone-broken'), phone = await openPhone(), host = await openHost(t, at, played(at, phone)), broken = async (of: Host) => (await stands(of, 'telegram')).broken?.length
-    t.after(phone.close)
+    const at = place('phone-broken'), phone = await phoneFor(t), host = await openHost(t, at, played(at, phone)), broken = async (of: Host) => (await stands(of, 'telegram')).broken?.length
     const botId = await onTelegram(host, phone)
     phone.telegram.server.injectNextError(TOKEN, 'getUpdates', { status: 409, errorCode: 409, description: 'Conflict: terminated by other getUpdates request' })
     phone.telegram.say('hello')
@@ -92,8 +97,7 @@ describe('a companion on the phone', { concurrency: AT_ONCE, timeout: 120_000 },
   })
 
   test('answers there, keeps what the person says as theirs and what others say as theirs, and is found in the window', async (t) => {
-    const at = place('phone-telegram'), phone = await openPhone(), host = await openHost(t, at, played(at, phone, { STAND_IN_NIGHT: JSON.stringify({ changes: [{ kind: 'topic', text: 'Sam is away on Friday and has dinner at eight', evidence: ['@I am away on Friday', '@Dinner is at eight'] }] }) }))
-    t.after(phone.close)
+    const at = place('phone-telegram'), phone = await phoneFor(t), host = await openHost(t, at, played(at, phone, { STAND_IN_NIGHT: JSON.stringify({ changes: [{ kind: 'topic', text: 'Sam is away on Friday and has dinner at eight', evidence: ['@I am away on Friday', '@Dinner is at eight'] }] }) }))
     const botId = await onTelegram(host, phone), page = at('data', 'state', 'bots', 'ann', 'MEMORY.md')
     const writes = (line: string) => `RUN["${process.execPath}" -e "require('fs').appendFileSync('MEMORY.md','- 2026-12-28 ${line}\\n')"]`
     phone.telegram.say(writes('The cat is called Miso'))
@@ -137,8 +141,7 @@ describe('a companion on the phone', { concurrency: AT_ONCE, timeout: 120_000 },
   })
 
   test('keeps whose word each thing was, also of what two told her at the same time', async (t) => {
-    const at = place('phone-both'), phone = await openPhone(), host = await openHost(t, at, played(at, phone))
-    t.after(phone.close)
+    const at = place('phone-both'), phone = await phoneFor(t), host = await openHost(t, at, played(at, phone))
     const botId = await onTelegram(host, phone), page = at('data', 'state', 'bots', 'ann', 'MEMORY.md')
     await letIn(host, botId)
     phone.telegram.say('good morning')
@@ -160,8 +163,7 @@ describe('a companion on the phone', { concurrency: AT_ONCE, timeout: 120_000 },
   })
 
   test('tells two of one name apart, and what somebody else asks or says uses up nothing of the person\'s and ends nothing', async (t) => {
-    const at = place('phone-two'), phone = await openPhone(), host = await openHost(t, at, played(at, phone)), other = { id: 5252, name: SAM.name }
-    t.after(phone.close)
+    const at = place('phone-two'), phone = await phoneFor(t), host = await openHost(t, at, played(at, phone)), other = { id: 5252, name: SAM.name }
     const botId = await onTelegram(host, phone), page = at('data', 'state', 'bots', 'ann', 'MEMORY.md'), marks = { sam: 'Telegram @ann_home_bot, Sam', other: 'Telegram @ann_home_bot, Sam (@sam_two)' }
     // Each is kept under a name of their own as they are let in.
     await letIn(host, botId, [SAM, { ...other, name: 'Sam (@sam_two)' }])
@@ -197,9 +199,21 @@ describe('a companion on the phone', { concurrency: AT_ONCE, timeout: 120_000 },
     await host.close()
   })
 
+  test('takes what is typed there for an answer to what she asked, and it is known whose that is', async (t) => {
+    const at = place('phone-typed'), phone = await phoneFor(t), host = await openHost(t, at, { ...phone.env, STAND_IN_REPORT: at('report.json'), STAND_IN_QUESTIONS: '[{"question":"Which colour?","options":[]}]' }), botId = await onTelegram(host, phone), other = { id: 5252, name: SAM.name }
+    await letIn(host, botId, [SAM, { ...other, name: 'Sam (@sam_two)' }])
+    phone.telegram.say('good morning', other)
+    await arrives(phone.telegram, 'Which colour?')
+    const talk = await talkOf(host)
+    await host.follow(talk)
+    phone.telegram.say('blue', other)
+    assert.deepEqual((await until('her to be answered', () => lines(at('report.json')).find(({ answer }) => answer))).answer, { 'Which colour?': 'blue' })
+    assert.equal((await until('it to be there', () => host.find('question', (item) => item.sessionId === talk && item.body.resolution.state === 'resolved'))).body.resolution.resolvedBy, `trusted-local:connector:${talk}:by:${encodeURIComponent('Sam (@sam_two)')}`)
+    await host.close()
+  })
+
   test('is asked for leave on either side, and what was answered on one counts on the other', async (t) => {
-    const at = place('phone-leave'), phone = await openPhone(), host = await openHost(t, at, played(at, phone))
-    t.after(phone.close)
+    const at = place('phone-leave'), phone = await phoneFor(t), host = await openHost(t, at, played(at, phone))
     const botId = await onTelegram(host, phone, { permissions: 'ask' }), allows = (from = ME) => phone.telegram.press(phone.telegram.calls().flatMap(({ body }) => body.reply_markup?.inline_keyboard.flat() ?? []).find(({ callback_data, text }) => callback_data?.startsWith('p:') && /allow|yes/i.test(text))!.text, from)
     const answeredIn = (talk: string) => until('the answer in the window', () => host.find('approval', (item) => item.sessionId === talk && item.body.resolution.state === 'resolved')).then(({ body }) => body.resolution.resolvedBy)
     phone.telegram.say('ASK[node one.mjs]')
@@ -231,8 +245,7 @@ describe('a companion on the phone', { concurrency: AT_ONCE, timeout: 120_000 },
   })
 
   test('puts what only the person can decide to them there too, once, also what was asked before she was there, and takes for an answer only what is said to her alone', async (t) => {
-    const at = place('phone-asks'), phone = await openPhone(), host = await openHost(t, at, played(at, phone))
-    t.after(phone.close)
+    const at = place('phone-asks'), phone = await phoneFor(t), host = await openHost(t, at, played(at, phone))
     const { id: botId } = await host.call('companion.add', { name: 'Ann', maker: 'claude' }), { sessionId } = await host.orca('bots.session.start', { botId })
     const tells = (needsPermission: boolean) => host.orca('bots.update', { botId, updates: { notifications: { needsPermission, taskComplete: true, couldNotFinish: true } } })
     async function asks(n: number, title: string, more: string): Promise<void> {
@@ -270,14 +283,14 @@ describe('a companion on the phone', { concurrency: AT_ONCE, timeout: 120_000 },
   })
 
   test('is reached through the proxy the person set, and hears what was written while the computer was off', async (t) => {
-    const at = place('phone-proxy'), phone = await openPhone(), asked: string[] = []
+    const at = place('phone-proxy'), phone = await phoneFor(t), asked: string[] = []
     // Telegram is nowhere but behind this.
     const proxy = createServer((from, to) => {
       asked.push(from.url!)
       from.pipe(request(from.url!.replace('http://telegram.invalid', phone.env.ORCA_TELEGRAM_API_BASE_URL), { method: from.method, headers: { ...from.headers, host: '127.0.0.1' } }, (answer) => { to.writeHead(answer.statusCode!, answer.headers); answer.pipe(to) }).on('error', () => to.destroy()))
     })
     await new Promise<void>((done) => proxy.listen(0, '127.0.0.1', done))
-    t.after(() => { proxy.closeAllConnections(); proxy.close(); return phone.close() })
+    t.after(() => { proxy.closeAllConnections(); proxy.close() })
     const away = { ...played(at, phone), ORCA_TELEGRAM_API_BASE_URL: 'http://telegram.invalid' }, host = await openHost(t, at, away)
     await host.call('companion.add', { name: 'Ann', maker: 'claude' })
     await host.call('plugin.open', { plugin: 'telegram' })
@@ -299,8 +312,7 @@ describe('a companion on the phone', { concurrency: AT_ONCE, timeout: 120_000 },
   })
 
   test('is on Feishu once a code was scanned, answers there, and is not any more when the person takes her off', async (t) => {
-    const at = place('phone-feishu'), phone = await openPhone(), host = await openHost(t, at, played(at, phone))
-    t.after(phone.close)
+    const at = place('phone-feishu'), phone = await phoneFor(t), host = await openHost(t, at, played(at, phone))
     await host.call('companion.add', { name: 'Ann', maker: 'claude', permissions: 'ask' })
     await host.call('plugin.open', { plugin: 'feishu' })
     const code = await comes('the code', async () => partsOf((await stands(host, 'feishu')).sheet?.parts).find((part) => part.is === 'code'))
@@ -328,8 +340,7 @@ describe('a companion on the phone', { concurrency: AT_ONCE, timeout: 120_000 },
   })
 
   test('is not said to know the person on Feishu before she does, wherever they left that, and a group that was let in is heard in that group alone', async (t) => {
-    const at = place('phone-own'), phone = await openPhone(), host = await openHost(t, at, played(at, phone))
-    t.after(phone.close)
+    const at = place('phone-own'), phone = await phoneFor(t), host = await openHost(t, at, played(at, phone))
     const { id: botId } = await host.call('companion.add', { name: 'Ann', maker: 'claude' })
     await host.call('plugin.open', { plugin: 'feishu' })
     await step(host, 'feishu', 'feishu/scan')

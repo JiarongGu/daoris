@@ -140,9 +140,8 @@ export const INSTEAD: readonly Instead[] = [
   {
     theirs: 'src/main/bots/soul-memory/bot-memory-tidy-up.ts',
     ours: 'tidy-up-day.ts',
-    why: 'there are conversations that a night is not to hear of, and after a day on which all was said on a phone there would be none',
-    only: /\/bot-memory-tidy-up-runtime\.ts$/,
-    adds: ['setDay']
+    why: 'after a day on which all was said on a phone there would be no night',
+    only: /\/bot-memory-tidy-up-runtime\.ts$/
   },
   {
     theirs: 'src/main/bots/soul-memory/bot-memory-tidy-up-home-reads.ts',
@@ -158,7 +157,7 @@ export const INSTEAD: readonly Instead[] = [
   {
     theirs: 'src/main/external-conversations/external-conversation-chat-prompts.ts',
     ours: 'who-answered.ts',
-    why: 'somebody else whom the person let in can give leave on their phone, and nothing is written down of who it was',
+    why: 'somebody else whom the person let in can give leave and answer a question on their phone, and nothing is written down of who it was',
     only: /\/external-conversation-answer\.ts$/
   },
   // What sleeps until a plugin wants it.

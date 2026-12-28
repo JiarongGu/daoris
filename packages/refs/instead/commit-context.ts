@@ -14,7 +14,8 @@ const NOTHING = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 export const getStagedCommitContext: typeof theirs.getStagedCommitContext = async (cwd, { wslDistro, signal, admissionTier }: GitRuntimeOptions = {}) => {
   const target = { cwd, wslDistro, signal, admissionTier }, git = async (args: string[]) => (await runCheckpointGit(target, args, { maxBuffer })).stdout
   const now = await treeNow(target), [before, branch] = await Promise.all([git(['rev-parse', '--verify', 'HEAD']).then((head) => head.trim(), () => NOTHING), git(['branch', '--show-current']).catch(() => '')])
-  const between = (...how: string[]) => git(['-c', 'core.quotePath=false', 'diff', ...how, before, now])
+  // A repository may hide a submodule's new commit from diff even though the tree records it.
+  const between = (...how: string[]) => git(['-c', 'core.quotePath=false', 'diff', '--ignore-submodules=dirty', ...how, before, now])
   const stagedSummary = (await between('--name-status')).trim()
   if (!stagedSummary) return null
   // One that is too large goes by its files alone, as Orca has it.

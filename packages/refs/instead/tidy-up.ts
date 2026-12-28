@@ -11,8 +11,8 @@ export * from '../../../refs/orca/src/main/bots/soul-memory/bot-memory-tidy-up-f
 type Night = {
   /** What is asked next, once the last was answered, and of whom, or nothing where all is. Rejects where nothing can be made of the answers. */
   next(reply?: string): Promise<Question | undefined>
-  /** Has all that came of it hold, and gives back how much that is. */
-  keep(): Promise<number>
+  /** Has all that came of it hold, and says how much that is and whether there is more to go over than there was room for. */
+  keep(): Promise<{ made: number; hasMore: boolean }>
 }
 /** Begins one, of whoever has their home in that folder. */
 type Begins = (folder: string) => Promise<Night>
@@ -31,8 +31,9 @@ export const prepareTidyUpFormat: typeof theirs.prepareTidyUpFormat = async (inp
     prompt: first?.question ?? NOTHING_TO_ASK,
     async apply() {
       try {
-        // Orca keeps what it is told here, so it is told how much that is and none of the words.
-        return { learned: [], replaced: [], filed: [], moved: 0, merged: await night.keep() }
+        const { made, hasMore } = await night.keep()
+        // Orca keeps what it is told here, so it is told how much that is and none of the words. Where more is left it has another night follow, whether or not anybody speaks.
+        return { learned: [], replaced: [], filed: [], moved: 0, merged: made, ...(hasMore && { moreToAdd: true }) }
       } catch (error) {
         console.warn('what a night made was not kept', error)
         return { error: TIDY_UP_FAILURES.notApplied, alerted: false }

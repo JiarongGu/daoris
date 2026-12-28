@@ -232,6 +232,12 @@ test('a night asks nobody where nothing is new, changes nothing until it is kept
   await assert.rejects(async () => { const one = await memories.night(ANN, { check: false, by: 'opus' }); for (let next = await one.next(); next;) next = await one.next('I would rather not.') })
 }))
 
+test('what a night has no room for is for the next, and nobody has to speak for that', () => opened('rest', async (memories) => {
+  await memories.hears(ANN, { id: 'shelves', lines: Array.from({ length: 200 }, (_, at) => line(`${at + 1}`, 'person', `储物间第 ${at + 1} 格放的是雨伞`)) })
+  const dreams = async () => { const one = await memories.night(ANN, { check: false, by: 'opus' }); let asked = 0; for (let next = await one.next(); next; next = await one.next('{"changes":[]}')) asked++; return [asked, (await one.keep()).hasMore] }
+  assert.deepEqual([await dreams(), await dreams(), await dreams()], [[1, true], [1, false], [0, false]])
+}))
+
 test('what they changed their mind about does not come back by itself in the old words, and whoever looks it up is told what became of it', () => opened('changed-mind', async (memories) => {
   const old = '以后海棠印厂的报价单直接发给老赵。', next = '海棠印厂的报价单改发给林姐，禁止再抄送老赵。'
   await memories.hears(ANN, { id: 'then', lines: [line('1', 'person', old), line('2', 'self', '好，以后海棠印厂的报价单都发给老赵。', '1')] })

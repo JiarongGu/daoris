@@ -111,8 +111,8 @@ export async function openHost(test: TestContext, at: (...path: string[]) => str
   // Orca serves its command line on a pipe and the loopback address, and ./watch.mjs keeps it there.
   const allowed = ['--allow-child-process', '--allow-worker', '--allow-addons', '--allow-net']
   const watch = `--import=${pathToFileURL(join(import.meta.dirname, 'watch.mjs')).href}`
-  // Whoever runs the tests may have agents of their own on PATH, or be one, signed in.
-  const kept = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(PATH$|CLAUDE|ANTHROPIC|CODEX|OPENAI)/i.test(name)))
+  // Whoever runs the tests may have agents of their own on PATH, or be one, signed in. Begun from Git's own shell, git takes it that all it needs is on PATH.
+  const kept = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(PATH$|MSYSTEM$|CLAUDE|ANTHROPIC|CODEX|OPENAI)/i.test(name)))
   const child = spawn(process.execPath, [...limits, ...allowed, ...more, HOST, '--data', at('data')], {
     // The person's home folder is one made up here, so that no test reads the real one.
     env: {

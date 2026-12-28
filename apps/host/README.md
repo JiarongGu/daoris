@@ -72,7 +72,7 @@ Claude 和 Codex 可以各有几个账号。`agent` 写 `claude` 或 `codex`，`
 | `accounts.select` | `agent`、`accountId` | 现在就用这一个。停用着的也就开了 |
 | `accounts.enable` | `agent`、`accountId`、`on` | 参不参加。停用的不会自己换过去；正用着的停用时，换到写着 `next` 的那个。都没有余量时换到后面第一个登录着的，在那里等；一个都没有就不许停。同一家的改动一件一件做，所以几个一起停用时，后一件看得到前一件的结果 |
 | `accounts.remove` | `agent`、`accountId` | 拿掉，连它的登录一起删。正用着它时，照停用那样先换到下一个。正给它重新登录的，那次登录也取消 |
-| `accounts.reset` | `agent`、`accountId`、`id` | 用掉一次那一家送的“提前恢复”，`id` 在账号的 `resets` 里。答那一家怎么说：`reset` 是恢复了。Codex 只给正在用的那个账号 |
+| `accounts.reset` | `agent`、`accountId`、`id` | 给正在用的 Codex 账号提前恢复一次额度，`id` 在账号的 `resets` 里。答 `reset` 是恢复了。Claude 要到它自己的网页上恢复 |
 
 `accounts.list` 按家答，每家的 `accounts` 照人排的先后，正在登录时还有 `signIn`。一个账号有 `email`、`name`、`workspace`、`needsSignIn`、`selected`、`off`（停用着）、`next`（在用的用完就轮到它，由 Orca 说，真用完时换的也是它）、`limits`，用完了的还有 `usedUp.until`（什么时候恢复，说不准时是 `null`）。`sameAs` 是它和排在前面的哪一个其实是同一个账号，`was` 是重新登录时换了人、原来是谁，后台重开以后不再提。`limits` 是上一次读到的，没读过时没有：`session` 是 5 小时的，`weekly` 是一周的，各有 `usedPercent` 和 `resetsAt`；`status` 不是 `ok` 时 `why` 说是哪一种原因，`error` 是原话。
 
@@ -86,7 +86,7 @@ Claude 和 Codex 可以各有几个账号。`agent` 写 `claude` 或 `codex`，`
 
 ## 谁来做、什么时候做
 
-Orca 里要定这件事的几处，打包时都换成先问一声内核，[清单](../../packages/refs/instead/list.ts)里前六行就是。默认的排法答的和 Orca 一样。
+Orca 里要定这件事的几处，打包时都换成先问一声内核，连同报告开工和消息送达的两处，见[清单](../../packages/refs/instead/list.ts)里的前七项。默认的排法答的和 Orca 一样。
 
 | 在哪 | 问什么 |
 | --- | --- |

@@ -1,6 +1,6 @@
 # 每个系统用哪一家的
 
-核对的版本：Orca `5da85da`，DeepSeek harness `e018ed8`。
+核对的是 Orca `28af2d23998` 和 DeepSeek harness `e018ed8`。见[这次换版带来的变化](../../docs/orca-28af2d2.md)。
 
 “把握”一栏说的是核实到哪一步：
 
@@ -14,25 +14,25 @@ Orca 的后台整个打包进来，用它自己的 `backend/core-runtime.ts` 起
 
 | 系统 | 入口 | 为什么选它，两家差在哪 | 把握 |
 | --- | --- | --- | --- |
-| 整个后台 | `backend/core-runtime.ts` | Orca 的桌面版自己也是这样：后台单独一个进程，窗口按名字问它。约 1.8 万个源文件，打出来 105 MB，一秒内起好。DeepSeek harness 的 Host 架在 Cordis 上 | 在用 |
+| 整个后台 | `backend/core-runtime.ts`、`runtime/client/desktop-renderer-runtime-capabilities.ts` | 后台单独一个进程，按 Orca 桌面窗口的身份和能力调用 RPC。这一版在 Windows 上打包约 1.85 万个源文件，108.5 MB。DeepSeek harness 的 Host 架在 Cordis 上 | 在用 |
 | 会议室 | `bots/groups/` | 它的群聊：几位各有自己的对话，答复里 `@名字` 叫醒那一位，按停，在座的都停，它们请来的帮手接着做完。谁接话先问内核。DeepSeek harness 没有 | 在用 |
 | 派活、问话、请帮手 | `runtime/orchestration/`，agent 用 `orca` 命令 | 每句话都写进它的留言表，帮手干完叫醒派它的那一位。交给谁、什么时候开始先问内核。DeepSeek harness 的只管它自己的 agent | 在用 |
 | 伙伴 | `bots/` | 它的 bot：家、性子、随身的一页、几段对话、夜里什么时候开始、手上的事和要人决定的问题。开头那段话前面加几句，夜里问的换成灵台的做梦、默认关、由谁来做能选，写页面还是它的；两边说过的话和经历存在灵台 | 在用 |
-| 接各家 agent | `runtime/agent-session/installation/structured-agent-session-runtime.ts` | 26 种 agent 同一套动作，能边写边出、能问人、能停、能接着聊。DeepSeek harness 也有 ACP、Claude、Codex 三个客户端，但只跑一次就结束，许可由写死的规则回答，不问人 | 在用 |
+| 接各家 agent | `runtime/agent-session/installation/structured-agent-session-runtime.ts` | 会话主机登记了 28 种 agent，其中 23 种走 ACP。道衍从同目录的 `structured-agent-runtime-metadata.ts` 读名单。DeepSeek harness 也有 ACP、Claude、Codex 三个客户端，但只跑一次就结束，许可由写死的规则回答，不问人 | 在用 |
 | 会话和历史 | 同上 | 随会话主机一起来，存在 SQLite 里。DeepSeek harness 的存法绑在它自己的事件格式上 | 在用 |
 | 许可和问话 | 随会话主机；各家的模式在 `../shared/agent-launch/permissions/` | 每家 agent 自己的许可模式都对上了。人没有选过时用哪一档，也读它的设置 `../shared/settings/default-native-chat-settings.ts`。DeepSeek harness 的许可服务只认它自己的会话；它的预设（`packages/interaction/permission-presets`）把“在哪能动”和“问不问”配成一档，人只看见一个选择，道衍各档的说明照这个写法 | 在用 |
 | 退回 | 随会话主机；存点在 `native-chat/checkpoints/` | 每轮开始前用 git 存一个点，写在项目仓库的 `refs/orca/checkpoints` 下，退回时对话和文件可以分开退。它退之前只问文件退不退，不说会动哪些，这一步是道衍加的：用它存点的函数把现在也存一份，两份一比。DeepSeek harness 里没找到 | 在用 |
 | 删除对话 | `native-chat/chat-deletion/orca-chat-delete.ts` | 停下 agent，记录、文件和回退点一起删。整个后台都交给了它，所以它自己查得到是不是哪位伙伴的 | 在用 |
 | 账号 | `orcad/account-launch/orcad-account-services.ts` | Claude 和 Codex 的多账号、登录、切换、各自的目录、共用对话记录，按 Orca 自己不带窗口的那套来装。DeepSeek harness 只有 DeepSeek 自己的账号 | 在用 |
 | 登录 | `claude-accounts/sign-in/claude-pasted-code-login.ts`、`codex-accounts/service.ts` | 用它给没有屏幕的服务器准备的那条：登录在后台进行，网址和码交出来，由窗口显示。Windows 上它把这条关了，改开命令行窗口：Claude 的换个接法就能走，Codex 的只能[顶替一个文件](README.md#换掉它们的某个文件)。DeepSeek harness 没有 | 在用 |
-| 各家的程序：装、登录、更新 | `shared/agent-session/lifecycle/launch/agent-session-setup-commands.ts`、`agent-cli-update/`、`preflight/` | 装了哪几家，怎么装，怎么登，有没有新版（`preflight.installedAgents`、`agentCliUpdate.*`）。Windows 上的更新它多半只给一行命令，由人来跑。DeepSeek harness 没有 | 在用 |
-| 代理 | `shared/network/network-proxy.ts` | 设置里一个地址，它启动的程序和自己去问的都走。从哪里读这个设置，要替它接上（`setNetworkProxySettingsSource`），不然登录拿不到；它自己去问网上时，没有窗口就只认环境变量，也要替它接上（`setMainHttpClient`）。飞书的长连接只认 http 的代理，socks 的不行 | 在用 |
-| 额度 | `rate-limits/service/rate-limit-service.ts` | 用账号去各家查还剩多少、什么时候恢复，正在用的约 15 分钟一次。它还会查别的十几家，道衍只开这两家。DeepSeek harness 没有 | 在用 |
-| 用完了换账号、等恢复 | `runtime/agent-session/installation/automatic-switch-host-adapters.ts`、`runtime/agent-session/installation/usage-limit-account-usage.ts` | 照人排的先后换，同一段对话接着做；都用完就等到恢复，后台重开也还在等。下一个是谁直接问它的 `providers/accounts/next-account-resolution.ts`，停用、拿掉和卡上写的都用这一个答案。DeepSeek harness 没有 | 在用 |
+| 各家的程序：装、登录、更新 | `../shared/agent-session/lifecycle/launch/agent-session-setup-commands.ts`、`agent-cli-update/`、`agent-launch/preflight/` | 装了哪几家，怎么装，怎么登，有没有新版（`preflight.installedAgents`、`agentCliUpdate.*`）。Windows 上的更新它多半只给一行命令，由人来跑。DeepSeek harness 没有 | 在用 |
+| 代理 | `../shared/network/network-proxy.ts` | 设置里一个地址，它启动的程序和自己去问的都走。后台用 `setNetworkProxySettingsSource` 让登录也能读到设置，用 `setMainHttpClient` 接上它自己发的请求。给 Git 和 curl 的 HTTP、HTTPS 代理地址带上默认端口。飞书的长连接只认 HTTP 代理 | 在用 |
+| 额度 | `rate-limits/service/rate-limit-service.ts` | 正在用的账号约 15 分钟查一次。道衍开了 Claude 和 Codex 两家。Codex 可以在这里提前恢复额度，Claude 要到它的网页上恢复 | 在用 |
+| 用完了换账号、等恢复 | `runtime/agent-session/agent-usage-limits-part.ts`、`providers/accounts/next-account-resolution.ts` | 后台从 `runtime.parts.usageLimits` 取换号服务。照人排的先后换，没排过按账号最近更新的时间从新到旧。停用、拿掉和卡上的“下一个”都问同一个入口。都用完就等到恢复，后台重开也还在等 | 在用 |
 | 用量统计 | `usage/host-usage-analytics.ts` | 从各家程序的对话文件里数令牌，照公开标价估费用，另起一个线程数。它读的是主目录，道衍打包时让它改读自己的，[见这里](README.md#换掉它们的某个文件)。DeepSeek harness 没有 | 在用 |
 | 文件夹和 git | `runtime/repositories/`、`git/` | 一个文件夹就是一个项目，加的时候说明是仓库还是普通文件夹，两种都能开对话。仓库里改了什么问它的 `git.status`，和要合回去的分支比用 `git.branchCompare`，副本用 `worktree.list`、`worktree.rm`，删之前问 `git.atRiskLocalFiles` 有没有别处没有的文件，合入请求问 `hostedReview.forBranch`（要 `gh`）。它的“副本开好先跑一条命令”只在终端里跑，我们没有终端，用不上。普通文件夹里改了什么它不说，道衍自己看文件的时间（`apps/host/src/changed.ts`）。DeepSeek harness 的要先备好六个 Cordis 服务 | 在用 |
 | 终端 | `providers/local-pty/local-pty-provider.ts` | 能在我们的进程里直接跑，不必起守护进程，代价是后台重启后终端不在了。DeepSeek harness 的也用 `node-pty`，但要 Cordis | 能打包 |
-| 人的 shell 里才有的 PATH | `startup/shell-environment/hydrate-shell-path.ts` | 启动时运行一次人的 shell，只并进 PATH。它还能把整份环境带进来，道衍不用那一半，配置里的变量会把账号的目录指到别处。DeepSeek harness 在 Windows 上不读，在别处取整份环境 | 在用 |
+| 人的 shell 里才有的 PATH | `shell-environment/hydrate-shell-path.ts` | 启动时运行一次人的 shell，只并进 PATH。它还能把整份环境带进来，道衍不用那一半，配置里的变量会把账号的目录指到别处。DeepSeek harness 在 Windows 上不读，在别处取整份环境 | 在用 |
 | 设置 | `persistence/profile-state/startup/profile-state-startup-authority.ts` | 随后台一起来，在 `state/profiles`。道衍自己的设置另放 | 在用 |
 | 给会话带 MCP 工具 | `mcp-servers/session-mcp-tools.ts` | 随后台一起来。道衍自己的是灵台的那几个，每段对话各带一份（`apps/host/src/tools.ts`）：项目记忆的五个，伙伴翻自己记忆的六个，和去问别的项目的一个；问同事用 `orca` 命令。人自己的 MCP 服务名单还没接到窗口 | 在用 |
 | 一轮的答复 | `../shared/structured-agent-session-send-turn.ts`、`../shared/agent-session/requests/structured-agent-session-turn-reply.ts` | 说得出哪句话由哪一轮答的、最后说了什么，也分得出一句是答复还是边做边说。中途插话各家做法不同，也由会话主机处理 | 在用 |
@@ -43,7 +43,7 @@ Orca 的后台整个打包进来，用它自己的 `backend/core-runtime.ts` 起
 | 技能 | `bots/skills/` | `bots.skillProjects.scan` 看伙伴自己写的和项目自带的，`skillProjects` 定带上哪几个项目的 | 在用 |
 | 四处看看、夜里做梦 | `bots/look-around/`、`bots/soul-memory/` | `bots.update` 的 `lookAround`、`tidyUp`，想到的在 `bots.activity` 的 `upNext` | 在用 |
 | 搜说过的话 | 不用它的 `ai-vault-search/` | 按空格切词，认不出中文；备索引时扫主目录里各家的全部对话。改在它的账本里直接找（`apps/host/src/search.ts`） | 在用 |
-| 让 agent 点别的软件 | `computer/` | 命令在，伙伴一调就答“这里用不了”：我们的包没有带 `computer-use-windows/runtime.ps1`。实测过 | 没有接 |
+| 让 agent 点别的软件 | `computer/` | 后台有命令。道衍的包还没带 `../../native/computer-use-windows/runtime.ps1` 和 `../../native/computer-use-linux/runtime.py`，伙伴还不能操作这些系统上的窗口 | 没有接 |
 | 定时 | `automations/automation-service.ts` | 随后台一起来，伙伴用 `orca` 命令能给自己约时间，窗口的“定时”一页看、停、改、删、现在就跑。下一次在几点也问它的 `nextAutomationOccurrenceAfter`，不另算。停一次没有现成的：`automation.cancelRun` 只把记录写成结束，`agentSession.cancel` 停的是整段对话，道衍认出那一次是哪一轮，再停那一轮（`apps/host/src/times.ts`）。它认 cron 和几种重复规则，一天几个时刻的分钟得一样。DeepSeek harness 的要先备好四个 Cordis 服务 | 在用 |
 | 搜索对话 | `ai-vault-search/session-search-in-process-service.ts` | 能搜各家 agent 留下的对话。DeepSeek harness 的搜索还在实验，是给 agent 用的工具 | 能打包 |
 | 给对话起名字 | `runtime/agent-session/naming/` | 照会话的账号另外启动一次那一家的程序，只为起名。道衍只多说一句：用第一句话的语言 | 在用 |
@@ -56,7 +56,7 @@ Orca 的后台整个打包进来，用它自己的 `backend/core-runtime.ts` 起
 | 读一个文件 | `filesystem/local-file-io/local-regular-file-read.ts` | 只打开真的文件，读到上限就停。认 Word、Excel、PDF 用道衍自己的 `packages/documents` | 在用 |
 | 搜文件 | `ripgrep/bundled-ripgrep-text-search.ts` | 输入框里打 `@` 就是它。要带上 `rg` 程序，打包时一起放好 | 在用 |
 | 看着文件变 | `filesystem/watcher-process/parcel-watcher-process.ts` | 会另起一个进程 | 能打包 |
-| 附件 | 随会话主机；存在 `native-chat/agent-session-attachments/` | 每份一个目录，agent 可以读，按对话清理 | 在用 |
+| 附件 | `native-chat/agent-session-attachments/`、`claude/structured/permissions/claude-attachment-folder-grant.ts` | 按对话清理。Claude 可以读这段对话的所有附件，最多把最近的 32 个附件目录当作工作目录。道衍另加人指定的项目目录 | 在用 |
 | 飞书、Telegram | `lark/lark-host-service.ts`、`telegram/telegram-host-service.ts` | 随后台一起来，各由 `packages/plugins` 里的一个插件打开，没打开时什么都不装载。直接连对方，插件问 `bots.telegram.*`、`bots.lark.*`，主动说话用 `connector.postOwner`，定时的结果用 `resultsTo: 'owner'`。道衍改了几处：开不开、来处怎么标、别人点的头写下是谁、话里提到 Orca 的地方、代理。测试用它自己的假服务器。Orca 的 Slack、Linear、GitHub 要经过它自己的云，不用。DeepSeek harness 没有 Telegram | 在用，没有接过真的账号 |
 | SSH、WSL | `ssh/connection/ssh-connection-manager.ts` | 远端要装它的服务端，等真要用时再定 | 能打包 |
 | 语音 | `speech/stt-service.ts` | 会下载模型，另起一个进程 | 能打包 |

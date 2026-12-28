@@ -20,7 +20,7 @@ async function isThere({ runtime }: Pick<Context, 'runtime'>, dispatchId: string
   const session = runtime.getOrchestrationDb().dispatches.getDispatchContextById(dispatchId)?.assignee_orca_session_id, host = getStructuredAgentSessionHost()
   if (!session || !host) return true
   while (host.reads.agentStarting(session)) await delay(200, undefined, { ref: false })
-  return host.agentRunning(session)
+  return host.reads.agentRunning(session)
 }
 
 type Asked = Parameters<typeof theirs.startWorker>[0]

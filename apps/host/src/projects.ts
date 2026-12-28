@@ -2,7 +2,7 @@
 // companion's: whoever works there is told of it, and whoever never did has nothing of it. Where it is kept is the person's to say, each time for one
 // project: by Daoris on this computer, by the agents in the project's own documents, or nowhere.
 import type { Known, Memories, Paper, Tool } from '@daoris/character'
-import { setDay, setFolderAtHand, setProjectOf, tuiAgentDisplayName } from '@daoris/refs/orca'
+import { setFolderAtHand, setProjectOf, tuiAgentDisplayName } from '@daoris/refs/orca'
 import { glob, readFile, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { companionIn, conversation, isInRoom, roomOf, type Orca } from './orca.ts'
@@ -88,8 +88,6 @@ export function openProjects({ data, orca, settings, memories }: Parts) {
     const project = workspace.split('::')[0]!, folder = orca().store.getRepo(project)?.path
     return folder === undefined || isHome(folder) ? undefined : workIn({ project, folder })
   }
-  // Where nothing was said but in work of which nothing is to be kept, there is nothing for a night to go over.
-  setDay((sessionId) => !!workOf(sessionId)?.isKept)
 
   // What the person has turned off for a project is off for whoever works on it, though a companion works from their own home.
   setProjectOf((sessionId) => aboutOf(sessionId)?.project)
