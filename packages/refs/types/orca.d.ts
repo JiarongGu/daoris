@@ -163,7 +163,7 @@ export type ItemBody =
  *  with an `agentId` is that helper's own. */
 export type Item = { itemId: string; revision: number; body: ItemBody; sequence: number; sequenceIndex?: number; observedAt: number; turnScope?: { kind?: string; turnItemId?: string }; agentId?: string; providerParentRef?: string }
 /** What became of one thing sent. */
-export type Submission = { clientMessageId: string; dispatchState: string; reason: string | null; rejection?: { kind: string }; submittedAt: number; resolvedAt: number | null }
+export type Submission = { clientMessageId: string; /** What its maker's program calls it, once it has it. */ providerItemId?: string; dispatchState: string; reason: string | null; rejection?: { kind: string }; submittedAt: number; resolvedAt: number | null }
 /** What an agent can be told by its name: a command of its own, or a skill. */
 export type SlashCommand = { name: string; kind: 'command' | 'skill'; description?: string; displayName?: string; argumentHint?: string; builtin?: true; /** Its maker tells two of one name apart by it. */ path?: string; unavailableReason?: string }
 export type Journal = { items: readonly Item[]; submissions: readonly Submission[] }
@@ -234,6 +234,8 @@ export type SessionOptions = {
   /** What can be done to the conversation itself. */
   conversationCommands?: readonly ('clear' | 'compact')[]
   forkSupport?: 'unknown' | 'supported' | 'unsupported'
+  /** Whether it can go back to before something that was said, and with `portable` also to before its maker's agent took over from another one. */
+  rewind?: { supported: true; portable?: true } | { supported: false; reason: string }
   /** `interactionMode` is there where its agent can be had to plan first and do nothing yet. */
   current: { model?: string; fallbackModel?: string; effort?: string; permissionMode?: string; fastMode?: boolean; serviceTier?: string; interactionMode?: 'default' | 'plan' }
 }

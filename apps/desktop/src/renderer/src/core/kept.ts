@@ -46,6 +46,8 @@ export interface Kept {
   unsaid: Readonly<Record<string, { from: string; value: unknown }>>;
   /** What they have changed of something that is set up and not saved, field by field: see useChanges. */
   changed: Readonly<Record<string, Readonly<Record<string, Change>>>>;
+  /** The words a conversation was to go back to before, until it is known whether it did: then they are in its box. */
+  goingBack: Readonly<Record<string, { item: string; text: string; files: readonly string[] }>>;
   /** The projects whose skills the person has taken from a companion, who does not learn them again by working there. */
   unlearned: Readonly<Record<string, readonly string[]>>;
   /** Answers that were begun, by the id of what they answer. */
@@ -64,7 +66,7 @@ export interface Kept {
 }
 
 const first: Kept = {
-  language: "system", marks: {}, since: Date.now(), next: {}, tells: { needs: true, done: true }, awake: true, stays: false, staysHere: false, near: "", drafts: {}, before: { done: [] }, start: { people: [] }, quotes: {}, remarks: {}, sendKey: "enter", unsaid: {}, changed: {}, unlearned: {}, replies: {}, files: {}, places: {}, list: { groupBy: "time", sort: "recent", show: "all", projects: [] }, folded: {}, sidebar: true, beside: false, rail: {}, layout: null,
+  language: "system", marks: {}, since: Date.now(), next: {}, tells: { needs: true, done: true }, awake: true, stays: false, staysHere: false, near: "", drafts: {}, before: { done: [] }, start: { people: [] }, quotes: {}, remarks: {}, sendKey: "enter", unsaid: {}, changed: {}, goingBack: {}, unlearned: {}, replies: {}, files: {}, places: {}, list: { groupBy: "time", sort: "recent", show: "all", projects: [] }, folded: {}, sidebar: true, beside: false, rail: {}, layout: null,
 };
 const held = new Map<keyof Kept, unknown>(), readers = new Set<() => void>();
 
@@ -85,7 +87,7 @@ export function keep<Name extends keyof Kept>(name: Name, value: Kept[Name]) {
 
 /** What is written in the box of a conversation, or put with it, is kept under this. */
 export const roomDraft = (room: string) => `room/${room}`;
-export const isWriting = (room: string) => !!kept("drafts")[roomDraft(room)] || !!kept("files")[roomDraft(room)]?.length;
+export const isWriting = (room: string) => !!kept("drafts")[roomDraft(room)] || !!kept("files")[roomDraft(room)]?.length || !!kept("goingBack")[room];
 
 // Everything that was there before this is not new to the person.
 if (localStorage.getItem("daoris.since") === null) keep("since", first.since);

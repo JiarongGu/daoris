@@ -58,6 +58,9 @@ html, body, #root { height: 100%; overflow: hidden; }
 /* As far in as the lines of the rail are. */
 .beside-team, .beside-plan { padding-inline: var(--du-space-2); }
 
+/* Files by name, as many as there are. */
+.changing { max-height: 40vh; padding-block: var(--du-space-1); overflow-y: auto; }
+
 /* What stands folded away on a card keeps its distance from the line around it. */
 .folded { padding: var(--du-space-3); }
 

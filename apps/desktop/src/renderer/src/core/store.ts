@@ -129,6 +129,8 @@ export interface State {
 }
 export type Side = "overview" | "changes" | "folder" | "pages";
 
+/** The conversation on screen. It is followed as long as it is, and so is every one that waits for the person. */
+let shown: string | undefined;
 let state: State = { host: { phase: "starting" }, companions: [], projects: [], makers: [], accounts: [], statuses: {}, groups: [], items: [], hasOlderItems: false, helpers: [], cuts: [], halves: [], ideas: [], looked: {}, tools: [], rooms: [], waiting: [], times: [], ran: {}, lines: {}, sessions: {}, turns: {}, besides: {}, queues: {}, runs: {}, commands: {}, hints: {}, sent: {}, spent: {}, models: {}, coming: {}, plugins: [], pages: [], side: "overview" };
 const readers = new Set<() => void>();
 /** An agent that writes is told of many times a second. The page is drawn once for all that came meanwhile, so that something else gets its turn too. */
@@ -187,8 +189,11 @@ function same(id: string, of: readonly unknown[], make: () => Room): Room {
 }
 /** Another agent asked something there, and has the answer: nothing of it is said to the person. What was handed on to somebody they tell the person of themselves. */
 const ASKED = /^─+ From: .{0,300}?\(question\) ─/;
+/** Nothing is in it, or nothing any more. Orca says so of one that went back to before its first words only once it was opened anew, and until then tells it as any that rests,
+ *  without words. So it tells one as well whose agent was made to forget all of it: that has a row to say so. */
+const isEmpty = ({ sessionId, status, latestPrompt, lastAssistantMessage }: ConversationStatus, sessions: State["sessions"]) => status === null || status === "idle" && !latestPrompt && !lastAssistantMessage && !!sessions[sessionId]?.every(({ body }) => body.kind === "status" && !("contextClear" in body));
 /** Those with several are Orca's rooms. Every other conversation has one in it: an agent of some maker's, or a companion wherever they are. */
-function roomsOf({ statuses, groups, companions, helpers, halves, projects, home, copies = "?", makers, settings }: State): readonly Room[] {
+function roomsOf({ statuses, sessions, groups, companions, helpers, halves, projects, home, copies = "?", makers, settings }: State): readonly Room[] {
   const helping = new Map(helpers.flatMap(one => one.session ? [[one.session, one.from] as const] : [])), outOf = Map.groupBy(helpers.filter(one => isOut(one, statuses)), ({ from }) => from);
   const at = new Map(companions.map(one => [one.workspace, one])), known = new Map(companions.map(one => [one.id, one])), places = new Map([...projects, ...home ? [home] : []].flatMap(project => // What was begun before Orca had the projects is kept by its folder alone.
     project.workspaces.flatMap(place => [place.id, place.folder].map(key => [key, { project, place }] as const)))), about = (id: string) => { const its = settings?.about?.[id]?.project; return its === undefined ? undefined : projects.find(project => project.id === its); }, named = new Map(settings?.left?.rooms.flatMap(({ name, sessions }) => sessions.map(id => [id, name] as const)));
@@ -207,12 +212,12 @@ function roomsOf({ statuses, groups, companions, helpers, halves, projects, home
     // A helper can be at work in the home of whoever sent them off, and is not that one.
     const { sessionId, workspaceId } = status, from = helping.get(sessionId), sender = from === undefined ? undefined : statuses[from], whose = sender && at.get(sender.workspaceId), helps = from === undefined ? undefined : whose?.name ?? makers.find(({ agent }) => agent === sender?.agent)?.name ?? "", out = outOf.get(sessionId) ?? [], host = at.get(workspaceId), companion = helps === undefined ? host : undefined, where = places.get(workspaceId), its = companion && about(sessionId), isAlways = companion && sessionId === companion.chat || undefined;
     // What nobody has spoken in yet is none, but for the one that is always there. One that went back to before its first words has them in its box, and maybe
-    // files that did not come along.
-    const isTakenBack = status.status === null && !isAlways || undefined, isNone = isTakenBack && !roomsMade.has(sessionId) && !isWriting(sessionId) && !halves.some(half => half.sessionId === sessionId);
+    // files that did not come along, and is not taken from under whoever is in it.
+    const isTakenBack = !isAlways && isEmpty(status, sessions) || undefined, isNone = isTakenBack && sessionId !== shown && !isWriting(sessionId) && !halves.some(half => half.sessionId === sessionId);
     // A companion's nights are conversations too, and nobody's to read.
     if (isNone || inRooms.has(sessionId) || helps === undefined && (companion ? !companion.chats.includes(sessionId) : workspaceId.startsWith("folder:"))) return [];
     const isBefore = !workspaceId.includes("::") && !workspaceId.startsWith("folder:") || undefined, [of, path = ""] = workspaceId.split("::"), isGone = !where && tidy(path).startsWith(`${tidy(copies)}/`) || undefined, mine = isGone && projects.find(({ id }) => id === of);
-    return [same(sessionId, [status, companion, from, helps, whose?.id, host, where?.project, its, makers, named.get(sessionId), isGone, mine, ...out], () => ({
+    return [same(sessionId, [status, companion, from, helps, whose?.id, host, where?.project, its, makers, named.get(sessionId), isGone, mine, isTakenBack, ...out], () => ({
       id: sessionId, helps: helps === undefined ? undefined : { from: from!, name: helps, companion: whose?.id }, out, isBefore, isGone, isAlways, isTakenBack, name: isAlways ? companion!.name : isBefore && status.conversationNameSource !== "user" ? named.get(sessionId) || undefined : // So Orca calls what is done at its time.
         status.conversationName?.replace(/ run (\d+)$/, " #$1"), first: isBefore ? saidThere(status.latestPrompt) : status.latestPrompt, folder: its?.folder ?? host?.folder ?? where?.place.folder ?? workspaceId.replace(/^[^:]{2,}::/, ""),
       project: its?.id ?? mine?.id ?? (where && where.project !== home ? where.project.id : undefined), seats: [seatOf(status, companion, makers)], last: status.status === null && isAlways ? undefined : { at: status.updatedAt, text: ASKED.test(status.latestPrompt) ? "" : status.lastAssistantMessage ?? "", failed: status.turnOutcome === "failure" },
@@ -446,8 +451,6 @@ function readMore({ sessionId, status, model, effort, permissionMode, updatedAt 
 /** What it runs on now, where that was changed in a way that its status does not tell. */
 export const readRun = async (sessionId: string) => set({ runs: { ...state.runs, [sessionId]: await orca<Run>("agentSession.options", { sessionId }) } });
 
-/** The conversation on screen. It is followed as long as it is, and so is every one that waits for the person. */
-let shown: string | undefined;
 const followed = new Set<string>();
 function followAll() {
   const room = state.rooms.find(({ id }) => id === shown), wanted = new Set([...shown !== undefined && !room?.group ? [shown] : [], ...room?.seats.filter(({ session }) => state.statuses[session]).map(({ session }) => session) ?? [], ...state.rooms.flatMap(({ seats }) => seats.flatMap(({ asks, session }) => asks ? session : []))]);
@@ -469,6 +472,8 @@ async function readLines(id: string) {
 
 export function showRoom(id: string | undefined) {
   shown = id;
+  // One that is empty is there only for as long as they are in it.
+  set({ statuses: state.statuses });
   followAll();
   if (state.rooms.find(room => room.id === id)?.group) void readLines(id!);
 }

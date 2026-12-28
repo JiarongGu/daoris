@@ -83,6 +83,25 @@ describe('going back to before a turn, and then deleting it all', { concurrency:
     await host.close()
   })
 
+  // What one maker's agent can go back to of what was said to another's is what the window offers: see backTo in packages/refs.
+  for (const [last, earlier] of [['grok', 'gone'], ['claude', 'gone'], ['codex', 'refused']] as const) test(`${last}, to before words that were said to another maker's agent`, async (t) => {
+    const at = place(`rewind-switched-${last}`), host = await openHost(t, at, { STAND_IN_REPORT: at('report.json'), STAND_IN_PERSON: at('person.txt') })
+    for (const agent of ['claude', 'codex']) await host.call('accounts.select', { agent, accountId: await addAccount(host, at, agent, `${agent}@example.invalid`) })
+    const begun = last === 'codex' ? 'codex' : 'claude', sessionId = await host.begin(begun, (await host.call('project.open', { path: at('workspace') })).workspace)
+    const said = () => [...host.items.values()].filter(({ body }) => body.kind === 'message' && body.role === 'user')
+    for (const [n, agent] of [begun, begun === 'codex' ? 'claude' : 'codex', last].entries()) {
+      await host.say(sessionId, JSON.stringify({ writes: { 'a.txt': `words ${n}` } }), n ? { targetSelection: { agent, options: {} } } : {})
+      await until(`turn ${n}`, () => said().length === n + 1 && host.statuses.get(sessionId)?.status === 'idle' && host.statuses.get(sessionId)?.agent === agent)
+    }
+    const { rewind } = await host.orca('agentSession.options', { sessionId })
+    assert.deepEqual([rewind.supported, !!rewind.portable], [true, last === 'grok'])
+    const first = said().find((item) => textOf(item).includes('words 0'))!.itemId, back = host.call('talk.rewind', { sessionId, itemId: first })
+    if (earlier === 'refused') await assert.rejects(back, /agent_session_rewind:invalid-target/)
+    else { await back; await until('all of it to be gone', () => said().length === 0) }
+    assert.equal(await host.call('talk.wentBack', { sessionId, itemId: first }), earlier === 'gone')
+    await host.close()
+  })
+
   // The conversation goes back before the files do, and the host can end in between.
   for (const agent of ['claude', 'codex']) test(`${agent}, ended in the middle of it`, async (t) => {
     const at = place(`rewind-half-${agent}`), workspace = at('workspace'), many = Array.from({ length: 40 }, (_, n) => `many/${n}.txt`)
@@ -122,6 +141,12 @@ describe('going back to before a turn, and then deleting it all', { concurrency:
     await again()
     assert.deepEqual(await halves(), [[sessionId, second]], host.log())
     assert.equal(said().length, 1, 'the conversation went back')
+    // Another one waits until the person has said what is to become of this.
+    const earlier = said()[0]!.itemId, ref = (name: string) => git('for-each-ref', '--format=%(refname) %(objectname)', 'refs/orca').split('\n').find((one) => one.includes(`/${name} `)), kept = ref('now')
+    assert.deepEqual(await Promise.all([second, earlier].map((itemId) => host.call('talk.wentBack', { sessionId, itemId }))), [true, false])
+    assert.equal((await host.call('talk.rewindCheckpoint', { sessionId, itemId: earlier })).reason, 'half-way')
+    await assert.rejects(host.call('talk.rewind', { sessionId, itemId: earlier }), /agent_session_rewind:half-way/)
+    assert.deepEqual([await halves(), ref('now')], [[[sessionId, second]], kept])
     const { seen, canRestoreFiles } = await host.call('talk.rewindCheckpoint', { sessionId, itemId: second })
     assert.ok(canRestoreFiles)
     writeFileSync(at('workspace', many[0]!), 'the person went on')

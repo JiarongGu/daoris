@@ -60,17 +60,18 @@ function CutOff({ wait: { id, seat }, cut, more, about }: CardProps & { cut: Cut
 
 /** It went back, and its files did not. They still can, once the person has seen what that would change. */
 function HalfBack({ wait: { id, seat }, half: { sessionId, itemId, partly }, more, about }: CardProps & { half: Half }) {
-  const all = useSay(), say = all.back, from = usePeople().seat(seat), { isKnown, isLater, files, seen, again } = useWouldChange(sessionId, itemId), [busy, begin] = useState(false), isLost = isKnown && !isLater && !files, title = isLost ? say.half.gone : say.half.title;
+  const all = useSay(), say = all.back, from = usePeople().seat(seat), { isKnown, isLater, files, seen, again } = useWouldChange(sessionId, itemId), [busy, begin] = useState(false), isUnread = isKnown && !files, title = say.half.title;
   const answer = async (choice: string) => {
-    if (choice === "on" && isLater) return again();
+    // How they were may be there again in a moment. Only the person lets go of it.
+    if (choice === "again") return again();
     begin(true);
     try { await call("talk.finishRewind", { sessionId, ...choice === "on" ? { seen } : { stay: true } }); await readHalves(); } catch (why) { again(); throw whyNot(why as Error, all); } finally { begin(false); }
   };
   return <RequestCard from={from} title={title} waiting={more} about={about} onKeyDown={useChoiceKeys(id)}>
     {partly && <p>{say.half.partly(partly.folder, partly.backupDir)}</p>}
-    {!isLost && <Text as="p" size="sm" tone="subtle">{!isKnown ? say.looking : isLater ? say.half.later : files!.length ? say.filesNote : say.same}</Text>}
+    <Text as="p" size="sm" tone="subtle">{!isKnown ? say.looking : isLater ? say.half.later : isUnread ? say.half.unread : files!.length ? say.filesNote : say.same}</Text>
     {!!files?.length && <Changing files={files} />}
-    <RequestChoices label={title} choices={isLost ? [{ id: "drop", label: say.half.known }] : [{ id: "on", label: say.half.on, disabled: !isKnown }, { id: "drop", label: say.half.drop }]} disabled={busy} onSelect={choice => void answer(choice)} />
+    <RequestChoices label={title} choices={[isUnread ? { id: "again", label: say.again } : { id: "on", label: say.half.on, disabled: !isKnown }, { id: "drop", label: say.half.drop }]} disabled={busy} onSelect={choice => void answer(choice)} />
   </RequestCard>;
 }
 

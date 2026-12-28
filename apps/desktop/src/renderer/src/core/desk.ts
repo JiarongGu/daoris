@@ -8,6 +8,7 @@ import { imageType } from "@daoris/documents";
 import { wantOf, whole as inPlace } from "./calls.ts";
 import { keep, kept, roomDraft, type Marks } from "./kept.ts";
 import { branchName } from "./copies.ts";
+import { giveFiles } from "./files.ts";
 import { readyMakers, type People } from "./people.ts";
 import { begunElsewhere } from "./plugins.ts";
 import { paceAs } from "./running.ts";
@@ -63,6 +64,16 @@ export const mark = (ids: readonly string[], what: Marks) => keep("marks", { ...
 export function addToDraft(id: string, words: PromptDraft) {
   const had = kept("drafts")[id] ?? [];
   if (!isBlank(words)) setDraft(id, isBlank(had) ? words : [...had, "\n\n", ...words]);
+}
+/** Asked whether a conversation went back, wherever that was cut off. Its words are in the box then, ahead of whatever is being written there, and are let go of where it
+ *  did not. */
+export async function endBack(room: string) {
+  const one = kept("goingBack")[room];
+  if (!one) return;
+  const did = await call("talk.wentBack", { sessionId: room, itemId: one.item }), { [room]: still, ...rest } = kept("goingBack"), draft = roomDraft(room), had = kept("drafts")[draft] ?? [];
+  if (still !== one) return;
+  if (did) { setDraft(draft, [one.text, ...isBlank(had) ? [] : ["\n\n", ...had]]); giveFiles(draft, one.files); }
+  keep("goingBack", rest);
 }
 /** Where something stands that was said in a conversation, by the row it was heard as: see the host's companions.ts. Nothing where that conversation is gone. */
 export function placeOf(talk: string, line?: string): Extract<Stop, { to: "room" }> | undefined {

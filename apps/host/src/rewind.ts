@@ -51,14 +51,25 @@ function leftIn(sessionId: string): Rewind | undefined {
   return rewind?.phase === 'completed' && rewind.restoreFiles && rewind.filesRestored === false ? rewind : undefined
 }
 
+/** Ended in the middle of it, how far that came is found out by Orca as it opens the conversation. */
+async function settle(sessionId: string): Promise<void> {
+  const host = conversations(), phase = host.deps.store.getRecord(sessionId)?.rewind?.phase
+  if ((phase === 'prepared' || phase === 'provider-succeeded') && ![...underWay.values()].includes(sessionId)) await host.conversation(sessionId).catch((error) => console.error('a conversation that was going back could not be opened', error))
+}
+/** Whether it did go back to before those words, for whoever asked for that and never heard. */
+export async function wentBack({ sessionId, itemId }: { sessionId: string; itemId: string }): Promise<boolean> {
+  await Promise.allSettled([...underWay].flatMap(([work, session]) => (session === sessionId ? work : [])))
+  await settle(sessionId)
+  const { rewind } = conversations().deps.store.getRecord(sessionId) ?? {}
+  return rewind?.itemId === itemId && rewind.phase === 'completed'
+}
+
 /** All that were left half way. */
 export async function halves(): Promise<Half[]> {
   const host = conversations()
   const found: Half[] = []
   for (const { sessionId } of host.deps.store.listConversations()) {
-    const phase = host.deps.store.getRecord(sessionId)?.rewind?.phase
-    // Ended in the middle of it, how far that came is found out by Orca as it opens the conversation.
-    if ((phase === 'prepared' || phase === 'provider-succeeded') && ![...underWay.values()].includes(sessionId)) await host.conversation(sessionId).catch((error) => console.error('a conversation that was going back could not be opened', error))
+    await settle(sessionId)
     const left = leftIn(sessionId)
     if (left) found.push({ sessionId, itemId: left.itemId, at: host.deps.store.getRecord(sessionId)!.updatedAt, ...(left.filesPartlyRestored && { partly: left.filesPartlyRestored }) })
   }
@@ -67,14 +78,16 @@ export async function halves(): Promise<Half[]> {
 
 /** What putting back the files from before the turn that `itemId` opened would change. */
 export async function previewRewind({ sessionId, itemId }: { sessionId: string; itemId: string }): Promise<Preview> {
-  const host = conversations()
+  const host = conversations(), left = leftIn(sessionId)
+  // Orca writes down the last one alone. What the files were before the one that is half way is kept until the person has said what is to become of it.
+  if (left && left.itemId !== itemId) return { canRestoreFiles: false, reason: 'half-way' }
   const available = await host.checkRewindCheckpoint(sessionId, itemId)
   if (!available.canRestoreFiles) return available
   const point = await rewindCheckpointStorage(host.deps.journalDatabase).read({ kind: 'lookup', sessionId, itemId })
   if (!point) return { canRestoreFiles: false, reason: 'no-checkpoint' }
   const { cwd, wslDistro, checkpointRef } = point
   // Among the conversation's own points, so that it goes when they do. Where some may have gone back already, what they were before that stays under the first.
-  const now = `${checkpointScopeRefPrefix(sessionId)}${leftIn(sessionId)?.itemId === itemId ? 'half' : 'now'}`
+  const now = `${checkpointScopeRefPrefix(sessionId)}${left ? 'half' : 'now'}`
   await captureGitCheckpoint({ cwd, wslDistro }, now)
 
   const files: FileChange[] = []
@@ -91,7 +104,8 @@ export async function previewRewind({ sessionId, itemId }: { sessionId: string; 
   }
   return { canRestoreFiles: true, files, seen: seen.join() }
 }
-/** The files are as they were when the person was shown which of them would change. */
+/** The files are as they were when the person was shown which of them would change. Orca puts them back a moment later and looks at nothing then: what is saved in
+ *  between is replaced, as it is wherever Orca goes back by itself. */
 async function areAsSeen(which: { sessionId: string; itemId: string }, seen: string | undefined): Promise<void> {
   const now = await previewRewind(which)
   if (!now.canRestoreFiles) throw new Error(`the files cannot be put back: agent_session_rewind:${now.reason}`)
@@ -100,6 +114,7 @@ async function areAsSeen(which: { sessionId: string; itemId: string }, seen: str
 
 /** `seen` is what the preview gave, where the files are to go back too. */
 export const rewind = (orca: Orca, { sessionId, itemId, restoreFiles = false, seen }: { sessionId: string; itemId: string; restoreFiles?: boolean; seen?: string }): Promise<{ filesRestored?: boolean }> => track(sessionId, (async () => {
+  if (leftIn(sessionId)) throw new Error('agent_session_rewind:half-way')
   if (restoreFiles) await areAsSeen({ sessionId, itemId }, seen)
   const { epoch: expectedEpoch } = (await conversations().history({ sessionId, direction: 'tail', limit: 1 })).page
   return orca.act('agentSession.rewind', sessionId, { itemId, expectedEpoch, restoreFiles })
