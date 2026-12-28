@@ -45,7 +45,7 @@
   .du-foundation-heading-lg { font-size: var(--du-text-lg); }
   .du-foundation-heading-xl { font-size: var(--du-text-xl); letter-spacing: -0.005em; }
   .du-foundation-heading-2xl { font-size: var(--du-text-2xl); letter-spacing: -0.01em; line-height: var(--du-leading-tight); }
-  .du-foundation-heading-3xl { font-size: var(--du-text-4xl); letter-spacing: -0.015em; line-height: var(--du-leading-tight); }
+  .du-foundation-heading-3xl { font-size: var(--du-text-3xl); letter-spacing: -0.015em; line-height: var(--du-leading-tight); }
   .du-foundation-heading-display { font-family: var(--du-font-display); font-weight: var(--du-weight-medium); }
 
   .du-foundation-code {

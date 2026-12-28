@@ -63,12 +63,14 @@ export const shortDate = (at: Moment, now: number, locale: string): string => {
   return dateFormat(locale, { ...(!sameYear(time, now) && { year: "numeric" }), month: "short", day: "numeric" }).format(time);
 };
 
+/** 离现在多远的写法。数和字之间空一格，和用时、和别处写的“3 分钟前”一样。 */
+const awayFrom = (locale: string, count: number, unit: "minute" | "hour" | "day"): string => relativeFormat(locale, { numeric: "auto" }).format(count, unit).replace(/(\d)(?=\p{Script=Han})/gu, "$1 ");
+
 /** 同一天之内离现在多远：刚刚、几分钟、几小时。跨了日子就不归它说，返回 undefined。 */
 export function nearTime(at: Moment, now: number, locale: string, justNow: string): string | undefined {
   const gap = toTime(at) - now;
   const size = Math.abs(gap);
-  const say = (unit: "minute" | "hour", length: number) =>
-    relativeFormat(locale, { numeric: "auto" }).format(Math.sign(gap) * Math.floor(size / length), unit);
+  const say = (unit: "minute" | "hour", length: number) => awayFrom(locale, Math.sign(gap) * Math.floor(size / length), unit);
   if (size < MINUTE) return justNow;
   if (size < HOUR) return say("minute", MINUTE);
   return daysBetween(at, now) === 0 ? say("hour", HOUR) : undefined;
@@ -79,7 +81,7 @@ export function agoTime(at: Moment, now: number, locale: string, justNow: string
   if (Number.isNaN(toTime(at))) return "";
   const days = daysBetween(at, now);
   return nearTime(at, now, locale, justNow)
-    ?? (Math.abs(days) < 7 ? relativeFormat(locale, { numeric: "auto" }).format(-days, "day") : shortDate(at, now, locale));
+    ?? (Math.abs(days) < 7 ? awayFrom(locale, -days, "day") : shortDate(at, now, locale));
 }
 
 export interface ClockFormat {
