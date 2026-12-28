@@ -86,7 +86,9 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
     editor.current?.focus("end");
   };
   // What several in a room run on is said of each companion. With one it is said here.
-  const alone = room.group ? undefined : room.seats[0], [nexts] = useKept("next"), next = alone && nexts[id], run = useStore(state => state.runs[alone?.session ?? ""]), rows = useStore(state => state.sessions[alone?.session ?? ""]), runs = alone && runsOf(alone, next, everybody, run), filling = useMemo(() => fillingOf(rows, run, say), [rows, run, say]), queued = useStore(state => state.queues[alone?.session ?? ""]);
+  const alone = room.group ? undefined : room.seats[0], companion = alone?.companion === undefined ? undefined : alone.name, [nexts] = useKept("next"), next = alone && nexts[id], run = useStore(state => state.runs[alone?.session ?? ""]), rows = useStore(state => state.sessions[alone?.session ?? ""]), runs = alone && runsOf(alone, next, everybody, run), filling = useMemo(() => fillingOf(rows, run, say), [rows, run, say]), queued = useStore(state => state.queues[alone?.session ?? ""]);
+  /** Where another maker's agent took over last. What was said before that is not in its own conversation, so it cannot go back there. */
+  const switchedAt = rows?.findLast(({ body }) => body.kind === "status" && !!body.harnessSwitch)?.sequence ?? -1;
   // What can be written with a sign: who is here, a file of what this is about, and what the agent can be told by its name.
   const commands = useStore(state => state.commands[alone?.session ?? ""]), hint = useStore(state => state.hints[alone?.session ?? ""]), session = alone && !isOver ? alone.session : undefined, isIdle = !working.length;
   useEffect(() => { if (session && isIdle) void readCommands(session).catch(() => {}); }, [session, isIdle, alone?.maker]);
@@ -157,7 +159,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
         {!first && working.map(seat => !seat.waits && <AtWork key={seat.id} seat={seat} folder={room.folder || seat.folder} at={isAt(seat)} onStop={() => stop(room, seat)} />)}
         {!first && !!room.out?.length && <Out room={room} out={room.out} />}
         {!first && alone && next?.maker && <Next room={id} seat={alone} maker={next.maker} />}
-        {isOver ? <Callout icon="archive" title={room.isGone ? say.copies.gone : say.before.readOnly} actions={<Button size="sm" variant="outline" onClick={() => { goOnFrom(room, unsent); go({ to: "start" }); }}>{say.before.goOn}</Button>}>{hasUnsent(room, unsent) ? say.before.withWords : undefined}</Callout> : <Box key={id} draftId={draftId} editorRef={editor} placeholder={elsewhere !== undefined ? say.elsewhere.onlyHere : say.talk.placeholder} run={runs} still={still} now={alone?.maker} choice={next ?? alone} who={alone?.name} filling={filling}
+        {isOver ? <Callout icon="archive" title={room.isGone ? say.copies.gone : say.before.readOnly} actions={<Button size="sm" variant="outline" onClick={() => { goOnFrom(room, unsent); go({ to: "start" }); }}>{say.before.goOn}</Button>}>{hasUnsent(room, unsent) ? say.before.withWords : undefined}</Callout> : <Box key={id} draftId={draftId} editorRef={editor} placeholder={elsewhere !== undefined ? say.elsewhere.onlyHere : say.talk.placeholder} run={runs} still={still} now={alone?.maker} choice={next ?? alone} who={companion} filling={filling}
           onRun={choice => { void runOn(choice).catch(failed); }}
           activity={working.length ? "running" : "idle"} send={{ ways: ["queue", "steer"] }} onStop={() => stop(room)}
           notice={!first && (working.some(({ waits }) => waits) ? working.map(seat => seat.waits && <Held key={seat.id} seat={seat} waits={seat.waits} />) : elsewhere !== undefined && !isTold ? <ComposerNotice icon="phone" description={say.elsewhere.hereNote} onDismiss={() => putAway(true)}>{say.elsewhere.here(people.app(elsewhere))}</ComposerNotice> : <Near seats={room.seats} />)}
@@ -176,7 +178,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
           from.kind !== "person" && !!session && run?.forkSupport !== "unsupported" && state !== "streaming" && { id: "branch", label: words.message.branch, icon: "branch", disabled: !isIdle, onSelect: () => void branch(room, item, say).then(room => go({ to: "room", room }), failed) },
           learners.length > 0 && state !== "streaming" && { id: "learn", label: say.learn.menu, icon: "bulb", onSelect: () => teach({ whose: learners, quote: text }) },
           // Orca goes back in a conversation with one of them. In a room each has their own, and what was written on a phone stays there as well.
-          from.kind === "person" && !via && !!alone && !isOver && { id: "back", label: say.back.menu, icon: "undo", disabled: working.length > 0, onSelect: () => goBack({ item, text, files: attachments?.map(({ id }) => id) ?? [] }) },
+          from.kind === "person" && !via && !!alone && !isOver && { id: "back", label: say.back.menu, icon: "undo", disabledReason: (rows?.find(({ itemId }) => itemId === item)?.sequence ?? Infinity) < switchedAt ? say.back.behindSwitch : working.length ? say.back.whyNot.busy : undefined, onSelect: () => goBack({ item, text, files: attachments?.map(({ id }) => id) ?? [] }) },
         ]}
         onHandoff={handoff => { const row = rowsHere.find(({ itemId }) => itemId === handoff)?.body, there = row?.kind === "agent-start" ? helpers.find(({ id }) => id === row.dispatchId)?.session : row?.kind === "status" ? companions.find(({ id }) => id === row.botRequest?.toBotId)?.chat : undefined; if (there) go({ to: "room", room: there }); }}
         empty={<ConversationEmpty title={say.talk.empty} />}>
@@ -184,8 +186,8 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
         {!sidebar.over && <ConversationOutline flow={flow} entries={entries} />}
       </ConversationFlow>
     </Conversation>
-    <GoBack session={id} item={backTo?.item} onClose={() => goBack(undefined)} onBack={() => { setDraft(draftId, [backTo!.text]); dropFiles(draftId); giveFiles(draftId, backTo!.files); editor.current?.focus("end"); }} />
-    <ConfirmDialog open={asking === "remove"} onOpenChange={() => ask(undefined)} tone="danger" title={room.group ? say.remove.askRoom : say.remove.askTalk} description={room.group ? say.remove.noteRoom : say.remove.noteTalk} confirmLabel={say.remove.talk} onConfirm={async () => { await remove(room, say); go({ to: "home" }); }} />
+    <GoBack session={id} companion={companion} item={backTo?.item} onClose={() => goBack(undefined)} onBack={() => { setDraft(draftId, [backTo!.text]); dropFiles(draftId); giveFiles(draftId, backTo!.files); editor.current?.focus("end"); }} />
+    <ConfirmDialog open={asking === "remove"} onOpenChange={() => ask(undefined)} tone="danger" title={room.group ? say.remove.askRoom : say.remove.askTalk} description={room.group ? say.remove.noteRoom : say.remove.noteTalk(companion)} confirmLabel={say.remove.talk} onConfirm={async () => { await remove(room, say); go({ to: "home" }); }} />
     <ConfirmDialog open={asking === "clear"} onOpenChange={() => ask(undefined)} title={say.box.askClear} description={say.box.noteClear} confirmLabel={say.box.clear} onConfirm={() => tellTalk(id, "clear")} />
     <ConfirmDialog open={asking === "fresh"} onOpenChange={() => ask(undefined)} title={say.talk.askFresh} description={say.talk.noteFresh} confirmLabel={say.talk.fresh} onConfirm={async () => { const { sessionId } = await orca<{ sessionId: string }>("bots.chat.reset", { botId: alone!.companion }); await readCompanions(); go({ to: "room", room: sessionId }); }} />
     <Teach lesson={lesson} onClose={() => teach(undefined)} onKept={() => toast.show({ title: say.learn.kept })} />

@@ -9,7 +9,7 @@ import { useSay } from "../core/words.ts";
 import type { Result } from "../../../bridge.ts";
 
 const few = 12;
-export function GoBack({ session, item, onClose, onBack }: { session: string; /** The words it goes back to before. */ item: string | undefined; onClose: () => void; onBack: () => void }) {
+export function GoBack({ session, companion, item, onClose, onBack }: { session: string; /** Whom it is with, by name, where that is a companion. */ companion: string | undefined;/** The words it goes back to before. */ item: string | undefined; onClose: () => void; onBack: () => void }) {
   const say = useSay().back, [found, find] = useState<{ item: string; preview?: Result<"talk.rewindCheckpoint">; why?: string }>(), [withFiles, choose] = useState(false), at = found?.item === item ? found : undefined;
   useEffect(() => {
     if (item === undefined) return;
@@ -19,8 +19,11 @@ export function GoBack({ session, item, onClose, onBack }: { session: string; /*
     return () => { gone = true; };
   }, [session, item]);
   const files = at?.preview?.canRestoreFiles ? at.preview.files : [], seen = at?.preview?.canRestoreFiles ? at.preview.seen : undefined;
-  return <ConfirmDialog open={item !== undefined} onOpenChange={onClose} tone="danger" title={say.ask} description={say.note} confirmLabel={say.action}
-    onConfirm={async () => { await call("talk.rewind", { sessionId: session, itemId: item!, ...withFiles && seen !== undefined && { restoreFiles: true, seen } }); onBack(); onClose(); }}>
+  /** Orca names what is in the way, and the host says it in a sentence of its own. */
+  const told = ({ message }: Error) => new Error(say.whyNot[/agent_session_rewind:([\w-]+)/.exec(message)?.[1] ?? (/not as they were/.test(message) ? "changed" : "")] ?? say.whyNot.other);
+  // Nobody goes back before it is known what that would change.
+  return <ConfirmDialog open={item !== undefined} onOpenChange={onClose} tone="danger" title={say.ask} description={say.note(companion)} confirmLabel={say.action} blocked={!at}
+    onConfirm={async () => { await call("talk.rewind", { sessionId: session, itemId: item!, ...withFiles && seen !== undefined && { restoreFiles: true, seen } }).catch((why: Error) => { throw told(why); }); onBack(); onClose(); }}>
     {files.length > 0 ? <Stack gap={2}>
       <Checkbox checked={withFiles} onChange={choose} label={say.files} description={say.filesNote} />
       {files.slice(0, few).map(({ path, change }) => <Text key={path} size="sm" tone="subtle">{say.changes[change]} · {path}</Text>)}

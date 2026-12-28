@@ -194,11 +194,13 @@ export interface ConfirmDialogProps extends ConfirmOptions {
   /** A promise keeps the dialog, busy, until it is done. One that fails says why and lets the person try again. */
   onConfirm: () => void | Promise<unknown>;
   onCancel?: () => void;
+  /** It cannot be confirmed yet: what it would do is still being found out, and `children` say so. */
+  blocked?: boolean;
   size?: Size;
 }
 
 /** One question with two answers, each named for what it does. */
-export function ConfirmDialog({ open, onOpenChange, onConfirm, onCancel, title, description, children, confirmLabel, cancelLabel, tone = "accent", word, size }: ConfirmDialogProps) {
+export function ConfirmDialog({ open, onOpenChange, onConfirm, onCancel, title, description, children, confirmLabel, cancelLabel, tone = "accent", word, blocked, size }: ConfirmDialogProps) {
   const labels = useLabels(), id = useId(), cancel = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState<string | null>(null), [typed, setTyped] = useState("");
   const [was, setWas] = useState(open), run = useRef(0);
@@ -206,7 +208,7 @@ export function ConfirmDialog({ open, onOpenChange, onConfirm, onCancel, title, 
     setWas(open);
     if (open) { setBusy(false); setProblem(null); setTyped(""); }
   }
-  const ready = !word || fold(typed.trim()) === fold(word);
+  const ready = !blocked && (!word || fold(typed.trim()) === fold(word));
   const accept = async () => {
     if (!ready || busy) return;
     const own = ++run.current;
