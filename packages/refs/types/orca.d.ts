@@ -130,7 +130,8 @@ export type ItemBody =
   | Approval
   | Question
   | ({ kind: 'turn' } & TurnState)
-  | { kind: 'diff'; path: string; patch: Payload }
+  /** With several files `path` only says how many, and they are in `paths`. Codex names each by the whole of its path, in the patch too. */
+  | { kind: 'diff'; path: string; paths?: readonly string[]; patch: Payload }
   | { kind: 'status'; text: string; failure?: { kind: string }; providerFrame?: { provider: string; kind: string; payload: Payload }; /** The words are Orca's own of a change to another maker or model. */ harnessSwitch?: { fromAgent?: string; toAgent?: string }
       /** What the words are about, where they are Orca's own of a bot. */
       presentation?: string; /** One bot asked another, or handed something on to them. Without `messageId` it was not sent. */ botRequest?: { toBotId: string; toBotName: string; subject: string; purpose: 'question' | 'handoff'; messageId?: string }
@@ -141,6 +142,8 @@ export type ItemBody =
       /** The turn ended there because Orca was closed, or went down. */
       orcaStop?: { cause: string }
       tidyUp?: { changes: number }
+      /** What a bot has put on its own page meanwhile, and taken from it, line by line. */
+      botMemoryUpdated?: { added: string[]; removed: string[]; topics: unknown[]; otherChanges: number }
       botContext?: { changed: readonly ('soul' | 'memory')[] }
       /** The conversation was put in short, and with `idle` by Orca itself while nobody was there. */
       compaction?: { tokensBefore?: number; tokensAfter?: number; idle?: true } }
@@ -575,11 +578,11 @@ type AgentMetadata = {
 export declare const STRUCTURED_AGENT_RUNTIME_METADATA: readonly AgentMetadata[]
 export declare function structuredAgentRuntimeMetadata(agent: string): AgentMetadata | null
 export declare function tuiAgentDisplayName(agent: string): string | null
+/** The agents, the one first that is taken where nobody has chosen any. */
+export declare const TUI_AGENT_AUTO_PICK_ORDER: readonly string[]
 
 export declare function computeAgentSessionPayloadFingerprint(input: {
   method: string
-/** The agents, the one first that is taken where nobody has chosen any. */
-export declare const TUI_AGENT_AUTO_PICK_ORDER: readonly string[]
   sessionId: string
   fields: Record<string, unknown>
 }): string

@@ -61,7 +61,7 @@ export async function edit(message: string, text: string) {
 | --- | --- | --- |
 | `message` | 消息，含附件、引用、版本和发送状态。`given` 表示这段话是从别处交给智能体的，`via` 写明不是在这里写的：谁在哪写的 | `onQuote` `onEdit` `onRetry` `onBranch` `onCancel` `onVersion` `onOpenAttachment` `onOpenLink` |
 | `reasoning` | 推理。`withheld` 时只说明不公开 | `onOpenLink` |
-| `work` | 一段工作里的几次工具调用 | `onStopCall` `onRetryCall` `onOpenTarget`，审阅改动用 `onOpenChange`，会带上是哪一次调用 |
+| `work` | 一段工作里的几次工具调用。做的那位自己说了一句的（`says`），行里只写那一句，命令点开才看得到 | `onStopCall` `onRetryCall` `onOpenTarget`，审阅改动用 `onOpenChange`，会带上是哪一次调用 |
 | `permission` | 做之前先问能不能做 | `onPermission` |
 | `question` | 请人决定一件事。不是这个人自己答的，`answer.by` 写明是谁 | `onAnswer` |
 | `handoff` | 交接，每一步都是同样高的一行，交回时后面的字不动；进行中有 `reason` 就用它说现在怎样，有人接手却停着等别的事时用 `waiting`，不走计时，没成的原因露在行下，其余点开看。`actions` 写明这一次能做什么，不写就按状态给出，空的就没有操作。只是问一句、等一个答复时写 `asks`，说法换成“问”“已答复”“没有答复”。同一位只换了背后的模型时写 `relay`，两边是同一个 `id`，行里写厂家和型号，不写“交给” | `onHandoff`，打开材料时用 `onOpenTarget` |
@@ -131,7 +131,7 @@ export async function edit(message: string, text: string) {
 { id: "b", kind: "message", message: { id: "b", from: { id: "stock", name: "备货" }, text: "雨棚周五送到。", given: { as: "来自另一处对话", asks: true } } }
 ```
 
-**过程收成一行。** 一轮结束后，同一个智能体在回答之前的思考、工具、已经答复的许可，和中间随口说的一句，合成一行小字，箭头跟在最后。它写明改了什么、读了什么、重试了几处、派出几件、收到几条回复，到最后也没做成的另外标红。点开就在原处，里面展开过的工具还是展开的。只有一段工作时，点开直接列出每一次，不再多一层。下面这些不收：
+**过程收成一行。** 一轮结束后，同一个智能体在回答之前的思考、工具、已经答复的许可，和中间随口说的一句，合成一行小字，箭头跟在最后。它写明改了什么、读了什么、重试了几处、派出几件、收到几条回复，和到最后也没做成的有几处。写明了出什么事的（`error`）标红，还露在这一行下面；只是退出码不为零的命令不算出事，记个数，不叫人去看。点开就在原处，里面展开过的工具还是展开的。只有一段工作时，点开直接列出每一次，不再多一层。下面这些不收：
 
 - 正在运行的一轮，以及没做完、停下来的一轮。
 - 成段的回答，带附件、引用或多个版本的话。

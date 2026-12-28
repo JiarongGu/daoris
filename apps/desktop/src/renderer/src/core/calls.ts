@@ -60,8 +60,12 @@ export function leaveIn({ toolName: tool, detail, description, subject }: Approv
   if (subject?.kind === "plan") return { plan: subject.text };
   if (subject?.kind === "url") return { page: subject.url };
   const given = normalizeToolInput(detail ?? undefined), file = toolFilePath(given) ?? (nativeChatToolCategory(tool ?? "") === "fileChange" ? description : undefined);
+  return { tool, file, command: file || typeof given === "object" && !isCommand(tool ?? "", given) ? undefined : commandOf(given) ?? undefined, says: saysOf(given) };
+}
+/** What whoever runs a command says that it does, where the person can read that. They are asked for it in the person's language: see IN_THEIR_WORDS. */
+export function saysOf(given: unknown): string | undefined {
   const { description: said } = (typeof given === "object" && given !== null ? given : {}) as { description?: unknown };
-  return { tool, file, command: file || typeof given === "object" && !isCommand(tool ?? "", given) ? undefined : commandOf(given) ?? undefined, says: typeof said === "string" && said.trim() && isReadable(said) ? said.trim().replace(/[。.]+$/, "") : undefined };
+  return typeof said === "string" && said.trim() && isReadable(said) ? said.trim().replace(/[。.]+$/, "") : undefined;
 }
 /** Which of the steps under way leave is asked for. The question holds what the step was given, or the command alone, and can stand
  *  on either side of it. Where several are under way and none is like it, that is not known. */
@@ -131,20 +135,31 @@ export function givenTo(tool: string, input: unknown, folder: string) {
 /** Claude says so of a step that Daoris was closed on before anybody could be asked. That is nobody's mistake. */
 const closedOn = /^Tool permission request failed: AbortError: Stream closed/;
 
-const known = new WeakMap<Item, ToolCallData>();
-export function callOf(item: CallItem, folder: string): ToolCallData {
+/** A change that its maker's program tells as a patch: of one file or of several, each by the whole of its path. */
+function patchOf({ path, paths = [path], patch: { head } }: Extract<Made, { kind: "diff" }>, folder: string): Pick<ToolCallData, "kind" | "target" | "files" | "output"> {
+  const names = paths.map(path => within(path, folder)), patch = head.replace(/^(?:diff --git|---|\+\+\+|rename (?:from|to)) .*$/gm, line => paths.reduce((line, path, at) => line.replaceAll(path, names[at]!), line)), from = [...patch.matchAll(/^--- (.+)$/gm)];
+  return { kind: from.length > 0 && from.every(([, path]) => path === "/dev/null") ? "create" : "edit", target: names[0], files: names.length > 1 ? names.length : undefined, output: { type: "diff", path: names[0], patch } };
+}
+/** What a tool of Daoris's own does, and a skill that is taken up, said as anybody would. Claude and Codex put the server before a tool each in their own way. */
+function toolSays(name: string, given: unknown, say: Say): string | undefined {
+  const [, tool = ""] = /^(?:mcp__)?daoris(?:__|\/)(\w+)$/.exec(name) ?? [], { skill, headline, matter = headline } = (given ?? {}) as Record<string, unknown>;
+  return name === "Skill" && typeof skill === "string" ? say.own.skill!(skill.split(":").at(-1)!) : tool ? say.own[tool]?.(typeof matter === "string" ? previewText(matter, 60) : "") : undefined;
+}
+
+const known = new WeakMap<Item, { say: Say; call: ToolCallData }>();
+export function callOf(item: CallItem, folder: string, say: Say): ToolCallData {
   const before = known.get(item);
-  if (before) return before;
-  const call = read(item, folder);
-  known.set(item, call);
+  if (before?.say === say) return before.call;
+  const call = read(item, folder, say);
+  known.set(item, { say, call });
   return call;
 }
 
-function read({ itemId: id, observedAt: startedAt, body }: CallItem, folder: string): ToolCallData {
-  if (body.kind === "diff") { const path = within(body.path, folder); return { id, startedAt, kind: "edit", target: path, state: "done", output: { type: "diff", path, patch: body.patch.head } }; }
+function read({ itemId: id, observedAt: startedAt, body }: CallItem, folder: string, say: Say): ToolCallData {
+  if (body.kind === "diff") return { id, startedAt, state: "done", ...patchOf(body, folder) };
   const { name, input, state, endedAs, output, editPatch } = body, about = aboutCall(name, input, folder), cut = endedAs === "interrupted" || closedOn.test(output?.head ?? ""), text = cut ? "" : output?.head ?? "";
   const files = editFilesFromToolPair({ name, input: normalizeToolInput(input), state, result: { output: text, isError: state === "failed", editPatch } });
-  const base: ToolCallData = { id, startedAt, ...about, ...about.kind === "command" && about.target && { target: briefly(about.target, folder) }, state: state === "running" ? "running" : state === "completed" ? "done" : cut ? "stopped" : "failed" };
+  const base: ToolCallData = { id, startedAt, ...about, ...about.kind === "command" && about.target && { target: briefly(about.target, folder), says: saysOf(normalizeToolInput(input)) }, ...about.kind === "tool" && { says: toolSays(name, normalizeToolInput(input), say) }, state: state === "running" ? "running" : state === "completed" ? "done" : cut ? "stopped" : "failed" };
   if (files?.length) {
     const all = (kind: string) => files.every(({ changeKind }) => changeKind === kind);
     // Of a new file too long for Orca the call itself has all.
@@ -153,5 +168,6 @@ function read({ itemId: id, observedAt: startedAt, body }: CallItem, folder: str
     return { ...base, kind: all("added") ? "create" : all("deleted") ? "delete" : "edit", target: within(files[0]!.path, folder), files: files.length > 1 ? files.length : undefined, output: files.map(file => diffOf(file, folder)),
       delta: { added: files.reduce((sum, { added }) => sum + added, 0), removed: files.reduce((sum, { removed }) => sum + removed, 0) } };
   }
-  return { ...base, input: about.kind === "command" ? about.target : (normalizeToolInput(input) ?? undefined) as ToolCallData["input"], ...text && { output: about.kind === "command" ? { type: "terminal", text } : { type: "text", text } }, ...base.state === "failed" && text && { error: text.slice(0, 400) } };
+  return { ...base, input: about.kind === "command" ? about.target : (normalizeToolInput(input) ?? undefined) as ToolCallData["input"], ...text && { output: about.kind === "command" ? { type: "terminal", text } : { type: "text", text } }, // What a command said as it went wrong is what it put out, and stands there.
+    ...base.state === "failed" && text && about.kind !== "command" && { error: text.slice(0, 400) } };
 }

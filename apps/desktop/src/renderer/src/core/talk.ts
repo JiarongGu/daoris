@@ -68,7 +68,7 @@ function personSays(key: object, id: string, at: number, said: string, pictures:
 }
 
 /** What one did and said, row by row. `other` is asked first, for the rows that stand for something else, and says whether it took one. */
-export function entriesFrom(rows: readonly Item[], running: boolean, from: Participant, folder: string, other: (item: Item, put: (item: Item, entry: ConversationEntry) => void, close: () => void) => boolean = () => false): ConversationEntry[] {
+export function entriesFrom(rows: readonly Item[], running: boolean, from: Participant, folder: string, say: Say, other: (item: Item, put: (item: Item, entry: ConversationEntry) => void, close: () => void) => boolean = () => false): ConversationEntry[] {
   const found: ConversationEntry[] = [], put = (_: Item, entry: ConversationEntry) => { found.push(entry); };
   // What leave is still asked for has not begun, whatever its maker says.
   const under = rows.filter(isCall).filter(({ body }) => body.kind === "tool-call" && body.state === "running");
@@ -76,7 +76,7 @@ export function entriesFrom(rows: readonly Item[], running: boolean, from: Parti
   let calls: CallItem[] = [];
   const close = () => {
     const [first] = calls;
-    if (first) put(first, once(first, [from, ...calls, ...calls.map(call => held.has(call))], () => ({ kind: "work", id: first.itemId, at: first.observedAt, work: { id: first.itemId, from, calls: calls.map(call => held.has(call) ? { ...callOf(call, folder), state: "queued" } : callOf(call, folder)) } })));
+    if (first) put(first, once(first, [from, say, ...calls, ...calls.map(call => held.has(call))], () => ({ kind: "work", id: first.itemId, at: first.observedAt, work: { id: first.itemId, from, calls: calls.map(call => held.has(call) ? { ...callOf(call, folder, say), state: "queued" } : callOf(call, folder, say)) } })));
     calls = [];
   };
   for (const [at, item] of rows.entries()) {
@@ -123,8 +123,10 @@ function lineOf({ itemId, body }: Item, say: Say): string {
       return last("made") ? says.took(name) : stood ? says.stands(name, say.work.states[stood.status], words) : wrote ? says.said(body.by === "owner", name, words) : says.changed(name);
     }).join(says.and);
     case "status": {
-      const { text, providerFrame, harnessSwitch, failure, automationResult: came, tidyUp, compaction, orcaStop, presentation } = body;
+      const { text, providerFrame, harnessSwitch, failure, automationResult: came, tidyUp, compaction, orcaStop, presentation, botMemoryUpdated: noted } = body;
       if (providerFrame || harnessSwitch || failure || isStructuredAgentSessionStopNote(itemId)) return "";
+      // What was only added is told as it stands there. Anything else is told by how much of it there was.
+      if (noted?.added.length && !noted.removed.length && !noted.topics.length && !noted.otherChanges) return says.noted(noted.added.slice(0, 3).map(one => title(one, 60)), noted.added.length);
       return orcaStop ? says.closed[orcaStop.cause] ?? text : came ? says.came(came.automationName, came.outcome === "finished", title(came.result, 200)) : tidyUp ? says.tidied(tidyUp.changes) : presentation === "compaction" ? says.short(compaction?.tokensBefore, compaction?.tokensAfter) : noteOf(text, say);
     }
     default: return "";
@@ -206,7 +208,7 @@ function aloneIn(rows: readonly Item[], seat: Seat, spent: readonly Spent[], abo
   /** What was done since the last words of the person's, of one turn. More words in the middle of it stand where they were said. */
   let stretch: Item[] = [], of: Turn | undefined;
   const close = (isLast = false) => {
-    if (stretch.length) found.push(...entriesFrom(stretch, isLast && (of?.row?.body.state ?? "running") === "running" && seat.since !== undefined, whoAt(stretch[0]!), around.folder, othersOf(whoAt(stretch[0]!), around, seat.session)));
+    if (stretch.length) found.push(...entriesFrom(stretch, isLast && (of?.row?.body.state ?? "running") === "running" && seat.since !== undefined, whoAt(stretch[0]!), around.folder, say, othersOf(whoAt(stretch[0]!), around, seat.session)));
     stretch = [];
   };
   const end = () => {
@@ -214,8 +216,10 @@ function aloneIn(rows: readonly Item[], seat: Seat, spent: readonly Spent[], abo
     if (of?.row && of.row.body.state !== "running" && !of.row.body.steered && !of.rows.some(item => isTold(item) && item.body.command?.idle)) found.push(endOf(of, whoAt(of.rows.at(-1) ?? of.row), spent, around, of.id === cut));
     of = undefined;
   };
+  /** Whoever was cut off is told by Orca to go on as Daoris is opened again, and what came of that stands in a row behind its words. The two are one thing to say. */
+  const goesOn = (item: Item): item is Row<"status"> => is(item, "status") && /^Orca asked this agent to continue/.test(item.body.text), behind = new Map(rows.flatMap((item, at) => { const next = isTold(item) && item.body.origin ? rows.slice(at + 1).find(one => isTold(one) || goesOn(one)) : undefined; return next && goesOn(next) ? [[item as Item, next] as const] : []; })), saidWith = new Set<Item>(behind.values()), wentOn = (item: Item) => { const row = behind.get(item); return row && noteOf(row.body.text, say); };
   for (const item of rows) {
-    if (item.agentId || is(item, "turn") || resent.has(item.itemId)) continue;
+    if (item.agentId || is(item, "turn") || resent.has(item.itemId) || saidWith.has(item)) continue;
     const id = item.turnScope?.turnItemId, turn = id ? turns.get(id) : undefined;
     if (of && turn !== of) end();
     of = turn;
@@ -229,9 +233,9 @@ function aloneIn(rows: readonly Item[], seat: Seat, spent: readonly Spent[], abo
         const app = people.app(asker.source), who = asker.name ?? asker.userId;
         found.push(personSays(item, item.itemId, item.observedAt, connectorMessageShownText(text) ?? text, item.body.blocks.flatMap(({ path }) => path ?? []), isMe(asker) ? people.me : { id: `guest/${asker.userId}`, name: who, kind: "person" }, undefined, undefined, { via: isMe(asker) ? say.elsewhere.mine(app) : say.elsewhere.theirs(who, app), files: around.files }));
       // Words that are not the person's own: another agent's, those of a time that was kept, or Orca's.
-      } else if (from || automationRun || origin || asks) found.push(once(item, [seat, say], () => {
+      } else if (from || automationRun || origin || asks) found.push(once(item, [seat, say, wentOn(item)], () => {
         const answered = saidOnItems(text).map(({ title, said }) => say.talk.kept.said(true, title, previewText(said, 200))).join(say.talk.kept.and);
-        return { kind: "step", id: item.itemId, at: item.observedAt, title: asks || answered || (automationRun ? say.talk.kept.due(automationRun.automation.name) : sender ? say.talk.cameFrom(sender) : say.talk.came), from: people.seat(seat), wakes: true };
+        return { kind: "step", id: item.itemId, at: item.observedAt, title: asks || answered || (automationRun ? say.talk.kept.due(automationRun.automation.name) : sender ? say.talk.cameFrom(sender) : wentOn(item) ?? say.talk.came), from: people.seat(seat), wakes: true };
       }));
       else found.push(personSays(item, item.itemId, item.observedAt, around.isBefore ? saidThere(text) : text, item.body.blocks.flatMap(({ path }) => path ?? []), people.me, undefined, unsent.has(item.itemId) ? noteOf(whyNot(item.itemId), say) : undefined));
     } else if (is(item, "status") && item.body.harnessSwitch) {
@@ -278,7 +282,7 @@ function amongIn(lines: readonly RoomMessage[], { seats }: Room, { sessions, tur
     if (turn.continuedBy || turn.openerKeepsTurn) return [];
     // What is kept of it is there a moment after it is over. Until then it stands as it was. Where the room has no folder each works in their own, and a
     // file is told by the whole of its path.
-    const who = people.seat(seat), isOver = isDone(turn), kept = shownIn(turns[turn.operationId] ?? []), rows = kept.length ? kept : begunIn(sessions[seat.session], from, turn.endedAt), done = entriesFrom(rows, !isOver && seat.since !== undefined, who, around.folder, othersOf(who, around, seat.session));
+    const who = people.seat(seat), isOver = isDone(turn), kept = shownIn(turns[turn.operationId] ?? []), rows = kept.length ? kept : begunIn(sessions[seat.session], from, turn.endedAt), done = entriesFrom(rows, !isOver && seat.since !== undefined, who, around.folder, say, othersOf(who, around, seat.session));
     if (!isOver) return done;
     const text = turn.answer || turn.reply;
     // Before its rows are read, or where they are too long ago to be kept, what it said in the end stands alone.
@@ -298,8 +302,8 @@ export function entriesOf({ room, lines, sessions, turns, spent, sent, stands, f
 export function doing(rows: readonly Item[] | undefined, folder: string, say: Say, words: ConversationWords, helper = false): string {
   const item = rows?.findLast(item => !!item.agentId === helper && (isCall(item) || speaks(item)));
   if (item && isCall(item) && item.body.kind === "tool-call" && item.body.state === "running" && !aside(item, folder)) {
-    const call = callOf(item, folder);
-    return [actWords(call, words), call.target?.split("\n")[0]].filter(Boolean).join(" ");
+    const call = callOf(item, folder, say);
+    return call.says ?? [actWords(call, words), call.target?.split("\n")[0]].filter(Boolean).join(" ");
   }
   return item && speaks(item) && item.body.role === "assistant" && item.body.completedAt === undefined ? say.talk.writing : say.talk.thinking;
 }

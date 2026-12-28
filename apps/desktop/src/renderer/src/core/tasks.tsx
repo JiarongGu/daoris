@@ -4,7 +4,7 @@ import type { ChildWork, Item } from "@daoris/refs/orca";
 import { callOf, commandOf, nameOf } from "./commands.ts";
 import { ConversationFlow, type ConversationWords } from "@daoris/ui/conversation";
 import type { OutputItem, OutputState, OutputTurn } from "@daoris/ui/outputs";
-import { briefly } from "./calls.ts";
+import { briefly, isReadable } from "./calls.ts";
 import { doing, entriesFrom } from "./talk.ts";
 import { act, now, type Seat, type State } from "./store.ts";
 import type { Say } from "./words.ts";
@@ -22,24 +22,23 @@ function itemOf(child: ChildWork, room: string, rows: readonly Item[], { turns, 
   const begun = callOf(child, rows), turn = turns.findLast(({ at }) => Number(at) <= child.firstObservedAt)?.id ?? "", of = [say, turn, begun, ...own], before = made.get(child);
   if (before && before.of.length === of.length && before.of.every((one, at) => one === of[at])) return before.item;
   const called = begun?.body.kind === "tool-call" ? begun.body : undefined, isCommand = child.kind === "command" || child.kind === "monitor";
-  // What an agent says of its command is for whoever opens it. The line itself says what is running.
-  const command = commandOf(child, begun), name = calledOf(child, rows, folder), who = { id: child.id, name: child.agentType ?? child.name ?? name, model: child.model };
+  const command = commandOf(child, begun), name = calledOf(child, begun, folder), who = { id: child.id, name: child.agentType ?? child.name ?? name, model: child.model };
   const place = isCommand ? written.exec(called?.output?.head ?? "")?.[1] : undefined;
   const item: OutputItem = {
-    id: `beside/${child.id}`, session: room, turn, entry: begun?.itemId, call: begun?.itemId, kind: isCommand ? "command" : "task", title: name, note: command === undefined || child.description === command ? undefined : child.description, background: true,
+    id: `beside/${child.id}`, session: room, turn, entry: begun?.itemId, call: begun?.itemId, kind: isCommand ? "command" : "task", title: name, note: command === undefined || child.description === command ? undefined : name === child.description ? command : child.description, background: true,
     state: child.outcome === "failed" ? "failed" : child.outcome === "cancelled" ? "stopped" : states[child.state], startedAt: child.firstObservedAt, endedAt: child.settledAt, command,
     now: own.length ? doing(own, folder, say, words, true) : child.operation?.input ?? child.lastMessage, stoppable: child.stoppable ? undefined : false,
     place, revision: child.state, every: place === undefined ? undefined : 2000,
-    content: own.length ? { type: "custom", render: () => <div className="helper"><ConversationFlow entries={entriesFrom(own, child.settledAt === undefined, who, folder)} /></div> } : isCommand ? place ? undefined : { type: "markdown", text: say.overview.silent } : child.lastMessage ? { type: "markdown", text: child.lastMessage } : undefined,
+    content: own.length ? { type: "custom", render: () => <div className="helper"><ConversationFlow entries={entriesFrom(own, child.settledAt === undefined, who, folder, say)} /></div> } : isCommand ? place ? undefined : { type: "markdown", text: say.overview.silent } : child.lastMessage ? { type: "markdown", text: child.lastMessage } : undefined,
   };
   made.set(child, { of, item });
   return item;
 }
 
-/** What the person knows one of them as. */
-export function calledOf(child: ChildWork, rows: readonly Item[], folder: string): string {
-  const begun = callOf(child, rows), command = commandOf(child, begun);
-  return command === undefined ? nameOf(child, begun) : briefly(command, folder);
+/** What the person knows one of them as. A command is told as whoever runs it says it, as in the conversation, and the command itself is for whoever opens it. */
+function calledOf(child: ChildWork, begun: Item | undefined, folder: string): string {
+  const command = commandOf(child, begun), { description } = child;
+  return command === undefined ? nameOf(child, begun) : description && isReadable(description) ? description : briefly(command, folder);
 }
 
 export function tasksIn(room: string, seats: readonly Seat[], { besides, sessions }: Pick<State, "besides" | "sessions">, around: Around): OutputItem[] {

@@ -127,6 +127,8 @@ export interface ToolCallData {
   kind: ToolKind;
   /** 工具自己的名字，种类说不清时用。 */
   name?: string;
+  /** 做的那位自己说的一句，这一步替人做了什么。有它时行里只写它，动词和 `target` 都不写，点开才看得到收到了什么。命令多半的人看不懂，能给就给。 */
+  says?: string | undefined;
   target?: string;
   /** 位置只供显示，打开文件和匹配操作仍用原路径。 */
   line?: number;

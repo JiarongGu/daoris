@@ -11,7 +11,7 @@ import { nextStop, stopsOf, type FlowRow, type Stop, type Trail } from "./core/s
 import { StateMark } from "./parts/StateMark";
 import { useWords } from "./ConversationProvider";
 import { useReadingWords } from "./reading-words";
-import { troubleIn, WorkLine, workSummary } from "./ToolCard";
+import { WorkLine, workSummary, wrongIn } from "./ToolCard";
 import type { ConversationEntry, ConversationSize, MessageData } from "./types";
 import "./base.css";
 import "./flow.css";
@@ -219,5 +219,5 @@ export const TrailLine = memo(function TrailLine({ trail: { id, entries }, open,
   // What was handed out and what came of it are told apart: the reply can stand further down, in the way to a later answer.
   const said = [workSummary(calls, say), sent && words.sent(sent), asked && words.questions(asked), replies.length && words.brought(replies.length), thought >= 1000 && words.thought(say.duration(thought)), took >= 1000 && words.over(say.duration(took))].filter(Boolean) as string[];
   return <article className="du-conversation du-conversation-process" data-size={size} tabIndex={-1} data-anchor={`trail/${id}`} aria-label={words.trail}>
-    <WorkLine said={say.list(said.length ? said : [words.steps(entries.length)])} failed={troubleIn(calls).standing.length} open={open} onTurn={() => onToggle(id)} /></article>;
+    <WorkLine said={say.list(said.length ? said : [words.steps(entries.length)])} {...wrongIn(calls)} open={open} onTurn={() => onToggle(id)} /></article>;
 }, (a, b) => a.open === b.open && a.size === b.size && a.onToggle === b.onToggle && a.trail.id === b.trail.id && same(a.trail.entries, b.trail.entries));

@@ -49,15 +49,15 @@ function putOut(output: ToolOutput): string {
   }
 }
 
-const about = ({ name, target }: Pick<ToolCallData, "name" | "target">) => target ?? name;
+const about = ({ name, target, says = target }: Pick<ToolCallData, "name" | "target" | "says">) => says ?? name;
 
 function ofCall(call: ToolCallData, who?: string): Piece[] {
-  const { id, kind, name, target, input, output, error } = call, own = `call/${id}`, shared = { who, about: about(call) }, given = typeof input === "string" ? input : input && valuesOf(input).map(pair => pair.join("\n")).join("\n");
+  const { id, kind, name, says, target = "", input, output, error } = call, own = `call/${id}`, shared = { who, about: about(call) }, given = typeof input === "string" ? input : input && valuesOf(input).map(pair => pair.join("\n")).join("\n");
   return [
-    { part: own, source: "act", text: lines(kind === "tool" && name, target), ...shared },
+    { part: own, source: "act", text: says ?? lines(kind === "tool" && name, target), ...shared },
     { part: `${own}/problem`, source: "result", text: error ?? "", ...shared },
     // A command is written over its output as well; found once is enough.
-    { part: `${own}/input`, source: "act", text: given && given !== target ? given : "", ...shared },
+    { part: `${own}/input`, source: "act", text: given && (says || given !== target) ? given : "", ...shared },
     ...listOf(output).map((one, n): Piece => ({ part: `${own}/output/${n}`, source: "result", text: putOut(one), ...shared })),
   ];
 }

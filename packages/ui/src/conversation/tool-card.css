@@ -10,7 +10,8 @@ button.du-conversation-tool-line:hover { background: var(--du-hover); color: var
 .du-conversation-tool-line[data-brief] { flex: 0 1 auto; width: fit-content; max-width: calc(100% + 8.75px); min-height: 22.75px; padding: 0 var(--du-space-1); margin-inline: calc(var(--du-space-1) * -1); }
 button.du-conversation-tool-line[data-brief]:hover { background: none; }
 .du-conversation-tool-line[data-brief] > .du-conversation-tool-words { flex: 0 1 auto; }
-.du-conversation-tool-trouble { flex: none; font-size: var(--du-conversation-small); color: var(--du-danger-ink); white-space: nowrap; }
+.du-conversation-tool-trouble { flex: none; font-size: var(--du-conversation-small); color: var(--du-subtle); white-space: nowrap; }
+.du-conversation-tool-trouble[data-alarms] { color: var(--du-danger-ink); }
 .du-conversation-tool[data-variant="brief"] > .du-conversation-tool-failure { padding: 0 0 var(--du-space-1); }
 .du-conversation-tool[data-variant="brief"] .du-conversation-tool-open { position: static; margin-left: var(--du-space-half); background: none; box-shadow: none; }
 .du-conversation-tool[data-variant="brief"] .du-conversation-tool-body { padding: var(--du-space-half) 0 var(--du-space-2); }

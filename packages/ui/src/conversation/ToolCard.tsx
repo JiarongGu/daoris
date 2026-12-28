@@ -28,14 +28,14 @@ const onFiles = new Set<ToolKind>(["read", "edit", "create", "delete"]);
 
 /** What an act was done to. A file is known by its name: that is read first, and where there is no room for both its folder gives way. In the page the path still stands
  * in one piece, so it is found and copied whole. Only a command keeps the letters of code. */
-function Target({ call: { kind, target, line } }: { call: ToolCallData }) {
-  if (!target) return null;
+function Target({ call: { kind, target, line, says } }: { call: ToolCallData }) {
+  if (!target || says) return null;
   const name = onFiles.has(kind) ? shortName(target) : target, folder = target.endsWith(name) ? target.slice(0, target.length - name.length) : "";
   return <>{folder && <span className="du-conversation-tool-folder" title={target}>{folder}</span>}<span className={kind === "command" ? "du-conversation-tool-name du-conversation-path" : "du-conversation-tool-name"} title={target}>{line && line > 0 ? `${name}:${line}` : name}</span></>;
 }
 
-/** 把动作写成话，随状态变化：正在读、读了、没读成。 */
-export const actWords = (call: Pick<ToolCallData, "kind" | "name" | "state">, words: ConversationWords) => [words.tools.verbs[call.kind][call.state], call.kind === "tool" ? call.name : undefined].filter(Boolean).join(" ");
+/** 把动作写成话，随状态变化：正在读、读了、没读成。做的那位自己说了一句的，就是那一句。 */
+export const actWords = (call: Pick<ToolCallData, "kind" | "name" | "state" | "says">, words: ConversationWords) => call.says ?? [words.tools.verbs[call.kind][call.state], call.kind === "tool" ? call.name : undefined].filter(Boolean).join(" ");
 
 /** 工具收到的内容。成组的值按名字列出，其余原样显示。 */
 export function ToolInput({ input, size }: { input: string | Record<string, unknown>; size?: ConversationSize }) {
@@ -115,7 +115,7 @@ export const ToolCard = memo(function ToolCard({ call, variant = "card", counted
   const brief = variant === "brief" || undefined;
   return <div className="du-conversation du-conversation-tool" data-variant={variant} data-state={state} data-size={scale} data-open={open && more || undefined}>
     <div className="du-conversation-tool-head">
-      {more ? <button type="button" className="du-conversation-tool-line" data-brief={brief} aria-expanded={open} aria-controls={id} aria-label={words.list([actWords(call, words), ...target ? [target] : [], ...state === "done" ? [] : [state === "refused" ? words.tools.refused : words.states[state]]])}
+      {more ? <button type="button" className="du-conversation-tool-line" data-brief={brief} aria-expanded={open} aria-controls={id} aria-label={words.list([actWords(call, words), ...target && !call.says ? [target] : [], ...state === "done" ? [] : [state === "refused" ? words.tools.refused : words.states[state]]])}
         onClick={turn}>{line}<span className="du-conversation-turning"><Icon name="chevronRight" size="sm" /></span></button> : <div className="du-conversation-tool-line" data-brief={brief}>{line}</div>}
       {live && onStopCall && <IconButton size="xs" icon="stop" label={words.stop} busy={stop.busy} onClick={() => void stop.run(call.id)} />}
       {(state === "failed" || state === "stopped") && onRetryCall && <IconButton size="xs" icon="refresh" label={words.retry} busy={retry.busy} onClick={() => void retry.run(call.id)} />}
@@ -141,6 +141,11 @@ export function troubleIn(calls: readonly ToolCallData[]): { standing: ToolCallD
   const wrong = calls.filter(({ state }) => state === "failed" || state === "refused"), standing = wrong.filter(call => !calls.slice(calls.indexOf(call) + 1).some(later => later.state === "done" && again(call, later)));
   return { standing, retried: wrong.length - standing.length };
 }
+/** A command that ends with a number of its own has looked and found nothing as often as it went wrong, and whoever ran it reads that and goes on. Where nobody says
+ *  what went wrong it is counted, and nobody is called to it. */
+const alarms = ({ kind, error }: ToolCallData) => kind !== "command" || !!error;
+/** 到最后也没成的有几处，其中有没有要人去看的。 */
+export const wrongIn = (calls: readonly ToolCallData[]) => { const { standing } = troubleIn(calls); return { failed: standing.length, alarms: standing.some(alarms) }; };
 
 /** 把一段工作写成一句话，例如「改了 2 个文件，读了 6 个文件」。改动写在前面；同一个文件读两次只算一个；没成又重做成了的写在最后。 */
 export function workSummary(calls: ToolCallData[], words: ConversationWords): string {
@@ -148,20 +153,21 @@ export function workSummary(calls: ToolCallData[], words: ConversationWords): st
   const settled = calls.filter(({ state, kind }) => state === "done" || kind === "command" && state === "failed"), { retried } = troubleIn(calls);
   return words.list([...order.flatMap(kind => {
     const these = settled.filter(call => call.kind === kind), byFile = kind === "read" || kind === "edit" || kind === "create" || kind === "delete";
-    if (kind === "tool" && these.length === 1 && these[0]!.name) return [actWords(these[0]!, words)];
+    // What one of them says of itself is a sentence, and too much among the others.
+    if (kind === "tool" && these.length === 1 && these[0]!.name && !these[0]!.says) return [actWords(these[0]!, words)];
     const count = byFile ? these.reduce((sum, { files = 1 }) => sum + files - 1, new Set(these.map(call => call.target ?? call.id)).size) : these.length;
     return count ? [words.tools.counted[kind](count)] : [];
   }), ...retried ? [words.tools.retried(retried)] : [], ...calls.some(call => call.state === "stopped") ? [words.states.stopped] : []]);
 }
 
-export interface WorkLineProps { said: string; failed?: number; open: boolean; controls?: string; onTurn: () => void; /** 正在做的那一步，代替那句话。 */ children?: ReactNode }
+export interface WorkLineProps { said: string; failed?: number; /** 没成的里有要人去看的，数目标红。 */ alarms?: boolean; open: boolean; controls?: string; onTurn: () => void; /** 正在做的那一步，代替那句话。 */ children?: ReactNode }
 
 /** 一段过程收成的一行小字，箭头紧跟着说完的地方。改了几行跟着文件说，用了多久跟着一轮说，这里都不重复。 */
-export function WorkLine({ said, failed = 0, open, controls, onTurn, children }: WorkLineProps) {
+export function WorkLine({ said, failed = 0, alarms, open, controls, onTurn, children }: WorkLineProps) {
   const words = useWords();
   return <button type="button" className="du-conversation-tool-line" data-brief aria-expanded={open} aria-controls={controls} title={children ? undefined : said} onClick={onTurn}>
     {children || <span className="du-conversation-tool-words"><span>{said}</span></span>}
-    {failed > 0 && <span className="du-conversation-tool-trouble">{words.tools.trouble(failed)}</span>}
+    {failed > 0 && <span className="du-conversation-tool-trouble" data-alarms={alarms || undefined}>{words.tools.trouble(failed)}</span>}
     <span className="du-conversation-turning"><Icon name="chevronRight" size="sm" /></span>
   </button>;
 }
@@ -272,11 +278,11 @@ export function ToolGroup({ work: { calls }, bare, files, going, open: held, def
   </div>;
   if (bare) return <div className="du-conversation du-conversation-work" data-size={scale} data-bare onKeyDown={roving}>{lines}</div>;
   // One whose effect nobody knows stays in sight as well, whatever was done after it.
-  const { standing } = troubleIn(calls), wrong = calls.filter(call => standing.includes(call) || call.state === "stopped" && !!call.error), done = workSummary(calls, words);
+  const { standing } = troubleIn(calls), wrong = calls.filter(call => standing.includes(call) && alarms(call) || call.state === "stopped" && !!call.error), done = workSummary(calls, words);
   // A change that is open for reading stays where it is when the reply takes over the list of its files.
   const touched = touchedIn(calls).filter(({ path }) => files || left(nameOfFile(path)));
   return <div className="du-conversation du-conversation-work" data-size={scale} data-live={running ? true : undefined} data-open={open || undefined} onKeyDown={roving}>
-    <WorkLine said={done || (running ? words.tools.working : reading.steps(calls.length))} failed={standing.length} open={open} controls={id} onTurn={turn}>{running && !open && <>
+    <WorkLine said={done || (running ? words.tools.working : reading.steps(calls.length))} {...wrongIn(calls)} open={open} controls={id} onTurn={turn}>{running && !open && <>
       {running.state === "needs-you" && <StateMark state="needs-you" size="md" />}
       <span className="du-conversation-tool-words" key={running.id}><span className="du-conversation-shimmer">{actWords(running, words)}</span><Target call={running} /></span>
       <span className="du-conversation-tool-got">{done || reading.step(calls.length)}</span><Elapsed from={calls[0]!.startedAt} live />

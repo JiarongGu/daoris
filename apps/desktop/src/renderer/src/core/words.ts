@@ -40,7 +40,7 @@ const zh = {
       [/^Memory updated(?: · (.+))?$/, (what = "") => `它的记忆有改动${what && "："}${what.replace(/(\d+) added/, "添了 $1 条").replace(/(\d+) removed/, "去掉 $1 条").replace(/(\d+) notes? changed/, "改了 $1 篇笔记").replace(/(\d+) changes?/, "$1 处").replaceAll(", ", "，")}`],
       [/^Context cleared/, () => "从这里起，前面说过的它不再记得"], [/^Forked from/, () => "从另一段对话接过来的，前面是抄过来的"], [/^Updated soul applied$/, () => "它的性子改了，从这里起照新的"], [/^Memory edited outside this chat$/, () => "它记得的在别处改过了"], [/^Updated soul applied · Memory edited/, () => "它的性子和记得的都改过了，从这里起照新的"],
       [/^File changes were interrupted before completion\.$/, () => "改文件改到一半被打断了"],
-      [/^Orca asked this agent to continue after the restart but couldn't confirm/, () => "重开以后叫它接着做，不确定它收到没有。看看它最后说的，再说下一句"], [/^Orca asked this agent to continue after a restart/, () => "重开以后叫它接着做了，你的话没有重发"],
+      [/^Orca asked this agent to continue after the restart but couldn't confirm/, () => "重开以后叫它接着做，不确定它收到没有。看看它最后说的，再说下一句"], [/^Orca asked this agent to continue after a restart/, () => "重开以后，它从停下的地方接着做"],
       [/^(.+?) hit its (.+?) limit\.(?: It resets at (.+?)\.(?=\s|$))?/, (who, window, at = "") => `${who} ${({ session: "5 小时的", weekly: "一周的", "weekly model": "这个模型一周的", "extra usage": "另外付费的" } as Record<string, string>)[window!] ?? ""}额度用完了${at && `，${at} 恢复`}`],
       [/^(.+?) stopped while this response was in progress/, who => `${who} 的程序停了，这一轮断在这里。再说一句就接着做`], [/^(.+?) couldn't respond because the service is busy/, who => `${who} 那边太忙，没有答上来。换个模型，或者过一会儿再说`],
       [/^(.+?) is rate-limited and retrying/, who => `${who} 那边让等一会儿，正在自己再试`], [/^(.+?) hit a temporary problem and is retrying/, who => `${who} 刚才没有连上，正在自己再试`], [/^(.+?) is(?:n't| not) signed in/, who => `${who} 要先登录`],
@@ -51,7 +51,7 @@ const zh = {
     kept: {
       closed: { quit: "道衍关上了，手上的停在这里", update: "道衍更新重开了，手上的停在这里", crash: "道衍意外停了，手上的断在这里", reboot: "电脑重启了，手上的断在这里" } as Record<string, string>,
       and: "；", due: (name: string) => `到点了：${name}`, time: (name: string, isNew: boolean, next: string) => `${isNew ? "定了时" : "改了定时"}：${name}${next && `，下一次 ${next}`}`, waited: { event: name => `等的事来了：${name}`, deadline: name => `到时候了：${name}`, expired: name => `等过了头，不等了：${name}` } as Record<"event" | "deadline" | "expired", (name: string) => string>,
-      notBegun: (name: string, why: string) => `到点没做成：${name}。${why}`, tool: (name: string) => `它给自己加了一样工具：${name}`, came: (name: string, isDone: boolean, what: string) => `${isDone ? "定时的做完了" : "定时的没做成"}：${name}${what && `。${what}`}`, tidied: (n: number) => `做了个梦，归出 ${n} 条`,
+      notBegun: (name: string, why: string) => `到点没做成：${name}。${why}`, tool: (name: string) => `它给自己加了一样工具：${name}`, came: (name: string, isDone: boolean, what: string) => `${isDone ? "定时的做完了" : "定时的没做成"}：${name}${what && `。${what}`}`, tidied: (n: number) => `做了个梦，归出 ${n} 条`, noted: (all: string[], n: number) => `它记下了：${all.map(one => one.replace(/[。；]$/, "")).join("；")}${n > all.length ? `，一共 ${n} 条` : ""}`,
       short: (before?: number, after?: number) => before && after ? `把前面的压短了：${Math.round(before / 1000)}k → ${Math.round(after / 1000)}k 令牌` : "把前面的压短了", took: (title: string) => `记下一件事：${title}`, changed: (title: string) => `改了这件事的写法：${title}`, stands: (title: string, to: string, note: string) => `${title}：${to}${note && `，${note}`}`, said: (isMe: boolean, title: string, text: string) => `${isMe ? "你" : "它"}在“${title}”上写：${text}`,
     },
     fromNext: (mode: string) => `从你的下一句起用“${mode}”。现在就插进去说，手上这一轮会断在那里。想马上换，先停下这一轮`, noAuto: (maker: string) => `${maker} 的这个账号没有“自己判断”这一档，所以改成每次都问`,
@@ -126,6 +126,11 @@ const zh = {
     does: "它能做的", files: (project: string) => `${project} 里的文件`, noFile: "没有找到这个文件", commands: { compact: "把前面说过的压短，腾出地方", clear: "从头开始，前面的不再带着" } as Record<string, string>,
     clear: "从头开始", askClear: "从头开始？", noteClear: "前面说过的还看得见，但它不再记得。它自己记在记忆里的、做出来的文件都还在。", sendKey: "怎么发送", sendKeys: { enter: "回车", "mod+enter": "Ctrl + 回车" }, sendKeyNote: "另一种是换行。", reply: "回他", refused: (what: string) => `自己判断时没有放行：${what}`, over: "这一轮接不上了，直接说要它接着做什么。", once: "准这一次", allowed: "准了这一次",
   },
+  /** What Daoris's own tools do for whoever uses them, by the name each has there. What is noted is said where the tool was given it. */
+  own: {
+    memory_lookup: () => "翻了翻自己记得的", memory_wander: () => "从一件事想到另一件", memory_open: () => "细看了记得的一条", memory_look_back: () => "把一件事从头想了一遍", memory_unsettled: what => `记下一件没了结的${what && `：${what}`}`, memory_end: () => "把记得的一条了结了",
+    project_lookup: () => "翻了翻项目记得的", project_wander: () => "看了看项目里相关的", project_open: () => "细看了项目记得的一条", project_remember: what => `给项目记下${what ? `：${what}` : "一条"}`, project_end: () => "项目记得的有一条不算数了", projects_ask: () => "问了问别的项目", skill: name => `用上了技能“${name}”`,
+  } as Record<string, (what: string) => string>,
   leave: {
     /** `says` is a command in a sentence of whoever wants to run it. */
     asks: (says: string) => `${says}，可以吗？`, byThem: "要运行一条命令。上面这句是它自己说的，命令原文收在下面。",
@@ -245,7 +250,7 @@ const en: typeof zh = {
     kept: {
       closed: { quit: "Daoris was closed, and this stopped here", update: "Daoris began anew with a newer version, and this stopped here", crash: "Daoris went down, and this was cut off here", reboot: "The computer began anew, and this was cut off here" },
       and: "; ", due: name => `It is time: ${name}`, time: (name, isNew, next) => `${isNew ? "A time was set" : "A time was changed"}: ${name}${next && `, next at ${next}`}`, waited: { event: name => `It came: ${name}`, deadline: name => `It is time: ${name}`, expired: name => `It did not come in time: ${name}` },
-      notBegun: (name, why) => `It was not begun when it was time: ${name}. ${why}`, tool: name => `Gave themselves a tool: ${name}`, came: (name, isDone, what) => `${isDone ? "Done at its time" : "Not done at its time"}: ${name}${what && `. ${what}`}`, tidied: n => n === 1 ? "Dreamt, and put 1 thing together" : `Dreamt, and put ${n} things together`,
+      notBegun: (name, why) => `It was not begun when it was time: ${name}. ${why}`, tool: name => `Gave themselves a tool: ${name}`, came: (name, isDone, what) => `${isDone ? "Done at its time" : "Not done at its time"}: ${name}${what && `. ${what}`}`, tidied: n => n === 1 ? "Dreamt, and put 1 thing together" : `Dreamt, and put ${n} things together`, noted: (all, n) => `Noted: ${all.join("; ")}${n > all.length ? `, ${n} in all` : ""}`,
       short: (before, after) => before && after ? `What was said before is put in short: ${Math.round(before / 1000)}k → ${Math.round(after / 1000)}k tokens` : "What was said before is put in short", took: title => `Took on: ${title}`, changed: title => `Put otherwise: ${title}`, stands: (title, to, note) => `${title}: ${to}${note && `, ${note}`}`, said: (isMe, title, text) => `${isMe ? "You" : "They"} wrote on “${title}”: ${text}`,
     },
     fromNext: mode => `“${mode}” holds from your next words. Said in the middle of this turn, they cut it off there. Stop this turn to have it hold now`, noAuto: maker => `${maker} does not let this account have it judge for itself, so it asks every time`,
@@ -314,6 +319,10 @@ const en: typeof zh = {
     asks: says => `${says}: may I?`, byThem: "It wants to run a command. The sentence above is its own, and the command itself is folded away below.",
     may: { command: "May this command be run?", edit: "May this file be changed?", read: "May this file be read?", tool: "May this tool be used?", plan: "Go by this plan?", page: "You are to open this page in your browser" },
     line: { command: what => `Run ${what}`, edit: what => `Change ${what}`, read: what => `Read ${what}`, tool: what => `Use ${what}`, plan: what => `Go by the plan: ${what}`, page: what => `Open ${what}` },
+  own: {
+    memory_lookup: () => "Looked through what they remember", memory_wander: () => "Went from one thing they remember to another", memory_open: () => "Read something they remember in full", memory_look_back: () => "Went back over something from its beginning", memory_unsettled: what => `Noted what is not settled${what && `: ${what}`}`, memory_end: () => "Settled something they remembered",
+    project_lookup: () => "Looked through what the project knows", project_wander: () => "Looked at what else has to do with it here", project_open: () => "Read something the project knows in full", project_remember: what => `Noted for the project${what && `: ${what}`}`, project_end: () => "Something the project knew holds no longer", projects_ask: () => "Asked the other projects", skill: name => `Took up the skill “${name}”`,
+  },
     answers: {}, reasons: [],
   },
   run: {
