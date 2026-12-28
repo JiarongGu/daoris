@@ -6,8 +6,8 @@ import { join } from 'node:path'
 import type { Worker } from 'node:worker_threads'
 import type { Notify } from './actions.ts'
 import type { Arranged } from './arranging.ts'
+import type { Asks } from './asks.ts'
 import type { Orca } from './orca.ts'
-import type { Phones } from './phones.ts'
 
 /** What it exits with when another host has the folder. */
 const IN_USE = 3
@@ -23,13 +23,14 @@ async function main(): Promise<void> {
   const { accountsBefore, bringAlong, copyMemory, taskOf } = await import('./before.ts')
   const { openMemories } = await import('@daoris/character')
   const { agentNamed, onComputer, prepareAgents } = await import('./agents.ts')
-  const { holdTurns, openArranging } = await import('./arranging.ts')
+  const { openArranging } = await import('./arranging.ts')
+  const { openAsks } = await import('./asks.ts')
   const { openCompanions } = await import('./companions.ts')
   const { openProjects } = await import('./projects.ts')
   const { openSettings } = await import('./settings.ts')
   const { openTools } = await import('./tools.ts')
   const { getMainHttpClient, setMainHttpClient, setNetworkProxySettingsSource } = await import('@daoris/refs/orca')
-  const { openPhones } = await import('./phones.ts')
+  const { startPlugins } = await import('./plugins.ts')
   const { openUsage } = await import('./usage.ts')
   const { actionsOf } = await import('./actions.ts')
 
@@ -83,7 +84,7 @@ async function main(): Promise<void> {
   computerSignIn.forEach(onComputer)
   const places = placeAccounts({ data: DATA, computer: () => settings.now.computerSignIn, own: () => settings.now.env }), usage = openUsage(STATE)
   const { providerAccountOrder, ...before } = accountsBefore(DATA, STATE, settings.now.before)
-  let orca: Orca, arranged: Arranged, phones: Phones
+  let orca: Orca, arranged: Arranged, asks: Asks
   await copyMemory(DATA)
   const memories = openMemories(join(DATA, 'memory.db'), (owner) => taskOf(settings.now.before, owner))
   open.push(memories.close)
@@ -93,9 +94,8 @@ async function main(): Promise<void> {
     ...places, orca: () => orca, projects, tools, begins: usage.begins,
     // A project's workspace has the project's id ahead of its folder.
     hasGit: (workspaceId) => (orca.store.getRepo(workspaceId.split('::')[0]!)?.kind ?? 'folder') === 'git',
-    brings: async (bot, words, isByPhone) => [await companions.brings(bot, words), arranged.takeOverheard(bot.id), isByPhone ? await phones.waits(bot) : undefined]
+    brings: async (bot, words, isFromElsewhere) => [await companions.brings(bot, words), arranged.takeOverheard(bot.id), isFromElsewhere ? await asks.waits(bot) : undefined]
   })
-  holdTurns()
   orca = await openOrca({
     data: DATA, state: STATE,
     settle(store) {
@@ -136,11 +136,13 @@ async function main(): Promise<void> {
   const accounts = await openAccounts({ orca, programs: places.programs })
   open.push(accounts.close)
   arranged = openArranging({ orca, settings, makers: accounts.signedIn })
-  phones = openPhones(orca)
-  arranged.ready()
-  open.push(arranged.close, phones.close, tools.answerFor(orca), await companions.welcome())
+  asks = openAsks({ orca, kernel: arranged.kernel })
+  open.push(arranged.close, asks.close, tools.answerFor(orca), await companions.welcome())
+  // What was written to a companion elsewhere meanwhile comes in as soon as a plugin has it come, and all that a turn asks for is there by now.
+  const plugins = startPlugins({ orca, kernel: arranged.kernel, settings, notify })
+  open.push(plugins.stop)
 
-  const own = actionsOf({ orca, places, accounts, companions, projects, arranged, usage, settings, notify }), actions: Record<string, (params: any) => unknown> = own
+  const own = actionsOf({ orca, places, accounts, companions, projects, arranged, plugins, usage, settings, notify }), actions: Record<string, (params: any) => unknown> = own
   // What cannot be brought along now stays where it is, and is tried again at the next start.
   await bringAlong({ data: DATA, settings, memories, companions, projects, actions: own, save: () => orca.store.flushPendingOrThrowAsync() }).catch((error) => console.error('not all of what was here before could be brought along', error))
   window.onRequest(async (method, params) => {

@@ -13,9 +13,9 @@ export const STATE = join(DATA, 'state')
 const TEMP = join(DATA, 'temp')
 for (const folder of [STATE, TEMP]) mkdirSync(folder, { recursive: true })
 Object.assign(process.env, { TEMP, TMP: TEMP, TMPDIR: TEMP })
-// What an Orca that is installed says to the programs it starts is not meant for the one in here. Where Telegram's server is, and Feishu's, is said by whoever
-// has one of their own or tries this out.
-for (const name of Object.keys(process.env)) if (/^ORCA_/i.test(name) && !/^ORCA_(TELEGRAM|LARK)_.*BASE_URL$/.test(name)) delete process.env[name]
+// What an Orca that is installed says to the programs it starts is not meant for the one in here. Where the server of a service is that it connects to is said by
+// whoever has one of their own or tries this out.
+for (const name of Object.keys(process.env)) if (/^ORCA_/i.test(name) && !/^ORCA_\w+_BASE_URL$/.test(name)) delete process.env[name]
 // Its Codex code finds the data folder here; unset, it is the installed Orca's.
 process.env.ORCA_USER_DATA_PATH = STATE
 // So does what puts the `orca` command there, by the name an Orca without a window has for it.

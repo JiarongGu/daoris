@@ -36,8 +36,8 @@ type Ahead = {
   startedWith(agent: string, theirs: Readonly<Record<string, string>>): Record<string, string>
   /** An agent is about to get words. */
   begins(sessionId: string, agent: string, effort: string | null): void
-  /** What a companion is told with the person's words, and with those of others who can write to them. `isByPhone` where the person wrote them there. */
-  brings(bot: Parameters<Companions['brings']>[0], words: string, isByPhone: boolean): Promise<(string | undefined)[]>
+  /** What a companion is told with the person's words, and with those of others who can write to them. `isFromElsewhere` where the person wrote them there, and not in the window. */
+  brings(bot: Parameters<Companions['brings']>[0], words: string, isFromElsewhere: boolean): Promise<(string | undefined)[]>
 }
 /** Has Orca start and tell every agent as it is to be here. Before Orca is started. */
 export function prepareAgents({ orca, projects, tools, hasGit, programs, startedWith, begins, brings }: Ahead): void {

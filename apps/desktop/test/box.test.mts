@@ -28,7 +28,8 @@ async function open({ lists, maker = "claude", model, effort, standing, busy = f
   await page.goto("http://box.invalid/");
   await page.exposeFunction("chose", (choice: object) => void chosen.push(choice));
   await page.exposeFunction("answer", async (name: string, params: { agent: string; model?: string }) => {
-    if (name === "companion.list") return withThem.map(maker => ({ id: maker, name: maker, maker, nature: "", chats: [], telegram: [], lark: [], guests: [], phoneChats: {} }));
+    if (name === "companion.list") return withThem.map(maker => ({ id: maker, name: maker, maker, nature: "", chats: [], elsewhere: {} }));
+    if (name === "plugin.list") return [];
     if (name === "project.list") return { projects: [] };
     if (name === "orca.call") return { groups: [] };
     if (name === "makers.list") return Object.keys(lists).map(agent => ({ agent, name: agent, permissions: [], accounts: signedIn.includes(agent) }));

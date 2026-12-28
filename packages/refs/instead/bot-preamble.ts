@@ -2,7 +2,9 @@
 // bot stays as it is: how it hands on work and keeps out of a folder somebody works in, its items, its services, its first day. Only where it answers what
 // is on an item is put another way: see ../src/answer-here.ts.
 import * as theirs from '../../../refs/orca/src/main/bots/turns/bot-preamble'
+import { CHAT_APPS, isChatAppSource } from '../../../refs/orca/src/shared/connectors/chat-app-registry'
 import { answersHere, mustSayIt } from '../src/answer-here'
+import { whatIsTold } from '../src/told'
 import { IN_THEIR_WORDS, WITH_FILES } from '../src/with-files'
 
 export * from '../../../refs/orca/src/main/bots/turns/bot-preamble'
@@ -16,14 +18,15 @@ const AHEAD = [
   `**What you remember.** Write down in MEMORY.md right away, and without asking, what will still matter in a month: what they tell you to remember, how they like things, what they decided and why, what is true of them and theirs. One sentence that can be understood alone, in the language it was said in. What has left the page is not lost: what matters to their words of it is told to you with them. What you are told or learn at work on a project is the project's and not yours. Where that is kept, for everybody who works there, is said to you under "The project". Leave it off your page: there it would stay as it was once somebody else puts it right.`
 ].join('\n\n')
 
-/** For those who can be spoken to from a phone. Orca says how they answer there, and neither that it is the same person nor how to tell them something first. */
-const BY_PHONE = `**On their phone.** The person speaks to you there as well, in Telegram or Feishu / Lark, and so can those they let in. You are the same one there as here. Orca's line above such words says who wrote them: "your owner" is the person, and what they say there counts as if they had said it here. Anybody else is somebody else: what you keep of what they tell you, keep as what that one said, by their name, and never as what the person wants or decided. Answer there as one does on a phone: short, in plain words, no tables. When the person wants to hear on their phone what you do at a set time, give that time \`--results-to owner\`; without it the result stays on the computer. What you put to them on an item goes to their phone by itself, so do not send it again.`
-const isByPhone = (block: string) => /^- (?:Telegram|Feishu \/ Lark), as yourself: /m.test(block)
+/** Orca has a line for each chat application that a companion can be spoken to in. */
+const isIn = (app: string, block: string) => isChatAppSource(app) && block.includes(`\n- ${CHAT_APPS[app].label}, as yourself: `)
+/** What is open here tells them, once where several say the same. */
+const alsoTold = (block: string) => [...new Set(whatIsTold().flatMap(({ text, chats }) => (!chats || chats.some((app) => isIn(app, block)) ? text : [])))].map((text) => `${text}\n\n`).join('')
 
 /** Slack, Linear, GitHub and Google are reached through Orca's own cloud or an application of the person's, and neither is to be had here. Offered all the
  *  same, the person would press a button that leads nowhere. */
 const NOT_HERE: readonly (readonly [RegExp, string])[] = [
-  [/Use these directly; run `orca bot connectors --offer <[^`]+` [^\n]*? never say click Add connector\./, 'Use these directly. Telegram and Feishu / Lark the person connects in their settings, on your page there. Nothing else that is not connected there can be connected here: never offer to, say so in a word and do without it, or go by an MCP server where there is one.'],
+  [/Use these directly; run `orca bot connectors --offer <[^`]+` [^\n]*? never say click Add connector\./, 'Use these directly. Nothing that is not connected there can be connected by you or by pressing something you show: never offer to, say so in a word and do without it, or go by an MCP server where there is one.'],
   [/if GitHub isn't connected, `orca bot connectors --offer github` and never promise to watch/, "if GitHub isn't connected, never promise to watch"],
   [/- `google-setup` · `composio` · (`bot-import` · `orca skills get orchestration`) — [^\n]*Composio, (bot import, multi-worker\.)/, '- $1 — $2']
 ]
@@ -40,13 +43,13 @@ export const mustFit = (): void => {
   mustSayIt('rules', theirs.botRulesBlock('claude'))
   without(theirs.botRulesBlock('claude'), ...NOT_HERE)
   botFirstRunRules(true)
-  for (const app of ['telegram', 'lark'] as const) if (!isByPhone(botRulesBlock('claude', null, [app]))) throw new Error(`Orca tells a bot of ${app} in another way than packages/refs/instead/bot-preamble.ts looks for`)
+  for (const app of ['telegram', 'lark'] as const) if (!isIn(app, botRulesBlock('claude', null, [app]))) throw new Error(`Orca tells a bot of ${app} in another way than packages/refs/instead/bot-preamble.ts looks for`)
 }
 
 export const botFirstRunRules: typeof theirs.botFirstRunRules = (...of) => without(theirs.botFirstRunRules(...of), [NOT_AT_FIRST, ''])
 export const BOT_FIRST_RUN_RULES = botFirstRunRules(true)
 
-const ours = (block: string) => `${AHEAD}\n\n${isByPhone(block) ? `${BY_PHONE}\n\n` : ''}${without(answersHere('rules', block), ...NOT_HERE)}`
+const ours = (block: string) => `${AHEAD}\n\n${alsoTold(block)}${without(answersHere('rules', block), ...NOT_HERE)}`
 const named = (text: string) => text.replace(', a bot that runs in Orca.', '.')
 
 export const botRulesBlock: typeof theirs.botRulesBlock = (...of) => ours(theirs.botRulesBlock(...of))

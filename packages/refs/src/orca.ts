@@ -50,6 +50,9 @@ export { readNetworkProxySettings, setNetworkProxySettingsSource } from '../../.
 export { getMainHttpClient, setMainHttpClient } from '../../../refs/orca/src/main/network/http-client'
 /** What somebody wrote on their phone, without what Orca puts around it for an agent. */
 export { wordsByPhone } from './by-phone'
+/** What sleeps in it until somebody wants it, and what companions are told by whatever is open here. */
+export { forgetKept, wake } from './asleep'
+export { setTelling } from './told'
 /** What each agent is called. */
 export { tuiAgentDisplayName } from '../../../refs/orca/src/shared/agent-launch/catalog/tui-agent-display-names'
 /** Which agents there are, and which variable names each one's account folder. */

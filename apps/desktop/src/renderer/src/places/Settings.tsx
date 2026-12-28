@@ -10,7 +10,7 @@ import { startWith, useDesk, usualMaker } from "../core/desk.ts";
 import { useKept, useUnsaid } from "../core/kept.ts";
 import { agentOf, usePeople } from "../core/people.ts";
 import { choicesOf, mayOf, modesOf, readingOf } from "../core/running.ts";
-import { bridge, call, changeSettings, letRest, now, orca, readCompanions, readInstalled, readModels, readProjects, readSettings, setCompanion, useStore, type Companion, type Project } from "../core/store.ts";
+import { bridge, call, changeSettings, letRest, now, orca, readCompanions, readInstalled, readModels, readProjects, readSettings, setCompanion, useStore, type Companion, type Project, type State } from "../core/store.ts";
 import { useSay, type Say } from "../core/words.ts";
 import { useUnsent } from "../core/before.ts";
 import { Before } from "../parts/Before.tsx";
@@ -19,10 +19,12 @@ import { Copies } from "../parts/Copies.tsx";
 import { Fresh } from "../parts/Fresh.tsx";
 import { Habits, NightsFirst } from "../parts/Habits.tsx";
 import { Learned } from "../parts/Learned.tsx";
-import { Phone } from "../parts/Phone.tsx";
+import { PluginsOf } from "../parts/Plugin.tsx";
 import { FacePicker } from "../parts/Somebody.tsx";
 import { normalizeProxyUrl } from "@daoris/refs/orca-tools";
+import { brokenIn } from "../core/plugins.ts";
 import { Accounts } from "./Accounts.tsx";
+import { Plugins } from "./Plugins.tsx";
 import { Programs } from "./Programs.tsx";
 import { Tools } from "./Tools.tsx";
 import { Usage } from "./Usage.tsx";
@@ -66,11 +68,11 @@ function General() {
 }
 
 /** What can be set and where, by the words it goes by there and those of its choices, to be looked for. */
-export function settingsIn(say: Say): readonly { section: string; page: string; title: string; more: readonly string[] }[] {
+export function settingsIn(say: Say, plugins: State["plugins"]): readonly { section: string; page: string; title: string; more: readonly string[] }[] {
   const { settings: words, cast, box } = say, general = ([title, ...more]: string[]) => ({ section: "general", page: words.general, title: title!, more }), page = (section: string, title: string, ...more: string[]) => ({ section, page: title, title, more });
   return [
     ...[[words.language, "English", "简体中文"], [words.theme, words.light, words.dark], [words.density, words.comfortable, words.compact], [words.textSize, words.small, words.medium, words.large], [words.may, words.mayNote, ...modes.flatMap(id => cast.permissions[id]!)], [words.visuals, words.visualsNote], [words.arrange, ...arrangements.flatMap(id => words.arrangements[id]!)], [box.sendKey, ...Object.values(box.sendKeys)], [words.proxy, words.proxyNote], [words.awake], [words.stays, words.staysNote], [words.alerts, words.tellsNeeds, words.tellsDone]].map(general),
-    page("accounts", words.accounts, words.accountsNote), page("programs", say.programs.title, say.programs.note), page("usage", words.usage, words.usageNote), page("companions", words.companions, words.companionsNote, say.phone.title, ...Object.values(say.phone.apps)), page("projects", words.projects, words.projectsNote, cast.rules, cast.memory), page("tools", say.tools.title, say.tools.note),
+    page("accounts", words.accounts, words.accountsNote), page("programs", say.programs.title, say.programs.note), page("usage", words.usage, words.usageNote), page("companions", words.companions, words.companionsNote), page("projects", words.projects, words.projectsNote, cast.rules, cast.memory), page("tools", say.tools.title, say.tools.note), page("plugins", say.plugins.title, say.plugins.note, ...plugins.flatMap(({ name, does }) => [say.said(name), say.said(does)])),
   ];
 }
 
@@ -117,7 +119,7 @@ function CompanionForm({ was, done }: { was?: Companion | undefined; done: () =>
         <Switch side label={say.rests} description={say.restsHelp} checked={was.rests} onChange={on => letRest(was.id, on)} />
         <Switch side label={say.quiet} description={say.quietHelp} checked={was.isQuiet} onChange={on => setCompanion(was.id, { notifications: { needsPermission: !on, taskComplete: !on, couldNotFinish: !on } })} />
       </Stack>
-      <Phone of={was} />
+      <PluginsOf of={was} />
       <Habits of={was} />
       <Listens whose={was.id} />
       <Learned whose={{ is: "companion", id: was.id, name: was.name }} />
@@ -190,10 +192,10 @@ function Projects({ open }: { open: string | undefined }) {
 }
 
 export function Settings({ section = "general", id, account }: { section?: string; id?: string; account?: string }) {
-  const say = useSay(), words = say.settings, { go, back } = useDesk(), accounts = useStore(state => state.accounts), lapsed = lapsedIn(accounts).length, unsent = useUnsent().length, hasBefore = useStore(state => !!state.settings?.left) || unsent > 0;
+  const say = useSay(), words = say.settings, { go, back } = useDesk(), accounts = useStore(state => state.accounts), lapsed = lapsedIn(accounts).length, unsent = useUnsent().length, broken = brokenIn(useStore(state => state.plugins)).length, hasBefore = useStore(state => !!state.settings?.left) || unsent > 0;
   const pages = [
     { id: "general", title: words.general, description: words.generalNote, icon: "sliders" as const }, { id: "accounts", title: words.accounts, description: words.accountsNote, icon: "key" as const, waiting: lapsed, waitingLabel: say.accounts.needsSignIn }, { id: "programs", title: say.programs.title, description: say.programs.note, icon: "terminal" as const }, { id: "usage", title: words.usage, description: words.usageNote, icon: "chart" as const },
-    { id: "companions", title: words.companions, description: words.companionsNote, icon: "heart" as const, group: "cast" }, { id: "projects", title: words.projects, description: words.projectsNote, icon: "folder" as const, group: "cast" }, { id: "tools", title: say.tools.title, description: say.tools.note, icon: "plug" as const, group: "cast" },
+    { id: "companions", title: words.companions, description: words.companionsNote, icon: "heart" as const, group: "cast" }, { id: "projects", title: words.projects, description: words.projectsNote, icon: "folder" as const, group: "cast" }, { id: "tools", title: say.tools.title, description: say.tools.note, icon: "plug" as const, group: "cast" }, { id: "plugins", title: say.plugins.title, description: say.plugins.note, icon: "puzzle" as const, group: "cast", waiting: broken, waitingLabel: say.nav.broken(broken) },
     ...hasBefore ? [{ id: "before", title: say.before.kind, description: say.before.pageNote, icon: "archive" as const, group: "cast", waiting: unsent, waitingLabel: say.before.unsent }] : [],
   ];
   // The keys begin at the page that is open, and each is read from its top, unless the person came for something on it.
@@ -201,6 +203,6 @@ export function Settings({ section = "general", id, account }: { section?: strin
   useEffect(() => { if (!account) shell.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus({ preventScroll: true }); }, []);
   useEffect(() => { if (!account) shell.current?.scrollIntoView(); }, [section]);
   return <SettingsShell ref={shell} title={words.title} back={{ label: words.back, onBack: () => back ? back() : go({ to: "home" }), keys: "Escape" }} pages={pages} page={section} onPageChange={section => go({ to: "settings", section })}>
-    {section === "general" ? <General /> : section === "accounts" ? <Accounts account={account} /> : section === "programs" ? <Programs /> : section === "usage" ? <Usage /> : section === "companions" ? <Companions open={id} /> : section === "tools" ? <Tools /> : section === "before" ? <Before /> : <Projects open={id} />}
+    {section === "general" ? <General /> : section === "accounts" ? <Accounts account={account} /> : section === "programs" ? <Programs /> : section === "usage" ? <Usage /> : section === "companions" ? <Companions open={id} /> : section === "tools" ? <Tools /> : section === "plugins" ? <Plugins open={id} /> : section === "before" ? <Before /> : <Projects open={id} />}
   </SettingsShell>;
 }

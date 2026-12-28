@@ -15,6 +15,7 @@
   "devDependencies": {
     "@daoris/character": "file:../../packages/character",
     "@daoris/kernel": "file:../../packages/kernel",
+    "@daoris/plugins": "file:../../packages/plugins",
     "@daoris/refs": "file:../../packages/refs",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@types/node": "22.20.1",

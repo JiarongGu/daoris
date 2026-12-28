@@ -1,7 +1,7 @@
 // The companions, whom Orca calls bots, and what they remember. Who they are, what they say and when they tidy up is Orca's. The page they have with
 // them is Orca's too, and every change of it is told here, to be kept in full.
 import type { Fact, Memories } from '@daoris/character'
-import { botHomeFolder, isStarterSoul, parseBotMemoryFacts, setMemoryHears, setNight, type Bot, type MemoryAuthor, type PhoneApp } from '@daoris/refs/orca'
+import { botHomeFolder, isStarterSoul, parseBotMemoryFacts, setMemoryHears, setNight, type Bot, type MemoryAuthor } from '@daoris/refs/orca'
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { workspaceOf, type Orca } from './orca.ts'
@@ -50,10 +50,10 @@ export function openCompanions({ memories, settings, orca }: { memories: Memorie
     }
   })
 
-  /** The application each came from, by conversation. */
-  async function phoneChatsOf({ folderWorkspaceId }: Bot): Promise<Record<string, PhoneApp>> {
-    const { folderWorkspace } = await orca().call('folderWorkspace.show', { folderWorkspaceId }), links = (folderWorkspace?.externalConversations ?? []) as { source: string; sessionId: string }[]
-    return Object.fromEntries(links.flatMap(({ source, sessionId }) => (source === 'telegram' || source === 'lark' ? [[sessionId, source] as const] : [])))
+  /** The application each was begun in, by conversation, where that was not the window. */
+  async function begunIn({ folderWorkspaceId }: Bot): Promise<Record<string, string>> {
+    const { folderWorkspace } = await orca().call('folderWorkspace.show', { folderWorkspaceId })
+    return Object.fromEntries(((folderWorkspace?.externalConversations ?? []) as { source: string; sessionId: string }[]).map(({ source, sessionId }) => [sessionId, source]))
   }
   const soulOf = (bot: Bot) => join(botHomeFolder(bot), 'SOUL.md')
   const named = (id: string): Bot => {
@@ -97,7 +97,7 @@ export function openCompanions({ memories, settings, orca }: { memories: Memorie
     /** Everybody there is, as the person knows them. */
     list: () =>
       Promise.all(bots().map(async (bot) => {
-        const soul = await readFile(soulOf(bot), 'utf8').catch(() => ''), { chats } = await orca().call('bots.chats', { botId: bot.id, all: true }), phoneChats = await phoneChatsOf(bot), { id, name, agent: maker, launch, permissionMode: permissions, avatar, lookAround, notifications } = bot
+        const soul = await readFile(soulOf(bot), 'utf8').catch(() => ''), { chats } = await orca().call('bots.chats', { botId: bot.id, all: true }), elsewhere = await begunIn(bot), { id, name, agent: maker, launch, permissionMode: permissions, avatar, lookAround, notifications } = bot
         return {
           /** Nothing is begun by them while they rest: they look around at nothing, tidy nothing up and keep no times. */
           rests: !!bot.paused, tools: !!bot.hostMcpServers, skills: bot.skillProjects ?? [], isQuiet: !!notifications && !Object.values(notifications).some(Boolean), lookAround, made: bot.acceptedOffers ?? [],
@@ -105,8 +105,8 @@ export function openCompanions({ memories, settings, orca }: { memories: Memorie
           face: avatar?.startsWith('data:') || (avatar && isAbsolute(avatar)) ? avatar : undefined, workspace: workspaceOf(bot), folder: botHomeFolder(bot), chat: bot.chatSessionId ?? undefined,
           /** Those that somebody had with them. A night is none. */
           chats: (chats as { id: string }[]).map(({ id }) => id),
-          /** Where they are to be spoken to from a phone, who else may do so there, and in which conversations somebody did. */
-          telegram: bot.telegramBots ?? [], lark: bot.larkApps ?? [], guests: (bot.members ?? []).filter(({ source }) => source === 'telegram' || source === 'lark'), phoneChats
+          /** In which application each of those was begun that was begun elsewhere. */
+          elsewhere
         }
       })),
     /** Without `nights` nobody goes over what they remember until the person has them do it. */

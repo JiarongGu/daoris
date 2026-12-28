@@ -61,7 +61,12 @@ export type Filling = {
     | { kind: 'percentage'; percentage: number }
     | { kind: 'unknown' }
 }
-export type PhoneApp = 'telegram' | 'lark'
+/** Has something in Orca run that sleeps otherwise, such as `telegram`, or stop. */
+export declare function wake(name: string, on: boolean): void
+/** Takes away what that kept, its keys too. It has to sleep. */
+export declare function forgetKept(name: string): Promise<void>
+/** `chats` are the applications in one of which a companion has to be spoken to for that. Without them it is told to everybody. */
+export declare function setTelling(tells: () => readonly { text: string; chats?: readonly string[] | undefined }[]): void
 /** Who wrote to a bot from a phone, and where: `owner` is the person themself. `app` and `via` are there where an application or a bot of theirs did. */
 export type PhoneAsker = { source: string; userId: string; name?: string; role: 'owner' | 'member'; place: { kind: string; id: string }; app?: true; via?: object }
 /** The words alone, as the one who wrote them reads them. */

@@ -11,7 +11,7 @@ import { treeOf } from "../core/copies.ts";
 import { dropFiles, giveFiles } from "../core/files.ts";
 import { keep, kept, useKept } from "../core/kept.ts";
 import { usePeople } from "../core/people.ts";
-import { phoneOf } from "../core/phones.ts";
+import { begunElsewhere } from "../core/plugins.ts";
 import { fillingOf, paceOf, runsOf, type Runs } from "../core/running.ts";
 import { stepsIn } from "../core/steps.ts";
 import { act, bridge, readCommands, readRun, useStore, type Choice, type Room, type Seat } from "../core/store.ts";
@@ -40,8 +40,8 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
   const waiting = useStore(state => state.waiting), project = useStore(state => state.projects.find(one => one.id === room.project)), isRead = useStore(state => room.group ? !!state.lines[id] : !!state.sessions[id]), everybody = useStore(state => state.settings?.permissions), companions = useStore(state => state.companions);
   const [drafts] = useKept("drafts"), draftId = roomDraft(id), draft = drafts[draftId], editor = useRef<PromptEditorHandle>(null), finding = useConversationFind(flow);
   const [places] = useState(() => new Map<string, ReadingPlace>(Object.entries(kept("places")))), folds = useReadingPlace(flow, id, { ready: isRead, skip: !!entry, places, onRest: (at, id) => setPlace(id, at) });
-  // Begun on the phone. What is written here stays here.
-  const phone = phoneOf(room, companions), [isTold, putAway] = useKept("staysHere");
+  // Begun in another application. What is written here stays here.
+  const plugins = useStore(state => state.plugins), elsewhere = begunElsewhere(room, { companions, plugins }), [isTold, putAway] = useKept("staysHere");
   const working = room.seats.filter(({ since }) => since !== undefined),   // A turn that was cut off says itself that it can go on, and other words are as good.
     [first, ...later] = waitsIn(room, waiting).filter(({ cut }) => !cut);
 
@@ -143,10 +143,10 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
         <OutputTasks />
         {!first && working.map(seat => !seat.waits && <AtWork key={seat.id} seat={seat} folder={room.folder || seat.folder} />)}
         {!first && alone && next?.maker && <Next room={id} seat={alone} maker={next.maker} />}
-        {isOver ? <Callout icon="archive" title={room.isGone ? say.copies.gone : say.before.readOnly} actions={<Button size="sm" variant="outline" onClick={() => { goOnFrom(room, unsent); go({ to: "start" }); }}>{say.before.goOn}</Button>}>{hasUnsent(room, unsent) ? say.before.withWords : undefined}</Callout> : <Box key={id} draftId={draftId} editorRef={editor} placeholder={phone ? say.phone.onlyHere : say.talk.placeholder} run={runs} still={still} now={alone?.maker} choice={next ?? alone} who={alone?.name} filling={filling}
+        {isOver ? <Callout icon="archive" title={room.isGone ? say.copies.gone : say.before.readOnly} actions={<Button size="sm" variant="outline" onClick={() => { goOnFrom(room, unsent); go({ to: "start" }); }}>{say.before.goOn}</Button>}>{hasUnsent(room, unsent) ? say.before.withWords : undefined}</Callout> : <Box key={id} draftId={draftId} editorRef={editor} placeholder={elsewhere !== undefined ? say.elsewhere.onlyHere : say.talk.placeholder} run={runs} still={still} now={alone?.maker} choice={next ?? alone} who={alone?.name} filling={filling}
           onRun={choice => { void runOn(choice).catch(failed); }}
           activity={working.length ? "running" : "idle"} send={{ ways: ["queue", "steer"] }} onStop={() => stop(room)}
-          notice={!first && (working.some(({ waits }) => waits) ? working.map(seat => seat.waits && <Held key={seat.id} seat={seat} waits={seat.waits} />) : phone && !isTold ? <ComposerNotice icon="phone" description={say.phone.hereNote} onDismiss={() => putAway(true)}>{say.phone.here(say.phone.apps[phone])}</ComposerNotice> : <Near seats={room.seats} />)}
+          notice={!first && (working.some(({ waits }) => waits) ? working.map(seat => seat.waits && <Held key={seat.id} seat={seat} waits={seat.waits} />) : elsewhere !== undefined && !isTold ? <ComposerNotice icon="phone" description={say.elsewhere.hereNote} onDismiss={() => putAway(true)}>{say.elsewhere.here(people.app(elsewhere))}</ComposerNotice> : <Near seats={room.seats} />)}
           queue={queue && { items: queue, paused: queued!.some(({ queuePaused }) => queuePaused), onPausedChange: paused => { if (!paused) act("queuedMessagesResume", id).catch(failed); }, onReorder: ids => { reorder(ids).catch(failed); }, onEdit: takeBack, onRemove: messageId => act("queuedMessageDelete", id, { messageId }), onSendNow: messageId => act("queuedMessageSend", id, { messageId }) }}
           request={first && <WaitingCard key={first.id} wait={first} more={later.length} drafted={!!draft} overComposer />} requestKey={first?.id}
           sources={sources} history={history} ghost={hint && !draft?.length && isIdle ? hint : undefined} onCompact={run?.conversationCommands?.includes("compact") ? async () => { await tellTalk(id, "compact"); } : undefined}

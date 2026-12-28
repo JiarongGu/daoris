@@ -11,6 +11,7 @@ import { changedIn, committedIn, madeAtHome } from './changed.ts'
 import { openCommits } from './commits.ts'
 import type { Companions } from './companions.ts'
 import { conversations, type Orca } from './orca.ts'
+import type { PluginsHere } from './plugins.ts'
 import type { Projects, ProjectSays } from './projects.ts'
 import { previewRewind, rewind } from './rewind.ts'
 import { searchSaid } from './search.ts'
@@ -29,6 +30,8 @@ export type Notices = {
   /** What Orca tells whoever follows, under the name they gave it. */
   'orca.told': { id: string; event: any }
   'accounts.event': { makers: Awaited<ReturnType<Accounts['list']>> }
+  /** One of them stands in another way than it did, or was opened or closed. */
+  'plugins.changed': Record<string, never>
 }
 export type Notify = <Name extends keyof Notices>(name: Name, params: Notices[Name]) => void
 
@@ -39,12 +42,13 @@ type Parts = {
   companions: Companions
   projects: Projects
   arranged: Arranged
+  plugins: PluginsHere
   usage: ReturnType<typeof openUsage>
   settings: ReturnType<typeof openSettings>
   notify: Notify
 }
 
-export function actionsOf({ orca, places, accounts, companions, projects, arranged, usage, settings, notify }: Parts) {
+export function actionsOf({ orca, places, accounts, companions, projects, arranged, plugins, usage, settings, notify }: Parts) {
   const following = new Map<string, () => void>()
   const leave = (id: string) => {
     following.get(id)?.()
@@ -198,6 +202,11 @@ export function actionsOf({ orca, places, accounts, companions, projects, arrang
       arranged.listen({ companion: botId, to: [] })
       await companions.forget(botId)
     },
+    /** The plugins there are, and how those that are open stand. What one shows is for the window to draw, and what is pressed there goes back to it. */
+    'plugin.list': plugins.list,
+    'plugin.open': plugins.open,
+    'plugin.close': plugins.close,
+    'plugin.press': plugins.press,
     'settings.read'() {
       const { nativeChatPermissionMode: permissions = 'full-access', httpProxyUrl: proxy = '', nativeChatInlineVisuals: visuals = true } = orca.store.getSettings()
       const { listens, about, before: { left } } = settings.now

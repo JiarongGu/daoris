@@ -24,7 +24,7 @@ export interface Kept {
   /** The computer stays awake while somebody is at work, and the window goes on beside the clock once it is closed. */
   awake: boolean;
   stays: boolean;
-  /** The person has read that what is written here does not go to their phone. */
+  /** The person has read that what is written here does not go to where the conversation was begun. */
   staysHere: boolean;
   /** The limit that is close to used up and that the person has put away the notice of, until it has begun anew. */
   near: string;

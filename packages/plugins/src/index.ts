@@ -1,0 +1,241 @@
+// What a plugin is, and how one is opened and closed. A plugin and Daoris know nothing of each other but what is here: it says what it is, asks the backend by
+// name, shows how it stands, and hears what happens. All that goes either way is plain data, so that one can run in a process of its own some day, and be somebody
+// else's. The window draws what it shows without knowing which plugin that is.
+//
+// Nothing here knows Orca, nor any plugin. Those that come with Daoris are in ./here.ts.
+import type { Said } from './said.ts'
+export { apart, both, read, type Said } from './said.ts'
+
+/** What a plugin says of itself before anything of it runs. */
+export type Manifest = {
+  id: string
+  name: Said
+  /** What it is good for. */
+  does: Said
+  /** What the person has to have for it, or to do once. */
+  wants: Said
+  /** One of the library's, by its name there. */
+  icon: string
+  /** What sleeps in the backend until it is open, by the names it has there. It sleeps again as soon as no open plugin wants it, and what it kept goes. */
+  wakes?: readonly string[]
+  /** All that it asks the backend. A name that ends in `*` is all that begin so. */
+  asks?: readonly string[]
+  /** What it hears of all that is said here, by the kinds the kernel has for it. */
+  hears?: readonly string[]
+  /** The applications in which a companion can be spoken to through it, by the name that words from there are marked with. */
+  chats?: readonly string[]
+  /** What a companion is told while it is open: everybody, or with `chats` those who can be spoken to through it. */
+  tells?: string
+}
+
+/** Something that can be pressed. `does` is told to the plugin, `opens` is a page for the person's browser, and `goes` a place in the window. */
+export type Press = {
+  label: Said
+  does?: string
+  /** On what, where there are several. */
+  on?: string
+  opens?: string
+  goes?: 'proxy' | 'companions'
+  icon?: string
+  /** The icon alone, with the label for whoever asks what it is. */
+  small?: boolean
+  /** What the person came for. It takes along what they wrote, and cannot be pressed before all of that is there. */
+  main?: boolean
+  /** Not now. */
+  off?: boolean
+  /** Asked first. */
+  sure?: { title: Said; text: Said; label: Said; grave?: boolean }
+}
+
+/** One piece of what is shown, top to bottom. */
+export type Part =
+  | { is: 'text'; text: Said; tone?: 'quiet' | 'warning' | 'danger' }
+  /** To be sent or put in somewhere, letter by letter as it is. */
+  | { is: 'copy'; text: string; shown?: Said }
+  | { is: 'field'; id: string; label: Said; hint?: string; value?: string; secret?: boolean; fixed?: boolean }
+  /** Told as `chose`, with which one under its `id`, as soon as another is chosen. */
+  | { is: 'choice'; id: string; label: Said; value: string; options: readonly { value: string; label: Said }[] }
+  /** To be scanned with a phone. */
+  | { is: 'code'; url: string; label: Said }
+  | { is: 'waits'; text: Said }
+  | { is: 'steps'; steps: readonly (readonly Part[])[] }
+  | { is: 'press'; press: Press }
+  /** That it only works while Daoris runs. The window puts its own switch for that beside it. */
+  | { is: 'runs'; text: Said }
+
+/** One thing it has set up, or could. */
+export type Row = {
+  id: string
+  name: Said
+  /** Whose it is. It is shown in their settings as well. */
+  companion?: string
+  detail?: Said
+  /** What the person can do about it. */
+  help?: Said
+  isWrong?: boolean
+  presses?: readonly Press[]
+  /** What belongs to it. */
+  below?: { title: Said; note?: Said; rows: readonly Row[]; presses?: readonly Press[] }
+}
+
+/** What it takes the person through, one step at a time. The person can leave it at any, which is told as `leave`. */
+export type Sheet = { /** Another one is another step, and what was written is let go of. */ id: string; companion?: string; title: Said; parts: readonly Part[]; presses: readonly Press[] }
+
+/** How a plugin stands just now. */
+export type Standing = {
+  /** In a few words, beside its name. */
+  short?: Said
+  rows: readonly Row[]
+  below?: readonly Part[]
+  sheet?: Sheet | undefined
+  /** What does not work until the person does something about it. */
+  broken?: readonly Said[]
+  /** The companions that reach the person through it, wherever they are. */
+  reaches?: readonly string[]
+  /** What goes when it is closed, where that is worth asking about. */
+  ends?: Said
+}
+
+/** Something that was said here, as the kernel has it. */
+export type Heard = { kind: string; id?: string | undefined; place: string; from: string; to: readonly string[]; text: string }
+
+/** What happens, one at a time as it does. */
+export type Event =
+  /** The person opened it just now. After a start of Daoris it is only there again. */
+  | { is: 'opened' }
+  | { is: 'pressed'; does: string; on?: string | undefined; with: Readonly<Record<string, string>> }
+  | { is: 'said'; said: Heard }
+  /** Something about the companions is another now, or about what it woke. */
+  | { is: 'changed' }
+  /** The person closes it: all that it has set up is to go. Where that fails it stays open. */
+  | { is: 'closed' }
+  /** It is about to end, and nothing it does is heard any more. */
+  | { is: 'ends' }
+
+/** All that a plugin has of Daoris. */
+export type Host = {
+  /** Asks the backend something, of what it said that it asks. */
+  ask<T = unknown>(method: string, params?: object): Promise<T>
+  show(standing: Standing): void
+}
+export type Hears = (event: Event) => Promise<void> | void
+export type Plugin = { manifest: Manifest; start(host: Host): Promise<Hears> | Hears }
+
+type Needs = {
+  plugins: readonly Plugin[]
+  /** Those the person has open, and how that is kept. */
+  opened: readonly string[]
+  keep(opened: readonly string[]): void
+  ask(method: string, params?: object): Promise<any>
+  /** Has something in the backend run, or sleep. What it kept goes with `forget`, once it sleeps. */
+  wake(name: string, on: boolean): void
+  forget(name: string): Promise<void>
+  /** Something is to be seen of one that was not there before. */
+  changed(): void
+  failed(error: unknown): void
+}
+type One = Plugin & { isOpen: boolean; hears?: Hears | undefined; standing?: Standing | undefined; error?: string | undefined; leave?: (() => void) | undefined; line: Promise<unknown> }
+
+const isIn = (names: readonly string[], name: string) => names.some((one) => (one.endsWith('*') ? name.startsWith(one.slice(0, -1)) : one === name))
+
+/** None of them runs before `start`. One that fails is told of where the person sees to it, and holds up nobody. */
+export function openPlugins({ plugins, opened, keep, ask, wake, forget, changed, failed }: Needs) {
+  const all = new Map(plugins.map((plugin): [string, One] => [plugin.manifest.id, { ...plugin, isOpen: opened.includes(plugin.manifest.id), line: Promise.resolve() }]))
+  const open = () => [...all.values()].filter(({ isOpen }) => isOpen)
+  const named = (id: string): One => {
+    const one = all.get(id)
+    if (!one) throw new Error(`there is no plugin called ${id}`)
+    return one
+  }
+  /** Opening and closing one is done in the order it was asked for. */
+  const inLine = <T>(one: One, act: () => Promise<T>): Promise<T> => {
+    const done = one.line.then(act)
+    one.line = done.catch(() => {})
+    return done
+  }
+  const saves = () => keep(open().map(({ manifest }) => manifest.id))
+
+  async function begin(one: One): Promise<void> {
+    const { id, asks = [], wakes = [] } = one.manifest
+    let isOver = false
+    one.leave = () => { isOver = true }
+    one.error = undefined
+    try {
+      for (const name of wakes) wake(name, true)
+      one.hears = await one.start({
+        async ask(method, params) {
+          if (isOver) throw new Error(`${id} is closed`)
+          if (!isIn(asks, method)) throw new Error(`${id} does not say that it asks ${method}`)
+          return ask(method, params)
+        },
+        show(standing) {
+          if (isOver) return
+          one.standing = standing
+          changed()
+        }
+      })
+    } catch (error) {
+      failed(error)
+      one.error = error instanceof Error ? error.message : String(error)
+    }
+    changed()
+  }
+  function end(one: One): void {
+    try {
+      // It may have nothing to wait for any more, and nobody waits for it.
+      void Promise.resolve(one.hears?.({ is: 'ends' })).catch(failed)
+    } catch (error) {
+      failed(error)
+    }
+    one.leave?.()
+    one.hears = one.standing = one.error = one.leave = undefined
+  }
+  const hear = (one: One, event: Event) => void Promise.resolve().then(() => one.hears?.(event)).catch(failed)
+
+  return {
+    /** Has those that the person has open begin. It does not wait for them. */
+    start: (): void => { for (const one of open()) void inLine(one, () => begin(one)) },
+    /** All there are, each as it says it is, and those that are open as they stand. */
+    list: () =>
+      [...all.values()].map(({ manifest: { id, name, does, wants, icon, chats = [] }, isOpen, error, standing }) => ({ id, name, does, wants, icon, chats, isOpen, error, ...(isOpen ? (standing ?? { rows: [] }) : { rows: [] }) as Standing })),
+    async open({ plugin }: { plugin: string }): Promise<void> {
+      const one = named(plugin)
+      await inLine(one, async () => {
+        if (one.isOpen && !one.error) return
+        one.isOpen = true
+        saves()
+        await begin(one)
+        hear(one, { is: 'opened' })
+      })
+    },
+    /** Nothing of it is left once this is done. Where it could not take back what it had set up, it stays open and that is said. */
+    async close({ plugin }: { plugin: string }): Promise<void> {
+      const one = named(plugin)
+      await inLine(one, async () => {
+        if (!one.isOpen) return
+        await one.hears?.({ is: 'closed' })
+        end(one)
+        one.isOpen = false
+        saves()
+        changed()
+        for (const name of one.manifest.wakes ?? []) {
+          if (open().some(({ manifest }) => manifest.wakes?.includes(name))) continue
+          wake(name, false)
+          await forget(name)
+        }
+      })
+    },
+    /** The person pressed something of it. What goes wrong with that is theirs to read. */
+    async press({ plugin, does, on, with: written = {} }: { plugin: string; does: string; on?: string | undefined; with?: Readonly<Record<string, string>> }): Promise<void> {
+      await named(plugin).hears?.({ is: 'pressed', does, on, with: written })
+    },
+    /** Something happened that any of them may want to know. */
+    changed: (): void => { for (const one of open()) hear(one, { is: 'changed' }) },
+    said: (said: Heard): void => { for (const one of open()) if (one.manifest.hears?.includes(said.kind)) hear(one, { is: 'said', said }) },
+    /** What companions are told by those that are open, and in which applications they have to be for that, where it is not for everybody. */
+    tells: () => open().flatMap(({ manifest: { tells, chats } }) => (tells ? [{ text: tells, chats }] : [])),
+    stop: (): void => { for (const one of open()) end(one) }
+  }
+}
+export type Plugins = ReturnType<typeof openPlugins>
+export type Listed = ReturnType<Plugins['list']>[number]

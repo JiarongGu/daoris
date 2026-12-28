@@ -1,11 +1,12 @@
 // A companion on the person's phone: they are the same one there, know whose words are whose, and are told of what is decided on either side.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
-import { lines, openHost, place, textOf, until, type Item } from './host.ts'
+import type { Listed, Part } from '@daoris/plugins'
+import { AT_ONCE, lines, openHost, place, textOf, until, type Item } from './host.ts'
 import { APP, BOT, ME, openPhone, SAM, TOKEN, type Phone } from './phone.ts'
 
 type Host = Awaited<ReturnType<typeof openHost>>
@@ -22,21 +23,72 @@ async function comes<T>(what: string, read: () => Promise<T | undefined | false>
 const arrives = (phone: Phone['telegram'] | Phone['feishu'], what: string | RegExp) =>
   until(`${what} on the phone`, () => phone.came().find((one) => (typeof what === 'string' ? one.includes(what) : what.test(one)))).catch((error) => { throw new Error(`${error.message}, where this came:\n${phone.came().join('\n--\n')}`) })
 const told = async (host: Host, method: string, params?: object) => { const { ok, value, error } = await host.orca(method, params); assert.ok(ok, error); return value }
+/** How a plugin stands, as the window has it to draw. */
+const stands = async (host: Host, plugin: string): Promise<Listed> => (await host.call('plugin.list')).find(({ id }: Listed) => id === plugin)
+const partsOf = (parts: readonly Part[] = []): Part[] => parts.flatMap((part) => (part.is === 'steps' ? part.steps.flatMap(partsOf) : part))
+/** The step that somebody is taken through once it is that one. */
+const step = (host: Host, plugin: string, which: string) => comes(`the step ${which}`, async () => { const { sheet } = await stands(host, plugin); return sheet?.id === which && { ...sheet, all: partsOf(sheet.parts) } })
+const press = (host: Host, plugin: string, does: string, written: object = {}, on?: string) => host.call('plugin.press', { plugin, does, on, with: written })
 
-/** Ann, whom the person has on Telegram. */
+/** Ann, whom the person has on Telegram: with one companion there is nothing to choose, and the steps begin as the plugin is opened. */
 async function onTelegram(host: Host, phone: Phone, more: object = {}): Promise<string> {
-  const { id: botId } = await host.call('companion.add', { name: 'Ann', maker: 'claude', ...more }), { status, code } = await told(host, 'bots.telegram.connectToken', { botId, token: TOKEN })
-  assert.equal(status, 'pending')
-  phone.telegram.say(code)
-  await comes('the person to be known there', async () => (await told(host, 'bots.telegram.claimState', { telegramBotId: BOT })).status === 'claimed')
+  const { id: botId } = await host.call('companion.add', { name: 'Ann', maker: 'claude', ...more })
+  await host.call('plugin.open', { plugin: 'telegram' })
+  if ((await comes('the companions to be there', async () => { const { rows } = await stands(host, 'telegram'); return rows.length > 0 && rows })).length > 1) await press(host, 'telegram', 'join', {}, botId)
+  await step(host, 'telegram', 'key')
+  await press(host, 'telegram', 'next', { key: TOKEN })
+  const { all } = await step(host, 'telegram', 'claim')
+  phone.telegram.say(all.flatMap((part) => (part.is === 'copy' ? part.text : []))[0]!)
+  await step(host, 'telegram', 'there')
+  await press(host, 'telegram', 'leave')
   return botId
 }
 const letIn = (host: Host, botId: string) => host.orca('bots.update', { botId, updates: { members: [{ id: String(SAM.id), name: SAM.name, source: 'telegram', workspaceId: BOT }] } })
 /** The conversation that somebody has with her there. */
-const talkOf = (host: Host, which: (id: string) => boolean = () => true) => comes('the conversation', async () => Object.keys((await host.call('companion.list'))[0].phoneChats).find(which))
+const talkOf = (host: Host, which: (id: string) => boolean = () => true) => comes('the conversation', async () => Object.keys((await host.call('companion.list'))[0].elsewhere).find(which))
 const heardWith = (at: At, words: string) => until(`her to hear ${words}`, () => lines(at('acts.jsonl')).find((one) => one.heard?.includes(words)))
 
-describe('a companion on the phone', { concurrency: true, timeout: 120_000 }, () => {
+describe('a companion on the phone', { concurrency: AT_ONCE, timeout: 120_000 }, () => {
+  test('is there only as long as the person has the plugin open, and nothing of it is left once it is closed', async (t) => {
+    const at = place('phone-closed'), phone = await openPhone(), host = await openHost(t, at, played(at, phone))
+    t.after(phone.close)
+    const { id } = await host.call('companion.add', { name: 'Bo', maker: 'codex' }), tellsOf = async (words: string) => { const { sessionId } = await host.orca('bots.session.start', { botId: id }); await host.say(sessionId, words); return (await heardWith(at, words)).told }
+    const kept = () => readdirSync(at('data'), { recursive: true, encoding: 'utf8' }).filter((path) => /[\\/](telegram|lark)([\\/]|$)/.test(path))
+    // Orca has both on for everybody.
+    assert.deepEqual([(await host.orca('bots.telegram.state')).error, (await stands(host, 'telegram')).isOpen, phone.telegram.calls().length, kept()], ['telegram_off', false, 0, []])
+    assert.doesNotMatch(await tellsOf('before'), /telegram/i)
+    const ann = await onTelegram(host, phone)
+    await letIn(host, ann)
+    assert.ok(kept().length)
+    await host.call('plugin.close', { plugin: 'telegram' })
+    const bots = (await host.orca('bots.list')).bots.find((one: { id: string }) => one.id === ann), polls = phone.telegram.server.recordedCalls.length
+    assert.deepEqual([(await host.orca('bots.telegram.state')).error, bots.telegramBots ?? [], bots.members ?? [], kept(), (await stands(host, 'telegram')).rows], ['telegram_off', [], [], [], []])
+    phone.telegram.say('are you there?')
+    await new Promise((next) => setTimeout(next, 1_000))
+    assert.equal(phone.telegram.server.recordedCalls.length, polls)
+    await host.close()
+    assert.deepEqual(JSON.parse(readFileSync(at('data', 'host.json'), 'utf8')).plugins, [])
+  })
+
+  test('is said not to be reached where something else uses the key, and one whose key cannot be read keeps nobody from closing the plugin', async (t) => {
+    const at = place('phone-broken'), phone = await openPhone(), host = await openHost(t, at, played(at, phone)), broken = async (of: Host) => (await stands(of, 'telegram')).broken?.length
+    t.after(phone.close)
+    const botId = await onTelegram(host, phone)
+    phone.telegram.server.injectNextError(TOKEN, 'getUpdates', { status: 409, errorCode: 409, description: 'Conflict: terminated by other getUpdates request' })
+    phone.telegram.say('hello')
+    await comes('it to be said', async () => broken(host))
+    await press(host, 'telegram', 'retry', {}, BOT)
+    await comes('it to be there again', async () => (await broken(host)) === 0)
+    await host.close()
+    const [keys] = readdirSync(at('data'), { recursive: true, encoding: 'utf8' }).filter((path) => path.endsWith('bots.enc'))
+    writeFileSync(at('data', keys!), 'nothing that can be read')
+    const again = await openHost(t, at, played(at, phone))
+    await comes('that to be said', async () => broken(again))
+    await again.call('plugin.close', { plugin: 'telegram' })
+    assert.deepEqual([(await again.orca('bots.list')).bots.find((one: { id: string }) => one.id === botId).telegramBots ?? [], (await stands(again, 'telegram')).isOpen], [[], false])
+    await again.close()
+  })
+
   test('answers there, keeps what the person says as theirs and what others say as theirs, and is found in the window', async (t) => {
     const at = place('phone-telegram'), phone = await openPhone(), host = await openHost(t, at, played(at, phone, { STAND_IN_NIGHT: JSON.stringify({ keep: [{ text: 'Sam is away on Friday', replaces: [], from: `[Telegram @ann_home_bot, ${SAM.name}]` }], page: [1, 2] }) }))
     t.after(phone.close)
@@ -153,10 +205,16 @@ describe('a companion on the phone', { concurrency: true, timeout: 120_000 }, ()
     await new Promise<void>((done) => proxy.listen(0, '127.0.0.1', done))
     t.after(() => { proxy.closeAllConnections(); proxy.close(); return phone.close() })
     const away = { ...played(at, phone), ORCA_TELEGRAM_API_BASE_URL: 'http://telegram.invalid' }, host = await openHost(t, at, away)
-    const { id: botId } = await host.call('companion.add', { name: 'Ann', maker: 'claude' })
-    assert.equal((await host.orca('bots.telegram.connectToken', { botId, token: TOKEN })).ok, false)
+    await host.call('companion.add', { name: 'Ann', maker: 'claude' })
+    await host.call('plugin.open', { plugin: 'telegram' })
+    await step(host, 'telegram', 'key')
+    await press(host, 'telegram', 'next', { key: TOKEN })
+    // What went wrong is said where the key was put in, with the way to where a proxy is set.
+    const { all } = await step(host, 'telegram', 'key')
+    assert.ok(all.some((part) => part.is === 'text' && part.tone === 'danger') && all.some((part) => part.is === 'press' && part.press.goes === 'proxy'))
     await host.call('settings.change', { proxy: `http://127.0.0.1:${(proxy.address() as AddressInfo).port}` })
-    phone.telegram.say((await told(host, 'bots.telegram.connectToken', { botId, token: TOKEN })).code)
+    await press(host, 'telegram', 'next', { key: TOKEN })
+    phone.telegram.say((await step(host, 'telegram', 'claim')).all.flatMap((part) => (part.is === 'copy' ? part.text : []))[0]!)
     await arrives(phone.telegram, 'Ann')
     assert.ok(asked.length && asked.every((url) => url.startsWith('http://telegram.invalid/bot')))
     await host.close()
@@ -167,19 +225,20 @@ describe('a companion on the phone', { concurrency: true, timeout: 120_000 }, ()
   })
 
   test('is on Feishu once a code was scanned, answers there, and is not any more when the person takes her off', async (t) => {
-    const at = place('phone-feishu'), phone = await openPhone(), host = await openHost(t, at, played(at, phone)), { id: botId } = await host.call('companion.add', { name: 'Ann', maker: 'claude', permissions: 'ask' })
+    const at = place('phone-feishu'), phone = await openPhone(), host = await openHost(t, at, played(at, phone))
     t.after(phone.close)
-    const { sessionId, verificationUriComplete } = await told(host, 'bots.lark.startQr', { botId, region: 'feishu' })
-    assert.match(verificationUriComplete, /^https:\/\/open\.feishu\.cn\//)
-    assert.equal((await told(host, 'bots.lark.pollQr', { sessionId })).status, 'pending')
+    await host.call('companion.add', { name: 'Ann', maker: 'claude', permissions: 'ask' })
+    await host.call('plugin.open', { plugin: 'feishu' })
+    const code = await comes('the code', async () => partsOf((await stands(host, 'feishu')).sheet?.parts).find((part) => part.is === 'code'))
+    assert.match(code.is === 'code' ? code.url : '', /^https:\/\/open\.feishu\.cn\//)
     phone.feishu.scan()
-    const { status, app } = await told(host, 'bots.lark.pollQr', { sessionId })
-    assert.deepEqual([status, app.appId, app.ownerName], ['connected', APP, ME.name])
+    await step(host, 'feishu', 'there')
+    assert.deepEqual((await stands(host, 'feishu')).rows.map(({ id }) => id), [APP])
     await phone.feishu.server.waitForClient(APP)
     await phone.feishu.say('ASK[node one.mjs]')
     await arrives(phone.feishu, 'node one.mjs')
     const talk = await talkOf(host)
-    assert.equal((await host.call('companion.list'))[0].phoneChats[talk], 'lark')
+    assert.equal((await host.call('companion.list'))[0].elsewhere[talk], 'lark')
     await host.follow(talk)
     const { body: { options } } = await until('her to wait in the window too', () => host.find('approval', (item) => item.sessionId === talk))
     await phone.feishu.press(options.find(({ intent }: { intent?: string }) => intent === 'allow_once').label)
@@ -189,8 +248,8 @@ describe('a companion on the phone', { concurrency: true, timeout: 120_000 }, ()
     await phone.feishu.server.waitForClient(APP)
     await phone.feishu.say('again')
     await arrives(phone.feishu, 'claude heard: again')
-    await told(host, 'bots.lark.disconnect', { botId, appId: APP })
-    assert.deepEqual([(await told(host, 'bots.lark.state')).apps, (await host.call('companion.list'))[0].lark], [[], []])
+    await press(host, 'feishu', 'off', {}, APP)
+    assert.deepEqual([(await told(host, 'bots.lark.state')).apps, (await stands(host, 'feishu')).rows.map(({ id }) => id === APP)], [[], [false]])
     await host.close()
   })
 })

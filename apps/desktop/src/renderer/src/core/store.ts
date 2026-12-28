@@ -2,10 +2,11 @@
 // with an agent alone, with a companion or with several in a room: see roomsOf.
 import { useSyncExternalStore } from "react";
 import type { Actions, Bridge, HostState, Notices, Params, Result } from "../../../bridge.ts";
-import type { Automation, AutomationRun, Beside, BotItem, BotWorker, ConversationEvent, ConversationStatus, HistoryPage, Item, LarkStands, LimitWait, PhoneAnswer, PhoneApp, Queued, Room as Group, RoomMessage, SessionOptions, SharedTool, SlashCommand, StatusEvent, Submission, Suggestion, TelegramStands } from "@daoris/refs/orca";
+import type { Automation, AutomationRun, Beside, BotItem, BotWorker, ConversationEvent, ConversationStatus, HistoryPage, Item, LimitWait, Queued, Room as Group, RoomMessage, SessionOptions, SharedTool, SlashCommand, StatusEvent, Submission, Suggestion } from "@daoris/refs/orca";
 import { previewText } from "@daoris/documents";
 import { saidThere } from "./calls.ts";
 import type { Coming } from "./files.ts";
+import { isReached } from "./plugins.ts";
 import { joinHostModelListingWait, usesModelSpecificAcpEfforts, withoutNativeChatVisualDirectiveLines } from "@daoris/refs/orca-tools";
 
 declare global { interface Window { daoris: Bridge } }
@@ -14,6 +15,7 @@ export const bridge = window.daoris;
 export type Companion = Result<"companion.list">[number];
 export type Project = Result<"project.list">["projects"][number];
 export type Settings = Result<"settings.read">;
+export type PluginHere = Result<"plugin.list">[number];
 export type Maker = Result<"makers.list">[number];
 export type MakerAccounts = Result<"accounts.list">[number];
 export type Account = MakerAccounts["accounts"][number];
@@ -108,11 +110,11 @@ export interface State {
   looks?: Readonly<Record<string, boolean>>;
   /** The files on their way into a draft. */
   coming: Readonly<Record<string, readonly Coming[]>>;
-  /** How each of the companions' applications of Telegram's and Feishu's stands, and which of the two could not say. */
-  phones: { telegram: readonly TelegramStands[]; lark: readonly LarkStands[]; unread: readonly PhoneApp[] };
+  /** The plugins there are, and how those that are open stand. */
+  plugins: readonly PluginHere[];
 }
 
-let state: State = { host: { phase: "starting" }, companions: [], projects: [], makers: [], accounts: [], statuses: {}, groups: [], items: [], hasOlderItems: false, helpers: [], cuts: [], ideas: [], looked: {}, tools: [], rooms: [], waiting: [], times: [], ran: {}, lines: {}, sessions: {}, turns: {}, besides: {}, queues: {}, runs: {}, commands: {}, hints: {}, sent: {}, spent: {}, models: {}, coming: {}, phones: { telegram: [], lark: [], unread: [] } };
+let state: State = { host: { phase: "starting" }, companions: [], projects: [], makers: [], accounts: [], statuses: {}, groups: [], items: [], hasOlderItems: false, helpers: [], cuts: [], ideas: [], looked: {}, tools: [], rooms: [], waiting: [], times: [], ran: {}, lines: {}, sessions: {}, turns: {}, besides: {}, queues: {}, runs: {}, commands: {}, hints: {}, sent: {}, spent: {}, models: {}, coming: {}, plugins: [] };
 const readers = new Set<() => void>();
 /** An agent that writes is told of many times a second. The page is drawn once for all that came meanwhile, so that something else gets its turn too. */
 const soon = 16;
@@ -229,19 +231,11 @@ function waitingOf({ rooms, sessions, waiting, items, cuts, companions }: State)
   return next.length === waiting.length && next.every((one, at) => one === waiting[at]) ? waiting : next;
 }
 
-export const readCompanions = async () => { set({ companions: await call("companion.list") }); await Promise.all([readItems(), readHelpers(), readPhones()]); };
-/** How they stand on the person's phone. Orca loads nothing of the two, and asks nobody, before one of them is connected. */
-async function readPhones() {
-  const unread: PhoneApp[] = [];
-  const read = async <T>(app: PhoneApp, none: T): Promise<T> => {
-    if (!state.companions.some(one => one[app].length)) return none;
-    const answer = await orca<PhoneAnswer<T>>(`bots.${app}.state`).catch(() => undefined);
-    if (answer?.ok) return answer.value;
-    unread.push(app);
-    return none;
-  };
-  const [{ bots: telegram }, { apps: lark }] = await Promise.all([read("telegram", { bots: [] as TelegramStands[] }), read("lark", { apps: [] as LarkStands[] })]), phones = { telegram, lark, unread };
-  if (JSON.stringify(phones) !== JSON.stringify(state.phones)) set({ phones });
+export const readCompanions = async () => { set({ companions: await call("companion.list") }); await Promise.all([readItems(), readHelpers()]); };
+/** One that stands as it did stays the same object. */
+async function readPlugins() {
+  const read = await call("plugin.list"), plugins = read.map(one => { const was = state.plugins.find(({ id }) => id === one.id); return was && JSON.stringify(was) === JSON.stringify(one) ? was : one; });
+  if (plugins.length !== state.plugins.length || plugins.some((one, at) => one !== state.plugins[at])) set({ plugins });
 }
 /** How one of them stands, by the conversation they are at work in. */
 export function helperStands({ session, came }: Helper, statuses: State["statuses"]) {
@@ -458,8 +452,8 @@ async function readOlder(sessionId: string, epoch: string) {
   }
 }
 
-/** The conversations with whoever is on the phone that were looked at once more as they began to work, and as they were done. That one was begun on the phone
- *  is written down in between, and Orca tells nobody of it. */
+/** The conversations with whoever is reached elsewhere that were looked at once more as they began to work, and as they were done. That one was begun there is
+ *  written down in between, and Orca tells nobody of it. */
 const placed = new Set<string>();
 function hearStatus(event: StatusEvent) {
   if (event.type === "end" || event.type === "failed") return;
@@ -472,7 +466,7 @@ function hearStatus(event: StatusEvent) {
   for (const { sessionId, conversationName } of names) { const one = statuses[sessionId]; if (one) statuses[sessionId] = { ...one, conversationName: conversationName ?? undefined }; }
   set({ statuses, isListed: true });
   // One that a companion has begun meanwhile, by themselves or with somebody.
-  if (news.filter(({ sessionId, workspaceId, status }) => { const one = state.companions.find(({ workspace }) => workspace === workspaceId); return one && (!one.chats.includes(sessionId) || status !== null && !one.phoneChats[sessionId] && (one.telegram.length > 0 || one.lark.length > 0) && !placed.has(`${sessionId} ${status}`) && placed.add(`${sessionId} ${status}`)); }).length) void readCompanions();
+  if (news.filter(({ sessionId, workspaceId, status }) => { const one = state.companions.find(({ workspace }) => workspace === workspaceId); return one && (!one.chats.includes(sessionId) || status !== null && !one.elsewhere[sessionId] && isReached(one, state.plugins) && !placed.has(`${sessionId} ${status}`) && placed.add(`${sessionId} ${status}`)); }).length) void readCompanions();
   if (state.cuts.some(({ sessionId }) => sessionIds.includes(sessionId) || news.some(one => one.sessionId === sessionId))) void readCuts();
   followAll();
   for (const hear of others) for (const status of event.type === "status" ? news : []) hear(status);
@@ -499,7 +493,7 @@ export const onStatus = (hear: Heard) => { others.add(hear); return () => { othe
 async function begin() {
   for (const known of [followed, stood, counted]) known.clear();
   set({ statuses: {}, isListed: false });
-  await Promise.all([readSettings(), readCompanions(), readProjects(), readGroups(), readTimes(), readMakers(), call("accounts.subscribe").then(accounts => hearAccounts(accounts, true))]);
+  await Promise.all([readSettings(), readPlugins(), readCompanions(), readProjects(), readGroups(), readTimes(), readMakers(), call("accounts.subscribe").then(accounts => hearAccounts(accounts, true))]);
   void Promise.all([readInstalled(), readTools()]).catch(() => {});
   await Promise.all([call("orca.follow", { id: "status", method: "agentSession.subscribeStatus" }), call("orca.follow", { id: "orca", method: "runtime.clientEvents.subscribe", params: {} })]);
   showRoom(shown);
@@ -513,6 +507,7 @@ function stands(host: HostState) {
 
 bridge.host.onNotice((name, params) => {
   if (name === "accounts.event") return hearAccounts((params as Notices["accounts.event"]).makers);
+  if (name === "plugins.changed") return void readPlugins();
   if (name !== "orca.told") return;
   const { id, event } = params as Notices["orca.told"];
   if (id === "status") hearStatus(event);

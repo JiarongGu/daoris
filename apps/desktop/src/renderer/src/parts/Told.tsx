@@ -5,18 +5,18 @@ import { lapsedIn } from "../core/accounts.ts";
 import { isUnread, titleOf, useDesk } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
 import { makerName } from "../core/people.ts";
-import { appName, brokenIn } from "../core/phones.ts";
+import { brokenIn } from "../core/plugins.ts";
 import { useStore } from "../core/store.ts";
 import { useSay } from "../core/words.ts";
 
 export function Told() {
   const all = useSay(), say = all.nav, { at, go } = useDesk(), makers = useStore(state => state.makers), [marks] = useKept("marks"), waiting = useStore(state => state.waiting), lapsed = lapsedIn(useStore(state => state.accounts));
-  const companions = useStore(state => state.companions), phones = useStore(state => state.phones), broken = brokenIn({ companions, phones });
+  const broken = brokenIn(useStore(state => state.plugins));
   const fresh = useStore(state => state.rooms).filter(room => !marks[room.id]?.archived && isUnread(room, marks) && !(at.to === "room" && at.room === room.id));
   const told = [
     ...waiting.length && at.to !== "inbox" ? [{ id: "waiting", tone: "warning" as const, label: say.needs(waiting.length), description: undefined, onSelect: () => go({ to: "inbox" }) }] : [],
     ...lapsed[0] && !(at.to === "settings" && at.section === "accounts") ? [{ id: "lapsed", tone: "warning" as const, label: lapsed[1] ? say.lapsed(lapsed.length) : say.lapsedOne(makerName(makers, lapsed[0].agent)), description: undefined, onSelect: () => go({ to: "settings", section: "accounts", account: lapsed[0]!.accountId }) }] : [],
-    ...broken[0] && !(at.to === "settings" && at.section === "companions") ? [{ id: "phone", tone: "warning" as const, label: broken[1] ? say.phones(broken.length) : say.phone(broken[0].companion.name, all.phone.apps[appName(broken[0].app, broken[0].region)]), description: undefined, onSelect: () => go({ to: "settings", section: "companions", id: broken[0]!.companion.id }) }] : [],
+    ...broken[0] && !(at.to === "settings" && at.section === "plugins") ? [{ id: "plugin", tone: "warning" as const, label: broken[1] ? say.broken(broken.length) : all.said(broken[0].said), description: undefined, onSelect: () => go({ to: "settings", section: "plugins", id: broken[0]!.plugin }) }] : [],
     ...fresh[0] ? [{ id: "fresh", tone: "accent" as const, label: say.unread(fresh.length), description: titleOf(fresh[0]), onSelect: () => go({ to: "room", room: fresh[0]!.id }) }] : [],
   ], [first, ...more] = told;
   if (!first) return null;

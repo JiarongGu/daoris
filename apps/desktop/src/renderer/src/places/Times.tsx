@@ -21,14 +21,14 @@ const split = (prompt: string, projects: readonly Project[], say: Say) => { cons
 const blank: Partial<ScheduleDraft> = { place: "" };
 /** One that is new, or one as it is. What was written and not saved is there again the next time, unless the one it was about has changed since. */
 function Editing({ one, onDone }: { one: Automation | undefined; onDone: () => void }) {
-  const say = useSay(), words = say.times, people = usePeople(), projects = useStore(state => state.projects), home = useStore(state => state.home), companions = useStore(state => state.companions), makers = useStore(state => state.makers), accounts = useStore(state => state.accounts), installed = useStore(state => state.installed);
+  const say = useSay(), words = say.times, people = usePeople(), projects = useStore(state => state.projects), home = useStore(state => state.home), companions = useStore(state => state.companions), plugins = useStore(state => state.plugins), makers = useStore(state => state.makers), accounts = useStore(state => state.accounts), installed = useStore(state => state.installed);
   const [draft] = useState(() => one && draftOf(one, { projects, ...split(one.prompt, projects, say) }, say)), [half, keep] = useUnsaid<Partial<ScheduleDraft>>(`time/${one?.id ?? "new"}`, draft ?? blank), [begun] = useState(half);
   // It is Orca's that one of a companion stays one of theirs, and that one that comes round does not become one that is done once, nor the other way.
   const by = [...one && !one.bot ? [] : companions.map(one => ({ ...people.companion(one), id: one.id })), ...one?.bot ? [] : [...new Set([...one ? [one.agentId] : [], ...readyMakers({ makers, accounts, installed }).map(({ agent }) => agent)])].map(agent => ({ id: agentKey(agent), name: words.agentOf(makerName(makers, agent)) }))];
   const copy = projects.flatMap(({ workspaces }) => workspaces).find(({ id }) => id === one?.workspaceId);
   const places = [...draft?.place === AS_IT_IS ? [{ id: AS_IT_IS, kind: "folder" as const, name: one!.workspaceMode === "new_per_run" ? words.ownCopy : words.inCopy(branchName(copy?.branch)) }] : [], { id: "", kind: "folder" as const, name: say.start.nowhere }, ...projects.map(({ id, name }) => ({ id, kind: "folder" as const, name }))];
   const save = async (next: ScheduleDraft) => {
-    const all = toldOf(next, one && draft && { one, draft }, { companions, projects, home, told: (prompt, project) => told(prompt, project, say) }, say);
+    const all = toldOf(next, one && draft && { one, draft }, { companions, plugins, projects, home, told: (prompt, project) => told(prompt, project, say) }, say);
     if ("error" in all) throw new Error(all.error);
     if (!one) await orca("automation.create", all.updates);
     else if (Object.keys(all.updates).length) await orca("automation.update", { id: one.id, updates: all.updates });
@@ -36,7 +36,7 @@ function Editing({ one, onDone }: { one: Automation | undefined; onDone: () => v
     await readTimes();
     onDone();
   };
-  return <ScheduleEditor value={begun} agents={by} places={places} tells={who => tellsOf(companions.find(({ id }) => id === who), say)} overlaps={[]} kinds={one && (one.once ? one.once.by ? ["once"] : [] : ["daily", "interval", "monthly"])} check={(rule, zone) => checkRule(rule, zone, say)} onDraftChange={keep} onCancel={() => { keep(undefined); onDone(); }} onSave={save} />;
+  return <ScheduleEditor value={begun} agents={by} places={places} tells={who => tellsOf(companions.find(({ id }) => id === who), plugins, say)} overlaps={[]} kinds={one && (one.once ? one.once.by ? ["once"] : [] : ["daily", "interval", "monthly"])} check={(rule, zone) => checkRule(rule, zone, say)} onDraftChange={keep} onCancel={() => { keep(undefined); onDone(); }} onSave={save} />;
 }
 
 export function Times() {

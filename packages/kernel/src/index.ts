@@ -16,8 +16,10 @@ export type Who = {
 /** Something that is said. */
 export type Said = {
   /** `post`: words in a room. `answer`: what a member of it said in the end. `mail`: one agent's words to another. `work`: something that a helper
-   *  is started for. `words`: the person's, to somebody alone. */
-  kind: 'post' | 'answer' | 'mail' | 'work' | 'words'
+   *  is started for. `words`: the person's, to somebody alone. `ask`: what only the person can decide, put to them. */
+  kind: 'post' | 'answer' | 'mail' | 'work' | 'words' | 'ask'
+  /** By which it is known for the same one, where it can come up again. */
+  id?: string | undefined
   /** The room, or the conversation. */
   place: string
   /** `person`, or whoever says it. */

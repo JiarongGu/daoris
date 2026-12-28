@@ -144,6 +144,17 @@ export const INSTEAD: readonly Instead[] = [
     ours: 'folder-at-hand.ts',
     why: 'a companion works from their own home, and nobody tells Claude of the folder the person chose for the work: it would ask before it looks at each file there'
   },
+  // What sleeps until a plugin wants it.
+  {
+    theirs: 'src/main/telegram/telegram-switch.ts',
+    ours: 'telegram-switch.ts',
+    why: 'Orca has Telegram on for everybody, and here it is a plugin that the person opens: closed, nothing of it runs'
+  },
+  {
+    theirs: 'src/main/lark/lark-switch.ts',
+    ours: 'lark-switch.ts',
+    why: 'the same for Feishu and Lark'
+  },
   // What Orca does with the person's own folders, and what it starts.
   {
     theirs: 'node:os',

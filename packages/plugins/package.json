@@ -1,0 +1,25 @@
+{
+  "name": "@daoris/plugins",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "What a plugin is, how one is opened and closed, and the plugins that come with Daoris.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./here": "./src/here.ts"
+  },
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "node --test \"tests/*.test.ts\""
+  },
+  "devDependencies": {
+    "@daoris/refs": "file:../refs",
+    "@types/node": "22.20.1",
+    "typescript": "5.9.2"
+  }
+}

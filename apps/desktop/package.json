@@ -16,6 +16,7 @@
   "devDependencies": {
     "@daoris/documents": "file:../../packages/documents",
     "@daoris/host": "file:../host",
+    "@daoris/plugins": "file:../../packages/plugins",
     "@daoris/refs": "file:../../packages/refs",
     "@daoris/ui": "file:../../packages/ui",
     "@types/node": "22.20.1",

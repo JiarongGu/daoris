@@ -2,7 +2,7 @@
 import { useMemo } from "react";
 import type { Participant } from "@daoris/ui/conversation";
 import { modelName } from "@daoris/refs/orca-tools";
-import { useStore, type Companion, type Maker, type Seat, type State } from "./store.ts";
+import { useStore, type Companion, type Maker, type PluginHere, type Seat, type State } from "./store.ts";
 import { useSay } from "./words.ts";
 
 /** The makers whose agents can be put to work now: their program is on this computer, and where Daoris keeps their accounts there is one that is signed in. */
@@ -15,10 +15,12 @@ export interface People {
   me: Participant;
   seat: (seat: Pick<Seat, "name" | "maker"> & Partial<Pick<Seat, "companion" | "model">>) => Participant;
   companion: (companion: Pick<Companion, "id" | "name" | "maker"> & Partial<Pick<Companion, "model">>) => Participant;
+  /** What an application is called that words came from, by the name they are marked with. */
+  app: (source: string) => string;
 }
 
 export function usePeople(): People {
-  const companions = useStore(state => state.companions), makers = useStore(state => state.makers), models = useStore(state => state.models), say = useSay();
+  const companions = useStore(state => state.companions), makers = useStore(state => state.makers), models = useStore(state => state.models), say = useSay(), apps = useStore(({ plugins }) => JSON.stringify(plugins.map(({ chats, name }) => ({ chats, name }))));
   return useMemo(() => {
     const known = new Map<string, Participant>(), faces = new Map(companions.map(({ id, face }) => [id, face]));
     const seat: People["seat"] = ({ name, companion, maker, model }) => {
@@ -31,6 +33,6 @@ export function usePeople(): People {
       });
       return known.get(key)!;
     };
-    return { me: { id: "me", name: say.me, kind: "person" }, seat, companion: ({ id, ...one }) => seat({ ...one, companion: id }) };
-  }, [companions, makers, models, say]);
+    return { me: { id: "me", name: say.me, kind: "person" }, seat, companion: ({ id, ...one }) => seat({ ...one, companion: id }), app: source => { const its = (JSON.parse(apps) as Pick<PluginHere, "chats" | "name">[]).find(({ chats }) => chats.includes(source)); return its ? say.said(its.name) : source; } };
+  }, [companions, makers, models, say, apps]);
 }

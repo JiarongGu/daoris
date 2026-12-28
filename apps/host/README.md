@@ -1,6 +1,6 @@
 # 道衍后台
 
-道衍唯一的后台：一个普通的 Node 进程，没有窗口。里面整个运行着 Orca 的后台，会话、接各家、账号、许可、换人接着做、群聊、派活、伙伴、文件夹和 git 都是它的，[引用](../../packages/refs/README.md)过来，不另起它的 `orcad`。道衍自己的只有四样：[内核](../../packages/kernel/README.md)定谁来做、什么时候做；[灵台](../../packages/character/README.md)记着伙伴的经历和项目里学到的；登录在窗口里走完；所有东西都留在道衍自己的目录里。
+道衍唯一的后台：一个普通的 Node 进程，没有窗口。里面整个运行着 Orca 的后台，会话、接各家、账号、许可、换人接着做、群聊、派活、伙伴、文件夹和 git 都是它的，[引用](../../packages/refs/README.md)过来，不另起它的 `orcad`。道衍自己的只有五样：[内核](../../packages/kernel/README.md)定谁来做、什么时候做；[灵台](../../packages/character/README.md)记着伙伴的经历和项目里学到的；[插件](../../packages/plugins/README.md)想用才打开；登录在窗口里走完；所有东西都留在道衍自己的目录里。
 
 ```sh
 npm run build -w @daoris/host     # 打包到 apps/host/dist
@@ -38,6 +38,9 @@ Orca 有的，照它自己的窗口问它的名字和参数，原样转过去，
 | `companion.list`、`add`、`change`、`remove` | 见类型 | 伙伴。拿掉一位，记得的一起没有，文件夹留着 |
 | `companion.remembers`、`keep`、`takeBack` | `companion`；加 `text`，可省的 `why`、`replaces`；加 `id`，可省的 `why` | 记得的每一条，和不再算数的；让它记一条，或者改掉 `replaces` 那条；撤回一条 |
 | `companion.listens` | `companion`、`to` | 旁听哪几处，写 `all` 是哪里的都听 |
+| `plugin.list` | 无 | 有哪些插件，开着的现在怎样，窗口照着画。有变化时发来 `plugins.changed` |
+| `plugin.open`、`close` | `plugin` | 打开，关掉。关掉时把它设好的全收回来，收不回来就说为什么，它还开着 |
+| `plugin.press` | `plugin`、`does`，可省的 `on`、`with` | 人按了它画的一样东西，`with` 是填的字 |
 | `tree.see` | `workspace` | 一个仓库文件夹现在的样子，起一个名字：里面全部内容的指纹（`tree`），加上分支和最后一次提交。只看，不动人暂存的 |
 | `tree.commit` | `workspace`、`message`、`seen` | 把 `seen` 那一刻的全部提交。答 `committed`；从那以后有改动、换了分支就答 `moved`，什么都不做；git 不知道是谁在提交就答 `nobody` |
 | `tree.send` | `workspace`、`seen`，可省的 `publish` | 推送 `seen` 那条分支。答 `sent`，换了分支或者又有提交就答 `moved` |
@@ -121,18 +124,20 @@ Orca 里要定这件事的几处，打包时都换成先问一声内核，[清�
 
 **共用的外接工具跟着对话做的项目走。** Orca 按伙伴自己的家给工具，而道衍的伙伴在哪个项目里都干活，只对项目关掉就管不到它们。这里换成看这段对话做的是哪个项目（`project.about`），启动时给哪些、中途连不连得上都照它；不归项目的对话照“别处”那一个开关。
 
-## 手机上的伙伴
+## 插件，和手机上的伙伴
 
-Telegram 和飞书都是 Orca 的，后台直接连这两家，窗口用 `bots.telegram.*`、`bots.lark.*` 问。谁能找、群里怎么用、话题、图片和文件、点头的卡片都照它的[两份说明](../../refs/orca/docs/connectors/)。手机上的一段对话就是伙伴的一段对话，`companion.list` 的 `phoneChats` 说哪几段是从哪一家来的，`telegram`、`lark`、`guests` 是接在哪、还有谁能找。道衍自己加的和改的：
+插件是什么、怎么加，见[它的说明](../../packages/plugins/README.md)。后台在 [`src/plugins.ts`](src/plugins.ts) 里替它们接上三样：问的转给 Orca，内核里说的话转给要听的，它要的就在 Orca 里叫醒。开着哪几个写在 `host.json` 的 `plugins` 里。哪一个是什么，这里不知道。
+
+Telegram 和飞书各是一个插件，做事的是 Orca，后台直接连这两家。谁能找、群里怎么用、话题、图片和文件、点头的卡片都照它的[两份说明](../../refs/orca/docs/connectors/)。手机上的一段对话就是伙伴的一段对话，`companion.list` 的 `elsewhere` 说哪几段是从哪儿来的。道衍自己加的和改的：
 
 - **是谁说的。** 这个人在手机上说的，和在窗口里说的一样记，那一页上不标来处。别人说的在那一行后面写着 `· from:`，灵台里也记着是谁；夜里问的时候写明哪句是谁说的，别人的话顶不掉这个人的。几段对话同时在做，照记录看是哪一段写的（`packages/refs/instead/whose-word.ts`），看不出来的照 Orca 把来处都标上。同一个群里几个人一起说的，也都标上。
-- **也过内核。** 手机来的话和别的一样等排法放行，旁听的也听得到。后台刚起来时，关着那会儿攒下的话马上就到，先等一切就绪再开始。
-- **要人定的事发过去**（[`src/phones.ts`](src/phones.ts)）。伙伴在事项上问的，写成一条发给这个人，一件只发一次。手机上的答复不指明是答哪一件，所以下一句话带着还没定的几件，由伙伴认。
+- **也过内核。** 手机来的话和别的一样等排法放行，旁听的也听得到。插件最后才开，所以关着那会儿攒下的话到的时候，别的都已经就绪。
+- **要人定的事发过去。** 伙伴在事项上问的，后台说给内核（[`src/asks.ts`](src/asks.ts)），插件听到了写成一条发给这个人，一件只发一次。手机上的答复不指明是答哪一件，所以下一句话带着还没定的几件，由伙伴认。
 - **主动说一句。** 伙伴用 `orca bot post --to owner`，开头的话里交代过；定时的结果选 `owner` 就发到手机上。
-- **代理。** 设置里的那一个也管这两家。飞书只认 http 的。
+- **代理。** 设置里的那一个也管这两家，只认 http 的。
 - **会议室和直接找的 agent，手机上找不到**，只有伙伴能接，这是 Orca 的做法。
 
-钥匙和账号的登录放在一处。`ORCA_TELEGRAM_API_BASE_URL`、`ORCA_LARK_API_BASE_URL`、`ORCA_LARK_WS_ENDPOINT_BASE_URL` 换成别的服务器，测试用；别的 `ORCA_` 开头的环境变量都不收。
+钥匙和账号的登录放在一处。关掉插件时一起删。`ORCA_…_BASE_URL` 这样的环境变量把哪一家换成别的服务器，测试用；别的 `ORCA_` 开头的环境变量都不收。
 
 ## 项目里记得的
 
@@ -210,7 +215,7 @@ $env:XDG_DATA_HOME = '<数据目录>\accounts\opencode\data'; opencode auth logi
 
 ## 额度和用完了怎么办
 
-额度照 Orca 的频率读：`accounts.subscribe` 之后，正在用的账号约 15 分钟一次，别的账号在开始看的时候和刚登录好时读一次。要新的就用 `accounts.refresh`，每个都重读，没在用的 Claude 账号一分钟里只读一次。换账号时 Orca 会丢掉新的那个读过的数，后台替它留着，`updatedAt` 是哪时读的。到了恢复的那一刻，`accounts.event` 自己再发一次，用完的不再写着用完。Claude 的问 `api.anthropic.com`，Codex 的问装好的 `codex` 和 `chatgpt.com`。带着账号时，后台自己只联这两处；伙伴接上了手机，再加 Telegram 或飞书。
+额度照 Orca 的频率读：`accounts.subscribe` 之后，正在用的账号约 15 分钟一次，别的账号在开始看的时候和刚登录好时读一次。要新的就用 `accounts.refresh`，每个都重读，没在用的 Claude 账号一分钟里只读一次。换账号时 Orca 会丢掉新的那个读过的数，后台替它留着，`updatedAt` 是哪时读的。到了恢复的那一刻，`accounts.event` 自己再发一次，用完的不再写着用完。Claude 的问 `api.anthropic.com`，Codex 的问装好的 `codex` 和 `chatgpt.com`。带着账号时，后台自己只联这两处；打开了插件，再加它连的那一处。
 
 一轮做到一半用完了，那一轮以失败结束，接着：
 
@@ -235,7 +240,7 @@ $env:XDG_DATA_HOME = '<数据目录>\accounts\opencode\data'; opencode auth logi
 
 所有东西都写在 `--data` 指的目录里，临时文件也是，除非某一家选用了本机的登录，或者用的是 Antigravity。Orca 的在 `state`，伙伴的家在里面的 `bots`；登录信息在 `accounts`、`state` 和 `.orca` 里，这个目录不要给别人；伙伴和项目记得的在 `memory.db`；仓库另开的副本在 `copies`。Orca 原来会往主目录的 `.orca`、`.codex` 和 `orca/workspaces` 写，都改到了这里；它往各家设置里装的钩子关掉了，用量上报也关掉了。
 
-`host.json` 只认十样：`commands` 指定某家 agent 用哪个程序启动，`args` 和 `env` 是启动它时另加的参数和环境变量，原样写在这里，`computerSignIn` 列出选用本机登录的 agent，`arrangement` 是排法，`listens` 是谁旁听哪里，`projects` 是人给每个项目定的，`about` 是哪段对话做的是哪个项目，`welcomed` 是哪几位伙伴已经照道衍的开头设过，`before` 是升级走到哪一步。写了别的，或者写错了名字，后台说明原因，不启动。
+`host.json` 只认十一样：`commands` 指定某家 agent 用哪个程序启动，`args` 和 `env` 是启动它时另加的参数和环境变量，原样写在这里，`computerSignIn` 列出选用本机登录的 agent，`arrangement` 是排法，`listens` 是谁旁听哪里，`projects` 是人给每个项目定的，`about` 是哪段对话做的是哪个项目，`welcomed` 是哪几位伙伴已经照道衍的开头设过，`plugins` 是开着哪几个插件，`before` 是升级走到哪一步。写了别的，或者写错了名字，后台说明原因，不启动。
 
 换到这一版以前的目录，第一次打开时带过来（[`src/before.ts`](src/before.ts)），一步一步做，做完一步在 `host.json` 里记一步，中途被关掉，再开从那一步接着：
 

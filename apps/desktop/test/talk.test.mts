@@ -16,12 +16,12 @@ const { entriesOf } = await load("talk"), { madeIn } = await load("results"), { 
 
 
 const seat = { id: "w", session: "w", name: "Writer", maker: "one", folder: "D:/work" }, checker = { id: "c", session: "c", companion: "c", name: "Checker", maker: "two", folder: "D:/work" };
-const people = { me: { id: "me", name: "You", kind: "person" }, seat: ({ name, maker, companion }: { name: string; maker?: string; companion?: string }) => (known[`${name}/${maker}`] ??= { id: companion ? `companion/${companion}` : name, name, maker }) }, known: Record<string, object> = {};
+const people = { me: { id: "me", name: "You", kind: "person" }, seat: ({ name, maker, companion }: { name: string; maker?: string; companion?: string }) => (known[`${name}/${maker}`] ??= { id: companion ? `companion/${companion}` : name, name, maker }), app: (source: string) => `the ${source} app` }, known: Record<string, object> = {};
 const kept = { closed: { quit: "Closed here" }, and: "; ", due: (name: string) => `Time for ${name}`, time: (name: string, isNew: boolean) => `${isNew ? "New" : "Changed"} time: ${name}`, came: (name: string, isDone: boolean, what: string) => `${name} ${isDone ? "done" : "not done"}: ${what}`, tool: (name: string) => `Tool ${name}`, stands: (title: string, to: string) => `${title}: ${to}`, said: (_: boolean, title: string, text: string) => `You on ${title}: ${text}`, took: (title: string) => `Takes on ${title}`, short: (before: number, after: number) => `Shorter: ${before} to ${after}` };
-const say = { cast: { permissions: { ask: ["Asks every time"] } }, work: { states: { working: "Under way" } }, talk: { kept, commands: { compact: "Put it in short" }, notes: [], failed: "It came to nothing.", helper: "A helper", cameFrom: (who: string) => `From ${who}`, came: "By itself", inFolder: (path: string) => `In ${path}`, room: "A room", unchanged: (why: string) => `Nobody chosen: ${why}`, switched: (from: string, to: string) => `${from} -> ${to}`, facts: { input: "in", cached: "cached", output: "out" }, fromNext: (mode: string) => `From your next words: ${mode}`, noAuto: (maker: string) => `${maker} asks every time` }, run: { efforts: { high: "High" } }, phone: { apps: { telegram: "Telegram", feishu: "Feishu" }, mine: (app: string) => `on your phone, ${app}`, theirs: (who: string, app: string) => `${who}, ${app}`, answered: "you, on your phone" }, leave: { line: { command: (what: string) => `Run ${what}`, edit: (what: string) => `Change ${what}`, read: (what: string) => `Read ${what}`, plan: (what: string) => `Go by ${what}`, page: (what: string) => `Open ${what}` }, answers: { Allow: "Yes" } } };
+const say = { cast: { permissions: { ask: ["Asks every time"] } }, work: { states: { working: "Under way" } }, talk: { kept, commands: { compact: "Put it in short" }, notes: [], failed: "It came to nothing.", helper: "A helper", cameFrom: (who: string) => `From ${who}`, came: "By itself", inFolder: (path: string) => `In ${path}`, room: "A room", unchanged: (why: string) => `Nobody chosen: ${why}`, switched: (from: string, to: string) => `${from} -> ${to}`, facts: { input: "in", cached: "cached", output: "out" }, fromNext: (mode: string) => `From your next words: ${mode}`, noAuto: (maker: string) => `${maker} asks every time` }, run: { efforts: { high: "High" } }, elsewhere: { mine: (app: string) => `on your phone, ${app}`, theirs: (who: string, app: string) => `${who}, ${app}`, answered: "you, on your phone" }, leave: { line: { command: (what: string) => `Run ${what}`, edit: (what: string) => `Change ${what}`, read: (what: string) => `Read ${what}`, plan: (what: string) => `Go by ${what}`, page: (what: string) => `Open ${what}` }, answers: { Allow: "Yes" } } };
 
-/** On no phone. */
-const nowhere = { telegram: [], lark: [], guests: [], phoneChats: {} };
+/** Spoken to in no other application. */
+const nowhere = { elsewhere: {} };
 
 let sequence = 0;
 /** A row in a turn of the agent's, and the row of the turn itself. */
@@ -58,22 +58,29 @@ test("what was written on a phone is told as it was written there, by whoever wr
   // Orca writes a line for each file, also for one that is shown to the agent beside it.
   const kept = "[image: a.png (image/png, 9 bytes), saved at D:\\kept\\a.png]\n[file: b.pdf (application/pdf, 9 bytes), saved at D:\\kept\\b.pdf]";
   const entries = read([turn("a", 110), row("a", 111, asked(wrapped("Robin (your owner)", "Milk?"), asker("owner", "Robin"))), row("a", 120, { ...leave, resolution: { state: "resolved", selectedOptionId: "yes", resolvedBy: "trusted-local:connector:w" } } as unknown as ItemBody), turn("b", 300), row("b", 301, { ...asker("member", "Sam"), kind: "message", role: "user", blocks: [{ type: "text", text: wrapped("Sam, who has access (not your owner)", `Eggs too\n\n${kept}`) }, { type: "image-attachment", path: "D:\\kept\\a.png" }] } as unknown as ItemBody)]);
-  assert.deepEqual(entries.flatMap(entry => entry.kind === "message" ? [entry.message.from.id, entry.message.text, entry.message.via, ...entry.message.attachments?.map(({ name }) => name) ?? []].join(" | ") : entry.kind === "permission" ? entry.permission.answer?.by ?? "" : []), ["me | Milk? | on your phone, Telegram", "you, on your phone", "guest/Sam | Eggs too | Sam, Telegram | a.png | b.pdf"]);
+  assert.deepEqual(entries.flatMap(entry => entry.kind === "message" ? [entry.message.from.id, entry.message.text, entry.message.via, ...entry.message.attachments?.map(({ name }) => name) ?? []].join(" | ") : entry.kind === "permission" ? entry.permission.answer?.by ?? "" : []), ["me | Milk? | on your phone, the telegram app", "you, on your phone", "guest/Sam | Eggs too | Sam, the telegram app | a.png | b.pdf"]);
 });
 
-test("a key that something else uses is told of, one that is only on its way back is not, and a conversation from the phone is known as one", async () => {
-  const { now, readCompanions } = await load("store"), { brokenIn, phoneOf } = await load("phones"), bot = (telegramBotId: string) => ({ telegramBotId, botUsername: `b${telegramBotId}`, ownerTelegramUserId: "42" }), before = host.call;
-  let phoneChats = {};
-  host.call = async (name, params) => name === "companion.list" ? [{ id: "ann", name: "Ann", maker: "one", folder: "D:/ann", workspace: "folder:ann", chat: "home", chats: ["home", "far"], ...nowhere, telegram: [bot("1"), bot("2")], lark: [{ appId: "cli_1", region: "feishu", ownerOpenId: "ou" }], phoneChats }] : params.method === "bots.telegram.state" ? { ok: true, value: { bots: [{ ...bot("1"), pollState: "conflict" }, { ...bot("2"), pollState: "reconnecting" }] } } : params.method === "bots.lark.state" ? { ok: false, error: "credentials_unreadable" } : { items: [], activity: { workers: [], completed: [] } };
+test("a conversation that was begun in another application is known as one as long as the plugin for it is open, and a companion tells the person something there only then", async () => {
+  const { now, readCompanions } = await load("store"), { begunElsewhere } = await load("plugins"), { tellsOf } = await load("times"), before = host.call, soon = () => new Promise(next => setTimeout(next, 0)), plugin = { id: "calls", name: "Calls", chats: ["calls"], rows: [] };
+  let elsewhere = {}, plugins: object[] = [{ ...plugin, isOpen: true, reaches: ["ann"] }];
+  host.call = async name => name === "companion.list" ? [{ id: "ann", name: "Ann", maker: "one", folder: "D:/ann", workspace: "folder:ann", chat: "home", chats: ["home", "far"], elsewhere }] : name === "plugin.list" ? plugins : { items: [], activity: { workers: [], completed: [] } };
   await readCompanions();
-  assert.deepEqual(brokenIn(now()).map(({ id, stands }: any) => [id, stands]), [["1", "elsewhere"], ["cli_1", "unread"]]);
-  // Which one it is stands there only after somebody has begun to answer.
-  phoneChats = { far: "telegram" };
+  notify("plugins.changed", {});
+  await soon();
+  // Which application it is stands there only after somebody has begun to answer.
+  elsewhere = { far: "calls" };
   notify("orca.told", { id: "status", event: { type: "status", session: { sessionId: "far", workspaceId: "folder:ann", agent: "one", status: "working", latestPrompt: "Milk?", updatedAt: 1 } } });
-  await new Promise(next => setTimeout(next, 0));
-  assert.equal(phoneOf(now().rooms.find(({ id }: { id: string }) => id === "far"), now().companions), "telegram");
-  host.call = async name => name === "companion.list" ? [] : {};
+  await soon();
+  const is = () => [begunElsewhere(now().rooms.find(({ id }: { id: string }) => id === "far"), now()), tellsOf(now().companions[0], now().plugins, { times: { tells: {} } }).map(({ id }: { id: string }) => id)];
+  assert.deepEqual(is(), ["calls", ["chat", "owner", "none"]]);
+  plugins = [{ ...plugin, isOpen: false }];
+  notify("plugins.changed", {});
+  await soon();
+  assert.deepEqual(is(), [undefined, ["chat", "none"]]);
+  host.call = async name => name === "companion.list" || name === "plugin.list" ? [] : {};
   await readCompanions();
+  notify("plugins.changed", {});
   notify("orca.told", { id: "status", event: { type: "removed", sessionIds: ["far"] } });
   host.call = before;
 });
@@ -166,7 +173,7 @@ test("a time that the person chooses is kept as Orca can keep it and read back a
 
 test("of something that is done at its time only what the person changed is changed, and it stays where it was", async () => {
   const { AS_IT_IS, draftOf, toldOf } = await load("times"), words = { times: { cannot: {}, waits: "waits", tells: {} } }, main = { id: "p::D:/shop", folder: "D:/shop", isMain: true }, copy = { id: "p::D:/copy", folder: "D:/copy", isMain: false }, project = { id: "p", folder: "D:/shop", workspaces: [main, copy] };
-  const all = { projects: [project], companions: [{ id: "ann", maker: "claude", ...nowhere, telegram: [{ telegramBotId: "7", botUsername: "ann_bot", ownerTelegramUserId: "42" }] }, { id: "kai", maker: "codex", ...nowhere }], home: { workspaces: [{ id: "home", isMain: true }] }, told: (prompt: string, about?: { folder: string }) => about ? `In ${about.folder}\n\n${prompt}` : prompt };
+  const all = { projects: [project], plugins: [{ id: "calls", reaches: ["ann"] }], companions: [{ id: "ann", maker: "claude", ...nowhere }, { id: "kai", maker: "codex", ...nowhere }], home: { workspaces: [{ id: "home", isMain: true }] }, told: (prompt: string, about?: { folder: string }) => about ? `In ${about.folder}\n\n${prompt}` : prompt };
   const one = (more: object) => ({ id: "t", name: "Sums", prompt: "Add them up.", agentId: "claude", workspaceId: copy.id, workspaceMode: "existing", rrule: "*/30 0 * * *", timezone: "Europe/Zurich", enabled: false, missedRunGraceMinutes: 90, ...more }), told = (kept: object, change: object, project?: object) => { const of = one(kept), draft = draftOf(of, { projects: all.projects, prompt: of.prompt, project }, words); return [draft.place, toldOf({ ...draft, ...change }, { one: of, draft }, all, words).updates]; };
   assert.deepEqual(told({}, { title: "Totals" }), [AS_IT_IS, { name: "Totals" }], "neither when nor where, nor that it is off");
   assert.deepEqual(told({ workspaceMode: "new_per_run", workspaceId: null }, { title: "Totals" }), [AS_IT_IS, { name: "Totals" }]);
@@ -175,7 +182,7 @@ test("of something that is done at its time only what the person changed is chan
   assert.deepEqual(told({ bot, workspaceId: "folder:ann" }, { place: "p" }), ["", { prompt: "In D:/shop\n\nAdd them up." }]);
   assert.deepEqual(told({ bot, workspaceId: "folder:ann" }, { who: "kai" })[1], { agentId: "codex", bot: { ...bot, botId: "kai" } });
   assert.deepEqual(told({ bot, workspaceId: "folder:ann" }, { tell: "owner" })[1], { bot: { ...bot, resultsTo: "owner" } });
-  assert.deepEqual(told({ bot: { ...bot, resultsTo: "owner" }, workspaceId: "folder:ann" }, { who: "kai" })[1], { agentId: "codex", bot: { ...bot, resultsTo: "chat", botId: "kai" } }, "nobody is told on a phone that he is not on");
+  assert.deepEqual(told({ bot: { ...bot, resultsTo: "owner" }, workspaceId: "folder:ann" }, { who: "kai" })[1], { agentId: "codex", bot: { ...bot, resultsTo: "chat", botId: "kai" } }, "nobody is told where he does not reach them");
   const { updates: { dtstart, ...anew } } = toldOf({ title: "Sums", prompt: "Add them up.", rule: { kind: "daily", times: ["09:00"] }, zone: "Europe/Zurich", who: "agent/codex", place: "", missed: "run-once" }, undefined, all, words);
   assert.ok(dtstart);
   assert.deepEqual(anew, { name: "Sums", prompt: "Add them up.", missedRunGraceMinutes: 720, rrule: "0 9 * * *", timezone: "Europe/Zurich", agentId: "codex", workspace: "id:home", workspaceMode: "existing" });

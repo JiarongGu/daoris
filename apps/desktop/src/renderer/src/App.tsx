@@ -64,7 +64,7 @@ function Bar({ trail, step, help }: { trail: { stops: Stop[]; at: number }; step
 }
 
 function Finder({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const say = useSay(), { at, go, start } = useDesk(), rooms = useStore(state => state.rooms), projects = useStore(state => state.projects), companions = useStore(state => state.companions), [marks] = useKept("marks");
+  const say = useSay(), { at, go, start } = useDesk(), rooms = useStore(state => state.rooms), projects = useStore(state => state.projects), companions = useStore(state => state.companions), plugins = useStore(state => state.plugins), [marks] = useKept("marks");
   // The files of what is at hand: what the conversation on screen is about, or what new work is to be.
   const room = at.to === "room" ? rooms.find(({ id }) => id === at.room) : undefined, here = room ? room.project : start.place?.project, project = projects.find(({ id }) => id === here), tree = useStore(state => room && treeOf(room, state, project)), files = useMemo(() => filesIn(project, say, tree), [project, tree, say]);
   const sources = useMemo((): PaletteSource[] => {
@@ -77,9 +77,9 @@ function Finder({ open, onOpenChange }: { open: boolean; onOpenChange: (open: bo
         { id: "lines", label: say.find.lines(files.name), delay: 350, search: async (query: string) => query.trim().length < 2 ? [] : (await findLines(files, query.trim())).map(({ relativePath, line, text }): Command => ({ id: `line/${relativePath}`, title: text, icon: "quote", description: `${relativePath}:${line}`, run: () => void bridge.open(whole(relativePath, files.folder)) })) }] : [],
       { id: "projects", label: say.find.projects, search: query => projects.filter(({ name, folder }) => holds(query, name, folder)).map((one): Command => ({ id: `project/${one.id}`, title: one.name, icon: "folder", description: one.folder, run: () => { startWith({ people: [], place: { project: one.id } }); go({ to: "start" }); } })) },
       { id: "members", label: say.find.members, search: query => companions.filter(({ name, nature }) => holds(query, name, nature)).map((one): Command => ({ id: `companion/${one.id}`, title: one.name, icon: "heart", description: one.nature, run: () => go({ to: "settings", section: "companions", id: one.id }) })) },
-      { id: "settings", label: say.nav.settings, search: query => settingsIn(say).filter(({ title, page, more }) => holds(query, title, page, ...more)).slice(0, 12).map(({ section, title, page }): Command => ({ id: `setting/${section}/${title}`, title, icon: "sliders", description: page === title ? undefined : page, run: () => go({ to: "settings", section }) })) },
+      { id: "settings", label: say.nav.settings, search: query => settingsIn(say, plugins).filter(({ title, page, more }) => holds(query, title, page, ...more)).slice(0, 12).map(({ section, title, page }): Command => ({ id: `setting/${section}/${title}`, title, icon: "sliders", description: page === title ? undefined : page, run: () => go({ to: "settings", section }) })) },
     ];
-  }, [say, rooms, projects, companions, marks, go, files]);
+  }, [say, rooms, projects, companions, plugins, marks, go, files]);
   return <CommandPalette open={open} onOpenChange={onOpenChange} shortcut="" placeholder={say.find.placeholder} sources={sources} />;
 }
 
