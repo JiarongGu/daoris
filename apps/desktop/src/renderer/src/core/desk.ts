@@ -13,7 +13,7 @@ import { readyMakers, type People } from "./people.ts";
 import { begunElsewhere } from "./plugins.ts";
 import { paceAs } from "./running.ts";
 import type { SlashCommand } from "@daoris/refs/orca";
-import { act, call, now, orca, readCompanions, readGroups, readProjects, readSettings, roomIn, type Choice, type Project, type Room, type Run, type Seat, type State, type Waiting } from "./store.ts";
+import { act, call, follow, now, orca, readCompanions, readGroups, readProjects, readSettings, roomIn, type Choice, type Project, type Room, type Run, type Seat, type State, type Waiting } from "./store.ts";
 import { withFiles } from "./talk.ts";
 import type { Say } from "./words.ts";
 
@@ -85,10 +85,31 @@ export function titleOf(room: Room | undefined): string {
 export const waitsIn = (room: Room, waiting: readonly Waiting[]) => waiting.filter(one => one.room.id === room.id);
 /** Somebody there is at work, or whoever they sent off is. */
 export const isAtIt = ({ seats, out }: Room) => seats.some(({ since }) => since !== undefined) || !!out?.length;
+/** Of a helper and whoever sent them off alone. Once the person has spoken there themselves it is a conversation of theirs, and what is answered there is for them. */
+export const isHelpers = ({ helps, isSpokenIn }: Room) => !!helps && !isSpokenIn;
 /** Put away. A helper's own conversation is as soon as they are done: what came of it is told by whoever sent them off, and there it is opened from. */
-export const isAway = (room: Room, marks: Readonly<Record<string, Marks>>) => marks[room.id]?.archived ?? (!!room.helps && !isAtIt(room));
+export const isAway = (room: Room, marks: Readonly<Record<string, Marks>>) => marks[room.id]?.archived ?? (isHelpers(room) && !isAtIt(room));
 /** What was there before this window kept any marks is not new, nor is what a helper said to whoever sent them off. */
-export const isUnread = (room: Room, marks: Readonly<Record<string, Marks>>) => !!room.last?.text && !room.helps && !isAtIt(room) && room.last.at > (marks[room.id]?.read ?? kept("since"));
+export const isUnread = (room: Room, marks: Readonly<Record<string, Marks>>) => !!room.last?.text && !isHelpers(room) && !isAtIt(room) && room.last.at > (marks[room.id]?.read ?? kept("since"));
+
+/** Whoever is back wakes the one who sent them off, who goes on then. Until so long after nobody is said to be done. */
+const waking = 1500;
+/** Tells of each conversation once all are done who were at work in it, also those they sent off, whichever of them was the last. */
+export function onDone(hear: (room: Room) => void): () => void {
+  const atIt = new Set<string>(), due = new Map<string, ReturnType<typeof setTimeout>>();
+  const drop = (id: string) => { clearTimeout(due.get(id)); due.delete(id); };
+  const look = () => {
+    const { rooms } = now(), there = new Set(rooms.map(({ id }) => id));
+    for (const id of [...atIt, ...due.keys()]) if (!there.has(id)) { atIt.delete(id); drop(id); }
+    for (const room of rooms) {
+      if (isAtIt(room)) { atIt.add(room.id); drop(room.id); }
+      else if (atIt.delete(room.id)) due.set(room.id, setTimeout(() => { due.delete(room.id); const is = now().rooms.find(({ id }) => id === room.id); if (is) hear(is); }, waking));
+    }
+  };
+  look();
+  const leave = follow(look);
+  return () => { leave(); for (const id of [...due.keys()]) drop(id); };
+}
 
 /** When somebody whose accounts are used up goes on. */
 export function heldUntil(waits: NonNullable<Seat["waits"]>, say: Say) {
@@ -156,11 +177,13 @@ export async function beginAnew(room: Room): Promise<string> {
   await readGroups();
   return threadId;
 }
+/** So long Orca waits for an agent to start, unless it is told otherwise. */
+const STARTING = 60_000;
 /** Has somebody who was sent off stop, with whomever they sent off themselves. One who is still starting cannot be stopped yet, and is as soon as they have begun.
  *  What did not stop is said. */
 export async function stopHelper(dispatch: string, say: Say) {
   type Stopped = { state: string; lastError?: string | null; helperStopError?: string; helpers?: { outcome: string }[] };
-  const stop = async (tries = 30): Promise<Stopped> => { try { return await orca<Stopped>("orchestration.workerStop", { dispatch }); } catch (why) { if (!tries || !/cannot stop from starting/.test((why as Error).message)) throw why; await new Promise(next => setTimeout(next, 500)); return stop(tries - 1); } };
+  const until = Date.now() + STARTING, stop = async (): Promise<Stopped> => { try { return await orca<Stopped>("orchestration.workerStop", { dispatch }); } catch (why) { if (Date.now() > until || !/cannot stop from starting/.test((why as Error).message)) throw why; await new Promise(next => setTimeout(next, 500)); return stop(); } };
   const { state, lastError, helperStopError, helpers = [] } = await stop();
   const isOver = /^(succeeded|failed|stopped|abandoned)$/.test(state), left = helpers.filter(({ outcome }) => !/^(stopped|already_finished)$/.test(outcome)).length, why = lastError || helperStopError;
   if (!isOver || left || helperStopError) throw new Error([!isOver && say.overview.unstopped, (left > 0 || helperStopError) && say.overview.unstoppedToo(left), why].filter(Boolean).join(" "));

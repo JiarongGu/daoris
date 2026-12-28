@@ -157,6 +157,31 @@ describe('a room', { concurrency: AT_ONCE, timeout: 90_000 }, () => {
     await host.close()
   })
 
+  test('Orca has what a helper named as made, that a companion did not answer and where they were asked, and what the person said by themselves', async (t) => {
+    const at = place('room-reported'), host = await openHost(t, at, played(at))
+    await host.call('project.open', { path: at('workspace') })
+    for (const agent of ['claude', 'codex']) await addAccount(host, at, agent, 'one@example.invalid')
+    const { id: botId } = await host.call('companion.add', { name: 'Ann', maker: 'claude', nature: 'Calm.' }), { sessionId } = await host.orca('bots.chat.open', { botId }), { id: kai } = await host.call('companion.add', { name: 'Kai', maker: 'codex', nature: 'Quiet.' }), { sessionId: withKai } = await host.orca('bots.chat.open', { botId: kai })
+    await host.follow(sessionId)
+    const back = async <What>(what: string, read: () => Promise<What | undefined>): Promise<What> => { for (const deadline = Date.now() + 40_000; ; await delay(200)) { const got = await read(); if (got) return got; assert.ok(Date.now() < deadline, `${what} did not come\n${host.log()}`) } }
+
+    await host.say(sessionId, 'RUN[orca orchestration worker-start --worktree name:workspace --agent codex --task-title notice --spec "Write the notice. DONE notice.md"]')
+    const worker = await back('the helper', async () => (await host.orca('orchestration.sessionWorkers', { session: sessionId })).workers.find(({ state }: any) => state === 'completed'))
+    const { tasks } = await host.orca('orchestration.taskList', { run: worker.runId, brief: true }), { outcome, body, filesModified } = JSON.parse(tasks.find(({ id }: any) => id === worker.taskId).result)
+    assert.deepEqual([outcome, body, filesModified], ['succeeded', 'Wrote it all down.', ['notice.md']])
+
+    const spoken = async () => (await host.orca('agentSession.conversationOutline', { sessionId: worker.chatSessionId })).entries.map(({ preview }: any) => preview)
+    assert.deepEqual(await spoken(), [], 'what they were sent off with is not the person\'s')
+    await host.say(worker.chatSessionId, 'And the chairs?')
+    assert.deepEqual(await back('the words', async () => { const all = await spoken(); return all.length ? all : undefined }), ['And the chairs?'])
+
+    await host.say(sessionId, 'RUN[orca orchestration send --to bot:Kai --type question --chat new --subject Clock --body "What time is it?"]')
+    const { body: { botRequest: { messageId } } } = await until('the question to stand there', () => host.find('status', (item: any) => !!item.body.botRequest)) as any
+    const stands = await back('the end of it', async () => { const is = await host.orca('bots.request.outcome', { messageId }); return is.outcome ? is : undefined })
+    assert.deepEqual([stands.outcome, stands.answer, !!stands.chatId, stands.chatId === withKai], ['unanswered', null, true, false])
+    await host.close()
+  })
+
   test('whoever listens hears of a helper once it has begun, however long it took to start, and not while it is starting', async (t) => {
     const at = place('room-helper-late'), host = await openHost(t, at, { ...played(at), STAND_IN_HELD: at('held') })
     await host.call('project.open', { path: at('workspace') })

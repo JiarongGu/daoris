@@ -1,6 +1,6 @@
 // What was said and done, as one conversation. With one agent it is the rows of its conversation. In a room of several it is what was said there, and
 // how each turn went is put in from the conversation that member works in, below the words it answers.
-import type { Item, ItemBody, RoomMessage, RoomTurn, Submission } from "@daoris/refs/orca";
+import type { BotRequestStands, Item, ItemBody, RoomMessage, RoomTurn, Submission } from "@daoris/refs/orca";
 import { createElement } from "react";
 import { actWords, type ConversationEntry, type ConversationWords, type Participant } from "@daoris/ui/conversation";
 import { answeredElsewhere, connectorMessageShownText, cutShort, isAskUserQuestionTool, isCommittedAgentSessionAttachmentPath, isStructuredAgentSessionStopNote, normalizeToolInput, quietBotAnswer, readAgentPermissionNextMessageFrame, readCodexAutoReviewDenialFrame, toolFilePath, undelivered } from "@daoris/refs/orca-tools";
@@ -137,11 +137,31 @@ function lineOf({ itemId, body }: Item, say: Say): string {
 
 /** Each that was sent off, by the dispatch: how it stands, and the project it works in where that is another one. */
 export type Stands = ReadonlyMap<string, Pick<Helper, "maker" | "said" | "endedAt"> & { is: ReturnType<typeof helperStands>; where?: string | undefined }>;
-const handedOn = { "needs-you": "needs-you", running: "working", waiting: "waiting", done: "returned", failed: "failed", stopped: "failed" } as const;
-interface Around { rows?: readonly Item[]; stands?: Stands | undefined; folder: string; files?: string | undefined; people: People; say: Say; isBefore?: true | undefined; sent?: readonly Submission[] | undefined }
+const handedOn = { "needs-you": "needs-you", running: "working", waiting: "waiting", done: "returned", failed: "failed", stopped: "stopped" } as const;
+/** What came of each thing that was asked of a companion or handed on to them, by the message it went with, and whether they wait for the person meanwhile. */
+export type Requests = ReadonlyMap<string, BotRequestStands & { isAsking: boolean }>;
+/** How Orca's own window tells it: whoever was handed something and has ended their turn has it still, and only a question can go without an answer. */
+function requestStands(asks: boolean, isSent: boolean, is: BotRequestStands & { isAsking: boolean } | undefined) {
+  const outcome = is?.outcome ?? null;
+  return !isSent || outcome === "dropped" || asks && outcome === "unanswered" ? "failed" as const : outcome === "answered" || outcome === "posted" ? "returned" as const : outcome === "unanswered" ? "accepted" as const : is?.isAsking ? "needs-you" as const : "working" as const;
+}
+interface Around { rows?: readonly Item[]; stands?: Stands | undefined; requests?: Requests | undefined; folder: string; files?: string | undefined; people: People; say: Say; isBefore?: true | undefined; sent?: readonly Submission[] | undefined }
 
+const answersMade = new WeakMap<Item, readonly { to: string; text: string }[]>();
+/** What companions answered in the messages that such a row brought, by the message that each answers. Orca marks where in the words each part of them stands. */
+function answersIn(row: Row<"message">): readonly { to: string; text: string }[] {
+  let answers = answersMade.get(row);
+  if (!answers) {
+    const text = textOf(row);
+    answers = row.body.from?.orchestration?.messages?.flatMap(({ content: { body, payload } = {} }) => {
+      try { const { requestId, botAnswer } = JSON.parse(text.slice(...payload!)) as { requestId?: string; botAnswer?: object }; return requestId !== undefined && botAnswer ? [{ to: requestId, text: body ? text.slice(...body) : "" }] : []; } catch { return []; }
+    }) ?? [];
+    answersMade.set(row, answers);
+  }
+  return answers;
+}
 /** The rows that are more than words and steps: what was asked of the person and how they answered, and what somebody was sent off to do. */
-const othersOf = (from: Participant, { folder, people, say, stands, rows = [] }: Around, session = "") => (item: Item, put: (item: Item, entry: ConversationEntry) => void, close: () => void): boolean => {
+const othersOf = (from: Participant, { folder, people, say, stands, requests, rows = [] }: Around, session = "") => (item: Item, put: (item: Item, entry: ConversationEntry) => void, close: () => void): boolean => {
   const told = (entry: () => ConversationEntry) => { close(); put(item, once(item, [from, say], entry)); return true; };
   const later = is(item, "status") ? readAgentPermissionNextMessageFrame(item.body.providerFrame) : null;
   if (later) return told(() => ({ kind: "step", id: item.itemId, at: item.observedAt, title: say.talk.fromNext(say.cast.permissions[later.mode]?.[0] ?? later.mode), from }));
@@ -149,10 +169,12 @@ const othersOf = (from: Participant, { folder, people, say, stands, rows = [] }:
   if (is(item, "agent-start")) { close(); put(item, once(item, [from, say, people, stand?.is, stand?.maker, stand?.where, stand?.said, stand?.endedAt], () => { const who = stand?.maker ? people.seat({ name: "", maker: stand.maker }) : { id: item.itemId, name: say.talk.helper }; return { kind: "handoff", id: item.itemId, at: item.observedAt, handoff: { id: item.itemId, from, // Orca names a helper by what it is to do.
     to: stand?.where ? { ...who, name: `${who.name} · ${stand.where}` } : who, title: item.body.worker.name || previewText(item.body.task ?? "", 90), note: item.body.task, state: stand ? handedOn[stand.is] : "accepted", outcome: stand?.said, at: item.observedAt, endedAt: stand?.endedAt, actions: stand ? ["open"] : [] } }; })); return true; }
   if (is(item, "status") && item.body.botRequest) {
-    // One companion was asked by another agent, or has it from there on. What they answered comes back as words of theirs.
-    const { toBotId, toBotName: name, subject, purpose, messageId } = item.body.botRequest, asks = purpose === "question", back = asks ? rows.find(row => row.sequence > item.sequence && isTold(row) && row.body.from?.senders?.some(sender => sender.name === name)) : undefined;
+    // One companion was asked by another agent, or has it from there on. What they answered stands here, and whoever asked is not told to say it again.
+    const { toBotId, toBotName: name, subject, purpose, messageId } = item.body.botRequest, asks = purpose === "question", is = messageId === undefined ? undefined : requests?.get(messageId), state = requestStands(asks, messageId !== undefined, is);
+    // They can take it on first and answer later. Orca finds no answer that came to somebody who has helpers of their own, though it is in their conversation.
+    const back = messageId === undefined ? undefined : rows.findLast((row): row is Row<"message"> => isTold(row) && answersIn(row).some(({ to }) => to === messageId)), answer = (back && answersIn(back).findLast(({ to }) => to === messageId)?.text) || is?.answer || undefined;
     close();
-    put(item, once(item, [from, say, people, back], () => ({ kind: "handoff", id: item.itemId, at: item.observedAt, handoff: { id: item.itemId, from, to: people.seat({ name, companion: toBotId, maker: "" }), title: subject, asks, state: !messageId ? "failed" : !asks ? "accepted" : back ? "returned" : "working", at: item.observedAt, endedAt: back?.observedAt, actions: ["open"] } })));
+    put(item, once(item, [from, say, people, state, answer, back], () => ({ kind: "handoff", id: item.itemId, at: item.observedAt, handoff: { id: item.itemId, from, to: people.seat({ name, companion: toBotId, maker: "" }), title: subject, asks, state, outcome: answer, at: item.observedAt, endedAt: state === "returned" ? back?.observedAt : undefined, actions: messageId === undefined ? [] : ["open"] } })));
     return true;
   }
   if (is(item, "approval")) {
@@ -295,8 +317,31 @@ function amongIn(lines: readonly RoomMessage[], { seats }: Room, { sessions, tur
 }
 const isDone = ({ reply, error }: RoomTurn) => reply !== undefined || !!error;
 
-export function entriesOf({ room, lines, sessions, turns, spent, sent, stands, files, people, say }: Pick<State, "sessions" | "turns" | "files"> & { room: Room; stands?: Stands | undefined; lines?: readonly RoomMessage[] | undefined; spent?: State["spent"]; sent?: State["sent"]; people: People; say: Say }): ConversationEntry[] {
-  const [seat] = room.seats, around = { stands, folder: room.folder, files, people, say, isBefore: room.isBefore, sent: sent?.[seat?.session ?? ""] };
+/** The words of the person's for which each was sent off, as they stand in the conversation, by the dispatch. Whoever is back wakes the one who sent them, and whoever
+ *  is sent off then is so for the same words, whatever the person has asked meanwhile. */
+export function askedIn({ group, seats }: Pick<Room, "group" | "seats">, { lines = [], sessions }: Pick<State, "sessions"> & { lines?: readonly RoomMessage[] | undefined }): Map<string, string> {
+  const found = new Map<string, string>();
+  /** In a room each is told in words of Orca's what was said there. The row has the number by which the room knows that turn. Named by another, it is for what that one was asked. */
+  const saidIn = ({ itemId }: Item) => { const at = lines.findIndex(({ turns }) => turns.some(({ operationId }) => itemId.includes(encodeURIComponent(operationId)))), line = lines.slice(0, at + 1).findLast(({ author }) => author.kind === "owner"); return line && `said-${line.id}`; };
+  for (const { session } of seats) {
+    const helpers = new Map<string, string>();
+    let ask: string | undefined;
+    for (const item of sessions[session] ?? []) if (is(item, "agent-start")) {
+      const there = item.body.worker.party?.orcaSessionId;
+      if (ask === undefined) continue;
+      found.set(item.body.dispatchId, ask);
+      if (there) helpers.set(there, ask);
+    } else if (isTold(item) && !item.body.command) {
+      const { from, automationRun, origin, asker } = item.body;
+      if (from) ask = from.senders?.map(({ party }) => helpers.get(party?.orcaSessionId ?? "")).findLast(one => one !== undefined) ?? ask;
+      else if (automationRun || asker || !origin) ask = group ? saidIn(item) : item.itemId;
+    }
+  }
+  return found;
+}
+
+export function entriesOf({ room, lines, sessions, turns, spent, sent, stands, requests, files, people, say }: Pick<State, "sessions" | "turns" | "files"> & { room: Room; stands?: Stands | undefined; requests?: Requests | undefined; lines?: readonly RoomMessage[] | undefined; spent?: State["spent"]; sent?: State["sent"]; people: People; say: Say }): ConversationEntry[] {
+  const [seat] = room.seats, around = { stands, requests, folder: room.folder, files, people, say, isBefore: room.isBefore, sent: sent?.[seat?.session ?? ""] };
   return room.group ? amongIn(lines ?? [], room, { sessions, turns }, around) : seat ? aloneIn(sessions[seat.session] ?? [], seat, spent?.[seat.session] ?? [], around) : [];
 }
 

@@ -23,10 +23,10 @@ import "./handoff.css";
 import "./reading.css";
 
 const itemIcons: Record<HandoffItem["kind"], IconName> = { file: "file", context: "lines", decision: "check", open: "help", branch: "branch" };
-const marks: Record<HandoffData["state"], RunState> = { offered: "waiting", accepted: "done", working: "running", waiting: "waiting", "needs-you": "needs-you", returned: "done", declined: "stopped", failed: "failed" };
+const marks: Record<HandoffData["state"], RunState> = { offered: "waiting", accepted: "done", working: "running", waiting: "waiting", "needs-you": "needs-you", returned: "done", declined: "stopped", stopped: "stopped", failed: "failed" };
 
 /** 交接在每种状态下还能做什么。 */
-const offered: Record<HandoffData["state"], HandoffAct[]> = { offered: ["recall", "reassign"], accepted: ["open", "recall"], working: ["open", "recall"], waiting: ["open", "recall"], "needs-you": ["open"], returned: ["open"], declined: ["reassign", "retry"], failed: ["retry", "reassign"] };
+const offered: Record<HandoffData["state"], HandoffAct[]> = { offered: ["recall", "reassign"], accepted: ["open", "recall"], working: ["open", "recall"], waiting: ["open", "recall"], "needs-you": ["open"], returned: ["open"], declined: ["reassign", "retry"], stopped: ["open", "retry"], failed: ["retry", "reassign"] };
 
 function Items({ items, onOpen }: { items: HandoffItem[]; onOpen?: (item: HandoffItem) => void }) {
   const words = useWords();

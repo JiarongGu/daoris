@@ -4,11 +4,15 @@ import { fromCommas, imageType, isDocument, readPaper, textOf, unbase64 } from "
 import { PreviewFrame } from "@daoris/ui/artifacts";
 import { AudioPlayer, VideoPlayer } from "@daoris/ui/media";
 import type { ConversationEntry, ToolCallData } from "@daoris/ui/conversation";
+import { formatPatch, parsePatch } from "@daoris/ui/developer";
 import { joinOutputs, outputsFromConversation, type OutputItem, type OutputKind, type OutputPiece, type OutputTurn } from "@daoris/ui/outputs";
 import { chatScratchFileAddress } from "@daoris/refs/orca-tools";
-import { whole } from "./calls.ts";
+import type { Params } from "../../../bridge.ts";
+import { whole, within } from "./calls.ts";
+import { branchName } from "./copies.ts";
 import { LARGEST } from "./files.ts";
-import { call, type Changed, type Helper } from "./store.ts";
+import { call, now, untilOf, type Changed, type Helper, type Room } from "./store.ts";
+import type { Say } from "./words.ts";
 
 const kinds: [RegExp, OutputKind][] = [[/\.(xlsx|ods|csv|tsv)$/i, "sheet"], [/\.(pptx|odp)$/i, "slides"], [/\.html?$/i, "page"], [/\.(md|txt|rtf)$/i, "document"]];
 const kindOf = (path: string): OutputKind => imageType(path) ? "image" : kinds.find(([ending]) => ending.test(path))?.[1] ?? (isDocument(path) ? "document" : "file");
@@ -41,39 +45,98 @@ const adjust = (item: OutputItem, { says }: ToolCallData): OutputItem => ({ ...i
 
 /** A file is there a moment after whoever made it is done. */
 const settling = 2000;
-const came = new WeakMap<Changed, OutputItem>(), tidy = (path: string) => path.replaceAll("\\", "/").toLowerCase();
-/** Something that came or changed in a folder. With `by` that was the one a helper worked in, while they were at it. `folder` is that one where it is not the
- *  conversation's own, and `from` the project it belongs to. */
-export type Came = Changed & { by?: Pick<Helper, "endedAt"> | undefined; folder?: string | undefined; from?: string | undefined };
+const came = new WeakMap<Changed, OutputItem>(), tidy = (path: string) => path.replace(/[\\/]+(\.[\\/]+)*/g, "/").toLowerCase();
+/** Something that came or changed in a folder. `by` is whoever was sent off for it. `folder` is the one it is in, where that is not the
+ *  conversation's own, and `from` what that one is called. */
+export type Came = Changed & { by?: Pick<Helper, "id" | "startedAt"> | undefined; folder?: string | undefined; from?: string | undefined };
 /** Where something that was made is, from the folder of its conversation or from the one it was made in. */
 export const placeOf = (item: OutputItem & Pick<Came, "folder">, folder: string) => whole(item.place ?? "", item.folder ?? folder);
-/** Who of `ours` a file is from, in a folder that one conversation sent them off to. `others` were sent there from other ones, and can have been at work at the same
- *  time: then it is from whoever told of it when they were back, and where nobody did it is told of in each. One of ours can have made it and somebody else have
- *  written on in it since. It is still theirs where they told of it by the whole of its path, as Orca has everybody name what they made. */
-export function fromWhom({ path, at }: Changed, folder: string, ours: readonly Helper[], others: readonly Helper[]): Helper | undefined {
-  const name = path.split(/[\\/]/).at(-1)!, all = [...ours, ...others], file = tidy(whole(path, folder)), then = all.filter(({ startedAt, endedAt = Infinity }) => at >= startedAt && at <= endedAt + settling);
-  const by = then.find(({ session }) => all.some(one => one.session === session && one.said?.includes(name))) ?? then[0];
-  return by && ours.includes(by) ? by : ours.find(({ startedAt, said = "" }) => at >= startedAt && tidy(said).includes(file));
+/** Somebody who was sent off, in the folder they worked in, for as long as they were at it, with the files they named, by the whole of
+ *  each path. What a helper's own helper does is done for whoever sent off the first. */
+export interface Hand { by: Helper; folder: string; startedAt: number; until: number; files: readonly string[]; tells: (file: string) => boolean }
+/** Once they are done they name to Orca the files they made or changed. Where they named none they have told of them by the whole of each path, as Orca asks for. */
+export function handOf(helper: Helper, folder: string, until: number, by = helper): Hand {
+  const files = (helper.files ?? []).map(file => whole(file, folder)).filter(file => !chatScratchFileAddress(file)), named = new Set(files.map(tidy)), said = tidy(helper.said ?? "");
+  const isSaid = (file: string) => { for (let from = said.indexOf(file); from >= 0; from = said.indexOf(file, from + 1)) if (!/^(?:[\w-]|\.\w)/.test(said.slice(from + file.length))) return true; return false; };
+  return { by, folder, startedAt: helper.startedAt, until, files, tells: file => named.size ? named.has(tidy(file)) : isSaid(tidy(file)) };
 }
-/** What came into the folder or changed there while somebody was at work, also where a command did that: it goes with the answer that was given then,
- *  unless a step of that says so already. What a helper made goes with the answer that was given once they were back. */
-function cameIn(room: string, entries: readonly ConversationEntry[], turns: readonly OutputTurn[], told: readonly OutputItem[], changed: readonly Came[]): OutputItem[] {
-  const spans = entries.flatMap(entry => entry.kind === "turn" && entry.turn.startedAt !== undefined && entry.turn.endedAt !== undefined ? [[Number(entry.turn.startedAt), Number(entry.turn.endedAt) + settling] as const] : []), known = new Set(told.map(({ turn, place = "" }) => `${turn}/${tidy(place)}`));
+const isIn = (file: string, folder: string) => tidy(file).startsWith(`${tidy(folder)}/`);
+/** Whose each of these files is, by the whole of its path. `ours` were sent off from this conversation, `own` is whoever works in it where they were sent off
+ *  themselves, and `others` were sent off from elsewhere. It is whose who told of it, also where somebody wrote on in it later. What nobody told of is of those who
+ *  were at work there then, and nobody's of ours where one of the others did. */
+export function whoseFiles(found: readonly Changed[], { ours, own = [], others }: { ours: readonly Hand[]; own?: readonly Hand[]; others: readonly Hand[] }): Came[] {
+  const tellsOf = (all: readonly Hand[], { path, at }: Changed) => all.filter(one => at >= one.startedAt && one.tells(path)), last = (all: readonly Hand[]) => all.toSorted((one, other) => one.startedAt - other.startedAt).at(-1)?.by;
+  return [...new Map(found.map(one => [tidy(one.path), one])).values()].flatMap((one): Came[] => {
+    const teller = last(tellsOf(ours, one));
+    if (teller) return [{ ...one, by: teller }];
+    if (!tellsOf(own, one).length && tellsOf(others, one).length) return [];
+    return [{ ...one, by: last(ours.filter(({ folder, startedAt, until }) => isIn(one.path, folder) && one.at >= startedAt && one.at <= until + settling)) }];
+  });
+}
+/** The folder that somebody was sent off to: a project's, a copy of one, or a companion's home. */
+const folderAt = (workspace = "") => workspace.includes("::") ? workspace.slice(workspace.indexOf("::") + 2) : now().companions.find(one => one.workspace === workspace)?.folder;
+/** Everybody who was sent off, as whoseFiles wants them from the side of one conversation. */
+function handsOf({ seats }: Pick<Room, "seats">): Record<"ours" | "own" | "others", Hand[]> {
+  const { helpers } = now(), here = new Set(seats.map(({ session }) => session)), senders = new Map(helpers.flatMap(one => one.session ? [[one.session, one] as const] : []));
+  /** The one of those sent off from here for whom this one works in the end. */
+  const under = (one: Helper, depth = 0): Helper | undefined => here.has(one.from) ? one : depth < 8 && senders.get(one.from) ? under(senders.get(one.from)!, depth + 1) : undefined;
+  const all: Record<"ours" | "own" | "others", Hand[]> = { ours: [], own: [], others: [] };
+  for (const one of helpers) { const folder = folderAt(one.workspace), by = under(one); if (folder) all[by ? "ours" : one.session && here.has(one.session) ? "own" : "others"].push(handOf(one, folder, untilOf(one, now()), by)); }
+  return all;
+}
+/** What has changed since a conversation began: in the folder it is about, in the homes of the companions in it, and wherever somebody was sent off to from there. */
+export async function changedSince({ seats, folder }: Pick<Room, "seats" | "folder">, { project, workspace, since }: { project?: string | undefined; workspace?: string | undefined; since: number }, say: Say): Promise<Came[]> {
+  const { projects, home, helpers, companions } = now(), hands = handsOf({ seats }), ours = new Set(hands.ours.map(({ folder }) => folder));
+  const look = (folder: string, what: Params<"talk.changed">[0]) => call("talk.changed", what).then(all => all.map(one => ({ ...one, path: whole(one.path, folder) })), () => []);
+  const theirs = [...Map.groupBy(helpers.filter(({ workspace: there }) => there !== workspace && ours.has(folderAt(there) ?? "")), ({ workspace }) => workspace!)].map(([workspace, there]) =>
+    look(folderAt(workspace)!, { ...workspace.includes("::") ? { project: workspace.split("::")[0]!, workspace } : { companions: companions.flatMap(one => one.workspace === workspace ? one.id : []) }, since: Math.min(...there.map(({ startedAt }) => startedAt)) }));
+  // What they named can be anywhere.
+  const all = await Promise.all([...theirs, look(folderAt(workspace) ?? folder, { project, workspace, companions: seats.flatMap(({ companion }) => companion ?? []), files: hands.ours.flatMap(({ files }) => files), since })]), here = new Set(all.at(-1)!.map(({ path }) => path));
+  /** The projects and the copies of them, the innermost first where one is within another. */
+  const trees = [...projects, ...home ? [home] : []].flatMap(of => of.workspaces.map(tree => ({ of, tree }))).sort((one, other) => other.tree.folder.length - one.tree.folder.length);
+  // What was found only where somebody was sent off to is nothing of this conversation unless it is theirs.
+  return whoseFiles(all.flat(), hands).flatMap((one): Came[] => {
+    if (!one.by && !here.has(one.path)) return [];
+    const { of, tree } = trees.find(({ tree }) => within(one.path, tree.folder) !== one.path) ?? {};
+    if (!of || !tree || tree.id === workspace) return [{ ...one, path: within(one.path, folder) }];
+    return [{ ...one, path: within(one.path, tree.folder), folder: tree.folder, from: [of.id !== project && of.name, !tree.isMain && say.overview.copy(branchName(tree.branch))].filter(Boolean).join(" · ") || undefined }];
+  });
+}
+/** What came into the folder or changed there while somebody was at work, also where a command did that: it goes with the words that were being answered then,
+ *  unless a step of that says so already. What somebody made who was sent off goes with the words they were sent off for: see askedIn in talk.ts. */
+function cameIn(room: string, entries: readonly ConversationEntry[], turns: readonly OutputTurn[], told: readonly OutputItem[], changed: readonly Came[], asks: ReadonlyMap<string, string>): OutputItem[] {
+  const spans = entries.flatMap(entry => entry.kind === "turn" && entry.turn.startedAt !== undefined && entry.turn.endedAt !== undefined ? [[Number(entry.turn.startedAt), Number(entry.turn.endedAt) + settling] as const] : []), asked = new Set(turns.map(({ id }) => id));
+  // Where nobody asked, as at a time that was set, it stands by itself.
+  const known = new Set(told.map(({ turn, place = "" }) => `${asked.has(turn) ? turn : ""}/${tidy(place)}`));
   return changed.flatMap(one => {
-    const { path, at, by, folder, from } = one, file = folder === undefined ? path : whole(path, folder), own = spans.some(([from, to]) => at >= from && at <= to), then = turns.findLast(turn => turn.at !== undefined && Number(turn.at) <= at)?.id, turn = own || !by ? then : turns.find(turn => Number(turn.at) >= (by.endedAt ?? Infinity) - settling)?.id ?? turns.at(-1)?.id;
-    if (turn === undefined || known.has(`${turn}/${tidy(file)}`) || !own && !by) return [];
+    const { path, at, by, folder, from } = one, file = folder === undefined ? path : whole(path, folder);
+    if (!by && !spans.some(([from, to]) => at >= from && at <= to)) return [];
+    const before = (time: number) => turns.findLast(turn => turn.at !== undefined && Number(turn.at) <= time)?.id ?? "", turn = by ? asks.get(by.id) ?? before(by.startedAt) : before(at);
+    if (known.has(`${turn}/${tidy(file)}`)) return [];
     if (came.get(one)?.turn !== turn) came.set(one, { id: `${turn}/${file}`, session: room, turn, kind: kindOf(path), title: path.split(/[\\/]/).at(-1)!, state: "done", place: path, ...folder !== undefined && { folder, from }, startedAt: at, endedAt: at, revision: at, series: file } as OutputItem);
     return came.get(one)!;
   });
 }
 
-/** What an agent writes down for itself, such as what a helper is to be told, is nothing that was made for the person. */
-const isOwn = ({ kind, target = "" }: ToolCallData) => (kind === "create" || kind === "edit" || kind === "delete") && !!chatScratchFileAddress(target);
+/** What came of a step, file by file: one patch can be of several. */
+const partsOf = ({ files = 1, output, target }: ToolCallData) => [output ?? []].flat().flatMap((one): (typeof one)[] => files > 1 && one.type === "diff" && one.patch !== undefined ? parsePatch(one.patch, one.path ?? target).map(file => ({ type: one.type, path: file.path, patch: formatPatch(file) })) : [one]);
+const forPerson = new WeakMap<ToolCallData, ToolCallData | null>();
+/** What an agent writes down for itself, such as what a helper is to be told, is nothing that was made for the person. One step can write both. */
+function withoutOwn(call: ToolCallData): ToolCallData | null {
+  if (call.kind !== "create" && call.kind !== "edit" && call.kind !== "delete") return call;
+  let left = forPerson.get(call);
+  if (left === undefined) {
+    const all = partsOf(call), files = all.flatMap(one => "path" in one && one.path ? one.path : []), isOwn = (path = "") => !!chatScratchFileAddress(path), kept = files.filter(path => !isOwn(path));
+    left = !files.length ? isOwn(call.target) ? null : call : kept.length === files.length ? call : !kept.length ? null : { ...call, target: kept[0], files: kept.length > 1 ? kept.length : undefined, delta: undefined, output: all.filter(one => !("path" in one) || !isOwn(one.path)) };
+    forPerson.set(call, left);
+  }
+  return left;
+}
 
-export function madeIn(room: string, all: readonly ConversationEntry[], changed: readonly Came[] = []) {
-  const entries = all.map(entry => entry.kind === "work" && entry.work.calls.some(isOwn) ? { ...entry, work: { ...entry.work, calls: entry.work.calls.filter(call => !isOwn(call)) } } : entry);
+export function madeIn(room: string, all: readonly ConversationEntry[], changed: readonly Came[] = [], asks: ReadonlyMap<string, string> = new Map()) {
+  const entries = all.map(entry => { if (entry.kind !== "work") return entry; const calls = entry.work.calls.flatMap(call => withoutOwn(call) ?? []); return calls.length === entry.work.calls.length && calls.every((call, at) => call === entry.work.calls[at]) ? entry : { ...entry, work: { ...entry.work, calls } }; });
   const { items, turns } = outputsFromConversation(room, entries, { adjust }), steps = new Map(entries.flatMap(entry => entry.kind === "work" ? entry.work.calls.map(call => [call.id, call] as const) : [])), files = items.flatMap(item => filesOf(item, steps));
-  return { turns, items: joinOutputs(items, files, cameIn(room, entries, turns, files, changed)) };
+  return { turns, items: joinOutputs(items, files, cameIn(room, entries, turns, files, changed, asks)) };
 }
 
 /** So much of what a command wrote is shown until the person asks for all of it. */

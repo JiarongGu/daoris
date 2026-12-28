@@ -1,6 +1,6 @@
 // What a stand-in does in ./talk.test.ts, ./rooms.test.ts, ./companions.test.ts and ./phones.test.ts, whichever maker's it is. It goes by the last line it is
 // told, and writes down all that it hears: RUN[a command], WRITE[a file: a text], HAND[somebody: what they are to do], ASK[a command], KEEP[what is to be known in
-// the project], USE[a tool of Daoris's, and what it is given], SAY[an answer], NOTE[what is new on its page], SLOWLY. Asked to dream it says what is in STAND_IN_NIGHT,
+// the project], USE[a tool of Daoris's, and what it is given], SAY[an answer], NOTE[what is new on its page], SLOWLY, and sent off by another agent DONE and a file it is to name as its own. Asked to dream it says what is in STAND_IN_NIGHT,
 // where `@some words` stands for the number of the record that has them, and it finds nothing wrong with what was made of a night.
 import { execFile } from 'node:child_process'
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
@@ -45,6 +45,12 @@ export default async function act({ agent, heard, told, tools, folders, write, e
   if (noted) {
     const line = readFileSync('MEMORY.md', 'utf8').trimEnd().split(/\r?\n/).at(-1)
     edit(resolve('MEMORY.md'), line, `${line}\n- 2026-12-28 ${noted}`)
+  }
+  const made = /DONE (\S+)/.exec(last)?.[1], done = made && /send --from (\S+) --type worker_done [^]*?--task-id (\S+) --dispatch-id (\S+)/.exec(heard)
+  if (done) {
+    const [, from, task, dispatch] = done
+    did({ agent, reported: made, out: await run(`orca orchestration send --from ${from} --type worker_done --subject "It is there" --body "Wrote it all down." --task-id ${task} --dispatch-id ${dispatch} --outcome succeeded --files-modified ${made}`) })
+    return write('It is reported.')
   }
   if (last.includes('SLOWLY')) {
     write('I am at it.')

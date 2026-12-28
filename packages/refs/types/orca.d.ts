@@ -125,7 +125,7 @@ export type ItemBody =
       command?: { name: string; instructions?: string; idle?: true }
       /** Each of these is there where the words were not written in a window: Orca's, those of a time that was kept, or another agent's. With `connector` they
        *  came from a phone, with who wrote them, and stand among more that is only for the agent. */
-      origin?: string; asker?: PhoneAsker; automationRun?: { runId?: string; automation: { name: string } }; from?: { senders?: readonly { name: string | null }[] }; memorySource?: string }
+      origin?: string; asker?: PhoneAsker; automationRun?: { runId?: string; automation: { name: string } }; from?: { senders?: readonly { name: string | null; party?: { orcaSessionId?: string | null } }[]; /** `content` is where in the words each part of a message stands, from and to. */ orchestration?: { message: string; messages?: readonly { messageId: string; content?: { body?: readonly [number, number]; payload?: readonly [number, number] } }[] } | null }; memorySource?: string }
   | { kind: 'tool-call'; name: string; callId?: string; input: unknown; state: 'running' | 'completed' | 'failed'; endedAs?: string; output?: Payload; editPatch?: unknown }
   | Approval
   | Question
@@ -157,7 +157,7 @@ export type ItemBody =
   /** What a bot did with something it has under way. */
   | { kind: 'bot-item-note'; by: 'bot' | 'owner' | 'other-chat' | 'other-agent' | { chatId: string }; entries: readonly { uid: string; title: string; event: 'made' | 'status' | 'edited' | 'commented' | 'linked'; status: ItemStatus; to?: ItemStatus; note?: string; text?: string; question?: { text: string } }[] }
   /** Somebody was sent off to work. */
-  | { kind: 'agent-start'; dispatchId: string; worker: { name: string | null }; task: string; followUp?: { of: string; reopened: boolean } }
+  | { kind: 'agent-start'; dispatchId: string; worker: { name: string | null; party?: { orcaSessionId?: string | null } }; task: string; followUp?: { of: string; reopened: boolean } }
   | { kind: 'agent-handoff'; launchId: string; agent: { name: string | null }; task: string }
 /** Rows of one turn share its id. They stand in the order of `sequence`, and those of one write in that of `sequenceIndex`. A row
  *  with an `agentId` is that helper's own. */
@@ -497,7 +497,10 @@ export type BotItem = {
 /** Something that came about with it. `data` is what each kind has: `text` of a comment, `to` and `note` of how it stands since. */
 export type BotItemEvent = { id: string; kind: string; actor: { kind: 'owner' | 'bot' | 'agent'; botId?: string }; data: { text?: string; to?: string; note?: string; title?: string; comment?: string }; at: number }
 /** Somebody that a bot sent off to work, in a conversation of their own once that has begun. */
-export type BotWorker = { dispatchId: string; title: string; agent: string; state: string; chatSessionId?: string | null; worktreeId?: string | null; pendingQuestion?: boolean; summary?: string | null; startedAt: number; settledAt: number | null }
+export type BotWorker = { dispatchId: string; taskId: string; runId: string; title: string; agent: string; state: string; chatSessionId?: string | null; worktreeId?: string | null; pendingQuestion?: boolean; summary?: string | null; startedAt: number; settledAt: number | null }
+/** What came of something one companion asked another or handed on to them. `chatId` is the conversation it was asked in. An answer can follow later, also after they
+ *  said that they take it on, and is missing where whoever asked has helpers of their own. */
+export type BotRequestStands = { outcome: 'answered' | 'posted' | 'unanswered' | 'dropped' | null; answer: string | null; chatId?: string | null }
 /** Something that is done when its time comes: by a bot, or by an agent alone in a workspace. */
 export type Automation = {
   id: string

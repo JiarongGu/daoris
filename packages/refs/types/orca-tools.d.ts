@@ -87,6 +87,7 @@ export declare function usesModelSpecificAcpEfforts(agent: string): boolean
 /** `theirs` were said to another maker's agent, and the one that is there now cannot go back to before them. */
 export declare function backTo(kept: { items: readonly Item[]; submissions: readonly Submission[] }, by: { maker: string; portable: boolean; switchedAt: number }): { can: ReadonlySet<string>; theirs: ReadonlySet<string> }
 
+export declare function sessionWorkerIsRunning(worker: { state: string }): boolean
 /** Null for any other file. */
 export declare function chatScratchFileAddress(path: string): object | null
 

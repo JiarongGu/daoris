@@ -5,15 +5,15 @@ import { ConversationProvider, useConversationSettings, type ConversationEntry, 
 import { Button, Center, Empty, ErrorState, IconButton, Loading, Row, Shortcut, Stack, Text, useTheme, useToast } from "@daoris/ui/foundation";
 import { CommandPalette, Dialog, floating, HistoryButtons, Menu, TitleBar, useCommands, useWorkspace, Workspace, type Command, type MenuEntryList, type PaletteSource, type WorkspaceView } from "@daoris/ui/navigation";
 import { joinOutputs, OutputsProvider, withReplyOutputs, type OutputItem, type OutputsView } from "@daoris/ui/outputs";
-import { wantOf, whole, within } from "./core/calls.ts";
-import { DeskContext, filesIn, findFiles, findLines, isAtIt, isAway, startWith, titleOf, useDesk, type Desk, type Start, type Stop } from "./core/desk.ts";
+import { wantOf, whole } from "./core/calls.ts";
+import { DeskContext, filesIn, findFiles, findLines, isAway, isHelpers, onDone, startWith, titleOf, useDesk, type Desk, type Start, type Stop } from "./core/desk.ts";
 import { sideOf, treeOf } from "./core/copies.ts";
 import { keep, kept, useKept } from "./core/kept.ts";
 import { awayIn, usePeople } from "./core/people.ts";
-import { fromWhom, madeIn, placeOf, readResult, type Came } from "./core/results.ts";
+import { changedSince, madeIn, placeOf, readResult, type Came } from "./core/results.ts";
 import { stopTask, tasksIn } from "./core/tasks.tsx";
-import { askId, bridge, call, helperStands, isPutOff, now, onStatus, searchSaid, showRoom, useStore, type Helper, type Room, type State } from "./core/store.ts";
-import { entriesOf, type Stands } from "./core/talk.ts";
+import { askId, bridge, call, helperStands, isPutOff, now, onStatus, searchSaid, showRoom, useStore, type Helper, type Room, type Seat, type State } from "./core/store.ts";
+import { askedIn, entriesOf, type Requests, type Stands } from "./core/talk.ts";
 import { useSay } from "./core/words.ts";
 import { Beside } from "./parts/Beside.tsx";
 import { Side } from "./parts/Side.tsx";
@@ -91,19 +91,14 @@ const nothing: readonly Came[] = [];
 /** What has changed since a conversation began, in the folder it is about, in the homes of the companions in it, and wherever somebody was sent off to from there
  *  while they were at it. It is looked at again whenever somebody is done there. */
 function useChanged(room: Room | undefined, entries: readonly ConversationEntry[]): readonly Came[] {
-  const project = useStore(state => room?.project ?? (state.home?.workspaces.some(({ folder }) => folder === room?.folder) ? state.home.id : undefined)), since = Number(entries.find(({ at }) => at !== undefined)?.at), done = entries.findLast(({ kind }) => kind === "turn")?.id, id = room?.id, folder = room?.folder ?? "", whose = room?.seats.flatMap(({ companion }) => companion ?? []).join(), workspace = useStore(state => room && treeOf(room, state, state.projects.find(({ id }) => id === project))?.id), sent = useSent(room), helpers = useStore(state => state.helpers), there = useMemo(() => { const places = new Set(sent.flatMap(({ workspace }) => workspace?.includes("::") ? [workspace] : [])); return [...sent, ...helpers.filter(one => !sent.includes(one))].filter(({ workspace }) => workspace && places.has(workspace)); }, [sent, helpers]), back = there.map(({ id, came }) => `${id} ${came}`).join(), [found, find] = useState<{ id: string; changed: readonly Came[] }>();
+  const say = useSay(), project = useStore(state => room?.project ?? (state.home?.workspaces.some(({ folder }) => folder === room?.folder) ? state.home.id : undefined)), since = Number(entries.find(({ at }) => at !== undefined)?.at), done = entries.findLast(({ kind }) => kind === "turn")?.id, id = room?.id, folder = room?.folder ?? "", whose = room?.seats.flatMap(({ companion }) => companion ?? []).join(), workspace = useStore(state => room && treeOf(room, state, [...state.projects, ...state.home ? [state.home] : []].find(({ id }) => id === project))?.id), helpers = useStore(state => state.helpers), back = helpers.map(({ id, came, files, said }) => `${id} ${came} ${files?.length} ${said?.length}`).join(), [found, find] = useState<{ id: string; changed: readonly Came[] }>();
   useEffect(() => {
-    if (id === undefined || !project && !whose && !sent.length || done === undefined || Number.isNaN(since)) return;
+    if (id === undefined || done === undefined || Number.isNaN(since)) return;
     let gone = false;
     // What a program still writes as it ends is there then too.
-    const late = setTimeout(() => {
-      const own = call("talk.changed", { project, workspace, companions: whose?.split(",").filter(Boolean), since });
-      const theirs = [...Map.groupBy(there, ({ workspace }) => workspace!)].map(async ([workspace, there]): Promise<Came[]> => (await call("talk.changed", { project: workspace.split("::")[0]!, workspace, since: Math.min(...there.filter(one => sent.includes(one)).map(({ startedAt }) => startedAt)) })).flatMap(one => { const [of, at] = workspace.split("::") as [string, string], by = fromWhom(one, at, there.filter(one => sent.includes(one)), there.filter(one => !sent.includes(one))); return by ? { ...one, by, ...of !== project && { folder: at, from: now().projects.find(({ id }) => id === of)?.name } } : []; }));
-      // In one folder both tell of the same file, and the one that says whose it is comes last.
-      void Promise.allSettled([own, ...theirs]).then(all => { if (!gone) find({ id, changed: [...new Map(all.flatMap(one => one.status === "fulfilled" ? one.value : []).map((one: Came) => [`${one.folder ?? ""} ${one.path} ${one.at}`, { ...one, path: within(one.path, folder) }])).values()] }); });
-    }, 300);
+    const late = setTimeout(() => void changedSince(room!, { project, workspace, since }, say).then(changed => { if (!gone) find({ id, changed }); }), 300);
     return () => { gone = true; clearTimeout(late); };
-  }, [id, project, workspace, whose, folder, since, done, back]);
+  }, [id, project, workspace, whose, folder, since, done, back, say]);
   return found && found.id === id ? found.changed : nothing;
 }
 
@@ -113,16 +108,24 @@ function useSent(room: Room | undefined): readonly Helper[] {
   return useMemo(() => helpers.filter(({ from }) => room?.seats.some(({ session }) => session === from)), [helpers, room?.seats]);
 }
 
+/** What is made anew only where it says something else. */
+function useSteady<What>(what: What, says: string): What {
+  const kept = useRef({ what, says });
+  if (kept.current.says !== says) kept.current = { what, says };
+  return kept.current.what;
+}
+
 /** The conversation of the room on screen, and what was made in it. */
 function useTalk(room: Room | undefined) {
-  const say = useSay(), { words } = useConversationSettings(), people = usePeople(), folder = room?.folder ?? "", lines = useStore(state => room?.group && state.lines[room.id]), sessions = useStore(state => state.sessions), turns = useStore(state => state.turns), besides = useStore(state => state.besides), spent = useStore(state => state.spent), sent = useStore(state => state.sent), files = useStore(state => state.files), sentOff = useSent(room), projects = useStore(state => state.projects), are = useStore(state => sentOff.map(one => helperStands(one, state.statuses)).join()), stands = useMemo((): Stands => new Map(sentOff.map((one, at) => [one.id, { ...one, is: are.split(",")[at] as ReturnType<typeof helperStands>, where: awayIn(one, projects, room) }])), [sentOff, are, projects, room?.project]), before = useRef<ConversationEntry[]>([]);
+  const say = useSay(), { words } = useConversationSettings(), people = usePeople(), folder = room?.folder ?? "", lines = useStore(state => room?.group && state.lines[room.id]), sessions = useStore(state => state.sessions), turns = useStore(state => state.turns), besides = useStore(state => state.besides), spent = useStore(state => state.spent), sent = useStore(state => state.sent), files = useStore(state => state.files), sentOff = useSent(room), projects = useStore(state => state.projects), are = useStore(state => sentOff.map(one => helperStands(one, state.statuses)).join()), stands = useMemo((): Stands => new Map(sentOff.map((one, at) => [one.id, { ...one, is: are.split(",")[at] as ReturnType<typeof helperStands>, where: awayIn(one, projects, room) }])), [sentOff, are, projects, room?.project]), came = useStore(state => state.requests), asking = useStore(state => Object.entries(state.requests).flatMap(([id, { chatId }]) => chatId && state.statuses[chatId]?.status === "attention" ? id : []).join()), requests = useMemo((): Requests => new Map(Object.entries(came).map(([id, one]) => [id, { ...one, isAsking: asking.split(",").includes(id) }])), [came, asking]), before = useRef<ConversationEntry[]>([]);
   const entries = useMemo(() => {
-    const made = room ? entriesOf({ room, lines, sessions, turns, spent, sent, stands, files, people, say }) : [];
+    const made = room ? entriesOf({ room, lines, sessions, turns, spent, sent, stands, requests, files, people, say }) : [];
     // Something was said in another conversation.
     if (made.length !== before.current.length || made.some((entry, at) => entry !== before.current[at])) before.current = made;
     return before.current;
-  }, [room, lines, sessions, turns, spent, sent, stands, files, people, say]);
-  const changed = useChanged(room, entries), made = useMemo(() => madeIn(room?.id ?? "", entries, changed), [room?.id, entries, changed]);
+  }, [room, lines, sessions, turns, spent, sent, stands, requests, files, people, say]);
+  const found = useMemo(() => room ? askedIn(room, { lines: lines || undefined, sessions }) : new Map<string, string>(), [room, lines, sessions]), asks = useSteady(found, [...found].join());
+  const changed = useChanged(room, entries), made = useMemo(() => madeIn(room?.id ?? "", entries, changed, asks), [room?.id, entries, changed, asks]);
   const outputs = useMemo(() => {
     const tasks = room ? tasksIn(room.id, room.seats, { besides, sessions }, { turns: made.turns, folder, say, words }) : [], begun = new Set(tasks.map(({ call }) => call));
     // What goes on beside the answer is not a step of it as well.
@@ -227,25 +230,32 @@ export function App() {
   // The system draws the window's buttons over the page, on the ground of the window.
   useEffect(() => { const { backgroundColor: ground, color: ink } = getComputedStyle(document.querySelector(".window")!); bridge.window.paint({ ground, ink }); }, [theme]);
   useEffect(() => { document.title = room ? `${titleOf(room)} · ${say.name}` : say.name; }, [room, say]);
-  const notify = useCallback((room: Room, title: string, body: string) => { new Notification(title, { body: body.slice(0, 200), tag: room.id }).onclick = () => { bridge.window.show(); go({ to: "room", room: room.id }); }; }, [go]);
+  /** `whose` are those it is of. Nothing is told while the person looks, nor of a conversation or companions they want to hear nothing of. */
+  const notify = useCallback((room: Room, title: string, body: string, whose: readonly Seat[] = room.seats) => {
+    if (document.hasFocus() || kept("marks")[room.id]?.quiet || whose.every(seat => now().companions.some(({ id, isQuiet }) => id === seat.companion && isQuiet))) return;
+    new Notification(title, { body: body.slice(0, 200), tag: room.id }).onclick = () => { bridge.window.show(); go({ to: "room", room: room.id }); };
+  }, [go]);
   useEffect(() => {
     const stood = new Map<string, string | null>();
-    return onStatus(({ sessionId, status, lastAssistantMessage = "" }) => {
-      const before = stood.get(sessionId), asks = status === "attention";
+    const leave = [onStatus(({ sessionId, status }) => {
+      const before = stood.get(sessionId), room = now().rooms.find(({ seats }) => seats.some(({ session }) => session === sessionId));
       stood.set(sessionId, status);
-      if (document.hasFocus() || !kept("tells")[asks ? "needs" : "done"] || before === status || !(asks || status === "idle" && before)) return;
-      // What a helper or a night came to is told by whoever sent it off, and they are not done before their helpers are.
-      const { rooms, companions } = now(), room = rooms.find(({ seats }) => seats.some(({ session }) => session === sessionId)), whose = room?.seats.find(({ session }) => session === sessionId)?.companion;
-      if (!room || !asks && (room.helps || isAtIt(room)) || kept("marks")[room.id]?.quiet || companions.some(({ id, isQuiet }) => id === whose && isQuiet)) return;
-      notify(room, asks ? say.waiting.title : titleOf(room) || say.name, asks ? titleOf(room) : lastAssistantMessage);
-    });
+      if (room && status === "attention" && before !== status && kept("tells").needs) notify(room, say.waiting.title, titleOf(room), room.seats.filter(({ session }) => session === sessionId));
+    }), onDone(room => {
+      // What a helper or a night came to is told by whoever sent it off.
+      if (isHelpers(room) || !kept("tells").done) return;
+      // Where somebody came back with nothing, and nobody has said a word of that since, it is that.
+      const lost = now().helpers.find(({ from, came, endedAt }) => came !== "done" && endedAt === room.last?.at && room.seats.some(({ session }) => session === from));
+      notify(room, titleOf(room) || say.name, lost ? `${lost.title} · ${say.overview.helping[lost.came!]}` : room.last?.text ?? "");
+    })];
+    return () => { for (const one of leave) one(); };
   }, [notify, say]);
   // A page that waits for them says so to nobody else.
   const told = useRef<readonly string[]>([]);
   useEffect(() => {
     const asked = waiting.filter(({ asked }) => asked), fresh = asked.filter(({ id }) => !told.current.includes(id));
     told.current = asked.map(({ id }) => id);
-    if (!document.hasFocus() && kept("tells").needs) for (const one of fresh) if (!kept("marks")[one.room.id]?.quiet && !now().companions.some(({ id, isQuiet }) => id === one.seat.companion && isQuiet)) notify(one.room, wantOf(one, one.room.folder, say), titleOf(one.room));
+    if (kept("tells").needs) for (const one of fresh) notify(one.room, wantOf(one, one.room.folder, say), titleOf(one.room), [one.seat]);
   }, [waiting, notify, say]);
   // What the system is to know while the person looks elsewhere. An agent at work is one that writes or does something, and none that waits.
   const isBusy = useStore(state => state.host.phase === "ready" && Object.values(state.statuses).some(({ status }) => status === "working")), [staysAwake] = useKept("awake"), [stays] = useKept("stays");

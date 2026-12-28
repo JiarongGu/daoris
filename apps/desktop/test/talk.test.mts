@@ -6,13 +6,15 @@ import type { ConversationEntry } from "@daoris/ui/conversation";
 import type { Item, ItemBody } from "@daoris/refs/orca";
 
 const vite = await createServer({ root: `${import.meta.dirname}/..`, configFile: false, logLevel: "error", server: { middlewareMode: true, watch: null, hmr: false }, appType: "custom", optimizeDeps: { noDiscovery: true }, esbuild: { tsconfigRaw: "{}" } });
-after(() => vite.close());
+after(() => { stands({ phase: "gone" }); return vite.close(); });
+/** All that is on its way has come. The second is for a test that has the clock in its own hands. */
+const soon = () => new Promise(next => setTimeout(next, 0)), settled = async () => { for (let n = 0; n < 5; n++) await new Promise(next => setImmediate(next)); };
 // The page's store listens to the host as soon as it is loaded.
 let notify: (name: string, params: object) => void, stands: (state: object) => void, pagesAre: (pages: object[]) => void;
 const host = { onNotice(hear: typeof notify) { notify = hear; }, onState(hear: typeof stands) { stands = hear; }, state: () => new Promise(() => {}), call: async (_name: string, _params?: any): Promise<any> => ({}) }, stored: Record<string, string> = {};
 Object.assign(globalThis, { document: { documentElement: { lang: "en" } }, window: { daoris: { host, pages: { onChanged(hear: typeof pagesAre) { pagesAre = hear; }, list: async () => [] } } }, localStorage: { getItem: (name: string) => stored[name] ?? null, setItem: (name: string, value: string) => { stored[name] = value; } } });
 const load = (name: string) => vite.ssrLoadModule(`/src/renderer/src/core/${name}.ts`);
-const { entriesOf, retryIn } = await load("talk"), { madeIn } = await load("results"), { stepsIn } = await load("steps"), { givenTo } = await load("calls"), { levelOf, runsOf } = await load("running");
+const { askedIn, entriesOf, retryIn } = await load("talk"), { madeIn } = await load("results"), { stepsIn } = await load("steps"), { givenTo } = await load("calls"), { levelOf, runsOf } = await load("running");
 
 
 const seat = { id: "w", session: "w", name: "Writer", maker: "one", folder: "D:/work" }, checker = { id: "c", session: "c", companion: "c", name: "Checker", maker: "two", folder: "D:/work" };
@@ -100,16 +102,37 @@ test("a companion who has nothing to say says nothing, also while that is still 
   assert.deepEqual(told(read(rows("NO_REPLY"), { since: 110 })), ["Writer: I have it.\n\nNO_REPLY", "Writer: NO_REPLY…"], "to anybody else it is a word as any other");
 });
 
-test("what one companion is asked by another stands as asked until their answer is there, and what they were given to do as theirs", async () => {
-  const request = (more: object) => ({ kind: "status", text: "Asked Kai: The page", presentation: "bot-request", botRequest: { toBotId: "kai", toBotName: "Kai", subject: "The page", purpose: "question", messageId: "m", ...more } }) as unknown as ItemBody, answer = row("b", 401, asked("It is there.", { from: { senders: [{ name: "Kai" }] } }));
-  const rows = [turn("a", 110), row("a", 111, asked("A fair in March.")), row("a", 120, request({})), row("a", 130, request({ purpose: "handoff", subject: "The songs" })), row("a", 140, request({ messageId: undefined, subject: "The wine" })), turn("b", 400)], are = (all: Item[]) => told(read(all)).filter(line => line.includes(" asks "));
-  assert.deepEqual(are(rows), ["Writer asks Kai: The page (working)", "Writer asks Kai: The songs (accepted)", "Writer asks Kai: The wine (failed)"]);
-  answer.sequence = ++sequence;
-  assert.equal(are([...rows, answer])[0], "Writer asks Kai: The page (returned)");
+test("what one companion asked another is answered where Orca has an answer, which stands there, and by no other word of theirs", async () => {
+  const request = (messageId: string | undefined, subject: string, purpose = "question") => ({ kind: "status", text: "Asked Kai", presentation: "bot-request", botRequest: { toBotId: "kai", toBotName: "Kai", subject, purpose, messageId } }) as unknown as ItemBody;
+  // Orca tells whoever asked also that somebody ended their turn without an answer, in a message that has their name.
+  const mail = (...parts: [body: string, payload: object][]) => { let text = "From: Kai\n"; const messages = parts.map(([body, payload], n) => { const put = (what: string): [number, number] => { const at = text.length; text += what; return [at, text.length]; }, content = { body: put(body), payload: (text += "\n[Payload: ", put(JSON.stringify(payload))) }; text += "]\n"; return { messageId: `m${n}`, content }; }); return asked(text, { from: { senders: [{ name: "Kai" }], orchestration: { message: "mail-notice", messages } } }); };
+  const rows = [turn("a", 110), row("a", 111, asked("A fair in March.")), row("a", 120, request("page", "The page")), row("a", 130, request("time", "The time")), row("a", 140, request("songs", "The songs", "handoff")), row("a", 150, request(undefined, "The wine")),
+    turn("b", 400), row("b", 401, mail(["Kai ended the turn.", {}]))];
+  const are = (came: Record<string, object>) => (entriesOf({ room: { id: "w", folder: "D:/work", seats: [seat] }, sessions: { w: rows }, turns: {}, requests: new Map(Object.entries(came)), people, say }) as ConversationEntry[]).flatMap(entry => entry.kind === "handoff" ? [[entry.handoff.title, entry.handoff.state, entry.handoff.outcome]] : []);
+  assert.deepEqual(are({}), [["The page", "working", undefined], ["The time", "working", undefined], ["The songs", "working", undefined], ["The wine", "failed", undefined]]);
+  const none = { outcome: "unanswered", answer: null, isAsking: false }, answered = { outcome: "answered", isAsking: false };
+  assert.deepEqual(are({ page: none, time: { ...answered, answer: "At nine." }, songs: none }), [["The page", "failed", undefined], ["The time", "returned", "At nine."], ["The songs", "accepted", undefined], ["The wine", "failed", undefined]], "what was handed on stays theirs once their turn is over");
+  // Of somebody who has helpers of their own Orca finds that it was answered, and not what: that is in what woke them.
+  rows.push(turn("c", 500), row("c", 501, mail(["At ten.", { requestId: "time", botAnswer: {} }], ["Here it is.", { requestId: "page", botAnswer: {} }])));
+  assert.deepEqual(are({ page: { ...answered, answer: null }, time: { ...answered, answer: null }, songs: none }).slice(0, 2), [["The page", "returned", "Here it is."], ["The time", "returned", "At ten."]]);
 
-  const { now } = await load("store"), { isUnread } = await load("desk"), asks = (how: string) => { notify("orca.told", { id: "status", event: { type: "status", session: { sessionId: "kai", workspaceId: "photos::D:/photos", agent: "one", status: "idle", latestPrompt: `──── From: ORCA_SESSION_ID:9 (orca_session_id:9) (${how}) ──── Subject: The page`, lastAssistantMessage: "Drawn.", updatedAt: Date.now() + 1000 } } }); return isUnread(now().rooms.find(({ id }: { id: string }) => id === "kai"), {}); };
+  const { now, readCompanions } = await load("store"), { isUnread } = await load("desk"), kai = { id: "kai", name: "Kai", maker: "one", folder: "D:/kai", workspace: "folder:kai", chat: "kai", chats: ["kai"], ...nowhere };
+  let came: object = { outcome: null, answer: null, chatId: "aside" };
+  host.call = async (name, { method } = {}) => name === "companion.list" ? [kai] : method === "bots.request.outcome" ? came : { activity: {}, items: [], workers: [], replies: [] };
+  await readCompanions();
+  notify("orca.told", { id: "talk/w", event: { type: "snapshot", sessionId: "w", page: { epoch: "e", items: rows, hasOlder: false } } });
+  await soon();
+  came = { outcome: "answered", answer: "At nine.", chatId: "aside" };
+  const kais = (more: object) => notify("orca.told", { id: "status", event: { type: "status", session: { sessionId: "aside", workspaceId: "folder:kai", agent: "one", status: "idle", latestPrompt: "", updatedAt: Date.now() + 1000, ...more } } });
+  kais({});
+  await soon();
+  assert.equal(now().requests.time.answer, "At nine.", "it is asked again once they have come to rest, in whichever of their conversations");
+
+  const asks = (how: string) => { kais({ sessionId: "kai", latestPrompt: `──── From: ORCA_SESSION_ID:9 (orca_session_id:9) (${how}) ──── Subject: The page`, lastAssistantMessage: "Drawn." }); return isUnread(now().rooms.find(({ id }: { id: string }) => id === "kai"), {}); };
   assert.deepEqual([asks("question"), asks("handoff")], [false, true], "the answer is whoever asked's to read, and what came of something handed on the person's");
-  notify("orca.told", { id: "status", event: { type: "removed", sessionIds: ["kai"] } });
+  notify("orca.told", { id: "status", event: { type: "removed", sessionIds: ["kai", "aside", "w"] } });
+  host.call = async name => name === "companion.list" ? [] : {};
+  await readCompanions();
 });
 
 test("nothing that Orca wrote into a conversation is left out in silence, and what it asked by itself is not told as the person's", () => {
@@ -437,6 +460,29 @@ test("what an agent writes down for itself is nothing that it made", () => {
   const brief = { kind: "tool-call", name: "Write", input: { file_path: `D:\\data\\chat-scratch\\${"0a".repeat(16)}\\brief.md`, content: "Lend the tables." }, state: "completed" } as unknown as ItemBody;
   const made = madeIn("w", read([turn("a", 110), row("a", 115, asked("A notice, please.")), row("a", 120, brief), row("a", 130, write("completed")), row("a", 150, words("Done."))]));
   assert.deepEqual(made.items.flatMap(({ kind, title, changes }: { kind: string; title: string; changes?: unknown[] }) => kind === "change" ? [changes!.length] : [title]), [1, "notice.md"]);
+  // One step can write both, in any order.
+  const paths = [brief, write("completed")].map(body => (body as unknown as { input: { file_path: string } }).input.file_path), one = (all: string[]) => madeIn("w", [{ kind: "work", id: "s", work: { id: "s", calls: [{ id: "c", kind: "edit", state: "done", target: all[0], files: 2, output: all.map(path => ({ type: "diff", path, before: "a", after: "b" })) }] } }] as unknown as ConversationEntry[]);
+  for (const all of [paths, paths.toReversed()]) assert.deepEqual(one(all).items.flatMap(({ place }: { place?: string }) => place ?? []), [paths[1]]);
+  const patch = (all: string[]) => ({ kind: "diff", path: `${all.length} files`, paths: all, patch: { head: all.map(path => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1,1 +1,1 @@\n-1\n+2\n`).join("") } }) as unknown as ItemBody;
+  for (const all of [paths, paths.toReversed()]) assert.deepEqual(madeIn("w", read([turn("a", 110), row("a", 120, patch(all!))])).items.flatMap(({ place }: { place?: string }) => place ?? []), ["notice.md"]);
+});
+
+test("where somebody was sent off it is told whose agent that is, in which project, and what came of it, and one who was stopped as stopped", () => {
+  const rows = [turn("a", 110), row("a", 111, asked("A fair in March.")), row("a", 190, { kind: "agent-start", dispatchId: "d", worker: { name: "Tables" }, task: "All there are." } as unknown as ItemBody)];
+  const stood = (is: string) => (entriesOf({ room: { id: "w", folder: "D:/work", seats: [seat] }, sessions: { w: rows }, turns: {}, stands: new Map([["d", { maker: "two", is, where: "Store", said: "18 of them" }]]), people, say }) as ConversationEntry[]).flatMap(entry => entry.kind === "handoff" ? [[entry.handoff.to.name, entry.handoff.state, entry.handoff.outcome]] : [])[0];
+  assert.deepEqual(["done", "stopped", "failed"].map(stood), [["two · Store", "returned", "18 of them"], ["two · Store", "stopped", "18 of them"], ["two · Store", "failed", "18 of them"]]);
+});
+
+test("what somebody made who was sent off goes with the words they were sent off for, whatever was asked since, and in a room with the words that were said there", () => {
+  const sent = (dispatchId: string, there: string) => ({ kind: "agent-start", dispatchId, worker: { name: "Tables", party: { orcaSessionId: there } }, task: "All there are." }) as unknown as ItemBody, back = (there: string) => asked("18 of them.", { from: { senders: [{ name: "Tables", party: { orcaSessionId: there } }] } });
+  const rows = [turn("a", 110, "completed", { completedAt: 210 }), row("a", 111, asked("A fair in March.")), row("a", 190, sent("d", "lend")), turn("b", 3500, "completed", { completedAt: 4000 }), row("b", 3500, asked("What day is it?")), row("b", 3600, words("Monday.")), turn("c", 8100, "completed", { completedAt: 9000 }), row("c", 8100, back("lend")), row("c", 8200, sent("e", "look")), row("c", 8900, words("There are 18."))];
+  const asks = askedIn({ seats: [seat] }, { sessions: { w: rows } }) as Map<string, string>, first = rows[1]!.itemId;
+  assert.deepEqual([...asks], [["d", first], ["e", first]], "and so does what was sent for once they were back");
+  const lent = { id: "d", startedAt: 190 }, made = madeIn("w", read(rows), [{ path: "during.csv", at: 3700, by: lent }, { path: "named.csv", at: 5000, by: lent }, { path: "own.txt", at: 3700 }, { path: "mine.txt", at: 7000 }], asks) as { items: { turn: string; place?: string }[] };
+  assert.deepEqual(made.items.flatMap(({ place, turn }) => place ? [[place, turn === first]] : []).sort(), [["during.csv", true], ["named.csv", true], ["own.txt", false]]);
+
+  const lines = [["one", "owner", "op-1"], ["two", "owner", "op-2"], ["three", "bot", "op-3"]].map(([id, kind, operationId]) => ({ id, author: { kind }, createdAt: 1, turns: [{ operationId }] })), told = (id: string) => ({ ...row("r", 5, asked("In Orca's words.")), itemId: `orca:${id}` });
+  assert.deepEqual([...askedIn({ group: {}, seats: [seat] }, { lines, sessions: { w: [told("op-1"), row("r", 6, sent("f", "x")), told("op-3"), row("r", 7, sent("g", "y"))] } })], [["f", "said-one"], ["g", "said-two"]]);
 });
 
 test("a conversation longer than what is told of it at first is read to its beginning", async () => {
@@ -531,7 +577,7 @@ test("whoever was picked by name goes along with the words, and those wait for w
 
 test("models that take long to be read are waited for, and where nothing came of it the person has them read again by looking for one", async () => {
   const { readModels, now } = await load("store"), asked: object[] = [], model = { id: "mini", label: "Mini", isDefault: true }, long = { models: [], listingInProgress: true }, answers: object[] = [long, long, { models: [], unread: true }, long, { models: [model] }, { models: [model] }];
-  host.call = async (_, params) => { asked.push(params); return answers.shift()!; };
+  host.call = async (name, params) => { if (name !== "makers.models") return {}; asked.push(params); return answers.shift()!; };
   const settled = async () => { while (now().readings?.claude === "reading") await new Promise(next => setTimeout(next, 10)); return [now().models.claude, now().readings.claude]; };
   readModels("claude");
   readModels("claude", true);
@@ -667,58 +713,174 @@ test("what was put off asks again once its time has come though nobody tells of 
   host.call = async name => name === "companion.list" ? [] : {};
   await readCompanions();
   assert.equal(now().items.length, 0);
+  // The page is told of that before the clock is given back.
+  t.mock.timers.tick(100);
 });
 
+/** Ann has sent somebody off from the conversation `fair`, who is at work in the store, in the conversation `lend`. */
+async function sending(also: (method: string, params: any) => unknown = () => undefined) {
+  const store = await load("store"), ann = { id: "ann", name: "Ann", maker: "one", folder: "D:/ann", workspace: "folder:ann", chat: "home", chats: ["home", "fair"], ...nowhere };
+  const helper = (more: object = {}) => ({ dispatchId: "d", taskId: "t", runId: "r", title: "Lend the tables", agent: "two", state: "working", chatSessionId: "lend", worktreeId: "store::D:/store", startedAt: 200, settledAt: null, summary: null, ...more });
+  const projects = [{ id: "store", name: "Store", folder: "D:/store", workspaces: [{ id: "store::D:/store", folder: "D:/store", branch: "main", isMain: true }, { id: "store::D:/copy", folder: "D:/copy", branch: "lending", isMain: false }] }];
+  const its = { workers: { fair: [helper()] } as Record<string, object[]>, tasks: [] as object[], isAway: false, helper };
+  host.call = async (name, params = {}) => {
+    const said = also(params.method ?? name, params.params ?? params);
+    if (said !== undefined) return said;
+    if (params.method === "orchestration.sessionWorkers") { if (its.isAway) throw new Error("away"); return { workers: its.workers[params.params.session] ?? [] }; }
+    return name === "companion.list" ? [ann] : name === "project.list" ? { projects } : { activity: {}, items: [], entries: [], replies: [], tasks: its.tasks };
+  };
+  await Promise.all([store.readCompanions(), store.readProjects()]);
+  const at = { fair: "folder:ann", lend: "store::D:/store" } as Record<string, string>, status = (sessionId: string, more: object = {}) => ({ sessionId, workspaceId: at[sessionId] ?? at.fair, agent: "one", status: "idle", latestPrompt: "A fair in March.", lastAssistantMessage: "I sent for the tables.", updatedAt: Date.now() + 1000, ...more });
+  return Object.assign(its, {
+    store, status, room: (id: string) => store.now().rooms.find((one: { id: string }) => one.id === id),
+    stands: (id: string, more: object = {}) => notify("orca.told", { id: "status", event: { type: "status", session: status(id, more) } }),
+    /** Orca tells that something is otherwise with those who were sent off from there. */
+    moved: (sessionId = "fair") => notify("orca.told", { id: "orca", event: { type: "orchestrationSessionWorkersChanged", sessionId } }),
+    begin: (...all: object[]) => notify("orca.told", { id: "status", event: { type: "snapshot", sessions: all } }),
+    async end() {
+      notify("orca.told", { id: "status", event: { type: "removed", sessionIds: Object.keys(store.now().statuses) } });
+      host.call = async name => name === "companion.list" ? [] : { projects: [] };
+      await Promise.all([store.readCompanions(), store.readProjects()]);
+    }
+  });
+}
+
 test("whoever sent somebody off is at work until they are back, and who that is, where they work and what came of it is told there and not in the list", async () => {
-  const { now, readCompanions, readProjects } = await load("store"), { isAtIt, isAway, isUnread } = await load("desk"), { awayIn } = await load("people"), ann = { id: "ann", name: "Ann", maker: "one", folder: "D:/ann", workspace: "folder:ann", chat: "home", chats: ["home", "fair"], ...nowhere }, soon = () => new Promise(next => setTimeout(next, 0));
-  const helper = (more: object) => ({ dispatchId: "d", title: "Lend the tables", agent: "two", state: "working", chatSessionId: "lend", worktreeId: "store::D:/store", startedAt: 200, settledAt: null, summary: null, ...more });
-  let workers: object[] = [helper({})], isAwayNow = false;
-  host.call = async (name, { method, params } = {}) => name === "companion.list" ? [ann] : name === "project.list" ? { projects: [{ id: "store", name: "Store", folder: "D:/store", workspaces: [{ id: "store::D:/store", folder: "D:/store", isMain: true }] }] } : method === "orchestration.sessionWorkers" ? isAwayNow ? Promise.reject(new Error("away")) : { workers: params.session === "fair" ? workers : [] } : { activity: {}, items: [] };
-  await Promise.all([readCompanions(), readProjects()]);
-  const status = (sessionId: string, workspaceId: string, more: object) => ({ sessionId, workspaceId, agent: "one", status: "idle", latestPrompt: "A fair in March.", lastAssistantMessage: "I sent for the tables.", updatedAt: Date.now() + 1000, ...more });
-  notify("orca.told", { id: "status", event: { type: "snapshot", sessions: [status("fair", "folder:ann", {}), status("lend", "store::D:/store", { agent: "two", status: "working" })] } });
+  const its = await sending(), { store: { now }, helper, room } = its, { isAtIt, isAway, isUnread } = await load("desk"), { awayIn } = await load("people");
+  its.begin(its.status("fair"), its.status("lend", { agent: "two", status: "working" }));
   await soon();
-  const room = (id: string) => now().rooms.find((one: { id: string }) => one.id === id), are = () => ["fair", "lend"].map(id => [isAtIt(room(id)), isUnread(room(id), {}), isAway(room(id), {})]);
+  const are = () => ["fair", "lend"].map(id => [isAtIt(room(id)), isUnread(room(id), {}), isAway(room(id), {})]);
   assert.deepEqual([room("lend").helps, awayIn(now().helpers[0], now().projects, room("fair"))], [{ from: "fair", name: "Ann", companion: "ann" }, "Store"]);
   assert.deepEqual(are(), [[true, false, false], [true, false, false]], "she has said something, and is not done");
 
-  // Daoris was closed meanwhile, and Orca has them go on only after that was asked. It does not tell of that.
-  workers = [helper({ state: "stopped" })];
-  notify("orca.told", { id: "orca", event: { type: "orchestrationSessionWorkersChanged", sessionId: "fair" } });
-  notify("orca.told", { id: "status", event: { type: "status", session: status("lend", "store::D:/store", { agent: "two" }) } });
-  await soon();
-  assert.equal(isAtIt(room("fair")), false);
-  notify("orca.told", { id: "status", event: { type: "status", session: status("lend", "store::D:/store", { agent: "two", status: "working" }) } });
-  await soon();
-  assert.equal(isAtIt(room("fair")), true);
-
-  workers = [helper({ state: "completed", settledAt: 8000, summary: "18 of them" })];
-  notify("orca.told", { id: "status", event: { type: "status", session: status("lend", "store::D:/store", { agent: "two" }) } });
-  notify("orca.told", { id: "orca", event: { type: "orchestrationSessionWorkersChanged", sessionId: "fair" } });
+  // Orca has only the beginning of what they said in its list, and all of it with the task.
+  its.workers.fair = [helper({ state: "completed", settledAt: 8000, summary: "18 of" })];
+  its.tasks = [{ id: "t", result: JSON.stringify({ outcome: "succeeded", body: "18 of them", filesModified: ["lent.csv"] }) }];
+  its.stands("lend", { agent: "two" });
+  its.moved();
   await soon();
   assert.deepEqual(are(), [[false, true, false], [false, false, true]], "the one word to be read is hers");
   assert.equal(isAway(room("lend"), { lend: { archived: false } }), false, "unless the person wants it in the list");
-
-  // What was made there goes with what she said once they were back. What came to it later is somebody else's.
-  const rows = [turn("a", 110, "completed", { completedAt: 210 }), row("a", 111, asked("A fair in March.")), row("a", 190, { kind: "agent-start", dispatchId: "d", worker: { name: "Lend the tables" }, task: "All there are." } as unknown as ItemBody), turn("b", 8010, "completed", { completedAt: 9000 }), row("b", 8500, words("There are 18."))];
-  const [{ came: _, ...lent }] = now().helpers, entries = entriesOf({ room: { id: "w", folder: "D:/fair", seats: [seat] }, sessions: { w: rows }, turns: {}, stands: new Map([["d", { ...lent, is: "done", where: "Store" }]]), people, say }) as ConversationEntry[];
-  assert.deepEqual(entries.flatMap(entry => entry.kind === "handoff" ? [[entry.handoff.to.name, entry.handoff.title, entry.handoff.state, entry.handoff.outcome]] : []), [["two · Store", "Lend the tables", "returned", "18 of them"]]);
-  const made = madeIn("w", entries, [{ path: "lent.csv", at: 5000, by: lent, folder: "D:/store", from: "Store" }, { path: "mine.txt", at: 5000 }]) as { items: { turn: string; place?: string; from?: string }[]; turns: { id: string }[] }, { placeOf } = await load("results");
-  assert.deepEqual(made.items.flatMap(one => one.place ? [[one.from, placeOf(one, "D:/fair"), one.turn === made.turns.at(-1)!.id]] : []), [["Store", "D:/store/lent.csv", true]]);
-
-  // Somebody sent off from another conversation was at work there too, and told what they had made.
-  const ours = { ...lent, said: "18 of them, noted in D:\\store\\lent.csv, as the prices.csv has them." }, others = { ...lent, id: "e", from: "feast", session: "borrow", startedAt: 3000, endedAt: 20_000, said: "All is in feast.md, and in lent.csv." }, { fromWhom } = await load("results"), isOurs = (path: string, at: number) => !!fromWhom({ path, at }, "D:/store", [ours], [others]);
-  assert.deepEqual([isOurs("feast.md", 5000), isOurs("lent.csv", 5000), isOurs("else.md", 5000), isOurs("else.md", 60_000)], [false, true, true, false]);
-  assert.deepEqual([isOurs("lent.csv", 19_000), isOurs("prices.csv", 19_000)], [true, false], "what somebody made is theirs also once another has written on in it, and what they only looked at is not");
-
-  isAwayNow = true;
-  notify("orca.told", { id: "orca", event: { type: "orchestrationSessionWorkersChanged", sessionId: "fair" } });
-  await soon();
-  assert.equal(now().helpers.length, 1, "what cannot be read now is not gone");
-  notify("orca.told", { id: "status", event: { type: "removed", sessionIds: ["fair", "lend"] } });
+  assert.deepEqual(now().helpers.map(({ said, files }: { said: string; files: string[] }) => [said, files]), [["18 of them", ["lent.csv"]]]);
+  await its.end();
   assert.equal(now().helpers.length, 0);
-  host.call = async name => name === "companion.list" ? [] : { projects: [] };
-  await Promise.all([readCompanions(), readProjects()]);
+});
+
+test("how it stands with somebody who was sent off is as Orca has it last, also where it did not tell of it, or could not be read, or was slow", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let slow: Promise<unknown> | undefined;
+  const its = await sending(method => { const held = method === "orchestration.sessionWorkers" ? slow : undefined; if (held) slow = undefined; return held; }), { helper } = its, { isAtIt } = await load("desk"), isOut = () => isAtIt(its.room("fair"));
+  its.begin(its.status("fair"), its.status("lend", { status: "working" }));
+  await settled();
+  assert.equal(isOut(), true);
+
+  // The person had them stop in their own conversation. Orca has no end of that, and does not tell whoever sent them.
+  its.workers.fair = [helper({ state: "stopped" })];
+  its.stands("lend");
+  await settled();
+  assert.equal(isOut(), false);
+  its.workers.fair = [helper()];
+  its.stands("lend", { status: "working" });
+  await settled();
+  assert.equal(isOut(), true, "and Orca had them go on");
+
+  its.isAway = true;
+  its.workers.fair = [helper({ state: "failed", settledAt: 8000 })];
+  its.moved();
+  await settled();
+  assert.deepEqual([its.store.now().helpers.length, isOut()], [1, true], "what cannot be read now is not gone");
+  its.isAway = false;
+  t.mock.timers.tick(5000);
+  await settled();
+  assert.equal(isOut(), false);
+
+  let answer!: (what: unknown) => void;
+  slow = new Promise(done => { answer = done; });
+  its.moved();
+  its.moved();
+  answer({ workers: [helper()] });
+  await settled();
+  assert.equal(isOut(), false, "what was asked first and answered last does not hold");
+  await its.end();
+  t.mock.timers.tick(5000);
+});
+
+test("a conversation is done once the last who was at work in it is, and that is told once, also where they came back with nothing", async t => {
+  // What the page is still to be told of the test before comes by the real clock.
+  await new Promise(next => setTimeout(next, 50));
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const its = await sending(), { onDone, isUnread } = await load("desk"), told: string[] = [], at = Date.now() + 1000, step = async () => { await settled(); t.mock.timers.tick(20); }, leave = onDone(({ id }: { id: string }) => told.push(id));
+  its.begin(its.status("fair", { status: "working" }), its.status("lend", { status: "working" }));
+  await step();
+  its.stands("fair", { updatedAt: at });
+  await step();
+  t.mock.timers.tick(5000);
+  assert.deepEqual(told, [], "she has only sent for the tables");
+
+  // Whoever is back wakes her, and she goes on.
+  its.workers.fair = [its.helper({ state: "completed", settledAt: at + 1 }), its.helper({ dispatchId: "e", chatSessionId: "lend" })];
+  its.moved();
+  await step();
+  its.workers.fair = [its.helper({ state: "completed", settledAt: at + 1 }), its.helper({ dispatchId: "e", state: "failed", settledAt: at + 9 })];
+  its.stands("lend");
+  await step();
+  its.stands("fair", { status: "working" });
+  await step();
+  t.mock.timers.tick(5000);
+  assert.deepEqual(told.filter(id => id === "fair"), []);
+  its.stands("fair", { updatedAt: at });
+  await step();
+  t.mock.timers.tick(5000);
+  t.mock.timers.tick(5000);
+  assert.deepEqual(told.filter(id => id === "fair"), ["fair"]);
+  assert.equal(isUnread(its.room("fair"), { fair: { read: at } }), true, "that they came back with nothing is new to the person, though she has not said it");
+  leave();
+  await its.end();
+  t.mock.timers.tick(5000);
+});
+
+test("once the person speaks in a helper's conversation it is one of theirs, and what is answered there is to be read", async () => {
+  let entries: object[] = [];
+  const its = await sending(method => method === "agentSession.conversationOutline" ? { entries } : undefined), { isAway, isUnread } = await load("desk"), is = () => [isAway(its.room("lend"), {}), isUnread(its.room("lend"), {})];
+  its.workers.fair = [its.helper({ state: "completed", settledAt: 8000 })];
+  its.begin(its.status("fair"), its.status("lend"));
+  await soon();
+  assert.deepEqual(is(), [true, false]);
+  entries = [{ itemId: "x", timestamp: 9000 }];
+  its.stands("lend", { latestPrompt: "And the chairs?", lastAssistantMessage: "Forty." });
+  await soon();
+  assert.deepEqual(is(), [false, true]);
+  await its.end();
+});
+
+test("a helper who waits for the person is heard whichever was told first, that they wait or whose they are, and waits for what they are at now alone", async () => {
+  const heard: string[] = [], its = await sending((name, params) => { if (name === "agentSession.subscribe") heard.push(params.sessionId); return undefined; }), { helperStands, now } = its.store;
+  // They work in the home of whoever sent them off, and were at something else there before.
+  its.workers.fair = [];
+  its.begin(its.status("fair"), its.status("aside", { status: "attention" }));
+  await soon();
+  assert.equal(heard.includes("aside"), false);
+  its.workers.fair = [its.helper({ chatSessionId: "aside", worktreeId: "folder:ann" }), its.helper({ dispatchId: "c", chatSessionId: "aside", worktreeId: "folder:ann", state: "completed", settledAt: 150, startedAt: 100 })];
+  its.moved();
+  await soon();
+  assert.equal(heard.includes("aside"), true);
+  assert.deepEqual(now().helpers.map((one: object) => helperStands(one, now().statuses)), ["needs-you", "done"]);
+  await its.end();
+});
+
+test("a file is whose who named it, in the folder they were at work in, and what the person does there later is nobody's", async () => {
+  const day = 86_400_000, found: Record<string, object[]> = { "store::D:/copy": [{ path: "report.md", at: 7000 }], "store::D:/store": [{ path: "a/list.md", at: 7000 }, { path: "b/list.md", at: 7000 }, { path: "lent.csv", at: 9_000_000 }, { path: "mine.txt", at: day }] }, looked: object[] = [];
+  const its = await sending((name, params) => { if (name !== "talk.changed") return undefined; looked.push(params); return found[params.workspace] ?? []; }), { changedSince, placeOf } = await load("results"), { helper } = its;
+  const done = (id: string, result: object, more: object = {}) => { its.tasks.push({ id, result: JSON.stringify({ outcome: "succeeded", ...result }) }); return helper({ dispatchId: id, taskId: id, chatSessionId: `lend-${id}`, state: "completed", settledAt: 8000, ...more }); };
+  its.workers = {
+    fair: [done("copy", { body: "Written.", filesModified: ["report.md"] }, { worktreeId: "store::D:/copy" }), done("a", { body: "Done.", filesModified: ["a/list.md"] }), done("noted", { body: `${"All of them are here. ".repeat(30)}Noted in D:\\store\\lent.csv.` }), helper({ dispatchId: "left", chatSessionId: "lend", state: "stopped" })],
+    feast: [done("b", { body: "Done.", filesModified: ["b/list.md"] })],
+  };
+  its.begin(its.status("fair"), its.status("feast"), its.status("lend", { updatedAt: 7500, statusStartedAt: 7500 }));
+  await soon();
+  const room = its.room("fair"), changed = await changedSince(room, { since: 100 }, { overview: { copy: (branch: string) => `Copy ${branch}` } }) as { path: string; from?: string; by: { id: string } }[];
+  assert.deepEqual(changed.map(one => [placeOf({ ...one, place: one.path }, room.folder), one.from, one.by.id]).sort(), [["D:/copy/report.md", "Store · Copy lending", "copy"], ["D:/store/a/list.md", "Store", "a"], ["D:/store/lent.csv", "Store", "noted"]]);
+  await its.end();
 });
 
 test("a turn that waited for the person as Daoris was closed waits for them still, until it is gone on with", async () => {
@@ -735,7 +897,7 @@ test("a turn that waited for the person as Daoris was closed waits for them stil
   assert.deepEqual(now().waiting, []);
 });
 
-test("nothing of several is deleted where one of them cannot be, and a helper that did not stop is told of", async () => {
+test("nothing of several is deleted where one of them cannot be, and a helper that did not stop is told of", async t => {
   const { removalOf, removeAll, stopHelper } = await load("desk"), group = { id: "g", revision: 1 }, room = { id: "g", group, seats: [] }, anew = { id: "t", thread: "t", group, seats: [] }, other = { id: "h/t", thread: "h/t", group: { id: "h", revision: 1 }, seats: [] }, alone = { id: "a", seats: [] }, done: string[] = [];
   const words = { remove: { thread: "not alone", home: (name: string) => `${name} stays`, sureRoom: String, sureRooms: (n: number, rooms: number) => `${n}/${rooms}` }, overview: { unstopped: "still at it", unstoppedToo: (n: number) => `${n} too` } };
   host.call = async (_, params) => { done.push(params?.method); return params?.method === "agentSession.delete" ? { outcome: "deleted" } : { groups: [] }; };
@@ -753,10 +915,14 @@ test("nothing of several is deleted where one of them cannot be, and a helper th
   await assert.rejects(stopHelper("d", words), /1 too/);
   host.call = async () => ({ state: "stopping", lastError: "no answer" });
   await assert.rejects(stopHelper("d", words), /still at it no answer/);
-  let starting = 2;
-  host.call = async () => { if (starting--) throw new Error("Dispatch d cannot stop from starting."); return { state: "stopped" }; };
-  await stopHelper("d", words);
-  assert.equal(starting, -1, "one who is still starting is stopped once they have begun");
+  // Orca waits a minute for an agent to start.
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const begun = Date.now(), over = async (stopped: Promise<unknown>) => { let is = ""; void stopped.then(() => { is = "stopped"; }, () => { is = "given up"; }); for (let n = 0; n < 1000 && !is; n++) { await settled(); t.mock.timers.tick(500); } return is; };
+  const starts = (until: number) => { host.call = async () => { if (Date.now() < until) throw new Error("Dispatch d cannot stop from starting."); return { state: "stopped" }; }; };
+  starts(begun + 50_000);
+  assert.equal(await over(stopHelper("d", words)), "stopped", "one who is still starting is stopped once they have begun");
+  starts(Infinity);
+  assert.equal(await over(stopHelper("d", words)), "given up");
 });
 
 test("steps are read whole, or one by one as Claude's newer programs tell them, and go when something else is asked", () => {

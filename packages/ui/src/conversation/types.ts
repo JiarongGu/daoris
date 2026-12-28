@@ -242,8 +242,8 @@ export interface HandoffData {
   reason?: string;
   note?: string;
   items?: HandoffItem[];
-  /** `waiting` 是有人接手、但现在停着等别的事。 */
-  state: "offered" | "accepted" | "working" | "waiting" | "needs-you" | "returned" | "declined" | "failed";
+  /** `waiting` 是有人接手、但现在停着等别的事。`stopped` 是接手以后被叫停了，不算没成。 */
+  state: "offered" | "accepted" | "working" | "waiting" | "needs-you" | "returned" | "declined" | "stopped" | "failed";
   /** 交回的结果，或没成的原因。Markdown 文字。 */
   outcome?: string;
   /** 这一次能做什么。不写就按状态给出合适的几个。 */

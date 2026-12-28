@@ -75,7 +75,7 @@ export const zh = {
 
   // Handoff
   handoff: {
-    line: (from: string, to: string) => `${from} 交给 ${to}`, states: { offered: "等对方接手", accepted: "已接手", working: "对方正在做", waiting: "对方在等", "needs-you": "等你处理", returned: "已交回", declined: "没有接", failed: "没交成" },
+    line: (from: string, to: string) => `${from} 交给 ${to}`, states: { offered: "等对方接手", accepted: "已接手", working: "对方正在做", waiting: "对方在等", "needs-you": "等你处理", returned: "已交回", declined: "没有接", stopped: "停下了", failed: "没交成" },
     asked: { line: (from: string, to: string) => `${from} 问 ${to}`, returned: "已答复", failed: "没有答复", outcome: "答复" },
     relay: { line: (from: string, to: string) => `${from} → ${to}`, offered: (to: string) => `等 ${to} 接手`, failed: "没接成" },
     kinds: { file: "材料", context: "来龙去脉", decision: "定下的事", open: "没解决的问题", branch: "代码分支" },
@@ -188,7 +188,7 @@ export const en: ConversationWords = {
   },
 
   handoff: {
-    line: (from, to) => `${from} to ${to}`, states: { offered: "Waiting to be taken", accepted: "Taken", working: "Under way", waiting: "Held up", "needs-you": "Needs you", returned: "Handed back", declined: "Declined", failed: "Not handed over" },
+    line: (from, to) => `${from} to ${to}`, states: { offered: "Waiting to be taken", accepted: "Taken", working: "Under way", waiting: "Held up", "needs-you": "Needs you", returned: "Handed back", declined: "Declined", stopped: "Stopped", failed: "Not handed over" },
     asked: { line: (from, to) => `${from} asked ${to}`, returned: "Answered", failed: "No answer", outcome: "Answer" },
     relay: { line: (from, to) => `${from} → ${to}`, offered: to => `Waiting for ${to} to take over`, failed: "Did not take it" },
     kinds: { file: "Material", context: "Background", decision: "Decision", open: "Open question", branch: "Branch" },

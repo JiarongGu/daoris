@@ -72,6 +72,8 @@ export { foundAsMember, larkPeopleFound, telegramPeopleFound } from '../../../re
 export { BOT_MAX_CONNECTOR_WORKSPACES } from '../../../refs/orca/src/shared/bots/core/bot-record-schemas'
 /** Whether a path can be that of a file which came with somebody's words. It says nothing of where that folder is. */
 export { isCommittedAgentSessionAttachmentPath } from '../../../refs/orca/src/shared/agent-session/agent-session-attachments'
+/** Whether somebody who was sent off is not back yet, or out of reach and maybe not. */
+export { sessionWorkerIsRunning } from '../../../refs/orca/src/shared/orchestration-session-workers'
 /** Whether a file is one that an agent keeps for itself while it is at work, in the folder that Orca gives each conversation for that. */
 export { chatScratchFileAddress } from '../../../refs/orca/src/renderer/src/runtime/files/addressing/runtime-chat-scratch-file-address'
 /** What a companion says before what it wants decided, and by whom something was answered that was not answered in the window. */

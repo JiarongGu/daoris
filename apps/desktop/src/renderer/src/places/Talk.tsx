@@ -64,7 +64,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
   const toast = useToast(), [lesson, teach] = useState<Lesson>(), failed = (why: Error) => { toast.show({ title: why.message, tone: "danger" }); };
   /** Somebody can be told to remember something of any words here, whoever said them, and so can the project. Those who are here come first. */
   const here = new Set(room.seats.map(({ companion }) => companion)), learners = [...companions.toSorted((one, other) => Number(here.has(other.id)) - Number(here.has(one.id))).map(({ id, name }) => ({ is: "companion" as const, id, name })), ...project?.memory === "daoris" ? [{ is: "project" as const, id: project.id, name: project.name }] : []];
-  const helpers = useStore(state => state.helpers), sessions = useStore(state => state.sessions), rowsHere = room.seats.flatMap(({ session }) => sessions[session] ?? []);
+  const helpers = useStore(state => state.helpers), requests = useStore(state => state.requests), rooms = useStore(state => state.rooms), sessions = useStore(state => state.sessions), rowsHere = room.seats.flatMap(({ session }) => sessions[session] ?? []);
   const [asking, ask] = useState<"remove" | "clear" | "fresh">(), unsent = useUnsent(), [going, goBack] = useState<{ item: string; text: string; files: readonly string[] }>();
 
   // What was new when the person came is marked, and with that they have seen it.
@@ -196,7 +196,7 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
           // Orca goes back in a conversation with one of them. In a room each has their own, and what was written on a phone stays there as well.
           from.kind === "person" && !via && !!alone && !isOver && { id: "back", label: say.back.menu, icon: "undo", disabledReason: whyNotBack(item), onSelect: () => goBack({ item, text, files: attachments?.map(({ id }) => id) ?? [] }) },
         ]}
-        onHandoff={handoff => { const row = rowsHere.find(({ itemId }) => itemId === handoff)?.body, there = row?.kind === "agent-start" ? helpers.find(({ id }) => id === row.dispatchId)?.session : row?.kind === "status" ? companions.find(({ id }) => id === row.botRequest?.toBotId)?.chat : undefined; if (there) go({ to: "room", room: there }); }}
+        onHandoff={handoff => { const row = rowsHere.find(({ itemId }) => itemId === handoff)?.body, there = row?.kind === "agent-start" ? helpers.find(({ id }) => id === row.dispatchId)?.session : row?.kind === "status" ? [requests[row.botRequest?.messageId ?? ""]?.chatId, companions.find(({ id }) => id === row.botRequest?.toBotId)?.chat].find(chat => rooms.some(({ id }) => id === chat)) : undefined; if (there) go({ to: "room", room: there }); }}
         empty={<ConversationEmpty title={say.talk.empty} />}>
         {finding.open && <ConversationFind {...finding.bar} entries={entries} />}
         {!sidebar.over && <ConversationOutline flow={flow} entries={entries} />}

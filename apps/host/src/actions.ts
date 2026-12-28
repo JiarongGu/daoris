@@ -135,10 +135,10 @@ export function actionsOf({ orca, places, accounts, companions, projects, arrang
     'project.about': (what: Parameters<typeof projects.about>[0]): Promise<void> => companions.around(() => projects.about(what)),
 
     /** What has come into the folder of a conversation or changed there since then: its project's, or the copy of it that it works in, and the homes of the
-     *  companions in it. */
-    async 'talk.changed'({ project, workspace, companions: whose = [], since }: { project?: string | undefined; workspace?: string | undefined; companions?: readonly string[]; since: number }): Promise<{ path: string; at: number }[]> {
+     *  companions in it. `files` are looked at as well, wherever they are, each by the whole of its path. */
+    async 'talk.changed'({ project, workspace, companions: whose = [], files = [], since }: { project?: string | undefined; workspace?: string | undefined; companions?: readonly string[]; files?: readonly string[]; since: number }): Promise<{ path: string; at: number }[]> {
       const { path: main, kind } = (project !== undefined && orca.store.getRepo(project)) || {}, path = main !== undefined && workspace?.startsWith(`${project}::`) ? workspace.slice(`${project}::`.length) : main
-      const atHome = (await Promise.all(whose.map(async (one) => { const home = companions.homeOf(one); return (await madeAtHome(home, since)).map(({ path, at }) => ({ path: join(home, path), at })) }))).flat()
+      const atHome = [...(await changedIn('', since, files)), ...(await Promise.all(whose.map(async (one) => { const home = companions.homeOf(one); return (await madeAtHome(home, since)).map(({ path, at }) => ({ path: join(home, path), at })) }))).flat()]
       if (path === undefined) return atHome
       const known = kind === 'folder' ? undefined : (await orca.call('git.status', { worktree: `id:${project}::${path}` })).entries.flatMap((one: { path: string; status: string }) => (one.status === 'deleted' ? [] : one.path))
       return [...(await changedIn(path, since, known && [...new Set<string>([...known, ...(await committedIn(path, since))])])), ...atHome]
