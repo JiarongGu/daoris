@@ -171,7 +171,8 @@ export function callOf(item: CallItem, folder: string, say: Say, home?: string):
 }
 
 function read({ itemId: id, observedAt: startedAt, body }: CallItem, folder: string, say: Say, home: string | undefined): ToolCallData {
-  const asOwn = (paths: readonly string[]) => { const own = ownOf(paths, home); return own && { kind: "tool" as const, name: undefined, target: undefined, files: undefined, delta: undefined, says: say.own[own]?.("") }; };
+  // By which file it was it is known that one that went wrong was done again.
+  const asOwn = (paths: readonly string[]) => { const own = ownOf(paths, home); return own && { kind: "tool" as const, name: undefined, target: within(paths[0]!, folder), files: undefined, delta: undefined, says: say.own[own]?.("") }; };
   if (body.kind === "diff") return { id, startedAt, state: "done", ...patchOf(body, folder), ...asOwn(body.paths ?? [body.path]) };
   const { name, input, state, endedAs, output, editPatch } = body, about = aboutCall(name, input, folder), cut = endedAs === "interrupted" || closedOn.test(output?.head ?? ""), text = cut ? "" : output?.head ?? "";
   const files = editFilesFromToolPair({ name, input: normalizeToolInput(input), state, result: { output: text, isError: state === "failed", editPatch } });
@@ -186,5 +187,6 @@ function read({ itemId: id, observedAt: startedAt, body }: CallItem, folder: str
       delta: { added: files.reduce((sum, { added }) => sum + added, 0), removed: files.reduce((sum, { removed }) => sum + removed, 0) }, ...own };
   }
   return { ...base, ...own, ...looked && { says: say.own[`look ${looked}`]?.("") }, input: about.kind === "command" ? about.target : (normalizeToolInput(input) ?? undefined) as ToolCallData["input"], ...text && { output: about.kind === "command" ? { type: "terminal", text } : { type: "text", text } }, // What a command said as it went wrong is what it put out, and stands there.
-    ...base.state === "failed" && text && about.kind !== "command" && { error: text.slice(0, 400) } };
+    // Their own page is theirs to see to: they read that it went wrong, and do it again.
+    ...base.state === "failed" && text && about.kind !== "command" && !own && { error: text.slice(0, 400) } };
 }

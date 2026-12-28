@@ -142,8 +142,8 @@ export function troubleIn(calls: readonly ToolCallData[]): { standing: ToolCallD
   return { standing, retried: wrong.length - standing.length };
 }
 /** A command that ends with a number of its own has looked and found nothing as often as it went wrong, and whoever ran it reads that and goes on. Where nobody says
- *  what went wrong it is counted, and nobody is called to it. */
-const alarms = ({ kind, error }: ToolCallData) => kind !== "command" || !!error;
+ *  what went wrong it is counted, and nobody is called to it. So it is with an act that is told in a sentence of its own. */
+const alarms = ({ kind, error, says }: ToolCallData) => !!error || kind !== "command" && !says;
 /** 到最后也没成的有几处，其中有没有要人去看的。 */
 export const wrongIn = (calls: readonly ToolCallData[]) => { const { standing } = troubleIn(calls); return { failed: standing.length, alarms: standing.some(alarms) }; };
 

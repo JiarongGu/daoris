@@ -138,13 +138,18 @@ test("a plan that Claude writes for itself, and a file that is not written yet, 
   assert.deepEqual(made([turn("a", 110, "running"), row("a", 120, asks), row("a", 130, write("running"))], { since: 110 }), []);
 });
 
-test("what a companion changes of their own is nothing that they made, and is told as what it is, wherever they work", () => {
+test("what a companion changes of their own is nothing that they made, and is told as what it is, wherever they work", async () => {
   const change = (path: string, name = "Write") => ({ kind: "tool-call", name, input: { file_path: path, content: "- Tea\n" }, state: "completed" }) as unknown as ItemBody, patch = { kind: "diff", path: "D:\\ann\\MEMORY.md", patch: { head: "--- D:\\ann\\MEMORY.md\n+++ D:\\ann\\MEMORY.md\n@@ -0,0 +1 @@\n+Tea" } } as unknown as ItemBody;
   const rows = (...bodies: ItemBody[]) => [turn("a", 110), row("a", 111, asked("Tea, please.")), ...bodies.map((body, n) => row("a", 120 + n, body)), row("a", 200, words("Done."))], ann = { companion: "ann", folder: "D:\\ann" };
   const all = rows(change("D:\\ann\\SOUL.md"), change("D:\\ann\\memory\\tea.md"), patch, change("D:\\ann\\notice.md"), change("D:\\work\\memory\\plan.md")), entries = read(all, ann);
   assert.deepEqual(entries.flatMap(entry => entry.kind === "work" ? entry.work.calls.map(({ says, target }) => says ?? target) : []), ["Their nature", "Their memory", "Their memory", "D:\\ann\\notice.md", "memory\\plan.md"]);
   assert.deepEqual(madeIn("w", entries).items.flatMap(({ kind, place }: { kind: string; place?: string }) => kind !== "tool" && place ? place : []), ["D:\\ann\\notice.md", "memory\\plan.md"]);
   assert.equal(madeIn("w", read(rows(change("D:\\ann\\SOUL.md")))).items.length > 1, true, "to anybody else it is a file as any other");
+  // One that went wrong and was done again calls nobody.
+  const { wrongIn } = await vite.ssrLoadModule(`/@fs/${import.meta.dirname.replaceAll("\\", "/")}/../../../packages/ui/src/conversation/ToolCard.tsx`), missed = { kind: "tool-call", name: "Edit", input: { file_path: "D:\\ann\\MEMORY.md", old_string: "Te", new_string: "Tea" }, state: "failed", output: { head: "String to replace not found in file." } } as unknown as ItemBody;
+  const callsOf = (...bodies: ItemBody[]) => read(rows(...bodies), ann).flatMap(entry => entry.kind === "work" ? entry.work.calls : []);
+  assert.deepEqual([wrongIn(callsOf(missed)), wrongIn(callsOf(missed, { ...missed, state: "completed", output: undefined } as unknown as ItemBody))], [{ failed: 1, alarms: false }, { failed: 0, alarms: false }]);
+  assert.equal(wrongIn(read(rows(missed)).flatMap(entry => entry.kind === "work" ? entry.work.calls : [])).alarms, true);
 });
 
 test("what is done with Orca's own command is told by what it is about, unless something else is run with it", () => {
