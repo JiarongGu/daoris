@@ -96,7 +96,9 @@ describe('a companion', { concurrency: AT_ONCE }, () => {
     // The person said it to their own Claude too.
     assert.deepEqual(await find('marmalade'), [hers, alone].toSorted())
     assert.deepEqual([await find('private'), await find('橘子'), await find('"marm'), await find('0% BOAT'), await find('hall boat'), await find('blocks')], [[], [hers], [alone], [alone], [], []])
-    assert.match((await host.call('talk.search', { query: '橘子' }))[0]!.said, /周五带橘子酱/)
+    const [there] = await host.call('talk.search', { query: '橘子' }), row = await host.find('message', (item) => item.sessionId === hers && item.body.role === 'user')
+    assert.match(there!.said, /周五带橘子酱/)
+    assert.equal(there!.line, row!.itemId, 'and where it stands')
     assert.deepEqual((await host.call('talk.search', { query: 'marmalade', among: [alone] })).map(({ session }: { session: string }) => session), [alone])
 
     // Written as it was said it is found, whatever letters those are, and what no window shows is not.

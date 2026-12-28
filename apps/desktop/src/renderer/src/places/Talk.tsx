@@ -70,11 +70,13 @@ export function Talk({ room, entries, flow, entry }: { room: Room; entries: Conv
     window.addEventListener("focus", see);
     return () => window.removeEventListener("focus", see);
   }, [room, id]);
+  // What stands far back is read after the last of it.
+  const isThere = isRead && (!entry || entries.some(({ id }) => id === entry));
   useEffect(() => {
-    if (!isRead) return;
+    if (!isThere) return;
     const frame = requestAnimationFrame(() => { if (entry) flow.current?.toEntry(entry, { mark: true, focus: true }); else editor.current?.focus("end"); });
     return () => cancelAnimationFrame(frame);
-  }, [entry, isRead, flow]);
+  }, [entry, isThere, flow]);
 
   // Whom it is for where no name is said is kept with the room: everybody, one of them, or nobody. A few of them together are chosen for as long as the person is here.
   const [few, choose] = useState<string[]>([]), recipients = useMemo(() => room.seats.map(seat => ({ who: people.seat(seat), id: seat.id })), [room.seats, people]), arrangement = useStore(state => state.settings?.arrangement ?? "usual");

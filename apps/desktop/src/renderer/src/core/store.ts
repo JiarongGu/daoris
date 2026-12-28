@@ -382,13 +382,13 @@ function hearAccounts(accounts: readonly MakerAccounts[], all = false) {
   for (const agent of all ? [...asked.keys()] : others) ask(agent);
 }
 
-export interface Found { room: Room; /** What was said there that has the words. */ said?: string | undefined }
+export interface Found { room: Room; /** What was said there that has the words, and where it stands. */ said?: string | undefined; entry?: string | undefined }
 /** The conversations in which all of these words were said, by anybody, the latest first: of all there are, or `among` these. */
 export async function searchSaid(query: string, among?: readonly Room[]): Promise<readonly Found[]> {
   const found = new Map<string, Found>();
-  for (const { session, said } of await call("talk.search", { query, ...among && { among: among.flatMap(({ seats, group }) => [...seats.map(({ session }) => session), ...group?.formerSessionIds ?? []]) } })) {
+  for (const { session, said, line } of await call("talk.search", { query, ...among && { among: among.flatMap(({ seats, group }) => [...seats.map(({ session }) => session), ...group?.formerSessionIds ?? []]) } })) {
     const room = state.rooms.find(room => room.id === session || room.seats.some(one => one.session === session)) ?? state.rooms.find(({ group }) => group?.formerSessionIds?.includes(session));
-    if (room && !found.has(room.id)) found.set(room.id, { room, said: previewText(said) });
+    if (room && !found.has(room.id)) found.set(room.id, { room, said: previewText(said), entry: line });
   }
   return [...found.values()];
 }
