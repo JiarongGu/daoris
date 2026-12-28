@@ -926,8 +926,9 @@ const UNDER_HEAD = /\|?(?:\s*:?-{3,}:?\s*\|)+(?:\s*:?-{3,}:?(?=\s|$))?/gu;
 /// How a message begins, without its marks and on one line, for a list or a quotation. Only as much as it needs is read.
 export function previewText(text: string, most = 400): string {
   const start = text.slice(0, most * 4).replace(/!\[([^\]]*)\]\([^)]*\)/gu, "$1");
-  // Of a table the words are left, one after the other. It can come on one line already, and then only what stood under its head tells that it is one.
-  const plain = start.replace(UNDER_HEAD, " "), words = plain === start ? start : plain.replace(/\s*(?<!\\)\|\s*/gu, " ");
+  // Of a table the words are left, one after the other. It can come on one line already, and then what stood under its head tells that it is one, or that a line
+  // of it ends where another begins.
+  const plain = start.replace(UNDER_HEAD, " "), words = plain === start && !/\|\s+\|/u.test(start) ? start : plain.replace(/\s*(?<!\\)\|\s*/gu, " ");
   // Words cut off are read as still arriving, so half a link shows no address.
   return markdownText(words, { basic: true, streaming: text.length > most * 4 })
     // The marks left alone in words that begin or end halfway.
