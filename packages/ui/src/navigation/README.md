@@ -55,7 +55,7 @@ function App() {
 `Workspace` 自己变窄时会换布局，看的是它自身的宽度，不是屏幕：
 
 - 窄于 `sidebarFrom`（720）时侧栏离开这一行，打开时盖在主区上面；详情栏对应 `inspectorFrom`（1000）。
-- 详情栏里轮着放不同的东西时，给 `inspectorRoom` 写 `name`，宽窄就各记各的，都在 `onLayoutChange` 给的那一份里。要多宽有多宽的（一张网页）写 `leaves`：没有人拖过时，除了留给主区的这些都归它，窗口和侧栏变了它跟着变；盖在主区上面时几乎占满。
+- 详情栏里轮着放不同的东西时，给 `inspectorRoom` 写 `name`，宽窄就各记各的，都在 `onLayoutChange` 给的那一份里。`leaves` 是没有人拖过时给主区留多少，窗口和侧栏变了它跟着变：和 `default` 一起写，地方够就是那么宽（读一份东西）；单写它，剩下的全归这一栏（一张网页），盖在主区上面时也几乎占满。
 - `rail={52}` 让侧栏收起后留一列图标，`Sidebar` 会自己换成图标样子。`rail={0}` 整个收起。
 - 里面的组件用 `useWorkspace()` 取得 `{ sidebar, inspector, leave }`。在列表里选中一项后调用 `leave()`，盖在上面的侧栏就会让开。它在 `Workspace` 之外返回 `null`。
 

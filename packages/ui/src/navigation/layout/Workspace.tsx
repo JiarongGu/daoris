@@ -39,8 +39,8 @@ export interface PaneRoom {
   default?: number; min?: number; max?: number;
   /** For a side in which now this stands and now that: what its width is kept under, so that each is as wide as it was left. */
   name?: string;
-  /** For what wants all the width there is, such as a page of the web. Until its edge is moved it takes all but this much, which is left to the page beside it, and
-   *  in place of `default`. Over the page it takes nearly all. */
+  /** So much is left to the page beside it, until its edge is moved. With `default` it is that wide where there is room for both. Without one it is something that
+   *  wants all the width there is, such as a page of the web, and over the page it takes nearly all. */
   leaves?: number;
 }
 /** The least that is kept for the page. A sidebar gives way before that does. */
@@ -104,7 +104,7 @@ export function Workspace({
   const [sizes, setSizes] = useState(defaultLayout?.sizes), side = { default: sidebarRoom?.default ?? 264, min: sidebarRoom?.min ?? 200, max: sidebarRoom?.max ?? 420 };
   const stands = Math.max(side.min, Math.min(side.max, sizes?.sidebar ?? side.default, width - PAGE));
   const info = { name: inspectorRoom?.name ?? "inspector", default: inspectorRoom?.default ?? 320, min: inspectorRoom?.min ?? 240, max: inspectorRoom?.max ?? 560 }, leaves = inspectorRoom?.leaves;
-  if (leaves !== undefined && width) info.default = Math.max(info.min, Math.min(info.max, width - (sidebar && !narrow ? sideOpen ? stands : rail : 0) - leaves));
+  if (leaves !== undefined && width) info.default = Math.max(info.min, Math.min(inspectorRoom?.default ?? info.max, width - (sidebar && !narrow ? sideOpen ? stands : rail : 0) - leaves));
   if (over === "sidebar" && !narrow || over === "inspector" && !tight) setOver(null);
 
   useLayoutEffect(() => {
@@ -150,7 +150,7 @@ export function Workspace({
   }, []);
 
   const drawer = (name: "sidebar" | "inspector", keeper: Keeper | undefined, room: PaneRoom | undefined) => body && <Drawer open={over === name} onOpenChange={open => setOver(open ? name : null)}
-    side={name === "sidebar" ? "left" : "right"} label={labels[name]} container={body} bare breadth={room?.leaves === undefined ? Math.min(room?.default ?? 288, 360) : room.max ?? width}><Outlet keeper={keeper} className="du-navigation-workspace-outlet" /></Drawer>;
+    side={name === "sidebar" ? "left" : "right"} label={labels[name]} container={body} bare breadth={room?.leaves === undefined ? Math.min(room?.default ?? 288, 360) : room.default ?? room.max ?? width}><Outlet keeper={keeper} className="du-navigation-workspace-outlet" /></Drawer>;
 
   return <View value={view}><Top value={top}><HeadPlace value={titleBar ? head : undefined}>
     <div ref={root} className={cx("du-navigation-scope du-navigation-workspace", className)} data-size={own} data-narrow={narrow ? "" : undefined} style={{ "--du-nav-sidebar": `${stands}px` } as CSSProperties}>

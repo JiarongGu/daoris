@@ -73,10 +73,10 @@ export const 顶替侧栏的一列和它一样宽: Story = {
   },
 };
 
-/** 旁边一会儿是几张小卡片，一会儿是一张网页。 */
-function Shifting({ width }: { width: number }) {
+/** 旁边一会儿是几张小卡片，一会儿是一张网页，或者读一份东西。 */
+function Shifting({ width, reads }: { width: number; reads?: number }) {
   const [isPage, turn] = useState(false);
-  return <div style={{ width, height: 200 }}><Workspace defaultInspectorOpen inspectorFrom={900} sidebarRoom={{ default: 200 }} sidebar={<div>侧栏</div>} inspectorRoom={isPage ? { name: "page", leaves: 400, min: 300, max: 2000 } : { default: 260 }}
+  return <div style={{ width, height: 200 }}><Workspace defaultInspectorOpen inspectorFrom={900} sidebarRoom={{ default: 200 }} sidebar={<div>侧栏</div>} inspectorRoom={isPage ? { name: "page", default: reads, leaves: 400, min: 300, max: 2000 } : { default: 260 }}
     inspector={<div data-testid="旁边"><button type="button">里面</button></div>}><Button onClick={() => turn(!isPage)}>换一样</Button><Open /></Workspace></div>;
 }
 const Open = () => { const { inspector } = useWorkspace()!; return <Button onClick={() => inspector.setOpen(true)}>打开旁边</Button>; };
@@ -98,6 +98,15 @@ export const 旁边各样东西各有各的宽: Story = {
     await waitFor(() => expect(wide()).toBe(260));
     await userEvent.click(turn);
     await waitFor(() => expect(wide()).toBe(552));
+  },
+};
+export const 读一份东西给它的宽: Story = {
+  render: () => <>{[1200, 1000, 700].map(width => <Shifting key={width} width={width} reads={500} />)}</>,
+  play: async ({ canvas, userEvent }) => {
+    for (const button of canvas.getAllByRole("button", { name: "换一样" })) await userEvent.click(button);
+    await userEvent.click(canvas.getAllByRole("button", { name: "打开旁边" }).at(-1)!);
+    // 地方够就是那么宽，不够先顾主区，再窄就盖在上面
+    await waitFor(() => expect(canvas.getAllByTestId("旁边").map(node => Math.round(node.getBoundingClientRect().width))).toEqual([500, 400, 500]));
   },
 };
 export const 窄了几乎整个盖住: Story = {
