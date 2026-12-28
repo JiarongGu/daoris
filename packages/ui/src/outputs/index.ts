@@ -28,7 +28,7 @@ export { OutputList, OutputRows } from "./list/List.tsx";
 export { OutputRow, type OutputRowProps } from "./list/OutputRow.tsx";
 export { ExtentNote, type ExtentNoteProps } from "./parts/ExtentNote.tsx";
 export { ReviewableChanges, ChangeFiles, type ReviewableChangesProps, type ChangeFilesProps } from "./parts/Changes.tsx";
-export { fileIcon, OutputMark, OutputThumb, outputIcon, type OutputMarkProps, type OutputThumbProps } from "./parts/Mark.tsx";
+export { fileIcon, iconOf, OutputMark, OutputThumb, outputIcon, type OutputMarkProps, type OutputThumbProps } from "./parts/Mark.tsx";
 
 // 从对话取产出，和不碰界面的算法
 export { outputsFromConversation, pieceOfCall, type ConversationOutputs, type FromConversationOptions } from "./core/conversation.ts";

@@ -4,9 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { previewText } from "@daoris/documents";
 import { ContextRail, RailRow, RailRows, RailSection } from "@daoris/ui/context";
 import { ConversationStateMark, ParticipantMark, PlanList, TeamPanel, type ConversationMenuEntry } from "@daoris/ui/conversation";
-import { Duration, IconButton, Segments, StatusDot, useToast } from "@daoris/ui/foundation";
+import { Duration, IconButton, Segments, StatusDot, Timestamp, useToast } from "@daoris/ui/foundation";
 import { MenuButton, useWorkspace } from "@daoris/ui/navigation";
-import { OutputDesk, outputIcon, useOutputs } from "@daoris/ui/outputs";
+import { iconOf, OutputDesk, useOutputs } from "@daoris/ui/outputs";
 import { seat, speak, stopHelper, useDesk } from "../core/desk.ts";
 import { useKept } from "../core/kept.ts";
 import { awayIn, makerName, usePeople } from "../core/people.ts";
@@ -62,7 +62,7 @@ function Overview({ room }: { room: Room }) {
         actions={isOut(one, statuses) && <IconButton size="xs" icon="stop" label={say.stop} action={() => stopHelper(one.id, words).catch((why: Error) => { toast.show({ title: why.message, tone: "danger" }); })} />} />; })}
     </RailRows></RailSection>}
     {made.length > 0 && <RailSection id="made" title={say.made} count={made.length}><RailRows most={4}>
-      {made.toReversed().map(({ item }) => <RailRow key={item.id} icon={outputIcon[item.kind]} label={item.title} detail={[item.from, item.place !== item.title && item.place].filter(Boolean).join(" · ") || undefined} hint={item.place && placeOfMade(item, room.folder)} onOpen={() => open(item.id)} />)}
+      {made.toReversed().map(({ item }) => <RailRow key={item.id} icon={iconOf(item)} figure={item.endedAt !== undefined && <Timestamp at={item.endedAt} />} label={item.title} detail={[item.from, item.place !== item.title && item.place].filter(Boolean).join(" · ") || undefined} hint={item.place && placeOfMade(item, room.folder)} onOpen={() => open(item.id)} />)}
     </RailRows></RailSection>}
     <RailSection id="people" title={say.people} count={room.group && room.seats.length} needed={room.seats.some(({ asks }) => asks)} actions={!!room.group && <IconButton size="sm" icon="personAdd" label={say.invite} onClick={() => invite(true)} />}>
       {!room.group ? <RailRows>{room.seats.map(seat => <RailRow key={seat.id} mark={<ParticipantMark who={who.get(seat.id)!} size="xs" />} label={seat.name} detail={[who.get(seat.id)!.maker, who.get(seat.id)!.model].filter(one => one && one !== seat.name).join(" · ")} figure={seat.since !== undefined && <Duration since={seat.since} />}
